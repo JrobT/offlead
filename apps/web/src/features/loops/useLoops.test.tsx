@@ -1,0 +1,347 @@
+import {
+  clearAreaContextCache,
+  clearTileCaches,
+  lineLengthMeters,
+  OPENFREEMAP_TILEJSON_URL,
+  type LatLng,
+  type Line,
+  type LoopCandidate,
+  type LoopsRequest,
+} from '@offlead/core';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { API_BASE } from '../../lib/api/client';
+import { db } from '../../lib/db/schema';
+import { strings } from '../../strings';
+import type { LoopQuery, LoopsState } from './contract';
+import { loopsStateCopy, MAX_EXCLUDED_SEEDS, useLoops } from './useLoops';
+
+// The real OpenFreeMap tile over Clapham Common (London; packages/core/test-fixtures).
+// Every other tile is empty (204), so loops away from it are 0% green.
+const TILE = gunzipSync(
+  readFileSync(
+    path.resolve(
+      import.meta.dirname,
+      '../../../../../packages/core/test-fixtures/14-8185-5451.pbf.gz',
+    ),
+  ),
+);
+const TEMPLATE = 'https://tiles.test/planet/{z}/{x}/{y}.pbf';
+
+// Positions in metres from the middle of Clapham Common.
+const ORIGIN: [number, number] = [-0.1475, 51.4588];
+const KY = 111_195;
+const KX = KY * Math.cos((ORIGIN[1] * Math.PI) / 180);
+const m = (x: number, y: number): [number, number] => [ORIGIN[0] + x / KX, ORIGIN[1] + y / KY];
+const START: LatLng = { lng: ORIGIN[0], lat: ORIGIN[1] };
+
+/** 20 minutes at the default 72 m/min. */
+const QUERY: LoopQuery = { goal: { kind: 'time', minutes: 20 }, start: START, startSource: 'gps' };
+const TARGET = 1440;
+
+/** A 360 × 360 m loop (1,440 m) with its south-west corner at (x, y) m. */
+function square(seed: number, x: number, y: number): LoopCandidate {
+  const coordinates: Line = [m(x, y), m(x + 360, y), m(x + 360, y + 360), m(x, y + 360), m(x, y)];
+  const distanceMeters = lineLengthMeters(coordinates);
+  return { seed, distanceMeters, durationSeconds: distanceMeters / 1.2, coordinates };
+}
+
+// Three loops on the Common, 40 m or more apart: green, round, on target.
+const goodAt = [
+  [-400, -300],
+  [0, -300],
+  [-200, 100],
+  [-560, 100],
+] as const;
+const good = (seed: number, i = seed % goodAt.length) => square(seed, goodAt[i]![0], goodAt[i]![1]);
+/** Streets 3 km east: no green at all, so below the quality bar. */
+const grey = (seed: number) => square(seed, 3000 + seed * 500, 0);
+
+type LoopsReply =
+  | { candidates: LoopCandidate[] }
+  | { status: number; body?: unknown; headers?: Record<string, string> }
+  | { throws: Error }
+  | { wait: Promise<{ candidates: LoopCandidate[] }> };
+
+let replies: LoopsReply[];
+let requests: { body: LoopsRequest; signal: AbortSignal | undefined }[];
+
+function stubFetch() {
+  requests = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === OPENFREEMAP_TILEJSON_URL) return Response.json({ tiles: [TEMPLATE] });
+    if (url.startsWith('https://tiles.test/')) {
+      return url.endsWith('/14/8185/5451.pbf')
+        ? new Response(TILE, { status: 200 })
+        : new Response(null, { status: 204 });
+    }
+    if (url === `${API_BASE}/loops`) {
+      requests.push({
+        body: JSON.parse(String(init?.body)) as LoopsRequest,
+        signal: init?.signal ?? undefined,
+      });
+      const reply = replies.shift();
+      if (!reply) throw new Error('unexpected /loops request');
+      if ('throws' in reply) throw reply.throws;
+      if ('wait' in reply) return Response.json({ ...(await reply.wait), cached: false });
+      if ('candidates' in reply)
+        return Response.json({ candidates: reply.candidates, cached: false });
+      return Response.json(reply.body ?? {}, { status: reply.status, headers: reply.headers });
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  });
+}
+
+beforeEach(async () => {
+  clearAreaContextCache();
+  clearTileCaches();
+  replies = [];
+  stubFetch();
+  await Promise.all([db.loops.clear(), db.walks.clear(), db.favourites.clear()]);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function settle(result: { current: { state: LoopsState } }) {
+  await waitFor(() => expect(result.current.state.status).not.toBe('loading'), { timeout: 5000 });
+  return result.current.state;
+}
+
+describe('useLoops', () => {
+  it('starts in loading with the DESIGN.md copy, and stays there without a query', () => {
+    replies.push({ candidates: [good(0), good(1), good(2)] });
+    const { result } = renderHook(() => useLoops(null));
+    expect(result.current.state).toEqual({ status: 'loading' });
+    expect(loopsStateCopy(result.current.state)).toBe("Teemo's sniffing out loops near you…");
+    expect(requests).toHaveLength(0);
+  });
+
+  it('returns 3 scored, named loops, saves them to Dexie, and asks once', async () => {
+    replies.push({ candidates: [good(0), good(1), good(2), grey(3)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state.status).toBe('ready');
+    if (state.status !== 'ready') return;
+    expect(state.loops).toHaveLength(3);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.body).toEqual({ start: START, targetMeters: TARGET });
+    for (const loop of state.loops) {
+      expect(loop.distanceM).toBeGreaterThan(TARGET * 0.9);
+      expect(loop.distanceM).toBeLessThan(TARGET * 1.1);
+      expect(loop.greenShare).toBeGreaterThan(0.5);
+      expect(loop.autoName).toMatch(/^Clapham Common( & [A-Z][a-z]+ Pond)? loop/);
+      expect(loop.parksPassed).toContain('osm:r1290065');
+      expect(loop.offLead.source).toBe('estimate');
+      expect(loop.estDurationSec).toBe(Math.round((loop.distanceM / 72) * 60));
+      expect(loop.id).toMatch(/^l_/);
+    }
+    expect(new Set(state.loops.map((l) => l.autoName)).size).toBe(3);
+    expect(loopsStateCopy(state)).toBe(strings.loops.ready);
+    const saved = await db.loops.toArray();
+    expect(saved.map((l) => l.id).sort()).toEqual(state.loops.map((l) => l.id).sort());
+  });
+
+  it('makes exactly one top-up request, excluding every seed received, then shows 2 (partial)', async () => {
+    replies.push({ candidates: [good(0), good(1), grey(2), grey(3)] });
+    replies.push({ candidates: [grey(4), grey(5)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.body.excludeSeeds).toEqual([0, 1, 2, 3]);
+    expect(state).toMatchObject({ status: 'partial', reason: 'below_quality_bar' });
+    if (state.status !== 'partial') return;
+    expect(state.loops).toHaveLength(2);
+    expect(loopsStateCopy(state)).toBe(
+      'Only two good loops from here. Try 30 or 50 minutes for more.',
+    );
+    expect(loopsStateCopy({ ...state, loops: state.loops.slice(0, 1) })).toBe(
+      'Only one loop here is worth walking. Try 30 or 50 minutes for more.',
+    );
+  });
+
+  it('is ready when the top-up finds the third loop', async () => {
+    replies.push({ candidates: [good(0), good(1), grey(2)] });
+    replies.push({ candidates: [good(3, 2)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state.status).toBe('ready');
+    expect(requests).toHaveLength(2);
+  });
+
+  it('reports none, with the reason and copy, when nothing passes after the top-up', async () => {
+    replies.push({ candidates: [grey(0), grey(1)] });
+    replies.push({ candidates: [grey(2)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state).toEqual({ status: 'none', reason: 'below_quality_bar' });
+    expect(requests).toHaveLength(2);
+    expect(loopsStateCopy(state)).toBe(
+      'No great loops from here yet. Try a different time, or start from the nearest park.',
+    );
+    expect(await db.loops.count()).toBe(0);
+  });
+
+  it('says none_in_window when the Worker found no loops at all', async () => {
+    replies.push({ candidates: [] }, { candidates: [] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    expect(await settle(result)).toEqual({ status: 'none', reason: 'none_in_window' });
+  });
+
+  it('is offline when the network fails, with the No signal copy', async () => {
+    replies.push({ throws: new TypeError('Failed to fetch') });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state).toEqual({ status: 'offline' });
+    expect(loopsStateCopy(state)).toBe(
+      "No signal. Teemo can't sniff out loops offline. Try again when you're connected.",
+    );
+  });
+
+  it('turns a Worker 429 into "Busy morning", with Retry-After', async () => {
+    // Exactly what the Worker sends (apps/worker/src/guards.ts tooManyRequests).
+    replies.push({
+      status: 429,
+      body: { error: 'rate_limited', message: 'Too many requests. Try again later.' },
+      headers: { 'Retry-After': '60' },
+    });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state).toEqual({ status: 'busy', retryAfterSec: 60 });
+    expect(loopsStateCopy(state)).toBe('Busy morning. Try again in a minute.');
+  });
+
+  it('treats a 503 upstream_busy (routing quota gone) as busy too', async () => {
+    replies.push({
+      status: 503,
+      body: { error: 'upstream_busy', message: 'The routing service is busy.' },
+      headers: { 'Retry-After': '60' },
+    });
+    const { result } = renderHook(() => useLoops(QUERY));
+    expect(await settle(result)).toEqual({ status: 'busy', retryAfterSec: 60 });
+  });
+
+  it('is error on a 502 or a malformed answer, and retry repeats the request', async () => {
+    replies.push({ status: 502, body: { error: 'upstream_error', message: 'x' } });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state).toEqual({ status: 'error' });
+    expect(loopsStateCopy(state)).toBe(strings.loops.error);
+
+    replies.push({ candidates: [good(0), good(1), good(2)] });
+    act(() => result.current.retry());
+    expect(result.current.state.status).toBe('loading');
+    expect((await settle(result)).status).toBe('ready');
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.body.excludeSeeds).toBeUndefined();
+  });
+
+  it('keeps a top-up failure quiet when there are loops to show', async () => {
+    replies.push({ candidates: [good(0), grey(1)] });
+    replies.push({ status: 429, body: { error: 'rate_limited', message: 'x' } });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state.status).toBe('partial');
+  });
+
+  it('shuffles with new seeds and never repeats a loop already shown', async () => {
+    replies.push({ candidates: [good(0), good(1), good(2)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const first = await settle(result);
+    if (first.status !== 'ready') throw new Error('expected ready');
+    const shownIds = first.loops.map((l) => l.id);
+
+    // The router sends loop 0's route again under a new seed, plus one new loop.
+    let release!: (v: { candidates: LoopCandidate[] }) => void;
+    replies.push({ wait: new Promise((r) => (release = r)) });
+    replies.push({ candidates: [] });
+    act(() => result.current.shuffle());
+    expect(result.current.shuffling).toBe(true);
+    expect(result.current.state).toBe(first); // the cards stay up meanwhile
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]!.body.excludeSeeds).toEqual([0, 1, 2]);
+    release({ candidates: [{ ...good(0), seed: 8 }, good(9, 3)] });
+
+    await waitFor(() => expect(result.current.shuffling).toBe(false));
+    const next = result.current.state;
+    expect(next.status).toBe('partial');
+    if (next.status !== 'partial') return;
+    expect(next.loops.map((l) => l.seed)).toEqual([9]);
+    expect(next.loops.some((l) => shownIds.includes(l.id))).toBe(false);
+    // The single top-up excludes the shuffle's seeds as well.
+    expect(requests[2]!.body.excludeSeeds).toEqual([0, 1, 2, 8, 9]);
+  });
+
+  it('a shuffle that finds only loops already shown says too_similar', async () => {
+    replies.push({ candidates: [good(0), good(1), good(2)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    await settle(result);
+    replies.push({ candidates: [{ ...good(1), seed: 8 }] }, { candidates: [] });
+    act(() => result.current.shuffle());
+    await waitFor(() => expect(result.current.shuffling).toBe(false));
+    expect(result.current.state).toEqual({ status: 'none', reason: 'too_similar' });
+  });
+
+  it('caps excludeSeeds at the Worker limit', () => {
+    expect(MAX_EXCLUDED_SEEDS).toBe(64);
+  });
+
+  it('aborts the request in flight when the query changes, and ignores its answer', async () => {
+    let releaseFirst!: (v: { candidates: LoopCandidate[] }) => void;
+    replies.push({ wait: new Promise((r) => (releaseFirst = r)) });
+    const { result, rerender } = renderHook(({ q }) => useLoops(q), {
+      initialProps: { q: QUERY },
+    });
+    await waitFor(() => expect(requests).toHaveLength(1));
+
+    replies.push({ candidates: [good(0), good(1), good(2)] });
+    rerender({ q: { ...QUERY, goal: { kind: 'time', minutes: 21 } } });
+    expect(result.current.state.status).toBe('loading');
+    expect(requests[0]!.signal?.aborted).toBe(true);
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]!.body.targetMeters).toBe(21 * 72);
+
+    releaseFirst({ candidates: [grey(5)] }); // late answer for the old query
+    const state = await settle(result);
+    expect(state.status).not.toBe('none');
+  });
+
+  it('aborts the request in flight on unmount', async () => {
+    replies.push({ wait: new Promise(() => undefined) });
+    const { unmount } = renderHook(() => useLoops(QUERY));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    unmount();
+    expect(requests[0]!.signal?.aborted).toBe(true);
+  });
+
+  it('ranks a loop walked in the last 7 days below an equal fresh one', async () => {
+    const walked = good(0);
+    await db.walks.put({
+      id: 'w1',
+      startedAt: Date.now() - 2 * 86_400_000,
+      endedAt: Date.now() - 2 * 86_400_000 + 1_200_000,
+      durationSec: 1200,
+      movingSec: 1200,
+      distanceM: 1440,
+      stepsEst: 2000,
+      goal: { kind: 'time', minutes: 20 },
+      track: walked.coordinates.map(([lng, lat], i) => ({ lng, lat, t: i, accuracy: 5 })),
+      greenShare: 1,
+      parksPassed: [],
+      newParks: [],
+      schemaVersion: 1,
+      syncState: 'local',
+    });
+    replies.push({ candidates: [walked, good(1)] }, { candidates: [] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    if (state.status !== 'partial') throw new Error(`expected partial, got ${state.status}`);
+    expect(state.loops.map((l) => l.seed)).toEqual([1, 0]);
+  });
+});

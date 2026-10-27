@@ -36,6 +36,43 @@ export const strings = {
     estimate: 'Estimate',
     offLeadTooltip: "Based on park size and distance from roads. Walkers' reports make it better.",
     noDogData: "Dog spots aren't mapped here yet. Loops still work.",
+    // T10: states the DESIGN.md §9 table doesn't cover. Offline and busy reuse
+    // `errors.noSignal` and `errors.routingBusy`.
+    /** A failure that isn't offline or busy (a Worker 5xx, a bad answer). */
+    error: "Teemo couldn't fetch loops just now. Try again in a moment.",
+    retry: 'Try again',
+    shuffle: 'Shuffle',
+    offLeadUnlikely: 'Off-lead unlikely',
+    offLeadUnknown: 'Off-lead unknown',
+    /** Auto-names (core `NameFormat`): "Clapham Common loop", "Common & Pond loop". */
+    naming: {
+      loop: (names: string) => `${names} loop`,
+      join: ' & ',
+      direction: {
+        n: 'North loop',
+        ne: 'North-east loop',
+        e: 'East loop',
+        se: 'South-east loop',
+        s: 'South loop',
+        sw: 'South-west loop',
+        w: 'West loop',
+        nw: 'North-west loop',
+      },
+      local: 'Local loop',
+      qualify: (name: string, direction: 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw') =>
+        `${name} (${
+          {
+            n: 'north',
+            ne: 'north-east',
+            e: 'east',
+            se: 'south-east',
+            s: 'south',
+            sw: 'south-west',
+            w: 'west',
+            nw: 'north-west',
+          }[direction]
+        })`,
+    },
   },
 
   walking: {
