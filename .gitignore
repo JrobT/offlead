@@ -23,3 +23,6 @@ apps/web/android/local.properties
 pipeline/out/
 *.pmtiles
 *.osm.pbf
+
+# Agent worktrees and local Claude state
+.claude/
