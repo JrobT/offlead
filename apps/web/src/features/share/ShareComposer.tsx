@@ -5,6 +5,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type KeyboardEvent,
@@ -13,6 +14,8 @@ import {
 import { Button } from '../../ui/Button';
 import { Chip, ChipGroup } from '../../ui/Chip';
 import { Segmented } from '../../ui/Segmented';
+import { cardText, describeCard, localDateStamp } from './cardText';
+import { decodePhoto } from './decodePhoto';
 import { downloadBlob } from './downloadBlob';
 import { shareStrings } from './shareStrings';
 import {
@@ -27,14 +30,22 @@ export interface ShareComposerProps {
   data: ShareCardData;
   units?: Units;
   /**
-   * `refused` when the photo library or camera permission was denied: only
-   * the graphic style is then offered.
+   * Who owns this: the screen that mounts the composer (T15's summary, and
+   * T18's native layer on Android), because only it can ask the OS. Pass
+   * `refused` when the photo library or camera permission was denied and only
+   * the graphic style is offered. The composer also turns itself to the
+   * refused path (and calls `onPhotoAccessChange`) when the photo picker is
+   * closed or errors before any photo was chosen, which is how a denied
+   * permission looks from a web view.
    */
   photoAccess?: 'available' | 'refused';
+  onPhotoAccessChange?: (access: 'refused') => void;
   /** Receives the PNG. The default downloads it; T18 swaps in native sharing. */
   onSave?: (blob: Blob, fileName: string) => void | Promise<void>;
-  /** Time zone for the date on the card (tests pin this). */
+  /** Time zone for the date on the card and the file name (tests pin this). */
   timeZone?: string;
+  /** Metres trimmed off each end of the route (default 200, see renderCard). */
+  privacyTrimMeters?: number;
   initialLayout?: CardLayout;
   /** Accessible name of the region; give each composer on a page its own. */
   label?: string;
@@ -42,16 +53,9 @@ export interface ShareComposerProps {
 
 const SWIPE_DISTANCE = 48;
 
-function fileNameFor(startedAt: number): string {
-  const day = new Date(startedAt).toISOString().slice(0, 10);
-  return `offlead-walk-${day}.png`;
-}
-
-async function decodePhoto(file: File): Promise<ImageBitmap> {
-  // 'from-image' honours the photo's EXIF rotation. The EXIF itself (location
-  // included) never reaches the card: only pixels are drawn.
-  return createImageBitmap(file, { imageOrientation: 'from-image' });
-}
+/** The renderer is a lazy chunk: fetched once, on first use, so the shell stays small. */
+let renderer: Promise<typeof import('./renderCard')> | undefined;
+const loadRenderer = () => (renderer ??= import('./renderCard'));
 
 type Notice = { kind: 'saved' | 'error'; text: string } | null;
 
@@ -59,8 +63,10 @@ export function ShareComposer({
   data,
   units = 'km',
   photoAccess = 'available',
+  onPhotoAccessChange,
   onSave = downloadBlob,
   timeZone,
+  privacyTrimMeters,
   initialLayout = 'route',
   label,
 }: ShareComposerProps) {
@@ -69,17 +75,20 @@ export function ShareComposer({
   const [style, setStyle] = useState<CardStyle>('graphic');
   const [photo, setPhoto] = useState<ImageBitmap | null>(null);
   const [photoError, setPhotoError] = useState(false);
+  const [pickerRefused, setPickerRefused] = useState(false);
   const [drawing, setDrawing] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  const descriptionId = useId();
 
-  const photoAllowed = photoAccess === 'available';
+  const photoAllowed = photoAccess === 'available' && !pickerRefused;
   const effectiveStyle: CardStyle = photoAllowed ? style : 'graphic';
   const index = CARD_LAYOUTS.indexOf(layout);
   const layoutName = t.layouts[layout];
+  const summary = describeCard(cardText(data, units, timeZone));
 
   // Draw the preview. The renderer is a lazy chunk, so the shell stays small.
   useEffect(() => {
@@ -87,23 +96,31 @@ export function ShareComposer({
     if (!canvas) return;
     let cancelled = false;
     setDrawing(true);
-    import('./renderCard')
-      .then((m) =>
-        m.renderCard(data, { layout, style: effectiveStyle, units, photo, canvas, timeZone }),
-      )
+    loadRenderer()
+      .then((m) => {
+        return m.renderCard(data, {
+          layout,
+          style: effectiveStyle,
+          units,
+          photo,
+          canvas,
+          timeZone,
+          privacyTrimMeters,
+        });
+      })
       .then(() => {
         if (!cancelled) setDrawing(false);
       })
       .catch(() => {
         if (!cancelled) {
           setDrawing(false);
-          setNotice({ kind: 'error', text: t.saveFailed });
+          setNotice({ kind: 'error', text: t.drawFailed });
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [data, layout, effectiveStyle, units, photo, timeZone, t.saveFailed]);
+  }, [data, layout, effectiveStyle, units, photo, timeZone, privacyTrimMeters, t.drawFailed]);
 
   // Free the decoded photo when it is replaced or the composer closes.
   useEffect(() => () => photo?.close(), [photo]);
@@ -126,6 +143,12 @@ export function ShareComposer({
 
   const onPointerDown = (e: PointerEvent) => {
     swipeStart.current = { x: e.clientX, y: e.clientY };
+    try {
+      // Keep the gesture if the finger leaves the card mid-swipe.
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Not every environment supports capture; the swipe still works inside the card.
+    }
   };
   const onPointerUp = (e: PointerEvent) => {
     const start = swipeStart.current;
@@ -135,6 +158,22 @@ export function ShareComposer({
     const dy = e.clientY - start.y;
     if (Math.abs(dx) >= SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
   };
+
+  const refusePhotos = useCallback(() => {
+    setPickerRefused(true);
+    setStyle('graphic');
+    onPhotoAccessChange?.('refused');
+  }, [onPhotoAccessChange]);
+
+  // Closing the picker with nothing chosen, or the picker failing, is how a
+  // refused permission looks from a web view. React does not wire the file
+  // input's non-bubbling `cancel` event, so listen to it directly.
+  useEffect(() => {
+    const input = fileRef.current;
+    if (!input || photo) return;
+    input.addEventListener('cancel', refusePhotos);
+    return () => input.removeEventListener('cancel', refusePhotos);
+  }, [photoAllowed, photo, refusePhotos]);
 
   const onPhotoChosen = async (file: File | undefined) => {
     if (!file) return;
@@ -147,19 +186,18 @@ export function ShareComposer({
     }
   };
 
+  const needsPhoto = effectiveStyle === 'photo' && !photo;
+
   const onSaveClick = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas || needsPhoto) return;
     setSaving(true);
     setNotice(null);
     try {
-      const { renderCard, canvasToBlob } = await import('./renderCard');
-      const canvas = await renderCard(data, {
-        layout,
-        style: effectiveStyle,
-        units,
-        photo,
-        timeZone,
-      });
-      await onSave(await canvasToBlob(canvas), fileNameFor(data.startedAt));
+      // The preview is already the full 1080 x 1920 card: export it as it is.
+      const { canvasToBlob } = await loadRenderer();
+      const blob = await canvasToBlob(canvas);
+      await onSave(blob, `offlead-walk-${localDateStamp(data.startedAt, timeZone)}.png`);
       setNotice({ kind: 'saved', text: t.saved });
     } catch {
       setNotice({ kind: 'error', text: t.saveFailed });
@@ -167,8 +205,6 @@ export function ShareComposer({
       setSaving(false);
     }
   };
-
-  const needsPhoto = effectiveStyle === 'photo' && !photo;
 
   return (
     <section
@@ -179,7 +215,8 @@ export function ShareComposer({
       <div
         role="slider"
         tabIndex={0}
-        aria-label={t.carousel}
+        aria-label={t.preview}
+        aria-describedby={descriptionId}
         aria-valuemin={1}
         aria-valuemax={CARD_LAYOUTS.length}
         aria-valuenow={index + 1}
@@ -201,9 +238,12 @@ export function ShareComposer({
           className="block aspect-[9/16] w-full rounded-lg bg-surface"
         />
       </div>
+      <p id={descriptionId} className="sr-only">
+        {t.previewAlt(layoutName, summary)}
+      </p>
 
       <ChipGroup
-        aria-label={t.carousel}
+        aria-label={t.layoutsLabel}
         selectedKeys={[layout]}
         onSelectionChange={(keys) => {
           const next = [...keys][0];
@@ -245,6 +285,9 @@ export function ShareComposer({
               void onPhotoChosen(e.target.files?.[0]);
               e.target.value = '';
             }}
+            onError={() => {
+              if (!photo) refusePhotos();
+            }}
           />
         </div>
       ) : (
@@ -262,7 +305,11 @@ export function ShareComposer({
         <p className="text-center font-body text-small text-text-muted">{t.photoNeeded}</p>
       )}
 
-      <Button onPress={() => void onSaveClick()} isLoading={saving} isDisabled={drawing && !saving}>
+      <Button
+        onPress={() => void onSaveClick()}
+        isLoading={saving}
+        isDisabled={needsPhoto || (drawing && !saving)}
+      >
         {t.saveImage}
       </Button>
       <p

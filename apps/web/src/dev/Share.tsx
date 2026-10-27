@@ -1,7 +1,9 @@
 // T17 dev page (/dev/share): the share composer on a made-up London walk, the
-// refused-photo variant, and all seven renderer outputs side by side. Dev only.
+// refused-photo variant, and all renderer outputs side by side (the sticker over
+// a light and a dark photo). Dev only.
 import { useEffect, useRef, useState } from 'react';
 import samplePhotoUrl from '../features/share/fixtures/sample-photo.jpg?url';
+import darkPhotoUrl from '../features/share/fixtures/sample-photo-dark.jpg?url';
 import { londonWalk } from '../features/share/fixtures/londonWalk';
 import { ShareComposer } from '../features/share/ShareComposer';
 import { CARD_LAYOUTS, CARD_STYLES, type Units } from '../features/share/shareTypes';
@@ -26,8 +28,11 @@ const outputs: Output[] = [
       style,
     })),
   ),
-  { key: 'sticker', title: 'sticker (transparent)' },
+  { key: 'sticker', title: 'sticker over a light photo' },
+  { key: 'sticker-dark', title: 'sticker over a dark photo' },
 ];
+
+const isSticker = (key: string) => key.startsWith('sticker');
 
 function AllOutputs({ units }: { units: Units }) {
   const refs = useRef<Record<string, HTMLCanvasElement | null>>({});
@@ -78,7 +83,11 @@ function AllOutputs({ units }: { units: Units }) {
             <div
               className="overflow-hidden rounded-md bg-cover bg-center"
               style={
-                o.key === 'sticker' ? { backgroundImage: `url(${samplePhotoUrl})` } : undefined
+                isSticker(o.key)
+                  ? {
+                      backgroundImage: `url(${o.key === 'sticker' ? samplePhotoUrl : darkPhotoUrl})`,
+                    }
+                  : undefined
               }
             >
               <canvas
@@ -89,7 +98,7 @@ function AllOutputs({ units }: { units: Units }) {
                 role="img"
                 aria-label={`Share card output: ${o.title}`}
                 className={
-                  o.key === 'sticker' ? 'block w-full p-space-2' : 'block aspect-[9/16] w-full'
+                  isSticker(o.key) ? 'block w-full p-space-2' : 'block aspect-[9/16] w-full'
                 }
               />
             </div>
@@ -101,7 +110,7 @@ function AllOutputs({ units }: { units: Units }) {
   );
 }
 
-export default function ShareDev() {
+export default function Share() {
   const [units, setUnits] = useState<Units>('km');
 
   return (

@@ -124,6 +124,8 @@
   --ol-share-ink: #ffffff; /* route, text */
   --ol-share-scrim: #0c1410; /* = bg (dark), photo gradients */
   --ol-share-outline: #cbd7cf; /* Teemo outline on dark cards (DESIGN.md section 7) */
+  --ol-share-scrim-top: #0c1410; /* photo cards: top scrim under the wordmark and date */
+  --ol-share-scrim-top-alpha: 0.65; /* its strongest opacity, fading out over ~450px */
 }
 
 /* Non-colour tokens are theme independent. */

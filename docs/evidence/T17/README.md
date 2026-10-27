@@ -1,52 +1,64 @@
 # T17 evidence: share card renderer and composer
 
-Captured with `EVIDENCE_TASK=T17 PORT=5177 pnpm test:e2e share` (4 projects:
-mobile-light, mobile-dark, mobile-reduced-motion, desktop-light), using a
-made-up London walk (a smooth generated loop around a London common) and a
-synthetic landscape photo (`src/features/share/fixtures/`). Playwright videos
-and traces are kept locally, not in git.
+Captured with `EVIDENCE_TASK=T17 PORT=5177 pnpm test:e2e` (4 projects: mobile-light,
+mobile-dark, mobile-reduced-motion, desktop-light), using a made-up London walk
+(a smooth generated loop around a London common) and two synthetic landscape
+photos (day and night) in `apps/web/src/features/share/fixtures/`. Videos and
+traces are kept locally, not in git. Reduced-motion screenshots look the same as
+mobile-light, so they add no files.
 
-Note: the e2e specs open `/dev/share`, which needs T7's `/dev/<name>`
-registry. I tested with a local, uncommitted shim in `main.tsx` that does the
-same thing; it is not part of the commit.
+Note: the e2e specs open `/dev/share` (file `src/dev/Share.tsx`), which needs
+T7's `/dev/<name>` registry. T7 was not on `main` when I finished, so I tested
+with a local, uncommitted shim in `main.tsx` that does the same thing.
 
-## The seven outputs (full size, 1080 x 1920; the sticker 1080 x 1240)
+## Review round 2 (coordinator's list): what changed
+
+| # | Change |
+| --- | --- |
+| 1 | `ShareDev.tsx` renamed to `Share.tsx` (served at `/dev/share`). |
+| 2 | Goldens are 540 x 960 (sticker 540 x 480); both sides are downscaled before comparing (per-channel 40, 1.5% of pixels); golden tests run in `desktop-light` only. No Docker on this Mac, so a manual workflow `.github/workflows/update-share-goldens.yml` renders the goldens on ubuntu and uploads them as an artifact. **The committed goldens were rendered on macOS; the first CI run may need them replaced from that artifact.** |
+| 3 | Photos decode with `{ imageOrientation: 'from-image', resizeHeight: 1920, resizeQuality: 'high' }` (`decodePhoto.ts`). Test: an EXIF Orientation 6 fixture comes out upright, 960 x 1920, red half on top. |
+| 4 | The first and last 200 m of the route are trimmed on every card and sticker, and there is no start dot. `privacyTrimMeters` (default 200) is an option on `renderCard`, `renderSticker` and the composer. Routes shorter than 800 m lose a quarter at each end instead. Tested: exact trim length, no point within 200 m of either end, the drawn polyline is the trimmed one, no start arc. |
+| 5 | Date is solid white, 40 px, 600. New tokens `--ol-share-scrim-top` and `--ol-share-scrim-top-alpha`: a 65% scrim fading over the top 450 px, under the wordmark and date. |
+| 6 | The small Teemo slot is bottom-right (right edge 990 px) on Route and Stats. Only Teemo-hero differs. |
+| 7 | Graphic cards and the stats-hero are centred in the 250 to 1620 px safe area (photo Route and Teemo layouts keep the wordmark near the top and the text low, on the gradient). |
+| 8 | Teemo-hero route badge is 340 px and clear of the tile. |
+| 9 | Stats line is 56 px (tested). Stats-hero keeps the three columns, with 52 px labels. |
+| 10 | The sticker is now a transparent PNG with no panel: white route (dark casing and glow), time, stats, wordmark and the small Teemo slot, each with a dark shadow. 1080 x 960. Tested: more than 55% of pixels are fully transparent. |
+| 11 | Font loading: 2 s timeout, try/catch, then `document.fonts.check()`; the fallback stacks draw if the faces are not ready. New string "Couldn't draw the card. Try again." for a failed draw (apart from a failed save). |
+| 12 | Save is disabled in the photo style until there is a photo, exports the preview canvas as it is, and names the file with the local date (not UTC). |
+| 13 | A picker that is closed with no photo chosen, or that errors, turns the composer to the graphic-only path and calls `onPhotoAccessChange('refused')`. `photoAccess` is owned by whoever mounts the composer (T15's summary, and T18's native layer on Android): see the prop's comment. |
+| 14 | The slider is named "Card preview" and described by the card's numbers; the chip group is "Card layouts"; swipes use `setPointerCapture`. |
+| 15 | Evidence trimmed: no full-size card PNGs or reduced-motion duplicates; `share-dev` and `composer-*` are JPEG q80. The goldens (`apps/web/e2e/share-goldens/*.png`) are the committed card images. |
+| 16 | `tasks/plan.md` verification line now says `pnpm test:e2e share-render`. |
+
+## Files
 
 | File | What it shows | Fixed after reviewing it |
 | --- | --- | --- |
-| `card-route-graphic.png` | Route-hero, pine `#14532D` card: white route on a `primary-lip` casing, start dot, 41 min in Nunito 900 at 200px, stats line in Figtree 600, small Teemo placeholder slot, wordmark and date at the top. | None needed. |
-| `card-stats-graphic.png` | Stats-hero: 340px time, three stat columns (distance, steps, % green), small route and Teemo slot up top. | First version had the stats low and the route at the bottom; it was reordered so the heavy text sits lower (see photo fix below). Stat columns were crowded at 104px; now 92px. |
-| `card-teemo-graphic.png` | Teemo-hero: large dashed "Teemo" placeholder, route in a round badge over its corner, time and stats below. | Route was small in the badge (250px); now 290px. |
-| `card-route-photo.png` | Route-hero on the sample photo, DESIGN.md bottom gradient (0 to 70% of `#0C1410`), white route with dark casing, white text. | Added a soft text shadow and a light top scrim so the wordmark and date stay readable on a bright sky. |
-| `card-stats-photo.png` | Stats-hero on the photo. | The first version put the stats in the pale mid-sky, where white text was weak. The stats now sit low, on the gradient, and the gradient starts higher (30% of the height). |
-| `card-teemo-photo.png` | Teemo-hero on the photo. | The translucent route badge let the slot edge show through; it is now 90% opaque. |
-| `sticker.png` | The Instagram sticker: transparent corners (asserted: alpha 0), rounded pine panel, wordmark, route, time, stats, small Teemo slot. No date. | None needed. |
+| `sticker-on-light.jpg` | The transparent sticker placed over the light sample photo, at 80% width. | The first version had a heavy halo round the time; the shadow blur is now capped at 20 px. Still weakest on a very pale sky ("offlead" is small), readable. |
+| `sticker-on-dark.jpg` | The sticker over the night photo. | None needed. |
+| `share-dev--*.jpg` | The whole `/dev/share` page: composer, refused-photo composer, all outputs (the two stickers over a light and a dark photo). | None needed. |
+| `composer-stats--*.jpg` | Composer on the stats layout with the keyboard focus ring on the preview, layout chips, style toggle, Save image. | Waits 300 ms so chips are not caught mid-transition. |
+| `composer-photo--*.jpg` | Photo style with a picked photo; "Change photo". | None needed. |
+| `composer-photo-refused--*.jpg` | Graphic-only path: no toggle and no picker, only the note; layouts and Save image still work. | None needed. |
+| Goldens `e2e/share-goldens/{route,stats,teemo}-{graphic,photo}.png`, `sticker.png` | The seven outputs at 540 x 960 (sticker 540 x 480). | Reviewed at full size (1080 x 1920) and at 360 px wide before committing; the date, wordmark and stats read at 360 px on both styles. |
 
-## Composer (screenshots per project)
+## Checked by hand at full size and at 360 px
 
-| File | What it shows | Fixed after reviewing it |
-| --- | --- | --- |
-| `share-dev--*.png` | The whole `/dev/share` page: composer, refused-photo composer, all seven outputs side by side (the sticker over the photo). Dark is genuinely dark; the cards themselves are identical in light and dark (asserted by the goldens). | The km/mi toggle stretched across the page on desktop; now content-width. |
-| `composer-stats--*.png` | Composer on the stats layout, focus ring visible on the preview (it is the keyboard "slider"), layout chips, Graphic/Photo toggle, Save image. | Chips were caught mid-transition in the first capture; the capture now waits 300 ms. |
-| `composer-photo--*.png` | Photo style with the user's picked picture; "Change photo" button. | None needed. |
-| `composer-photo-refused--*.png` | Photo access refused: no Graphic/Photo toggle and no picker, only the note "No photo access. The graphic card works without one."; layouts and Save image still work. | Same chip-timing fix. |
-
-## Checked by hand at full size
-
-- **Legibility at phone scale.** All text is at least 28 px on a 1080 px card (about 10 px at 375 px wide), and that is only the placeholder "Teemo" label; stat labels are 44 px and the stats line 48 px.
-- **Colours and type.** Pine `#14532D`, lip `#0B3A1E`, white, scrim `#0C1410`, outline `#CBD7CF`, all from tokens (asserted by test). Time is Nunito 900, units Nunito 800, stats Figtree 600, as in DESIGN.md section 2 and 8.
-- **Nothing clipped.** Content stays between y = 250 and y = 1560, clear of Instagram's top and bottom UI. A 1 h 13 min walk in miles (`longLondonWalk`) shrinks to fit without clipping.
-- **Route.** Fitted to its own bounding box, centred in its area, aspect preserved, no stretching.
-- **Known limit.** On a very bright, pale photo (my synthetic sky is a worst case), white text relies on the shadow and gradient; it is readable but not high contrast near the top of the stats layout. Real photos vary.
+- **Legibility.** All text is at least 28 px on a 1080 px card (the "Teemo" placeholder label); stats are 56 px, trio labels 52 px, the date 40 px, solid white. At 360 px wide everything except the placeholder label reads easily.
+- **Colours and type.** Pine `#14532D`, lip `#0B3A1E`, white, scrims `#0C1410`, outline `#CBD7CF`, all from tokens (asserted). Time Nunito 900, units Nunito 800, stats Figtree 600.
+- **Nothing clipped.** Content stays inside the 250 to 1620 px safe area; a 1 h 13 min walk in miles shrinks to fit.
+- **Route.** Trimmed, then fitted to its own bounding box, centred, aspect kept; the open ends are deliberate.
+- **Known limit.** On a very pale photo the white text relies on the shadow and gradient, and the stats-hero puts the time mid-card.
 
 ## Tests
 
-- `renderCard.test.ts` (Vitest, recording canvas): formatting, route fitting, the exact set of strings drawn, no coordinates or place names, images only for the user photo, no network or tile code in the source.
-- `ShareComposer.test.tsx`: arrows, swipes, chips, photo picker, decode failure, refused path, save.
-- `e2e/share-render.spec.ts`: golden PNG comparison of the 6 cards and the sticker (per-channel tolerance 32, up to 1% of pixels may differ; run on all 4 projects), a `fillText`/`drawImage` spy in a real canvas, **zero network requests while rendering**, fonts, tokens.
-- `e2e/share.spec.ts`: composer behaviour, download of a 1080 x 1920 PNG, refused path, axe (WCAG 2.2 AA).
-- Update goldens on purpose: `UPDATE_GOLDENS=1 pnpm test:e2e share-render --project=desktop-light`.
+- `renderCard.test.ts`, `ShareComposer.test.tsx` (Vitest): formatting, route fit and trim, what is drawn, fonts timing out, composer behaviour.
+- `e2e/share-render.spec.ts`: goldens (desktop-light), allowed fields and images, transparent sticker, zero network requests while rendering, fonts, tokens, EXIF orientation.
+- `e2e/share.spec.ts`: composer behaviour, download of a 1080 x 1920 PNG, refused and cancelled picker, axe (WCAG 2.2 AA).
+- Update goldens: run the "Update share goldens" Action and commit its artifact (or `UPDATE_GOLDENS=1 pnpm test:e2e share-render --project=desktop-light` for a local look).
 
 ## Bundle
 
-Shell (`index` chunk) gzip: **96.18 kB**, unchanged: nothing in the shell imports the share code. With dev pages as lazy chunks the renderer is its own chunk, `renderCard`: 9.16 kB raw, **3.87 kB gzip**; `ShareDev` (composer included) 3.49 kB gzip. The composer loads the renderer with `import('./renderCard')`.
+The shell is unchanged: nothing in it imports the share code. The renderer is its own lazy chunk, loaded by `import('./renderCard')` the first time the composer draws.
