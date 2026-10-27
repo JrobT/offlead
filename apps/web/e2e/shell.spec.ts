@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { devStrings } from '../src/app/dev/devStrings';
 import { strings } from '../src/strings';
 import { evidence } from './evidence';
 
@@ -15,6 +16,7 @@ const expected = {
     primary: '#14532D',
     soft: '#E3F0E6',
     accent: '#B0245F',
+    subtle: '#DCE5DD',
   },
   dark: {
     bg: '#0C1410',
@@ -23,6 +25,7 @@ const expected = {
     primary: '#86DCA8',
     soft: '#173524',
     accent: '#FF7FB0',
+    subtle: '#283930',
   },
 } as const;
 
@@ -100,6 +103,13 @@ test.describe('tabs and navigation', () => {
     ).toBeVisible();
     await expect(page.getByTestId('teemo-slot')).toHaveText('Teemo');
     await ready(page);
+    // The slot has a 1px border-subtle outline so it reads on `bg` in light.
+    const slot = await page.getByTestId('teemo-slot').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { width: cs.borderTopWidth, style: cs.borderTopStyle, colour: cs.borderTopColor };
+    });
+    expect(slot).toMatchObject({ width: '1px', style: 'solid' });
+    expect(parseRgb(slot.colour)).toEqual(rgb(expected[scheme(testInfo)].subtle));
     await evidence(page, testInfo, 'walk');
 
     await tab(page, 'Stats').click();
@@ -135,12 +145,21 @@ test.describe('tabs and navigation', () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test('browser back steps through history; deep links work', async ({ page }) => {
+  test('tab switches replace history; Settings is a push; deep links work', async ({ page }) => {
     await page.goto('/');
+    const length = () => page.evaluate(() => window.history.length);
+    const idx = () => page.evaluate(() => (window.history.state as { idx?: number })?.idx ?? 0);
+    const start = await length();
     await tab(page, 'Stats').click();
     await tab(page, 'Walks').click();
-    await page.goBack();
-    await expect(page).toHaveURL(/\/stats$/);
+    await tab(page, 'Walk').click();
+    // Back would not have to step through every tab visited.
+    expect(await length()).toBe(start);
+    expect(await idx()).toBe(0);
+
+    await page.getByRole('link', { name: strings.nav.settings }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    expect(await length()).toBe(start + 1);
     await page.goBack();
     await expect(page).toHaveURL(/\/$/);
 
@@ -151,6 +170,21 @@ test.describe('tabs and navigation', () => {
     await page.goto('/settings');
     await page.getByRole('button', { name: strings.nav.back }).click();
     await expect(page).toHaveURL(/\/$/);
+  });
+
+  test('focus moves to the new screen heading after a route change', async ({ page }) => {
+    await page.goto('/');
+    const focused = () => page.evaluate(() => document.activeElement?.tagName ?? '');
+    await tab(page, 'Stats').click();
+    await expect(page.getByRole('heading', { level: 1, name: strings.stats.title })).toBeFocused();
+    expect(await focused()).toBe('H1');
+    await tab(page, 'Walks').click();
+    await expect(page.getByRole('heading', { level: 1, name: strings.walks.title })).toBeFocused();
+    await tab(page, 'Walk').click();
+    await page.getByRole('link', { name: strings.nav.settings }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: strings.settings.title }),
+    ).toBeFocused();
   });
 
   test('unknown URLs say so and lead home', async ({ page }) => {
@@ -326,6 +360,13 @@ test.describe('theme', () => {
     if (pick === 'dark') expect(luminance(bg)).toBeLessThan(0.1);
     else expect(luminance(bg)).toBeGreaterThan(0.9);
     await page.waitForTimeout(350); // let the segmented thumb finish sliding
+    // The browser's theme-color follows the forced theme, not just the system's.
+    const metaColours = await page.evaluate(() =>
+      [...document.querySelectorAll('meta[name="theme-color"]')].map((m) =>
+        (m as HTMLMetaElement).content.toLowerCase(),
+      ),
+    );
+    expect(metaColours).toEqual([expected[pick].bg.toLowerCase(), expected[pick].bg.toLowerCase()]);
     await evidence(page, testInfo, `settings-forced-${pick}`);
     await expect.poll(() => storedSettings(page)).toMatchObject({ theme: pick });
     expect((await storedSettings(page))?.installId).toBe(first?.installId);
@@ -408,7 +449,7 @@ test.describe('dev pages', () => {
   }, testInfo) => {
     await page.goto('/dev');
     await expect(
-      page.getByRole('heading', { level: 1, name: strings.dev.indexTitle }),
+      page.getByRole('heading', { level: 1, name: devStrings.indexTitle }),
     ).toBeVisible();
     await expect(page.getByRole('link', { name: /\/dev\/ui/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /\/dev\/record/ })).toBeVisible();
@@ -424,8 +465,8 @@ test.describe('dev pages', () => {
 
   test('an unknown dev page says so', async ({ page }) => {
     await page.goto('/dev/nope');
-    await expect(page.getByRole('heading', { name: strings.dev.unknownTitle })).toBeVisible();
-    await page.getByRole('link', { name: strings.dev.indexTitle }).click();
+    await expect(page.getByRole('heading', { name: devStrings.unknownTitle })).toBeVisible();
+    await page.getByRole('link', { name: devStrings.indexTitle }).click();
     await expect(page).toHaveURL(/\/dev$/);
   });
 });
@@ -502,6 +543,20 @@ test.describe('accessibility', () => {
         expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
         expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(vh + 1);
       }
+      // The label keeps clear of the pill's edge (padding in rem grows with the text).
+      const clearance = await page.evaluate(() => {
+        const pill = document.querySelector('[data-testid="tab-pill"][data-active="true"]');
+        const label = pill?.querySelector('span');
+        const icon = pill?.querySelector('svg');
+        if (!pill || !label || !icon) return null;
+        const p = pill.getBoundingClientRect();
+        const l = label.getBoundingClientRect();
+        const i = icon.getBoundingClientRect();
+        return { top: i.top - p.top, bottom: p.bottom - l.bottom, gap: l.top - i.bottom };
+      });
+      expect(clearance?.top ?? 0).toBeGreaterThanOrEqual(4);
+      expect(clearance?.bottom ?? 0).toBeGreaterThanOrEqual(4);
+      expect(clearance?.gap ?? 0).toBeGreaterThan(0);
       await evidence(page, testInfo, `${name}-200pct`);
     }
     await page.goto('/settings');
@@ -511,6 +566,51 @@ test.describe('accessibility', () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(scroll).toBeLessThanOrEqual(1);
+    // Every segment label sits inside its slice of the track with room to spare,
+    // and the selected label sits inside the thumb.
+    const fit = await page.evaluate(() => {
+      const thumb = document
+        .querySelector('[data-testid="segment-thumb"]')
+        ?.getBoundingClientRect();
+      const labels = [...document.querySelectorAll('[role="radiogroup"] label')].map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const text = range.getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return {
+          name: el.textContent,
+          left: text.left - box.left,
+          right: box.right - text.right,
+          top: text.top - box.top,
+          bottom: box.bottom - text.bottom,
+          height: box.height,
+        };
+      });
+      const selected = document.querySelector('[role="radiogroup"] label[data-selected]');
+      const range = document.createRange();
+      if (selected) range.selectNodeContents(selected);
+      const sel = range.getBoundingClientRect();
+      return {
+        labels,
+        inThumb: thumb
+          ? {
+              left: sel.left - thumb.left,
+              right: thumb.right - sel.right,
+              top: sel.top - thumb.top,
+              bottom: thumb.bottom - sel.bottom,
+            }
+          : null,
+      };
+    });
+    for (const l of fit.labels) {
+      expect(l.left, `${l.name} left`).toBeGreaterThanOrEqual(6);
+      expect(l.right, `${l.name} right`).toBeGreaterThanOrEqual(6);
+      expect(l.top, `${l.name} top`).toBeGreaterThanOrEqual(4);
+      expect(l.bottom, `${l.name} bottom`).toBeGreaterThanOrEqual(4);
+      expect(l.height, `${l.name} height`).toBeGreaterThanOrEqual(44 * 2 - 1);
+    }
+    expect(fit.inThumb).not.toBeNull();
+    for (const edge of Object.values(fit.inThumb ?? {})) expect(edge).toBeGreaterThanOrEqual(4);
     await evidence(page, testInfo, 'settings-200pct');
   });
 });

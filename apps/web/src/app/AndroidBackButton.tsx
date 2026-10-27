@@ -24,7 +24,7 @@ export function AndroidBackButton() {
       const handle = await App.addListener('backButton', () => {
         const { navigate: go, pathname: here } = latest.current;
         const action = backAction(here, currentHistoryIndex());
-        if (action === 'exit') void App.exitApp();
+        if (action === 'minimize') void App.minimizeApp();
         else if (action === 'back') go(-1);
         else go('/', { replace: true });
       });

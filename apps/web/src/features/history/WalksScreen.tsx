@@ -15,7 +15,11 @@ export function WalksScreen() {
         className="mt-space-6"
         title={strings.walks.emptyTitle}
         body={strings.walks.emptyBody}
-        action={<Button onPress={() => navigate('/')}>{strings.walks.emptyAction}</Button>}
+        action={
+          <Button onPress={() => navigate('/', { replace: true })}>
+            {strings.walks.emptyAction}
+          </Button>
+        }
       />
     </Screen>
   );

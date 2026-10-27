@@ -21,8 +21,9 @@ export function SettingsScreen() {
   const [theme, setTheme] = useTheme();
   const goBack = useGoBack();
   return (
-    <div className="min-h-dvh bg-bg text-text">
-      <main>
+    <div className="flex h-dvh flex-col bg-bg text-text">
+      <div aria-hidden="true" className="h-[var(--ol-inset-top)] shrink-0" />
+      <main className="min-h-0 flex-1 overflow-y-auto">
         <Screen>
           <div className="flex min-h-touch items-center">
             <button

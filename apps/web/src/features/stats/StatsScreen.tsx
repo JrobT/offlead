@@ -15,7 +15,11 @@ export function StatsScreen() {
         className="mt-space-6"
         title={strings.stats.emptyTitle}
         body={strings.stats.emptyBody}
-        action={<Button onPress={() => navigate('/')}>{strings.stats.emptyAction}</Button>}
+        action={
+          <Button onPress={() => navigate('/', { replace: true })}>
+            {strings.stats.emptyAction}
+          </Button>
+        }
       />
     </Screen>
   );

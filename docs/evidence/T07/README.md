@@ -1,7 +1,7 @@
 # T07: App shell, navigation and local database
 
-Run: `EVIDENCE_TASK=T07 PORT=5174 pnpm test:e2e` gave **140 passed of 140**
-(`playwright test --list` also says 140: 35 tests x 4 projects).
+Run: `EVIDENCE_TASK=T07 PORT=5174 pnpm test:e2e` gave **144 passed of 144**
+(`playwright test --list` also says 144: 36 tests x 4 projects).
 Screenshots are named `<name>--<project>.png`, where the project is
 `mobile-light`, `mobile-dark`, `mobile-reduced-motion` or `desktop-light`.
 
@@ -9,53 +9,66 @@ Screenshots are named `<name>--<project>.png`, where the project is
 
 | File | What it shows | What I fixed after reviewing it |
 | --- | --- | --- |
-| `walk--*.png` | Walk (home): Settings gear top right, the "Teemo" placeholder slot (120 px), the DESIGN.md greeting, the tab bar with Walk active. | Nothing. |
-| `walks--*.png` | Walks tab: empty state with Teemo slot, subtitle "Your walks will live here.", body line, "Find a walk" button, Walks active. Dark is genuinely dark (`#0C1410`, mint pill). | Nothing. |
-| `stats--*.png` | Stats tab empty state, Stats active. On `desktop-light` the column is capped at 560 px and the bar centres its items. | Nothing. |
-| `settings--*.png` | Settings: Back control, h1, Theme segmented control (System / Light / Dark). No tab bar here by design. | Nothing. |
-| `settings-forced-dark--*.png`, `settings-forced-light--*.png` | Settings after forcing the theme opposite to the system's (dark on a light system, light on a dark one). | The first capture caught the segmented thumb mid-slide (it sat on "Light" while "Dark" was selected). The test now waits for the 200 ms slide before capturing. |
-| `stats-forced-dark--*.png`, `stats-forced-light--*.png` | The override still applies on another screen after a reload. | Nothing. |
-| `tabbar-walk-active--*.png`, `tabbar-walks-active--*.png`, `tabbar-stats-active--*.png` | Close-ups of the bar: filled icon, `primary` label on a `primary-soft` pill for the active tab; regular icon and `text-muted` for the others. Light and dark. | Replaced the `sheet` shadow I first gave the bar (DESIGN.md: "nothing else gets a shadow") with a 1 px `border-subtle` top line. |
-| `tabbar-keyboard-focus--*.png` | Keyboard focus on Walks: 2 px `accent` ring, 2 px offset, drawn on the pill. | Nothing. |
-| `walk-200pct--*.png`, `walks-200pct--*.png`, `stats-200pct--*.png`, `settings-200pct--*.png` | Root font size at 200%: no horizontal overflow, text wraps, the bar grows and every item stays at least 48 px tall and on screen. | At 200% the active pill touched the bottom edge of the screen because the bar had no vertical padding. The bar is now `min-h 64 px` with 8 px vertical padding (still 64 px at 100%). |
-| `dev-index--*.png` | `/dev`: lists `/dev/record` and `/dev/ui`, found from `src/dev/*.tsx`. | Nothing. |
-| `dev-ui--*.png`, `record-spike-recording--*.png` | The T6 gallery at `/dev/ui` and the T5 recording spike at `/dev/record` still load and work (the T5 and T6 e2e specs now use these URLs). | Nothing. |
+| `walk--*.png` | Walk (home): Settings gear, the "Teemo" placeholder slot (120 px) with a 1 px `border-subtle` outline, the DESIGN.md greeting, the tab bar with Walk active. | Round 2: the slot barely read in light (`surface` on `bg`); it now has the outline. |
+| `walks--*.png`, `stats--*.png` | The Walks and Stats empty states (Teemo slot, subtitle, body line, "Find a walk"), with the matching tab active. Dark is genuinely dark. On `desktop-light` the column is capped at 560 px. | Nothing. |
+| `settings--*.png` | Settings: Back control, h1, Theme control (Auto / Light / Dark). No tab bar here by design. | Round 2: "System" renamed "Auto" (see the 200% row). |
+| `settings-forced-dark--*.png`, `settings-forced-light--*.png`, `stats-forced-*--*.png` | The theme forced opposite to the system's, on Settings and (after a reload) on Stats. | Round 1: capture waits for the 200 ms thumb slide. |
+| `tabbar-walk-active--*.png`, `tabbar-walks-active--*.png`, `tabbar-stats-active--*.png` | Close-ups: filled icon and `primary` label on a `primary-soft` pill for the active tab; regular icon and `text-muted` for the others. | Round 1: the bar's shadow became a 1 px `border-subtle` line. |
+| `tabbar-keyboard-focus--*.png` | Keyboard focus on Walks: 2 px `accent` ring, 2 px offset, on the pill. | Nothing. |
+| `walk-200pct--*.png`, `walks-200pct--*.png`, `stats-200pct--*.png` | Root font size at 200%. The pill now has a rem gap between icon and label and at least 4 px of padding above and below, so the label no longer touches its edge. The test measures this. | Round 2: the bar's pill padding and gap are in rem. |
+| `settings-200pct--*.png` | The Theme control at 200%: every label has room inside its segment and the selected one inside the thumb (measured by the test). | Round 2: segments have a rem height and padding, labels wrap and centre, and "System" became "Auto" because a 99 px word can't fit a third of a 343 px track at that size; the first try broke it as "Syste/m". |
+| `dev-index--*.png`, `dev-ui--*.png`, `record-spike-recording--*.png` | `/dev` lists `/dev/record` and `/dev/ui`; the gallery and the spike still load. | Nothing. |
 
 ## Android (emulator `A15_like_API35`, cold boot with `-no-snapshot`, debug APK)
 
 Package `app.offlead`, launch activity `app.offlead.MainActivity` (from
-`aapt dump badging`). Install, launch and all checks happened in one emulator
-session.
+`aapt dump badging`). The emulator's WebView is 124 (older than 140), so this
+exercises the path where `env(safe-area-inset-*)` is 0. All captures come from
+one install-and-check session; I looked at each one.
 
 | File | What it shows |
 | --- | --- |
-| `android/walk.png` | Fresh launch: the app opens on Walk (not the old recording spike), under the status bar and above the gesture bar. |
-| `android/stats.png` | After tapping Stats. |
-| `android/back-to-walk.png` | After the back button from Stats: Walk again. |
-| `android/settings.png` | Settings opened from the gear. |
-| `android/settings-back-to-walk.png` | Back from Settings: Walk. |
-| `android/back-at-root-exits.png` | Back on Walk (the root tab): the app exits to the launcher (`dumpsys` confirmed the launcher was resumed). |
-| `android/nav-and-back.gif` | 10 fps, 360 px wide, 25 s: Walk, Stats, back, Settings. |
+| `android/light-walk.png`, `light-stats.png`, `light-back-to-walk.png`, `light-settings.png` | Light device: the page draws edge-to-edge. The status bar and gesture area show the app's own white, the status icons and the gesture pill are dark, the tab bar's background runs under the gesture area, and the gear sits below the clock (inset added as padding). |
+| `android/dark-walk.png`, `dark-stats.png`, `dark-settings.png` | Dark device, theme on Auto: the app follows the device live (`cmd uimode night yes`), the bars take the dark `bg` and the icons turn light. |
+| `android/forced-dark-on-light-settings.png`, `-walk.png`, `-stats.png` | Light device, Dark forced in Settings: the page and bars are dark and the icons light, although the device is light. |
+| `android/forced-light-on-dark-settings.png`, `-walk.png`, `-stats.png` | Dark device, Light forced: the page and bars are light and the icons dark. |
+| `android/back-from-stats-to-walk.png` | Back from Stats goes to Walk. |
+| `android/back-at-root-minimizes.png` | Back on Walk sends the app to the background: the launcher is on top. The app's process id was the same before and after (3704), so it was not closed. |
+| `android/relaunch-resumes-walk.png` | Relaunching: `am start -W` reported `LaunchState: HOT` (38 ms), the same process, and Walk is on screen. |
+| `android/back-minimize-resume.gif` | 10 fps, 360 px wide, 24 s: Walk, Stats, back, back at root (minimize), relaunch. |
 
-Nothing needed fixing on the device; the safe-area insets looked right
-(Capacitor 8 applies them as margins, so `env(safe-area-inset-*)` is 0 inside
-the WebView).
+What I found and fixed in this pass:
+
+- The first build showed an action bar titled "Offlead" over the app. Calling
+  `EdgeToEdge.enable` before `super.onCreate` made AppCompat build the window
+  with the launch theme. It now runs after `super.onCreate`.
+- The earlier grey strips were Capacitor padding the decor view (this WebView
+  is older than 140). Inset handling is now ours, the same on every WebView.
 
 ## Checks that are not screenshots
 
 - **No flash.** `shell.spec.ts` blocks `main.tsx` and reloads: the saved theme
-  is on `<html>` anyway, so only the inline script in `index.html` set it. It
-  also checks that "system" leaves no attribute.
+  is on `<html>` anyway, so only the inline script in `index.html` set it.
 - **Persistence.** The test reads the `settings` row straight out of
-  IndexedDB (defaults, then `theme`), keeps the same `installId` across
-  reloads, and clears the localStorage mirror to prove Dexie is the source of
-  truth.
-- **axe** (wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa): clean on Walk,
-  Walks, Stats, Settings, not-found and `/dev`, and again on every screen with
-  the opposite theme forced.
-- **Production build:** `dist/` has no dev-page chunks, and a `vite preview`
-  check showed `/dev`, `/dev/ui` and `/dev/record` all render the not-found
-  screen.
-- **Bundle:** the shell chunk is 140.8 KB gzip (budget 150 KB). Dexie (31.4 KB
-  gzip) is a separate chunk imported right after the first render, so the whole
-  JS payload is about 172 KB; see the deviations in the report.
+  IndexedDB, keeps the same `installId` across reloads, and clears the
+  localStorage mirror to prove Dexie is the source of truth. The forced theme
+  also lands in both `theme-color` metas.
+- **Failed loads.** `settings.test.tsx`: a Dexie that throws gives status
+  `error` with in-memory defaults (stable `installId`), logs only the error
+  name, and the next `initSettings()` retries and recovers. A failed save
+  still applies the theme.
+- **Two connections.** Two `OffleadDB` instances starting together create one
+  row and one `installId`.
+- **Back button.** `back.test.tsx` checks `minimizeApp` is used and
+  `exitApp` never is. `shell.spec.ts` checks tab switches replace history
+  (history length unchanged), Settings pushes, and focus lands on the new h1.
+- **Dev pages out of production.** `production-build.test.ts` builds the app
+  for real and greps every emitted file for dev-page text; a second build with
+  `VITE_DEV_PAGES=true` proves the markers would be found. It caught a leak on
+  its first run (the dev copy was in `strings.ts`; it moved to
+  `src/app/dev/devStrings.ts`).
+- **axe** (wcag2a to wcag22aa): clean on Walk, Walks, Stats, Settings,
+  not-found and `/dev`, and on every screen in the forced opposite theme.
+- **Bundle:** shell chunk 141.3 KB gzip (budget 150 KB). Dexie (31.4 KB gzip)
+  is a separate chunk imported right after first render; total JS is about
+  173 KB.

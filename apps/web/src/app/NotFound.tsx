@@ -10,8 +10,10 @@ export function NotFound() {
   const navigate = useNavigate();
   return (
     <main className="min-h-dvh bg-bg text-text">
-      <Screen className="pt-space-6">
+      <Screen insetTop>
         <EmptyState
+          as="h1"
+          className="mt-space-5"
           title={strings.notFound.title}
           body={strings.notFound.body}
           action={
