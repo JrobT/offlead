@@ -188,7 +188,7 @@ describe('reduced motion', () => {
   it('main.tsx wraps the whole app in MotionConfig reducedMotion="user"', () => {
     const main = readFileSync(path.resolve(import.meta.dirname, '../main.tsx'), 'utf8');
     expect(main).toMatch(/<MotionConfig reducedMotion="user">/);
-    expect(main.indexOf('<MotionConfig')).toBeLessThan(main.indexOf('<Screen'));
+    expect(main.indexOf('<MotionConfig')).toBeLessThan(main.indexOf('<App'));
   });
 
   it('components switch their transitions off under prefers-reduced-motion', () => {
