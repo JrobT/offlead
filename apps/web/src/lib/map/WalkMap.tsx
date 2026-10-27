@@ -5,12 +5,17 @@ import { addProtocol, Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 // worker is no longer next to the library, so hand MapLibre its URL explicitly.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import './walkmap.css';
+import { useReducedMotionConfig } from 'motion/react';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import {
+  allowedHosts,
   BasemapFailover,
   fallbackStyle,
+  isRequestAllowed,
   primaryStyle,
   PRIMARY_SOURCE_ID,
+  statusAfterTile,
   type BasemapStatus,
   type MapFallback,
 } from './basemap';
@@ -22,7 +27,8 @@ import {
   type CameraOptions,
 } from './helpers';
 import { lineBounds, toLine, type Bounds, type LineInput } from './lines';
-import { prefersReducedMotion } from './motion';
+import type { Position } from '@offlead/core';
+import { prefersReducedMotion, resolveReducedMotion } from './motion';
 import { RouteController, type SetRouteOptions } from './routeLayer';
 import { readRouteTokens, resolveTheme, watchTheme, type ResolvedTheme } from './tokens';
 
@@ -40,8 +46,10 @@ export interface WalkMapHandle {
   /** Flies to the bounds, or to the current route when none are given. */
   flyToLoop(bounds?: Bounds, options?: CameraOptions): void;
   fitLine(line: LineInput, options?: CameraOptions): void;
-  /** 0–1: shows the walked part over the planned loop; null hides it. */
+  /** 0–1: the walked part in full colour over the remaining loop (thin and pale); null hides it. */
   setWalked(fraction: number | null): void;
+  /** The walker's position dot (12 px `route`, 2.5 px casing), or null to remove it. */
+  setPosition(position: Position | null): void;
   /** The recorded track (history), drawn in `primary`. */
   setTrack(track: LineInput | null): void;
 }
@@ -55,8 +63,13 @@ export interface WalkMapProps {
   animateRoute?: boolean;
   /** Frame the route when it changes (default). */
   fit?: boolean;
-  /** 0–1: the walked part of the loop (the planned loop dims to 70 %). */
+  /**
+   * 0–1: the walked part of the loop. While it is set the remaining loop is `route` at
+   * 45 % and 3 px, and the walked part is full `route` at 5 px (DESIGN.md §1).
+   */
   walked?: number | null;
+  /** The walker's position: a 12 px `route` dot with a 2.5 px `route-casing`. */
+  position?: Position | null;
   /** A recorded track, for history screens. */
   track?: LineInput | null;
   /** Where to look until there is a route. */
@@ -70,7 +83,9 @@ export interface WalkMapProps {
    * Off in the app (it costs a little GPU time); the dev page turns it on with ?capture=1.
    */
   preserveDrawingBuffer?: boolean;
-  /** Overrides `prefers-reduced-motion` (tests and the dev page). */
+  /** Extra hosts the map may request from, besides OpenFreeMap and the fallback's. */
+  allowedHosts?: string[];
+  /** Overrides `prefers-reduced-motion` and the app's MotionConfig (tests and the dev page). */
   reducedMotion?: boolean;
   /** Extra credit line, e.g. "Contains OS data © Crown copyright and database right" in GB. */
   extraAttribution?: string;
@@ -85,12 +100,14 @@ export default function WalkMap({
   animateRoute = true,
   fit = true,
   walked = null,
+  position = null,
   track = null,
   initialView = DEFAULT_VIEW,
   padding = DEFAULT_PADDING,
   fallback = null,
   preserveDrawingBuffer = false,
   reducedMotion,
+  allowedHosts: extraHosts,
   extraAttribution,
   onBasemapStatus,
   'aria-label': ariaLabel = 'Map',
@@ -105,16 +122,50 @@ export default function WalkMap({
   const [loaded, setLoaded] = useState(false);
 
   // The latest props, read by effects that must not re-run when they change.
-  const live = useRef({ fallback, reducedMotion, padding, fit, animateRoute, onBasemapStatus });
+  const motionConfigReduced = useReducedMotionConfig();
+  const live = useRef({
+    fallback,
+    reducedMotion,
+    motionConfigReduced,
+    padding,
+    fit,
+    animateRoute,
+    onBasemapStatus,
+    extraHosts,
+  });
   useEffect(() => {
-    live.current = { fallback, reducedMotion, padding, fit, animateRoute, onBasemapStatus };
+    live.current = {
+      fallback,
+      reducedMotion,
+      motionConfigReduced,
+      padding,
+      fit,
+      animateRoute,
+      onBasemapStatus,
+      extraHosts,
+    };
   });
   const statusRef = useRef<BasemapStatus>('loading');
   const themeRef = useRef(theme);
   const hadRoute = useRef(false);
-  const initial = useRef({ initialView, route, walked, track, capture: preserveDrawingBuffer });
+  const firstRender = useRef(true);
+  const initial = useRef({
+    initialView,
+    route,
+    walked,
+    position,
+    track,
+    capture: preserveDrawingBuffer,
+    ariaLabel,
+  });
 
-  const isReduced = () => live.current.reducedMotion ?? prefersReducedMotion();
+  // The prop wins, then the app's MotionConfig (`reducedMotion="user"` follows the system), then the system.
+  const isReduced = () =>
+    resolveReducedMotion(
+      live.current.reducedMotion,
+      live.current.motionConfigReduced,
+      prefersReducedMotion(),
+    );
 
   function changeStatus(next: BasemapStatus) {
     if (statusRef.current === next) return;
@@ -139,6 +190,15 @@ export default function WalkMap({
       center: initial.current.initialView.center,
       zoom: initial.current.initialView.zoom,
       attributionControl: false,
+      // The canvas is the map's one landmark: its name comes from MapLibre's locale.
+      locale: { 'Map.Title': initial.current.ariaLabel },
+      // Only OpenFreeMap, the configured fallback and any hosts the caller adds.
+      transformRequest: (url) => {
+        const hosts = allowedHosts(live.current.fallback, live.current.extraHosts);
+        if (isRequestAllowed(url, hosts)) return { url };
+        console.warn(`[map] blocked a request to a host that is not allowed: ${url}`);
+        return { url: 'data:,' };
+      },
       // A walking map stays north-up and flat: no rotate or tilt gestures.
       dragRotate: false,
       pitchWithRotate: false,
@@ -151,6 +211,7 @@ export default function WalkMap({
       fadeDuration: isReduced() ? 0 : 300,
     });
     map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
     mapRef.current = map;
 
     const controller = new RouteController(map, {
@@ -172,7 +233,15 @@ export default function WalkMap({
         }
         console.warn(`[map] basemap failed (${reason}); switching to the fallback`);
         void (async () => {
-          if (live.current.fallback?.pmtilesUrl) await registerPmtilesProtocol();
+          if (live.current.fallback?.pmtilesUrl) {
+            try {
+              await registerPmtilesProtocol();
+            } catch (error) {
+              console.warn('[map] could not load the PMTiles reader', error);
+              changeStatus('failed');
+              return;
+            }
+          }
           if (mapRef.current !== map) return;
           changeStatus('fallback');
           setAttribution(fb.attribution);
@@ -180,16 +249,26 @@ export default function WalkMap({
         })();
       },
     });
-    failover.start();
     map.on('error', (e) =>
       failover.recordError(e as unknown as Parameters<typeof failover.recordError>[0]),
     );
+    // The no-tile clock starts when the source first starts loading, not at creation.
+    map.on('dataloading', (e) => {
+      if ('sourceId' in e && e.sourceId === PRIMARY_SOURCE_ID) failover.recordLoading();
+    });
     map.on('sourcedata', (e) => {
       if (e.sourceId === PRIMARY_SOURCE_ID && 'tile' in e && e.tile) {
+        // A tile after a "failed" (nowhere to fall back to) means it has recovered.
+        if (statusRef.current === 'failed') failover.reset();
         failover.recordSuccess();
-        if (statusRef.current === 'loading') changeStatus('primary');
+        changeStatus(statusAfterTile(statusRef.current));
       }
     });
+    // A hidden page loads no tiles, and an offline device can't: neither is an outage.
+    const onVisibility = () => (document.hidden ? failover.pause() : failover.resume());
+    const onOnline = () => failover.resume();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
     map.once('load', () => setLoaded(true));
 
     // Theme: follow the app's resolved theme (data-theme, else the system).
@@ -208,6 +287,7 @@ export default function WalkMap({
     const start = initial.current;
     if (start.track) controller.setTrack(toLine(start.track));
     if (start.walked !== null) controller.setWalked(start.walked);
+    if (start.position) controller.setPosition(start.position);
     if (start.route) {
       const line = toLine(start.route);
       const bounds = lineBounds(line);
@@ -217,6 +297,11 @@ export default function WalkMap({
     }
 
     return () => {
+      // StrictMode runs this effect twice; the props effects below must skip the second
+      // pass too, because this one has already applied the initial state.
+      firstRender.current = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
       stopWatching();
       failover.dispose();
       controller.dispose();
@@ -228,7 +313,6 @@ export default function WalkMap({
   }, []);
 
   // -- keep the map in step with the props -----------------------------------
-  const firstRender = useRef(true);
   useEffect(() => {
     if (firstRender.current) return; // the mount effect handled the initial route
     const map = mapRef.current;
@@ -254,6 +338,16 @@ export default function WalkMap({
     if (firstRender.current) return;
     controllerRef.current?.setWalked(walked);
   }, [walked]);
+
+  useEffect(() => {
+    // The name is set at creation (locale); keep it current if the prop changes.
+    mapRef.current?.getCanvas?.().setAttribute('aria-label', ariaLabel);
+  }, [ariaLabel]);
+
+  useEffect(() => {
+    if (firstRender.current) return;
+    controllerRef.current?.setPosition(position);
+  }, [position]);
 
   useEffect(() => {
     if (firstRender.current) return;
@@ -289,6 +383,9 @@ export default function WalkMap({
       setWalked(fraction) {
         controllerRef.current?.setWalked(fraction);
       },
+      setPosition(next) {
+        controllerRef.current?.setPosition(next);
+      },
       setTrack(next) {
         controllerRef.current?.setTrack(next ? toLine(next) : null);
       },
@@ -307,12 +404,7 @@ export default function WalkMap({
     >
       {/* Inline style: maplibre-gl.css (unlayered) outranks Tailwind's layered utilities and
           would make this position: relative with no height, so the canvas would be clipped. */}
-      <div
-        ref={container}
-        style={{ position: 'absolute', inset: 0 }}
-        role="region"
-        aria-label={ariaLabel}
-      />
+      <div ref={container} style={{ position: 'absolute', inset: 0 }} />
       <Credits attribution={attribution} extra={extraAttribution} />
     </div>
   );
@@ -326,10 +418,16 @@ let pmtilesRegistered: Promise<void> | null = null;
 
 /** Registers the `pmtiles://` protocol, loading the library only when a fallback needs it. */
 function registerPmtilesProtocol(): Promise<void> {
-  pmtilesRegistered ??= import('pmtiles').then(({ Protocol }) => {
-    const protocol = new Protocol();
-    addProtocol('pmtiles', protocol.tile);
-  });
+  pmtilesRegistered ??= import('pmtiles')
+    .then(({ Protocol }) => {
+      const protocol = new Protocol();
+      addProtocol('pmtiles', protocol.tile);
+    })
+    .catch((error: unknown) => {
+      // Don't cache the failure: a later outage (or a retry) can try the import again.
+      pmtilesRegistered = null;
+      throw error;
+    });
   return pmtilesRegistered;
 }
 

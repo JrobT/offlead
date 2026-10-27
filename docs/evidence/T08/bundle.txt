@@ -1,20 +1,33 @@
-T08 bundle report (vite build, gzip sizes from the build output)
+T08 bundle report (vite build, gzip sizes from the build output; re-measured after the review fixes)
 
-Committed state (nothing imports the map yet):
-  dist/assets/index-DU5dnZIp.js      314.70 kB | gzip 96.18 kB   <- app shell JS
-  dist/assets/index-DU5dnZIp.css      29.66 kB | gzip  6.56 kB   <- app shell CSS
-  budget: shell <= 150 kB gzip. Shell = 102.7 kB gzip (JS + CSS). Unchanged by T8: no module
-  reachable from main.tsx imports src/lib/map.
+Committed state (nothing reachable from main.tsx imports the map):
+  dist/assets/index-*.js    314.70 kB | gzip 96.18 kB   <- app shell JS (identical to before T8)
+  dist/assets/index-*.css    30.25 kB | gzip  6.68 kB   <- app shell CSS (+0.12 kB gzip: Tailwind scans
+                                                          the map's class names)
+  budget: shell <= 150 kB gzip. Shell = 102.9 kB gzip (JS + CSS).
 
-With the /dev/map hook in main.tsx (docs/evidence/T08/main-hook.patch applied), the map is
-its own set of lazy chunks, none of them in the shell:
-  dist/assets/WalkMap-*.js            1,094.11 kB | gzip 290.43 kB   <- MapLibre + WalkMap
-  dist/assets/WalkMap-*.css              71.33 kB | gzip  10.25 kB
+With the local /dev/map shim in main.tsx (not committed) the map is its own set of lazy chunks,
+none of them in the shell:
+  dist/assets/WalkMap-*.js            1,096.77 kB | gzip 291.39 kB   <- MapLibre + WalkMap
+  dist/assets/WalkMap-*.css              71.42 kB | gzip  10.29 kB
   dist/assets/maplibre-gl-worker-*.mjs  518.80 kB (the MapLibre worker, a separate asset)
   dist/assets/esm-*.js                   18.72 kB | gzip   7.34 kB   <- pmtiles, loaded only on a fallback
-  dist/assets/MapDev-*.js                15.07 kB | gzip   5.60 kB   <- the dev page
-  dist/assets/index-*.js              319.35 kB | gzip 97.78 kB   <- shell with the hook (+1.6 kB:
-                                       the @offlead/core geometry code (turf) became shared with the lazy chunks)
+  dist/assets/Map-*.js                   17.87 kB | gzip   6.46 kB   <- the dev page (src/dev/Map.tsx)
+  dist/assets/index-*.js              319.35 kB | gzip 97.78 kB   <- shell with the shim (+1.6 kB:
+                                       the @offlead/core geometry code (turf) becomes shared with the lazy chunks)
 
 The map costs nothing until a screen renders <WalkMap>. When it does, the first view downloads
 about 300 kB gzip of JS and 10 kB of CSS, plus the 519 kB worker (compressed by the server).
+The error boundary and lazy wrapper (src/lib/map/index.tsx) are in the shell but are a few hundred
+bytes and import no UI kit.
+
+Frame times (e2e/map-bench.spec.ts: headless Chromium, software GL, Chrome DevTools 6x CPU
+throttling; compare the two runs, don't read the absolute numbers as a phone's)
+                                   before (step gradient)     after (interpolate gradient)
+  route draw, median frame          50 / 66.6 / 50 ms          33.4 / 33.4 / 33.4 ms   (3 runs)
+  route draw, 95th percentile       50 / 83 / 67 ms            50 / 67 / 50 ms
+  route draw, frames over 50 ms     10% / 55% / 7%             16% / 9% / 12%
+  setPaintProperty calls per draw   about 113                  about 67  (2 per frame, not 4)
+  JS time in setPaintProperty       0.53 ms per frame          0.56 ms per frame
+  pan (1.5 s panBy), median frame   33 ms                      33 ms
+Raw numbers: bench-before.json, bench-after.json. The real A15 measurement is at the checkpoint.

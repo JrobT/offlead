@@ -9,6 +9,7 @@ import {
   PRIMARY_SOURCE_ID,
   primaryStyle,
 } from './basemap';
+import { buildStyles } from '../../../scripts/map-styles/fork-style.mjs';
 import styleDark from './style-dark.json';
 import styleLight from './style-light.json';
 
@@ -32,15 +33,45 @@ function designMapTokens(): Record<string, { light: string; dark: string }> {
 const tokens = designMapTokens();
 const styles = { light: styleLight, dark: styleDark } as const;
 
-/** Every colour string used by paint properties, anywhere in a style. */
-function paintColours(style: unknown): string[] {
+const CSS_COLOUR_NAMES = new Set(
+  (
+    'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown ' +
+    'burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan ' +
+    'darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid ' +
+    'darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet ' +
+    'deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ' +
+    'ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki ' +
+    'lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow ' +
+    'lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray ' +
+    'lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine ' +
+    'mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise ' +
+    'mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab ' +
+    'orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru ' +
+    'pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown ' +
+    'seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan ' +
+    'teal thistle tomato transparent turquoise violet wheat white whitesmoke yellow yellowgreen'
+  ).split(' '),
+);
+const COLOUR_FUNCTION = /^(#|rgb|hsl|hwb|lab|lch|oklab|oklch|color\()/i;
+
+/** Whether a string in a style is a colour: hex, a colour function, or a CSS colour name. */
+export function looksLikeColour(value: string): boolean {
+  return COLOUR_FUNCTION.test(value) || CSS_COLOUR_NAMES.has(value.toLowerCase());
+}
+
+/**
+ * Every colour used by paint properties, anywhere in a style: values of `*-color`
+ * keys, and strings inside expressions that are colours (hex, functions, or names
+ * such as "red" or "transparent").
+ */
+export function paintColours(style: unknown): string[] {
   const found: string[] = [];
-  const walk = (value: unknown, key = ''): void => {
-    if (typeof value === 'string' && /color$/.test(key)) found.push(value);
+  const walk = (value: unknown, key = '', inExpression = false): void => {
+    // A plain `*-color` value is a colour whatever it says; in an expression only colour-like strings are.
+    if (typeof value === 'string' && /color$/.test(key) && !inExpression) found.push(value);
     else if (Array.isArray(value)) {
-      // Expressions can hold colours as bare strings, e.g. ['interpolate', ..., 'red'].
       value.forEach((v) =>
-        typeof v === 'string' && /^(#|rgb|hsl)/.test(v) ? found.push(v) : walk(v, key),
+        typeof v === 'string' && looksLikeColour(v) ? found.push(v) : walk(v, key, true),
       );
     } else if (value && typeof value === 'object') {
       Object.entries(value).forEach(([k, v]) => walk(v, k));
@@ -49,6 +80,38 @@ function paintColours(style: unknown): string[] {
   walk(style);
   return found;
 }
+
+describe('paintColours (the checker itself)', () => {
+  it('finds hex, functions and colour names, in values and in expressions', () => {
+    const style = {
+      layers: [
+        { paint: { 'line-color': 'red' } },
+        { paint: { 'fill-color': ['interpolate', ['linear'], ['zoom'], 5, 'tomato', 9, '#fff'] } },
+        { paint: { 'line-color': ['step', ['zoom'], 'hsl(0, 0%, 50%)', 8, 'rebeccapurple'] } },
+        { paint: { 'circle-color': ['match', ['get', 'class'], 'park', 'Green', 'transparent'] } },
+      ],
+    };
+    expect(paintColours(style)).toEqual([
+      'red',
+      'tomato',
+      '#fff',
+      'hsl(0, 0%, 50%)',
+      'rebeccapurple',
+      'Green',
+      'transparent',
+    ]);
+  });
+
+  it('does not mistake expression words for colours', () => {
+    const style = {
+      layers: [
+        { paint: { 'line-width': ['interpolate', ['exponential', 1.4], ['zoom'], 4, 2, 6, 1.3] } },
+        { filter: ['match', ['get', 'class'], ['park', 'wood'], true, false] },
+      ],
+    };
+    expect(paintColours(style)).toEqual([]);
+  });
+});
 
 describe('DESIGN.md map tokens', () => {
   it('are all found in DESIGN.md (the parser works)', () => {
@@ -210,5 +273,17 @@ describe('primaryStyle and fallbackStyle', () => {
     expect(fallbackStyle('dark', { styleUrl: 'https://maps.example/{theme}.json' })?.style).toBe(
       'https://maps.example/dark.json',
     );
+  });
+});
+
+describe('the style files come from the fork script', () => {
+  it('equal fork-style.mjs run on the committed Positron snapshot', () => {
+    const base = JSON.parse(
+      readFileSync(path.join(repoRoot, 'apps/web/scripts/map-styles/positron.json'), 'utf8'),
+    );
+    const built = buildStyles(base);
+    // If this fails: node scripts/map-styles/fork-style.mjs && pnpm exec prettier --write src/lib/map
+    expect(built.light).toEqual(styleLight);
+    expect(built.dark).toEqual(styleDark);
   });
 });

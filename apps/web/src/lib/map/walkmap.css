@@ -1,0 +1,9 @@
+/*
+ * The map canvas is focusable (arrow keys pan, +/- zoom), so it needs the DESIGN.md
+ * focus ring: 2px accent. The offset is negative because the canvas fills its box and
+ * an outside ring would be clipped by the container's overflow.
+ */
+.maplibregl-canvas:focus-visible {
+  outline: 2px solid var(--ol-accent);
+  outline-offset: -2px;
+}

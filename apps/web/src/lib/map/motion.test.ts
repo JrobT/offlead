@@ -4,6 +4,7 @@ import {
   easeInOut,
   FLY_DURATION_MS,
   prefersReducedMotion,
+  resolveReducedMotion,
   routeDrawDuration,
 } from './motion';
 
@@ -68,5 +69,22 @@ describe('constants and reduced motion', () => {
     expect(prefersReducedMotion({ matchMedia: () => ({ matches: false }) as MediaQueryList })).toBe(
       false,
     );
+  });
+});
+
+describe('resolveReducedMotion', () => {
+  it('lets an explicit override win', () => {
+    expect(resolveReducedMotion(true, false, false)).toBe(true);
+    expect(resolveReducedMotion(false, true, true)).toBe(false);
+  });
+
+  it('then the app’s MotionConfig ("always" / "never" / "user" all resolve to a boolean)', () => {
+    expect(resolveReducedMotion(undefined, true, false)).toBe(true);
+    expect(resolveReducedMotion(undefined, false, true)).toBe(false);
+  });
+
+  it('then the system setting', () => {
+    expect(resolveReducedMotion(undefined, null, true)).toBe(true);
+    expect(resolveReducedMotion(undefined, null, false)).toBe(false);
   });
 });

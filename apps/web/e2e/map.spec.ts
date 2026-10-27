@@ -19,6 +19,7 @@ import {
   observedColour,
   snapshot,
   stubBasemap,
+  type SamplePoint,
   stubPmtiles,
   waitForIdle,
   type RGB,
@@ -54,6 +55,7 @@ interface Palette {
   park: RGB;
   wood: RGB;
   land: RGB;
+  water: RGB;
 }
 
 /** The tokens in force right now, read from the page's CSS variables. */
@@ -68,6 +70,7 @@ async function palette(page: Page): Promise<Palette> {
       park: get('--ol-map-park'),
       wood: get('--ol-map-wood'),
       land: get('--ol-map-land'),
+      water: get('--ol-map-water'),
     };
   });
   return {
@@ -77,7 +80,14 @@ async function palette(page: Page): Promise<Palette> {
     park: hexToRgb(v.park),
     wood: hexToRgb(v.wood),
     land: hexToRgb(v.land),
+    water: hexToRgb(v.water),
   };
+}
+
+function parseColour(css: string): RGB {
+  const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!m) throw new Error(`Not an rgb colour: ${css}`);
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
 async function openMap(page: Page, query = '') {
@@ -126,40 +136,46 @@ test('the map renders in this theme, with the route on it', async ({ page }, tes
   await mapEvidence(page, testInfo, 'map');
 });
 
-test('the route reads against the park: at least 3:1, by sampling pixels', async ({
+test('the route reads against park, wood, land and water: at least 3:1, by sampling pixels', async ({
   page,
 }, testInfo) => {
   await openMap(page);
   const colours = await palette(page);
   const snap = await snapshot(page, [vertex(0.4)]);
   const route = snap.points[0] as RGB;
-  const park = observedColour(snap.histogram, colours.park, 2);
-  const wood = observedColour(snap.histogram, colours.wood, 2);
-  const land = observedColour(snap.histogram, colours.land, 2);
-  expect(park, 'park green is on screen').not.toBeNull();
   expect(near(route, colours.route)).toBe(true);
 
-  const rows = [
-    ['route over park', contrast(route, park as RGB)],
-    ['route over wood', wood ? contrast(route, wood) : null],
-    ['route over land', land ? contrast(route, land) : null],
+  // The colour each surface actually has on screen (the most common pixel near its token).
+  const surfaces = [
+    ['park', colours.park],
+    ['wood', colours.wood],
+    ['land', colours.land],
+    ['water', colours.water],
   ] as const;
-  expect(rows[0][1]).toBeGreaterThanOrEqual(3);
-  for (const [, ratio] of rows) if (ratio !== null) expect(ratio).toBeGreaterThanOrEqual(3);
+  const hex = (c: RGB) => `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+  const rows: string[] = [];
+  for (const [name, token] of surfaces) {
+    const seen = observedColour(snap.histogram, token, 2);
+    // Park, land and water are always in view of the fixture loop; wood may not be.
+    if (!seen) {
+      expect(name, `${name} is on screen`).toBe('wood');
+      continue;
+    }
+    const ratio = contrast(route, seen);
+    rows.push(
+      `${testInfo.project.name},route over ${name},${hex(route)},${hex(seen)},${ratio.toFixed(2)}`,
+    );
+    expect(ratio, `route over ${name}`).toBeGreaterThanOrEqual(3);
+  }
+  expect(rows.length).toBeGreaterThanOrEqual(3);
 
   const task = process.env.EVIDENCE_TASK;
   if (task) {
     const dir = path.resolve(import.meta.dirname, '../../../docs/evidence', task);
     await mkdir(dir, { recursive: true });
-    const hex = (c: RGB | null) =>
-      c ? `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}` : '';
-    const lines = rows.map(
-      ([name, ratio]) =>
-        `${testInfo.project.name},${name},${hex(route)},${hex(name.endsWith('park') ? park : name.endsWith('wood') ? wood : land)},${ratio === null ? '' : ratio.toFixed(2)}`,
-    );
     await writeFile(
       path.join(dir, `contrast--${testInfo.project.name}.csv`),
-      `${lines.join('\n')}\n`,
+      `${rows.join('\n')}\n`,
     );
   }
 });
@@ -266,7 +282,9 @@ test('the route draws over time, or at once with reduced motion', async ({ page 
   expect(near(done.points[0] as RGB, colours.route)).toBe(true);
 });
 
-test('the walked part is full colour over a planned loop at 70%', async ({ page }, testInfo) => {
+test('while walking: walked 5 px full, remaining 3 px at 45%, and a position dot', async ({
+  page,
+}, testInfo) => {
   await openMap(page);
   const colours = await palette(page);
   await page.getByRole('button', { name: 'Walked part' }).click();
@@ -283,7 +301,11 @@ test('the walked part is full colour over a planned loop at 70%', async ({ page 
     ([lng, lat, width]) => {
       const handle = (
         window as unknown as {
-          __walkMap: { setRoute(l: unknown, o: unknown): void; fitLine(l: unknown): void };
+          __walkMap: {
+            setRoute(l: unknown, o: unknown): void;
+            setPosition(p: unknown): void;
+            fitLine(l: unknown): void;
+          };
         }
       ).__walkMap;
       const line = [
@@ -292,23 +314,49 @@ test('the walked part is full colour over a planned loop at 70%', async ({ page 
         [(lng as number) + (width as number), lat],
       ];
       handle.setRoute(line, { animate: false });
+      handle.setPosition([(lng as number) + (width as number) * 0.3, lat]);
       handle.fitLine(line);
     },
     [from[0], from[1], span],
   );
   await page.waitForTimeout(150);
   await waitForIdle(page);
-  const at = (f: number): [number, number] => [from[0] + span * f, from[1]];
-  const snap = await snapshot(page, [at(0.15), at(0.6)]);
-  const walked = snap.points[0] as RGB;
-  const planned = snap.points[1] as RGB;
-  expect(near(walked, colours.route), `walked ${walked}`).toBe(true);
-  // 70% route over the casing underneath.
+  const [lng0, lat0] = from;
+  const along = (f: number, dx = 0, dy = 0): SamplePoint => [lng0 + span * f, lat0, dx, dy];
+  const snap = await snapshot(page, [
+    along(0.15), // walked, on the line
+    along(0.15, 0, 1), // walked, 1 px off the centre: inside a 5 px line
+    along(0.6), // remaining, on the line
+    along(0.6, 0, 2.5), // remaining, 2.5 px off the centre: outside a 3 px line, on the casing
+    along(0.3), // the position dot, centre
+    along(0.3, 0, -7.5), // the position dot's casing ring (6 to 8.5 px out)
+    along(0.9, 0, -7.5), // the same offset away from the dot: no ring
+  ]);
+  const [walked, walkedOff, remaining, remainingOff, dot, ring, noRing] = snap.points as RGB[];
+
+  expect(near(walked!, colours.route), `walked ${walked}`).toBe(true);
+  expect(near(walkedOff!, colours.route), `walked, off-centre ${walkedOff}`).toBe(true);
+
+  // The remaining loop: 45% route over the casing underneath, and thinner.
   const expected = colours.route.map(
-    (c, i) => 0.7 * c + 0.3 * (colours.casing[i] as number),
+    (c, i) => 0.45 * c + 0.55 * (colours.casing[i] as number),
   ) as RGB;
-  expect(near(planned, expected, 6), `planned ${planned}, expected ${expected}`).toBe(true);
-  expect(near(planned, colours.route)).toBe(false);
+  expect(near(remaining!, expected, 6), `remaining ${remaining}, expected ${expected}`).toBe(true);
+  expect(near(remainingOff!, colours.route), 'the remaining line is thinner than 5 px').toBe(false);
+  expect(near(remainingOff!, expected, 6), 'and thinner than 3 px').toBe(false);
+
+  // The boundary reads at a glance: the walked and remaining colours differ clearly.
+  const boundary = contrast(walked!, remaining!);
+  expect(boundary, `walked vs remaining ${boundary.toFixed(2)}:1`).toBeGreaterThanOrEqual(1.5);
+  testInfo.annotations.push({
+    type: 'walked-vs-remaining',
+    description: `${boundary.toFixed(2)}:1`,
+  });
+
+  // The position dot: route colour in the middle, a route-casing ring around it.
+  expect(near(dot!, colours.route), `dot ${dot}`).toBe(true);
+  expect(near(ring!, colours.casing, 1), `ring ${ring}`).toBe(true);
+  expect(near(noRing!, colours.casing, 1), 'the ring is only around the dot').toBe(false);
 });
 
 test('the theme toggle restyles the map and keeps the route', async ({ page }, testInfo) => {
@@ -374,6 +422,76 @@ test('the map flies to a loop over 600 ms, or jumps with reduced motion', async 
   }
 });
 
+test('the canvas is one named landmark with a visible focus ring', async ({ page }) => {
+  await openMap(page);
+  // MapLibre's canvas is the region; the wrapper adds no second one.
+  const regions = page.getByRole('region', { name: 'Fixture loop map' });
+  await expect(regions).toHaveCount(1);
+  await expect(page.locator('[role="region"]')).toHaveCount(1);
+
+  // Tab from the top of the page until the canvas has focus (as a keyboard user would).
+  await page.locator('canvas.maplibregl-canvas').focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('canvas.maplibregl-canvas')).toBeFocused();
+  const ring = await page.locator('canvas.maplibregl-canvas').evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      width: cs.outlineWidth,
+      style: cs.outlineStyle,
+      offset: cs.outlineOffset,
+      colour: cs.outlineColor,
+      accent: getComputedStyle(document.documentElement).getPropertyValue('--ol-accent').trim(),
+    };
+  });
+  expect(ring.style).toBe('solid');
+  expect(ring.width).toBe('2px');
+  expect(parseFloat(ring.offset)).toBeLessThan(0);
+  expect(near(parseColour(ring.colour), hexToRgb(ring.accent), 1)).toBe(true);
+
+  // Arrow keys pan the map; rotation by keyboard is off.
+  const before = await page.evaluate(() => {
+    const m = (
+      window as unknown as {
+        __walkMap: { map: { getCenter(): { lng: number }; getBearing(): number } };
+      }
+    ).__walkMap.map;
+    return { lng: m.getCenter().lng, bearing: m.getBearing() };
+  });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(600);
+  const moved = await page.evaluate(
+    () =>
+      (
+        window as unknown as { __walkMap: { map: { getCenter(): { lng: number } } } }
+      ).__walkMap.map.getCenter().lng,
+  );
+  expect(moved).toBeGreaterThan(before.lng);
+  await page.keyboard.press('Shift+ArrowRight'); // would rotate, if rotation were on
+  await page.waitForTimeout(600);
+  const after = await page.evaluate(() => {
+    const m = (
+      window as unknown as {
+        __walkMap: { map: { getCenter(): { lng: number }; getBearing(): number } };
+      }
+    ).__walkMap.map;
+    return { lng: m.getCenter().lng, bearing: m.getBearing() };
+  });
+  expect(after.bearing).toBe(before.bearing);
+});
+
+test('the map only talks to OpenFreeMap and its own origin', async ({ page }, testInfo) => {
+  const hosts = new Set<string>();
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.protocol.startsWith('http')) hosts.add(url.host);
+  });
+  await openMap(page);
+  const own = new URL(testInfo.project.use.baseURL ?? 'http://localhost').host;
+  expect([...hosts].filter((h) => h !== own && h !== 'tiles.openfreemap.org')).toEqual([]);
+  expect(hosts.has('tiles.openfreemap.org')).toBe(true);
+});
+
 test('the page chrome has no axe violations', async ({ page }) => {
   await openMap(page);
   const results = await new AxeBuilder({ page })
@@ -419,17 +537,31 @@ test.describe('when OpenFreeMap is down', () => {
   });
 });
 
-// A short, slow run of the draw for the GIF in the evidence folder (run with -g "evidence:").
+// A short run of the draw for the GIF in the evidence folder (run with -g "evidence:").
+// The map is loaded and its tiles are in before the draw starts, and the clip's start
+// time (seconds into the video) is written next to the video so ffmpeg can trim the lead-in.
 test('evidence: the route draws itself', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-light', 'one clip is enough');
   test.skip(!process.env.EVIDENCE_TASK, 'evidence runs only');
-  await openMap(page);
+  const started = Date.now();
+  await openMap(page); // the first draw happens here, before the clip
+  await page.waitForFunction(() => {
+    const map = (
+      window as unknown as { __walkMap?: { map: { loaded(): boolean; areTilesLoaded(): boolean } } }
+    ).__walkMap?.map;
+    return !!map && map.loaded() && map.areTilesLoaded();
+  });
+  await page.waitForTimeout(500);
+  const leadIn = (Date.now() - started) / 1000;
+  await writeFile(
+    testInfo.outputPath('clip-start.txt'),
+    `${Math.max(0, leadIn - 0.2).toFixed(2)}\n`,
+  );
   for (let i = 0; i < 2; i++) {
-    await page.waitForTimeout(700);
     await page.getByRole('button', { name: 'Replay draw' }).click();
     await expect(page.getByTestId('walk-map')).toHaveAttribute('data-route-state', 'drawn', {
       timeout: 5000,
     });
+    await page.waitForTimeout(900);
   }
-  await page.waitForTimeout(900);
 });

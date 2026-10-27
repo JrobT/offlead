@@ -59,3 +59,22 @@ export function routeEnds(line: Line): { start: Position; end: Position | null }
   if (!start || !end) return null;
   return { start, end: distanceMeters(start, end) > END_MARKER_MIN_GAP_M ? end : null };
 }
+
+/** The point a fraction (0–1) of the way along a line, by distance (for the dev page's walker). */
+export function pointAtFraction(line: Line, fraction: number): Position | null {
+  const first = line[0];
+  if (!first) return null;
+  const total = lineLengthMeters(line);
+  let remaining = Math.min(1, Math.max(0, fraction)) * total;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1] as Position;
+    const b = line[i] as Position;
+    const leg = distanceMeters(a, b);
+    if (remaining <= leg && leg > 0) {
+      const t = remaining / leg;
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    }
+    remaining -= leg;
+  }
+  return line[line.length - 1] ?? first;
+}

@@ -3,7 +3,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { vi } from 'vitest';
 
-type Handler = () => void;
+type Handler = (event?: unknown) => void;
 
 export interface FakeLayer {
   id: string;
@@ -67,8 +67,8 @@ export function createFakeMap() {
       sources.clear();
       handlers.get('style.load')?.forEach((fn) => fn());
     },
-    emit(event: string) {
-      handlers.get(event)?.forEach((fn) => fn());
+    emit(event: string, payload?: unknown) {
+      handlers.get(event)?.forEach((fn) => fn(payload));
     },
   };
 }

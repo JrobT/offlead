@@ -7,7 +7,14 @@ import {
   routeControllerFor,
   setRoute,
 } from './helpers';
-import { END_MARKER_MIN_GAP_M, lineBounds, routeEnds, toLine, type Bounds } from './lines';
+import {
+  END_MARKER_MIN_GAP_M,
+  lineBounds,
+  pointAtFraction,
+  routeEnds,
+  toLine,
+  type Bounds,
+} from './lines';
 import { RouteController, LAYER_IDS } from './routeLayer';
 import { createFakeMap } from './test-map';
 
@@ -154,5 +161,28 @@ describe('line helpers', () => {
       [0, (END_MARKER_MIN_GAP_M / 2) * 9e-6],
     ];
     expect(routeEnds(near)?.end).toBeNull();
+  });
+});
+
+describe('pointAtFraction', () => {
+  const straight: Line = [
+    [0, 51],
+    [0.01, 51],
+    [0.03, 51],
+  ];
+
+  it('walks the line by distance, not by vertex', () => {
+    expect(pointAtFraction(straight, 0)).toEqual([0, 51]);
+    expect((pointAtFraction(straight, 1) as [number, number])[0]).toBeCloseTo(0.03, 6);
+    const third = pointAtFraction(straight, 1 / 3) as [number, number];
+    expect(third[0]).toBeCloseTo(0.01, 4); // a third of the length is the first vertex
+    const half = pointAtFraction(straight, 0.5) as [number, number];
+    expect(half[0]).toBeCloseTo(0.015, 4);
+  });
+
+  it('clamps the fraction, and copes with an empty line', () => {
+    expect(pointAtFraction(straight, -1)).toEqual([0, 51]);
+    expect((pointAtFraction(straight, 9) as [number, number])[0]).toBeCloseTo(0.03, 6);
+    expect(pointAtFraction([], 0.5)).toBeNull();
   });
 });

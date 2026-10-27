@@ -61,3 +61,16 @@ export const easeInOut = cubicBezier(...EASE_IN_OUT);
 export function prefersReducedMotion(win: Pick<Window, 'matchMedia'> = window): boolean {
   return win.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
+
+/**
+ * Whether to skip motion: an explicit override wins, then the app's MotionConfig
+ * (`useReducedMotionConfig()`: `reducedMotion="user"` follows the system, "always" and
+ * "never" force it), then the system setting.
+ */
+export function resolveReducedMotion(
+  override: boolean | undefined,
+  motionConfig: boolean | null,
+  system: boolean,
+): boolean {
+  return override ?? motionConfig ?? system;
+}

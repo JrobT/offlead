@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Forks OpenFreeMap's "Positron" style into Offlead's light and dark map styles.
 //
-//   node scripts/map-styles/fork-style.mjs [positron.json]
+//   node scripts/map-styles/fork-style.mjs           # rebuild from the committed snapshot
+//   node scripts/map-styles/fork-style.mjs --fetch    # re-download Positron first
 //
-// With no argument it fetches https://tiles.openfreemap.org/styles/positron.
+// The base is the committed snapshot positron.json (so the build is repeatable and
+// style.test.ts can check that the style files equal this script's output). `--fetch`
+// refreshes the snapshot from https://tiles.openfreemap.org/styles/positron.
 // Output: src/lib/map/style-light.json and src/lib/map/style-dark.json.
 //
 // What changes (see docs/evidence/T08/README.md):
@@ -21,6 +24,7 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const PALETTES = {
   light: {
@@ -62,12 +66,11 @@ const SOURCE_URL = 'https://tiles.openfreemap.org/planet';
 const POLYGON = ['match', ['geometry-type'], ['MultiPolygon', 'Polygon'], true, false];
 const SUBCLASS_IN = (values) => ['match', ['get', 'subclass'], values, true, false];
 
-const here = path.dirname(new URL(import.meta.url).pathname);
+const here = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.resolve(here, '../../src/lib/map');
+export const snapshotFile = path.join(here, 'positron.json');
 
-async function loadBase() {
-  const file = process.argv[2];
-  if (file) return JSON.parse(await readFile(file, 'utf8'));
+async function fetchBase() {
   const res = await fetch('https://tiles.openfreemap.org/styles/positron');
   if (!res.ok) throw new Error(`Could not fetch Positron: ${res.status}`);
   return res.json();
@@ -76,7 +79,7 @@ async function loadBase() {
 /** Zoom-faded fill used for landcover so low zooms stay calm. */
 const FADE_IN = ['interpolate', ['linear'], ['zoom'], 8, 0, 12, 1];
 
-function build(base, theme) {
+export function build(base, theme) {
   const c = PALETTES[theme];
   const byId = new Map(base.layers.map((l) => [l.id, l]));
   const get = (id) => {
@@ -290,10 +293,23 @@ function build(base, theme) {
   };
 }
 
-const base = await loadBase();
-for (const theme of ['light', 'dark']) {
-  const style = build(base, theme);
-  const file = path.join(outDir, `style-${theme}.json`);
-  await writeFile(file, `${JSON.stringify(style, null, 2)}\n`);
-  console.log(`${file}: ${style.layers.length} layers`);
+/** Both styles, as the JSON the files hold (what `JSON.stringify` keeps). */
+export function buildStyles(base) {
+  return {
+    light: JSON.parse(JSON.stringify(build(base, 'light'))),
+    dark: JSON.parse(JSON.stringify(build(base, 'dark'))),
+  };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  if (process.argv.includes('--fetch')) {
+    await writeFile(snapshotFile, `${JSON.stringify(await fetchBase(), null, 2)}\n`);
+    console.log(`${snapshotFile}: refreshed`);
+  }
+  const base = JSON.parse(await readFile(snapshotFile, 'utf8'));
+  for (const [theme, style] of Object.entries(buildStyles(base))) {
+    const file = path.join(outDir, `style-${theme}.json`);
+    await writeFile(file, `${JSON.stringify(style, null, 2)}\n`);
+    console.log(`${file}: ${style.layers.length} layers`);
+  }
 }
