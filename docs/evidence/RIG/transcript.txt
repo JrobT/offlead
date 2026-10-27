@@ -1,0 +1,36 @@
+# Emulator transcript. London stand-in via --extract; A15_like_API35, cold boot (-no-snapshot).
+# Screenshot of the same session: emulator-app.png. CDP script: cdp.mjs.
+
+$ emulator -avd A15_like_API35 -no-snapshot -no-audio -no-window
+$ scripts/device-rig.sh --extract europe/united-kingdom/england/greater-london
+[rig] extract: from --extract
+[rig] area: green
+[rig] area: roads
+[rig] area: water
+[rig] area: residential
+[rig] importing the graph (heap 4g)
+[rig] graph built:  71M, import 125 s, all steps 376 s
+[rig] starting GraphHopper on 8995
+[rig] GraphHopper OK
+[rig] starting the Worker on 8793
+[rig] Worker OK: {"ok":true}
+[rig] adb reverse tcp:8793 set: the phone's http://localhost:8793 is this Mac's Worker
+[rig] building the debug APK (web build with VITE_API_BASE and VITE_DEV_PAGES)
+[rig] installed app.offlead; launching
+[rig] ready. Stop with: scripts/device-rig.sh --stop
+
+$ adb forward tcp:9333 localabstract:webview_devtools_remote_<pid of app.offlead>
+$ node cdp.mjs 9333     # Runtime.evaluate of fetch() inside the app's WebView; POST /loops start is a London street
+{
+  "origin": "https://localhost",
+  "apiBase": { "status": 200, "body": { "ok": true } },
+  "loops": {
+    "status": 200,
+    "cached": false,
+    "candidates": [
+      { "seed": 0, "distanceMeters": 3409, "durationSeconds": 2466, "points": 138, "wayKinds": 21 },
+      { "seed": 1, "distanceMeters": 3128, "durationSeconds": 2252, "points": 102, "wayKinds": 5 },
+      { "seed": 2, "distanceMeters": 2508, "durationSeconds": 1809, "points": 83, "wayKinds": 9 }
+    ]
+  }
+}
