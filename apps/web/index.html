@@ -6,6 +6,21 @@
     <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0C1410" media="(prefers-color-scheme: dark)" />
     <title>Offlead</title>
+    <!--
+      Applies a saved theme before first paint, so there is no flash. Dexie is
+      the source of truth but is asynchronous, so the app mirrors the choice
+      to localStorage ('offlead.theme', see src/lib/settings.ts) and this reads
+      it. Nothing saved means "system": no attribute, the media query decides.
+      A Content-Security-Policy added later must allow this script (hash it).
+    -->
+    <script>
+      try {
+        var theme = localStorage.getItem('offlead.theme');
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.setAttribute('data-theme', theme);
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

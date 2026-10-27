@@ -51,7 +51,7 @@ async function closeUp(target: Locator, testInfo: TestInfo, name: string) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/?dev=ui');
+  await page.goto('/dev/ui');
   await expect(page.getByRole('heading', { name: 'Offlead UI kit' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 });
