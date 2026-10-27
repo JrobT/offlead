@@ -43,7 +43,7 @@ export const LoopsRequestSchema = z.object({
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
-  /** Number of candidates to generate (default 6). */
+  /** Number of candidates to generate (default 8; max 8 keeps the Worker under 50 subrequests). */
   count: z.number().int().min(1).max(8).optional(),
 });
 export type LoopsRequest = z.infer<typeof LoopsRequestSchema>;
@@ -89,9 +89,16 @@ export const RouteHomeResponseSchema = z.object({
 export type RouteHomeResponse = z.infer<typeof RouteHomeResponseSchema>;
 
 // POST /reports -------------------------------------------------------------
+/**
+ * Park ids from the dog-data pipeline: `osm:<n|w|r><id>` (pipeline/lib/tags.ts) or `os:<OS Greenspace id>`.
+ * The Worker only accepts reports for ids it knows (parks table, built from
+ * the pipeline); clients never send a park position.
+ */
+export const ParkIdSchema = z.string().regex(/^(osm:[nwr]\d{1,12}|os:[A-Za-z0-9{}-]{1,48})$/);
+
 export const OffLeadAnswer = z.enum(['yes', 'no', 'unsure']);
 export const ReportRequestSchema = z.object({
-  parkId: z.string().min(1).max(64),
+  parkId: ParkIdSchema,
   answer: OffLeadAnswer,
   installHash: z.string().regex(/^[a-f0-9]{64}$/),
 });
@@ -105,9 +112,22 @@ export const ParkScoreSchema = z.object({
   unsure: z.number().int().nonnegative(),
 });
 export const ParkScoresResponseSchema = z.object({ scores: z.array(ParkScoreSchema) });
+
+/** POST /reports → 201 with the park's updated tally. */
+export const ReportResponseSchema = ParkScoreSchema;
+export type ReportResponse = z.infer<typeof ReportResponseSchema>;
+
 export type ParkScoresResponse = z.infer<typeof ParkScoresResponseSchema>;
 
 // POST /events --------------------------------------------------------------
+/**
+ * Event dims are short bucket labels ("40-60min", "2", "graphic"): letters,
+ * digits and _ + < > -, at most 32 chars, and never a run of 5+ digits (which
+ * could smuggle coordinates or ids).
+ */
+export function isAllowedDim(dim: string): boolean {
+  return /^[A-Za-z0-9_+<>-]{1,32}$/.test(dim) && !/\d{5,}/.test(dim);
+}
 export const EventName = z.enum([
   'app_open',
   'loops_shown',
@@ -120,7 +140,10 @@ export const EventName = z.enum([
 export const EventSchema = z.object({
   name: EventName,
   /** Small bucketed dimension only (e.g. "40-60min", "2", "graphic"); never coordinates. */
-  dim: z.string().max(32).optional(),
+  dim: z
+    .string()
+    .refine((d) => isAllowedDim(d), 'dim must be a short bucket label, never coordinates')
+    .optional(),
   /** Numeric measure, e.g. latency in ms. */
   value: z.number().nonnegative().optional(),
 });
@@ -129,3 +152,7 @@ export const EventsRequestSchema = z.object({
   events: z.array(EventSchema).min(1).max(50),
 });
 export type EventsRequest = z.infer<typeof EventsRequestSchema>;
+
+/** POST /events → 202. */
+export const EventsResponseSchema = z.object({ accepted: z.number().int().nonnegative() });
+export type EventsResponse = z.infer<typeof EventsResponseSchema>;
