@@ -73,6 +73,29 @@
   charge (about 0.1% of 5,000 mAh, under-counting GPS); estimated 0.5–1% per
   40 min. A measured before/after reading is optional on a later walk.
 
+### Router decision (2026-10-27)
+
+- **Founder approved self-hosted GraphHopper (SPEC decision 45)** after the
+  router spike's side-by-side maps.
+  - **At the founder's route length:** park paths 57–73% vs ORS 23%;
+    roads 25–31% vs 71%.
+  - **BRouter:** no loop passed the checks.
+  - **Park waypoints:** few pass, spurs.
+  - Evidence: `docs/evidence/ROUTER/` (London); the home-area maps are local
+    in `pipeline/out/router-spike/`.
+- **Open gap:** no router reproduces the founder's own circuit (round, along
+  water and corridor edges). The scoring also over-rewards loops that head
+  straight for one big green space and come back the same way.
+  **GraphHopper tuning task (now)** uses the founder's walk as the
+  reference.
+- **New tasks this creates:**
+  - **T3b GraphHopper service:** packaging (jar or container), weekly UK
+    graph build in CI, a private endpoint behind the Worker, health check,
+    and the ORS fallback.
+  - **Hosting choice (founder):** Oracle Always Free (£0, idle-reclaim risk)
+    vs a small paid VPS (about €9–11 a month).
+  - The W2 Worker batch switches `/loops` to GraphHopper first.
+
 ### Next steps (resume here)
 
 1. **Founder walks the 3 home loops.** Follow the GPX in Organic Maps and
