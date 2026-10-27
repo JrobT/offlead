@@ -1,0 +1,174 @@
+{
+  "fed": {
+    "points": 811,
+    "lengthM": 2897.4,
+    "feedSeconds": 810
+  },
+  "recorded": {
+    "points": 793,
+    "distanceM": 2885.6,
+    "rawDistanceM": 2890.7,
+    "distanceErrorPct": -0.41,
+    "rawDistanceErrorPct": -0.23,
+    "fedPointsReceived": 786,
+    "fedPointsMissedInsideWindow": 23,
+    "firstFedIndex": 2,
+    "lastFedIndex": 810,
+    "unmatchedFixes": 2,
+    "maxDeviationM": 0.25,
+    "p95DeviationM": 0.17
+  },
+  "gaps": {
+    "maxGapS": 4.024,
+    "maxGapPhase": "Screen off, forced deep Doze",
+    "gapsOver30s": 0,
+    "medianIntervalS": 1.007,
+    "screenOffSeconds": 520,
+    "screenOffFixes": 506,
+    "screenOffMaxGapS": 4.024,
+    "pageMaxDeliveryGapS": 4.025,
+    "top": [
+      {
+        "s": 4.024,
+        "phase": "Screen off, forced deep Doze",
+        "index": 194
+      },
+      {
+        "s": 1.973,
+        "phase": "Screen off, forced deep Doze",
+        "index": 251
+      },
+      {
+        "s": 1.95,
+        "phase": "Screen off",
+        "index": 90
+      },
+      {
+        "s": 1.868,
+        "phase": "Screen on, after",
+        "index": 543
+      },
+      {
+        "s": 1.792,
+        "phase": "Screen on, after",
+        "index": 698
+      }
+    ]
+  },
+  "dexie": {
+    "saves": 119,
+    "whileHidden": 59,
+    "maxIntervalS": 223.56,
+    "maxSaveTookS": null,
+    "firstStalledSaveSecondsAfterScreenOff": null,
+    "lastSavedPoints": 793
+  },
+  "journal": {
+    "writes": 0,
+    "whileHidden": 0,
+    "maxIntervalS": null,
+    "maxIntervalWhileHiddenS": null
+  },
+  "durable": {
+    "maxIntervalS": 223.56
+  },
+  "timers": {
+    "ticks": 0,
+    "maxTickIntervalS": null,
+    "expectedTickIntervalS": 30
+  },
+  "lifecycle": [
+    {
+      "at": 1793101245673,
+      "event": "hidden",
+      "secondsAfterScreenOff": 0
+    },
+    {
+      "at": 1793101765214,
+      "event": "visible",
+      "secondsAfterScreenOff": 519.6
+    }
+  ],
+  "clockOffsetMs": 919,
+  "phases": [
+    {
+      "phase": "Screen on, before",
+      "seconds": null,
+      "fixes": 36,
+      "maxGapS": 1.592
+    },
+    {
+      "phase": "Screen off",
+      "seconds": 160,
+      "fixes": 157,
+      "maxGapS": 1.95
+    },
+    {
+      "phase": "Screen off, forced deep Doze",
+      "seconds": 180,
+      "fixes": 173,
+      "maxGapS": 4.024
+    },
+    {
+      "phase": "Screen off, after Doze",
+      "seconds": 180,
+      "fixes": 176,
+      "maxGapS": 1.758
+    },
+    {
+      "phase": "Screen on, after",
+      "seconds": null,
+      "fixes": 250,
+      "maxGapS": 1.868
+    }
+  ],
+  "deviceStates": [
+    {
+      "name": "state-screen-off",
+      "wakefulness": "Asleep",
+      "deepIdle": "INACTIVE",
+      "lightIdle": "INACTIVE",
+      "serviceRunning": true,
+      "foreground": true,
+      "foregroundTypes": "0x00000008",
+      "notificationPosted": "foregroundNoti=Notification(channel=com.equimaps.capacitor_background_geolocation"
+    },
+    {
+      "name": "state-screen-off-1min",
+      "wakefulness": "Asleep",
+      "deepIdle": "INACTIVE",
+      "lightIdle": "INACTIVE",
+      "serviceRunning": true,
+      "foreground": true,
+      "foregroundTypes": "0x00000008",
+      "notificationPosted": "foregroundNoti=Notification(channel=com.equimaps.capacitor_background_geolocation"
+    },
+    {
+      "name": "state-deep-doze",
+      "wakefulness": "Asleep",
+      "deepIdle": "IDLE",
+      "lightIdle": "OVERRIDE",
+      "serviceRunning": true,
+      "foreground": true,
+      "foregroundTypes": "0x00000008",
+      "notificationPosted": "foregroundNoti=Notification(channel=com.equimaps.capacitor_background_geolocation"
+    },
+    {
+      "name": "state-after-doze",
+      "wakefulness": "Asleep",
+      "deepIdle": "IDLE",
+      "lightIdle": "OVERRIDE",
+      "serviceRunning": true,
+      "foreground": true,
+      "foregroundTypes": "0x00000008",
+      "notificationPosted": "foregroundNoti=Notification(channel=com.equimaps.capacitor_background_geolocation"
+    }
+  ],
+  "pass": {
+    "noGapOver30s": true,
+    "distanceWithin5pct": true,
+    "persistedAtLeastEvery10s": false,
+    "dexieAloneAtLeastEvery10s": false,
+    "serviceForegroundWhileScreenOff": true
+  }
+}

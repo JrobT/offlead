@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Offlead</string>
+    <string name="title_activity_main">Offlead</string>
+    <string name="package_name">app.offlead</string>
+    <string name="custom_url_scheme">app.offlead</string>
+
+    <!-- @capacitor-community/background-geolocation: the recording notification. -->
+    <string name="capacitor_background_geolocation_notification_channel_name">Walk recording</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_stat_offlead</string>
+    <!-- DESIGN.md `primary` (light). -->
+    <string name="capacitor_background_geolocation_notification_color">#14532D</string>
+</resources>

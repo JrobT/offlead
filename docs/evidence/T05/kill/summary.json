@@ -1,0 +1,21 @@
+{
+  "screenOffBeforeKillS": 399,
+  "fedBeforeKill": 420,
+  "recoveredWalkPoints": 408,
+  "recoveredFromJournal": 95,
+  "lastRecoveredFixBeforeKillS": 5.5,
+  "lastFedBeforeKillS": 0,
+  "trackLostS": 5.5,
+  "dexieOnly": {
+    "lastSavedPoints": 313,
+    "lastSaveBeforeKillS": 102.4
+  },
+  "journal": {
+    "lastJournaledPoints": 408,
+    "lastWriteBeforeKillS": 5.5
+  },
+  "clockOffsetMs": 933,
+  "pass": {
+    "lostAtMost10s": true
+  }
+}

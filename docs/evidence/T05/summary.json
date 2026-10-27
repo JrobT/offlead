@@ -1,0 +1,189 @@
+{
+  "fed": {
+    "points": 811,
+    "lengthM": 2897.4,
+    "feedSeconds": 810
+  },
+  "recorded": {
+    "points": 802,
+    "distanceM": 2886.4,
+    "rawDistanceM": 2889.7,
+    "distanceErrorPct": -0.38,
+    "rawDistanceErrorPct": -0.27,
+    "fedPointsReceived": 795,
+    "fedPointsMissedInsideWindow": 14,
+    "firstFedIndex": 2,
+    "lastFedIndex": 810,
+    "unmatchedFixes": 2,
+    "maxDeviationM": 0.21,
+    "p95DeviationM": 0.17
+  },
+  "gaps": {
+    "maxGapS": 4.699,
+    "maxGapPhase": "Screen off, forced deep Doze",
+    "gapsOver30s": 0,
+    "medianIntervalS": 1.007,
+    "screenOffSeconds": 520,
+    "screenOffFixes": 510,
+    "screenOffMaxGapS": 4.699,
+    "pageMaxDeliveryGapS": 4.7,
+    "top": [
+      {
+        "s": 4.699,
+        "phase": "Screen off, forced deep Doze",
+        "index": 195
+      },
+      {
+        "s": 1.906,
+        "phase": "Screen off",
+        "index": 133
+      },
+      {
+        "s": 1.788,
+        "phase": "Screen off, forced deep Doze",
+        "index": 329
+      },
+      {
+        "s": 1.353,
+        "phase": "Screen off, forced deep Doze",
+        "index": 197
+      },
+      {
+        "s": 1.223,
+        "phase": "Screen off, forced deep Doze",
+        "index": 330
+      }
+    ]
+  },
+  "dexie": {
+    "saves": 119,
+    "whileHidden": 58,
+    "maxIntervalS": 224.85,
+    "maxSaveTookS": 218.82,
+    "firstStalledSaveSecondsAfterScreenOff": 300.7,
+    "lastSavedPoints": 802
+  },
+  "journal": {
+    "writes": 162,
+    "whileHidden": 102,
+    "maxIntervalS": 6.71,
+    "maxIntervalWhileHiddenS": 6.71
+  },
+  "durable": {
+    "maxIntervalS": 6.71
+  },
+  "timers": {
+    "ticks": 12,
+    "maxTickIntervalS": 484.9,
+    "expectedTickIntervalS": 30
+  },
+  "lifecycle": [
+    {
+      "at": 1793102461857,
+      "event": "hidden",
+      "secondsAfterScreenOff": 0
+    },
+    {
+      "at": 1793102761858,
+      "event": "freeze",
+      "secondsAfterScreenOff": 300
+    },
+    {
+      "at": 1793102981375,
+      "event": "visible",
+      "secondsAfterScreenOff": 519.5
+    },
+    {
+      "at": 1793102981377,
+      "event": "resume",
+      "secondsAfterScreenOff": 519.5
+    },
+    {
+      "at": 1793102981378,
+      "event": "resume",
+      "secondsAfterScreenOff": 519.5
+    }
+  ],
+  "clockOffsetMs": 936,
+  "phases": [
+    {
+      "phase": "Screen on, before",
+      "seconds": null,
+      "fixes": 37,
+      "maxGapS": 1.018
+    },
+    {
+      "phase": "Screen off",
+      "seconds": 160,
+      "fixes": 157,
+      "maxGapS": 1.906
+    },
+    {
+      "phase": "Screen off, forced deep Doze",
+      "seconds": 180,
+      "fixes": 175,
+      "maxGapS": 4.699
+    },
+    {
+      "phase": "Screen off, after Doze",
+      "seconds": 180,
+      "fixes": 178,
+      "maxGapS": 1.016
+    },
+    {
+      "phase": "Screen on, after",
+      "seconds": null,
+      "fixes": 254,
+      "maxGapS": 1.011
+    }
+  ],
+  "deviceStates": [
+    {
+      "name": "state-screen-off",
+      "wakefulness": "Asleep",
+      "deepIdle": "INACTIVE",
+      "lightIdle": "INACTIVE",
+      "serviceRunning": true,
+      "foreground": true,
+      "foregroundTypes": "0x00000008",
+      "notificationPosted": "foregroundNoti=Notification(channel=com.equimaps.capacitor_background_geolocation"
+    },
+    {
+      "name": "state-screen-off-1min",
+      "wakefulness": "Asleep",
+      "deepIdle": "INACTIVE",
+      "lightIdle": "INACTIVE",
+      "serviceRunning": true,
+      "foreground": true,
+      "foregroundTypes": "0x00000008",
+      "notificationPosted": "foregroundNoti=Notification(channel=com.equimaps.capacitor_background_geolocation"
+    },
+    {
+      "name": "state-deep-doze",
+      "wakefulness": "Asleep",
+      "deepIdle": "IDLE",
+      "lightIdle": "OVERRIDE",
+      "serviceRunning": true,
+      "foreground": true,
+      "foregroundTypes": "0x00000008",
+      "notificationPosted": "foregroundNoti=Notification(channel=com.equimaps.capacitor_background_geolocation"
+    },
+    {
+      "name": "state-after-doze",
+      "wakefulness": "Asleep",
+      "deepIdle": "IDLE",
+      "lightIdle": "OVERRIDE",
+      "serviceRunning": true,
+      "foreground": true,
+      "foregroundTypes": "0x00000008",
+      "notificationPosted": "foregroundNoti=Notification(channel=com.equimaps.capacitor_background_geolocation"
+    }
+  ],
+  "pass": {
+    "noGapOver30s": true,
+    "distanceWithin5pct": true,
+    "persistedAtLeastEvery10s": true,
+    "dexieAloneAtLeastEvery10s": false,
+    "serviceForegroundWhileScreenOff": true
+  }
+}

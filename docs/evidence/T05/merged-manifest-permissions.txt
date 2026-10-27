@@ -1,0 +1,76 @@
+# T5 merged-manifest check (2026-10-27T12:24Z, debug build, app.offlead)
+
+## aapt dump permissions app-debug.apk
+package: app.offlead
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.ACCESS_COARSE_LOCATION'
+uses-permission: name='android.permission.ACCESS_FINE_LOCATION'
+uses-permission: name='android.permission.FOREGROUND_SERVICE'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_LOCATION'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+permission: app.offlead.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+uses-permission: name='app.offlead.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+
+## uses-permission and the location service in the merged manifest
+## (apps/web/android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml)
+13:    <uses-permission android:name="android.permission.INTERNET" />
+16:    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+17:    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+20:    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+21:    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+24:    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+32:    <uses-permission android:name="app.offlead.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+75:        <service
+76:            android:name="com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService"
+79:            android:foregroundServiceType="location" />
+
+## grep -c ACCESS_BACKGROUND_LOCATION in the merged manifest (must be 0)
+0
+
+## Manifest merger decisions (manifest-merger-debug-report.txt, paths shortened)
+service#com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService
+ADDED from apps/web/android/app/src/main/AndroidManifest.xml:45:9-50:78
+MERGED from [:capacitor-community-background-geolocation] @capacitor-community/background-geolocation/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:24:9-28:56
+MERGED from [:capacitor-community-background-geolocation] @capacitor-community/background-geolocation/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:24:9-28:56
+	android:enabled
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:47:13-35
+	android:exported
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:48:13-37
+		REJECTED from [:capacitor-community-background-geolocation] @capacitor-community/background-geolocation/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:27:13-36
+	tools:replace
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:50:13-75
+	android:foregroundServiceType
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:49:13-53
+		REJECTED from [:capacitor-community-background-geolocation] @capacitor-community/background-geolocation/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:28:13-53
+	android:name
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:46:13-102
+uses-permission#android.permission.ACCESS_BACKGROUND_LOCATION
+ADDED from apps/web/android/app/src/main/AndroidManifest.xml:72:5-74:31
+	tools:node
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:74:9-28
+	android:name
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:73:9-69
+(The tools:node="remove" guard has nothing to remove: the build logs
+ "uses-permission#android.permission.ACCESS_BACKGROUND_LOCATION was tagged at AndroidManifest.xml:72
+ to remove other declarations but no other declaration present", i.e. no library merges it in.)
+
+## Installed on emulator-5560: requested and runtime permissions (dumpsys package app.offlead)
+    requested permissions:
+      android.permission.POST_NOTIFICATIONS
+      android.permission.ACCESS_FINE_LOCATION
+      android.permission.FOREGROUND_SERVICE
+      android.permission.FOREGROUND_SERVICE_LOCATION
+      android.permission.INTERNET
+      android.permission.ACCESS_COARSE_LOCATION
+      app.offlead.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+    install permissions:
+      android.permission.FOREGROUND_SERVICE: granted=true
+      android.permission.FOREGROUND_SERVICE_LOCATION: granted=true
+      android.permission.INTERNET: granted=true
+      app.offlead.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: granted=true
+android.permission.FOREGROUND_SERVICE: granted=true
+android.permission.FOREGROUND_SERVICE_LOCATION: granted=true
+android.permission.INTERNET: granted=true
+android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
+android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
+android.permission.ACCESS_COARSE_LOCATION: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]

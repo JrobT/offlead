@@ -1,0 +1,25 @@
+metric,value,unit,limit,pass
+fed route length,2897.4,m,,
+fed points,811,,,
+feed duration,810,s,,
+recorded points,793,,,
+recorded distance (jitter-filtered),2885.6,m,,
+distance error,-0.41,%,±5,true
+recorded distance (raw),2890.7,m,,
+raw distance error,-0.23,%,±5,true
+fed points missed inside recording,23,,,
+max deviation from fed route,0.25,m,,
+longest gap between fixes,4.024,s,30,true
+gaps over 30 s,0,,0,true
+screen off for,520,s,>= 300,true
+fixes while screen off,506,,,
+longest gap while screen off,4.024,s,30,true
+longest page-side delivery gap,4.025,s,,
+Dexie saves,119,,,
+Dexie saves while page hidden,59,,,
+longest gap between Dexie saves,223.56,s,10,false
+slowest Dexie save,,s,,
+native journal writes,0,,,
+longest gap between journal writes while hidden,,s,10,false
+longest gap between persisted writes (Dexie or journal),223.56,s,10,false
+longest gap between timer ticks (expected 30 s),,s,,
