@@ -14,7 +14,11 @@ export const app = new Hono<{ Bindings: Env }>();
 
 app.use('*', async (c, next) => {
   const allowed = parseOrigins(c.env.ALLOWED_ORIGINS);
-  return cors({ origin: (origin) => (allowed.includes(origin) ? origin : null) })(c, next);
+  return cors({
+    origin: (origin) => (allowed.includes(origin) ? origin : null),
+    // So the app can read how long to wait after a 429 ("Busy morning").
+    exposeHeaders: ['Retry-After'],
+  })(c, next);
 });
 
 app.onError((err, c) => {
