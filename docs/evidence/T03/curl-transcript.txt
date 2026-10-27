@@ -1,0 +1,67 @@
+# T03 curl transcript: wrangler dev on :8790, no ORS key (no .dev.vars in this worktree)
+# 2026-10-27T11:21Z
+
+## 0. Health
+$ curl -si http://localhost:8790/health
+HTTP/1.1 200 OK
+Content-Length: 11
+Content-Type: application/json
+Vary: Origin
+
+{"ok":true}
+
+## 1. Valid body, no ORS_API_KEY -> 500 with a clear message, nothing secret
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: application/json -H Origin: http://localhost:5173 -d {"start":{"lat":51.4617,"lng":-0.1385},"targetMeters":3000}
+HTTP/1.1 500 Internal Server Error
+Content-Length: 114
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+
+{"error":"upstream_error","message":"Loop generation is not configured on this server (missing routing API key)."}
+
+## 2. Bad body (latitude out of range, target too small) -> 400 invalid_request
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: application/json -d {"start":{"lat":95,"lng":0},"targetMeters":100}
+HTTP/1.1 400 Bad Request
+Content-Length: 140
+Content-Type: application/json
+Vary: Origin
+
+{"error":"invalid_request","message":"start.lat: Too big: expected number to be <=90; targetMeters: Too small: expected number to be >=500"}
+
+## 3. Body is not JSON -> 400
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: application/json -d nope{
+HTTP/1.1 400 Bad Request
+Content-Length: 66
+Content-Type: application/json
+Vary: Origin
+
+{"error":"invalid_request","message":"Request body must be JSON."}
+
+## 4. count above 8 -> 400
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: application/json -d {"start":{"lat":51.46,"lng":-0.13},"targetMeters":3000,"count":9}
+HTTP/1.1 400 Bad Request
+Content-Length: 81
+Content-Type: application/json
+Vary: Origin
+
+{"error":"invalid_request","message":"count: Too big: expected number to be <=8"}
+
+## 5. CORS preflight from an allowed origin
+$ curl -si -X OPTIONS http://localhost:8790/loops -H Origin: http://localhost:5173 -H Access-Control-Request-Method: POST -H Access-Control-Request-Headers: content-type
+HTTP/1.1 204 No Content
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin, Access-Control-Request-Headers
+Access-Control-Allow-Headers: content-type
+Access-Control-Allow-Methods: GET,HEAD,PUT,POST,DELETE,PATCH,QUERY
+
+
+
+## 6. Disallowed origin gets no Access-Control-Allow-Origin
+$ curl -si -X POST http://localhost:8790/loops -H Origin: https://evil.example -H Content-Type: application/json -d {}
+HTTP/1.1 400 Bad Request
+Content-Length: 163
+Content-Type: application/json
+Vary: Origin
+
+{"error":"invalid_request","message":"start: Invalid input: expected object, received undefined; targetMeters: Invalid input: expected number, received undefined"}

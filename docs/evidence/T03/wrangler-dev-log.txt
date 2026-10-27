@@ -1,0 +1,9 @@
+[wrangler:info] GET /health 200 OK (6ms)
+[wrangler:info] GET /health 200 OK (2ms)
+{"route":"POST /loops","bucket":3000,"count":6,"candidates":0,"cached":false,"status":500,"latencyMs":0}
+[wrangler:info] POST /loops 500 Internal Server Error (3ms)
+[wrangler:info] POST /loops 400 Bad Request (2ms)
+[wrangler:info] POST /loops 400 Bad Request (2ms)
+[wrangler:info] POST /loops 400 Bad Request (2ms)
+[wrangler:info] OPTIONS /loops 204 No Content (1ms)
+[wrangler:info] POST /loops 400 Bad Request (2ms)

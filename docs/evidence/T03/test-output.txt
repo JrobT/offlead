@@ -1,0 +1,36 @@
+
+ RUN  v4.1.12 /Users/truteordare/code/offlead/.claude/worktrees/agent-aacba44ba213185a5/apps/worker
+
+ ✓ test/health.test.ts > GET /health > answers ok 19ms
+ ✓ test/health.test.ts > GET /health > only reflects allowed origins 1ms
+ ✓ test/loops.test.ts > POST /loops > returns candidates mapped from ORS GeoJSON 23ms
+ ✓ test/loops.test.ts > POST /loops > sends the documented ORS round_trip request with the key in Authorization 1ms
+ ✓ test/loops.test.ts > POST /loops > honours count (default 6, max 8) 2ms
+ ✓ test/loops.test.ts > POST /loops > serves a repeat request from cache with no upstream calls 1ms
+ ✓ test/loops.test.ts > POST /loops > keys the cache by ~100 m start and 200 m target buckets 2ms
+ ✓ test/loops.test.ts > POST /loops > stores entries with a 24 h TTL 1ms
+ ✓ test/loops.test.ts > POST /loops > respects excludeSeeds and bypasses the cache for shuffles 2ms
+ ✓ test/loops.test.ts > POST /loops > drops empty candidates and keeps the rest 1ms
+ ✓ test/loops.test.ts > POST /loops > does not cache a degraded set when some upstream calls failed 1ms
+ ✓ test/loops.test.ts > POST /loops validation > rejects not JSON with 400 invalid_request 0ms
+ ✓ test/loops.test.ts > POST /loops validation > rejects missing start with 400 invalid_request 0ms
+ ✓ test/loops.test.ts > POST /loops validation > rejects out-of-range latitude with 400 invalid_request 0ms
+ ✓ test/loops.test.ts > POST /loops validation > rejects target too small with 400 invalid_request 0ms
+ ✓ test/loops.test.ts > POST /loops validation > rejects non-integer target with 400 invalid_request 0ms
+ ✓ test/loops.test.ts > POST /loops validation > rejects count 0 with 400 invalid_request 0ms
+ ✓ test/loops.test.ts > POST /loops validation > rejects negative seed with 400 invalid_request 0ms
+ ✓ test/loops.test.ts > POST /loops upstream failures > maps upstream 429 to 503 upstream_busy 0ms
+ ✓ test/loops.test.ts > POST /loops upstream failures > maps other upstream failures to 502 upstream_error 0ms
+ ✓ test/loops.test.ts > POST /loops upstream failures > maps network errors to 502 upstream_error 0ms
+ ✓ test/loops.test.ts > POST /loops upstream failures > maps all-empty results to 502 upstream_error 0ms
+ ✓ test/loops.test.ts > POST /loops upstream failures > returns 500 with a clear message when the key is missing 0ms
+ ✓ test/loops.test.ts > POST /loops secrets and privacy > never puts the ORS key in responses (success or failure) 1ms
+ ✓ test/loops.test.ts > POST /loops secrets and privacy > never logs the key or any coordinates 1ms
+ ✓ test/loops.test.ts > CORS on /loops > answers the preflight for an allowed origin 0ms
+ ✓ test/loops.test.ts > CORS on /loops > adds CORS headers to responses only for allowed origins 1ms
+
+ Test Files  2 passed (2)
+      Tests  27 passed (27)
+   Start at  11:22:03
+   Duration  201ms (transform 63ms, setup 0ms, import 131ms, tests 61ms, environment 0ms)
+
