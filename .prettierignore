@@ -7,3 +7,4 @@ docs/evidence
 docs/spec/design-directions.html
 apps/web/android
 .wrangler
+.claude

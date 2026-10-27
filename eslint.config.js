@@ -15,6 +15,7 @@ export default tseslint.config(
       '**/.wrangler/**',
       'apps/web/android/**',
       'docs/**',
+      '.claude/**',
     ],
   },
   js.configs.recommended,

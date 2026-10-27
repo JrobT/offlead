@@ -5,7 +5,7 @@
 //
 // Serves the pipeline folder with `python3 -m http.server` on the slot's
 // port, opens each set in headless Chromium and waits for the map to settle.
-import { chromium } from '@playwright/test';
+import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

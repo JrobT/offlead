@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offlead dog data preview</title>
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.css" />
+    <style>
+      html,
+      body,
+      #map {
+        margin: 0;
+        height: 100%;
+      }
+      #legend {
+        position: absolute;
+        left: 12px;
+        top: 12px;
+        background: #fff;
+        font:
+          13px/1.5 system-ui,
+          sans-serif;
+        padding: 8px 12px;
+        border-radius: 8px;
+        box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+      }
+      #legend i {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 6px;
+        vertical-align: -1px;
+        border: 1.5px solid #fff;
+        box-shadow: 0 0 0 1px #555;
+      }
+      #legend b {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        margin-right: 6px;
+        vertical-align: -1px;
+        opacity: 0.6;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div id="legend">
+      <div><i style="background: #1d6fd8"></i>water</div>
+      <div><i style="background: #d9531e"></i>dog bin</div>
+      <div><i style="background: #8a3ffc"></i>dog park</div>
+      <div><i style="background: #b8860b"></i>dog pub</div>
+      <div><i style="background: #9aa3a0"></i>other bin</div>
+      <div><b style="background: #5aa05a"></b>green (OSM)</div>
+      <div><b style="background: #d4a017"></b>green (OS only)</div>
+    </div>
+    <script src="https://unpkg.com/pmtiles@4.5.0/dist/pmtiles.js"></script>
+    <script type="module">
+      import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.16.0/dist/maplibre-gl.mjs';
+      // ?name=gb-greater-london (default) picks pins-<name>.pmtiles / green-<name>.pmtiles
+      const q = new URLSearchParams(location.search);
+      const name = q.get('name') || 'gb-greater-london';
+      const center = (q.get('center') || '-0.1357,51.5074').split(',').map(Number);
+      const zoom = Number(q.get('zoom') || 14);
+      maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile);
+
+      const map = new maplibregl.Map({
+        container: 'map',
+        style: 'https://tiles.openfreemap.org/styles/positron',
+        center,
+        zoom,
+        attributionControl: { compact: false },
+        canvasContextAttributes: { preserveDrawingBuffer: true },
+      });
+      window.map = map;
+
+      map.on('load', () => {
+        map.addSource('green', { type: 'vector', url: `pmtiles:///out/green-${name}.pmtiles` });
+        map.addSource('pins', { type: 'vector', url: `pmtiles:///out/pins-${name}.pmtiles` });
+        // Under the basemap labels so names stay readable.
+        const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+        map.addLayer(
+          {
+            id: 'green-fill',
+            type: 'fill',
+            source: 'green',
+            'source-layer': 'green',
+            paint: {
+              'fill-color': ['match', ['get', 'source'], 'os', '#d4a017', '#5aa05a'],
+              'fill-opacity': 0.35,
+            },
+          },
+          firstSymbol,
+        );
+        map.addLayer(
+          {
+            id: 'green-line',
+            type: 'line',
+            source: 'green',
+            'source-layer': 'green',
+            paint: {
+              'line-color': ['match', ['get', 'source'], 'os', '#8a6a00', '#2f6b2f'],
+              'line-width': 0.8,
+            },
+          },
+          firstSymbol,
+        );
+        map.addLayer({
+          id: 'pins',
+          type: 'circle',
+          source: 'pins',
+          'source-layer': 'pins',
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 14, 4, 16, 7],
+            'circle-stroke-color': '#fff',
+            'circle-stroke-width': 1,
+            'circle-color': [
+              'match',
+              ['get', 'type'],
+              'water',
+              '#1d6fd8',
+              'dog_bin',
+              '#d9531e',
+              'dog_park',
+              '#8a3ffc',
+              'dog_pub',
+              '#b8860b',
+              '#9aa3a0',
+            ],
+          },
+          // Plain bins are noise at this scale: draw them underneath the dog pins.
+          layout: { 'circle-sort-key': ['match', ['get', 'type'], 'bin', 0, 1] },
+        });
+        map.once('idle', () => (document.body.dataset.ready = '1'));
+      });
+    </script>
+  </body>
+</html>

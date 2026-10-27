@@ -6,14 +6,24 @@
   "scripts": {
     "build": "tsx build.ts",
     "test": "vitest run --passWithNoTests",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "preview": "tsx preview-server.ts",
+    "screenshot": "tsx screenshot.ts",
+    "check": "tsx check.ts"
   },
   "dependencies": {
-    "@offlead/core": "workspace:*"
+    "@offlead/core": "workspace:*",
+    "@turf/area": "7.4.0",
+    "@turf/bbox": "7.4.0",
+    "@turf/helpers": "7.4.0",
+    "@turf/intersect": "7.4.0",
+    "@turf/point-on-feature": "7.4.0",
+    "proj4": "2.22.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
+    "@types/geojson": "7946.0.16",
     "@types/node": "24.19.2",
+    "playwright": "1.64.1",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "vitest": "4.1.12"
