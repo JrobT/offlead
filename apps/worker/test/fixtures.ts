@@ -8,6 +8,10 @@ import seed6 from './fixtures/ors-loop-seed-6.json';
 import seed7 from './fixtures/ors-loop-seed-7.json';
 import seed8 from './fixtures/ors-loop-seed-8.json';
 import seed9 from './fixtures/ors-loop-seed-9.json';
+import seed10 from './fixtures/ors-loop-seed-10.json';
+import seed11 from './fixtures/ors-loop-seed-11.json';
+import seed12 from './fixtures/ors-loop-seed-12.json';
+import seed13 from './fixtures/ors-loop-seed-13.json';
 import empty from './fixtures/ors-empty-route.json';
 import rateLimited from './fixtures/ors-429.json';
 
@@ -23,6 +27,10 @@ export const loopBySeed: Record<number, unknown> = {
   7: seed7,
   8: seed8,
   9: seed9,
+  10: seed10,
+  11: seed11,
+  12: seed12,
+  13: seed13,
 };
 export const emptyRoute: unknown = empty;
 export const rateLimitedBody: unknown = rateLimited;

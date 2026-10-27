@@ -1,9 +1,40 @@
-[wrangler:info] GET /health 200 OK (6ms)
-[wrangler:info] GET /health 200 OK (2ms)
-{"route":"POST /loops","bucket":3000,"count":6,"candidates":0,"cached":false,"status":500,"latencyMs":0}
-[wrangler:info] POST /loops 500 Internal Server Error (3ms)
-[wrangler:info] POST /loops 400 Bad Request (2ms)
-[wrangler:info] POST /loops 400 Bad Request (2ms)
-[wrangler:info] POST /loops 400 Bad Request (2ms)
-[wrangler:info] OPTIONS /loops 204 No Content (1ms)
-[wrangler:info] POST /loops 400 Bad Request (2ms)
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"route":"POST /loops","cause":"missing_ors_key"}[0m
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":500,"latencyMs":0}
+[wrangler:info] POST /loops 500 Internal Server Error (2ms)
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":429,"latencyMs":0}
+[wrangler:info] POST /loops 429 Too Many Requests (2ms)
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":429,"latencyMs":0}
+[wrangler:info] POST /loops 429 Too Many Requests (2ms)
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":429,"latencyMs":0}
+[wrangler:info] POST /loops 429 Too Many Requests (2ms)
+[wrangler:info] GET /health 200 OK (1ms)
+[wrangler:info] POST /loops 415 Unsupported Media Type (2ms)
+[wrangler:info] POST /loops 403 Forbidden (2ms)
+[wrangler:info] POST /loops 403 Forbidden (2ms)
+[wrangler:info] POST /loops 400 Bad Request (1ms)
+[wrangler:info] POST /loops 413 Payload Too Large (1ms)
+[wrangler:info] OPTIONS /loops 204 No Content (2ms)
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"route":"POST /loops","cause":"missing_ors_key"}[0m
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":500,"latencyMs":1}
+[wrangler:info] POST /loops 500 Internal Server Error (2ms)
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"route":"POST /loops","cause":"missing_ors_key"}[0m
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":500,"latencyMs":0}
+[wrangler:info] POST /loops 500 Internal Server Error (2ms)
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"route":"POST /loops","cause":"missing_ors_key"}[0m
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":500,"latencyMs":1}
+[wrangler:info] POST /loops 500 Internal Server Error (2ms)
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"route":"POST /loops","cause":"missing_ors_key"}[0m
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":500,"latencyMs":0}
+[wrangler:info] POST /loops 500 Internal Server Error (2ms)
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"route":"POST /loops","cause":"missing_ors_key"}[0m
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":500,"latencyMs":1}
+[wrangler:info] POST /loops 500 Internal Server Error (1ms)
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"route":"POST /loops","cause":"missing_ors_key"}[0m
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":500,"latencyMs":1}
+[wrangler:info] POST /loops 500 Internal Server Error (4ms)
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":429,"latencyMs":1}
+[wrangler:info] POST /loops 429 Too Many Requests (1ms)
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":429,"latencyMs":0}
+[wrangler:info] POST /loops 429 Too Many Requests (2ms)
+{"route":"POST /loops","bucket":3000,"count":6,"cacheBypass":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":429,"latencyMs":0}
+[wrangler:info] POST /loops 429 Too Many Requests (2ms)

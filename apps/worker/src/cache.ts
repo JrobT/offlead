@@ -1,16 +1,27 @@
 import type { LatLng, LoopCandidate } from '@offlead/core';
 
 export const CACHE_TTL_SECONDS = 24 * 60 * 60;
-const TARGET_BUCKET_METERS = 200;
+const MIN_BUCKET_STEP_METERS = 50;
+/** From here up the step doubles each time the target doubles. */
+const STEP_REFERENCE_METERS = 1000;
 
 /** Rounds to 3 decimal places (~100 m of latitude). */
 export function roundCoord(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
 
-/** The target length snapped to a 200 m bucket (e.g. 3090 -> 3000, 3110 -> 3200). */
+/**
+ * The target length snapped to a grid whose step is 5% of the target (at
+ * least 50 m). The step is fixed per octave (50 m up to 2 km, 100 m for
+ * 2-4 km, 200 m for 4-8 km, ...) so that nearby targets share a bucket: a step
+ * that is exactly 5% of each individual target would never merge any two.
+ * The bucket is at most 2.5% from the target (5% at 500 m, the 50 m floor),
+ * well inside the client's +/-10% window. E.g. 720 -> 700, 3040 -> 3000.
+ */
 export function targetBucket(targetMeters: number): number {
-  return Math.round(targetMeters / TARGET_BUCKET_METERS) * TARGET_BUCKET_METERS;
+  const octaves = Math.max(0, Math.floor(Math.log2(targetMeters / STEP_REFERENCE_METERS)));
+  const step = MIN_BUCKET_STEP_METERS * 2 ** octaves;
+  return Math.round(targetMeters / step) * step;
 }
 
 export function snapStart(start: LatLng): LatLng {
@@ -18,13 +29,13 @@ export function snapStart(start: LatLng): LatLng {
 }
 
 /**
- * Synthetic cache key. The Cache API needs a GET request URL; this host is
- * never fetched. The coordinates are only ever in the key, never in logs.
+ * Synthetic per-candidate cache key. The Cache API needs a GET request URL;
+ * this host is never fetched. Coordinates exist only here, never in logs.
  */
-export function cacheKey(start: LatLng, bucket: number, count: number): Request {
+export function candidateKey(start: LatLng, bucket: number, seed: number): Request {
   const { lat, lng } = snapStart(start);
   return new Request(
-    `https://cache.offlead.invalid/loops?lat=${lat.toFixed(3)}&lng=${lng.toFixed(3)}&t=${bucket}&n=${count}`,
+    `https://cache.offlead.invalid/loops/v2?lat=${lat.toFixed(3)}&lng=${lng.toFixed(3)}&d=${bucket}&seed=${seed}`,
   );
 }
 
@@ -34,24 +45,36 @@ function defaultCache(): Cache | null {
   return store?.default ?? null;
 }
 
-/** Returns cached candidates, or null on a miss. Cache failures are misses. */
-export async function readCache(key: Request): Promise<LoopCandidate[] | null> {
+function isCandidate(v: unknown): v is LoopCandidate {
+  const c = v as Partial<LoopCandidate> | null;
+  return (
+    !!c &&
+    typeof c.seed === 'number' &&
+    typeof c.distanceMeters === 'number' &&
+    typeof c.durationSeconds === 'number' &&
+    Array.isArray(c.coordinates) &&
+    c.coordinates.length >= 2
+  );
+}
+
+/** Returns the cached candidate, or null on a miss. Cache failures are misses. */
+export async function readCandidate(key: Request): Promise<LoopCandidate | null> {
   try {
     const hit = await defaultCache()?.match(key);
     if (!hit) return null;
-    const body = (await hit.json()) as { candidates?: LoopCandidate[] };
-    return Array.isArray(body.candidates) && body.candidates.length > 0 ? body.candidates : null;
+    const body: unknown = await hit.json();
+    return isCandidate(body) ? body : null;
   } catch {
     return null;
   }
 }
 
-/** Stores candidates for 24 h. Cache failures are swallowed. */
-export async function writeCache(key: Request, candidates: LoopCandidate[]): Promise<void> {
+/** Stores one candidate for 24 h. Cache failures are swallowed. */
+export async function writeCandidate(key: Request, candidate: LoopCandidate): Promise<void> {
   try {
     await defaultCache()?.put(
       key,
-      new Response(JSON.stringify({ candidates }), {
+      new Response(JSON.stringify(candidate), {
         headers: {
           'Content-Type': 'application/json',
           'Cache-Control': `public, max-age=${CACHE_TTL_SECONDS}`,

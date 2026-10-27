@@ -4,8 +4,37 @@ compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-# Comma-separated origins allowed by CORS (web app + Capacitor Android).
+# Comma-separated origins allowed by CORS and by the POST /loops Origin check
+# (web dev servers + Capacitor Android). Development only: see [env.production].
 ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177,http://localhost:5178,http://localhost:5179,https://localhost,capacitor://localhost"
+
+# Per-minute rate limit for POST /loops (Workers Rate Limiting binding).
+# `period` can only be 10 or 60 seconds. Counts are per Cloudflare location and
+# eventually consistent. `namespace_id` must be unique within the account.
+[[ratelimits]]
+name = "LOOPS_LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 6
+  period = 60
+
+# Production: `wrangler deploy --env production`. Vars and bindings are NOT
+# inherited by environments, so both are repeated. No localhost dev ports.
+[env.production]
+name = "offlead-worker-production"
+
+  [env.production.vars]
+  # Placeholder Pages hostname: replace with the real one at T27.
+  ALLOWED_ORIGINS = "https://offlead.pages.dev,https://localhost,capacitor://localhost"
+
+  [[env.production.ratelimits]]
+  name = "LOOPS_LIMITER"
+  namespace_id = "1002"
+
+    [env.production.ratelimits.simple]
+    limit = 6
+    period = 60
 
 # Secrets (set with `wrangler secret put`, locally in .dev.vars):
 #   ORS_API_KEY

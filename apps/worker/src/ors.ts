@@ -1,8 +1,13 @@
 import { z } from 'zod';
 import type { LatLng, LoopCandidate } from '@offlead/core';
 
-export const ORS_URL = 'https://api.openrouteservice.org/v2/directions/foot-walking/geojson';
-const ORS_TIMEOUT_MS = 10_000;
+/**
+ * api.openrouteservice.org is deprecated (quota cut, switched off in November
+ * 2026); the same keys work on api.heigit.org with an `/openrouteservice`
+ * prefix. See docs/evidence/T03/lessons.md.
+ */
+export const ORS_URL = 'https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson';
+const ORS_TIMEOUT_MS = 7_000;
 
 /** Number of waypoints ORS uses to shape the loop (higher = rounder). */
 const ROUND_TRIP_POINTS = 5;
@@ -27,7 +32,7 @@ const OrsResponseSchema = z.object({
     .min(1),
 });
 
-/** An upstream failure. `upstreamStatus` is 0 for network errors and timeouts. */
+/** An upstream failure. `upstreamStatus` is 0 for network errors, timeouts and aborts. */
 export class OrsError extends Error {
   readonly upstreamStatus: number;
   constructor(upstreamStatus: number) {
@@ -42,13 +47,16 @@ export class OrsError extends Error {
  * answers but the loop is unusable (empty geometry, no distance). Rejects with
  * `OrsError` on HTTP or network failure. Neither the error message nor the
  * upstream body is ever echoed or logged: both can contain coordinates.
+ * `signal` lets the caller cancel sibling requests once one reports a quota problem.
  */
 export async function fetchLoop(
   apiKey: string,
   start: LatLng,
   targetMeters: number,
   seed: number,
+  signal?: AbortSignal,
 ): Promise<LoopCandidate | null> {
+  const timeout = AbortSignal.timeout(ORS_TIMEOUT_MS);
   let res: Response;
   try {
     res = await fetch(ORS_URL, {
@@ -60,9 +68,12 @@ export async function fetchLoop(
       },
       body: JSON.stringify({
         coordinates: [[start.lng, start.lat]],
+        // Turn-by-turn text and elevation are not used and make responses bigger and slower.
+        instructions: false,
+        elevation: false,
         options: { round_trip: { length: targetMeters, points: ROUND_TRIP_POINTS, seed } },
       }),
-      signal: AbortSignal.timeout(ORS_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch {
     throw new OrsError(0);

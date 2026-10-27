@@ -1,24 +1,18 @@
 import type { Context } from 'hono';
-import {
-  LoopsRequestSchema,
-  type ApiError,
-  type LoopCandidate,
-  type LoopsResponse,
-} from '@offlead/core';
+import { LoopsRequestSchema, type LoopCandidate, type LoopsResponse } from '@offlead/core';
 import type { Env } from './env';
-import { cacheKey, readCache, snapStart, targetBucket, writeCache } from './cache';
+import { BUSY_STATUSES, isBusy, tripBreaker } from './breaker';
+import { candidateKey, readCandidate, snapStart, targetBucket, writeCandidate } from './cache';
+import { apiError, defer } from './guards';
 import { OrsError, fetchLoop } from './ors';
+import { allowRequest } from './ratelimit';
 
 const DEFAULT_COUNT = 6;
-
-function apiError(c: Context, status: 400 | 500 | 502 | 503, body: ApiError): Response {
-  return c.json(body, status);
-}
 
 /**
  * The first `count` non-negative seeds that are not in `exclude`. Starting at
  * 0 keeps a fresh request deterministic (and so cacheable); a shuffle passes
- * the seeds already shown and gets the next ones.
+ * every seed already received and gets the next ones.
  */
 export function pickSeeds(count: number, exclude: readonly number[] = []): number[] {
   const skip = new Set(exclude);
@@ -31,18 +25,25 @@ export function pickSeeds(count: number, exclude: readonly number[] = []): numbe
 
 /**
  * Logs one line per request. Deliberately has no access to coordinates: only
- * the target bucket, counts, latency and status may appear (SPEC F14).
+ * the target bucket, counts, upstream statuses, latency and status may appear
+ * (SPEC F14).
  */
 function logRequest(fields: {
   bucket: number;
   count: number;
   candidates: number;
   cached: boolean;
+  cacheBypass: boolean;
+  upstreamStatuses: number[];
   status: number;
   startedAt: number;
 }): void {
   const { startedAt, ...rest } = fields;
   console.log(JSON.stringify({ route: 'POST /loops', ...rest, latencyMs: Date.now() - startedAt }));
+}
+
+function bySeed(a: LoopCandidate, b: LoopCandidate): number {
+  return a.seed - b.seed;
 }
 
 export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Response> {
@@ -62,75 +63,116 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       .join('; ');
     return apiError(c, 400, { error: 'invalid_request', message });
   }
-  const { start, targetMeters, excludeSeeds = [] } = parsed.data;
+  const { start, targetMeters, excludeSeeds = [], installHash } = parsed.data;
   const count = parsed.data.count ?? DEFAULT_COUNT;
   const bucket = targetBucket(targetMeters);
+  const cacheBypass = excludeSeeds.length > 0;
+  const log = (f: {
+    candidates: number;
+    cached: boolean;
+    upstreamStatuses: number[];
+    status: number;
+  }) => logRequest({ bucket, count, cacheBypass, startedAt, ...f });
 
-  const apiKey = c.env.ORS_API_KEY;
-  if (!apiKey) {
-    logRequest({ bucket, count, candidates: 0, cached: false, status: 500, startedAt });
-    return apiError(c, 500, {
-      error: 'upstream_error',
-      message: 'Loop generation is not configured on this server (missing routing API key).',
+  if (!(await allowRequest(c.env, c.req.header('cf-connecting-ip'), installHash))) {
+    log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
+    c.header('Retry-After', '60');
+    return apiError(c, 429, {
+      error: 'rate_limited',
+      message: 'Too many requests. Try again in a minute.',
     });
   }
 
-  // A shuffle (excludeSeeds) must see fresh loops, so it bypasses the cache
-  // and does not overwrite the base entry.
-  const useCache = excludeSeeds.length === 0;
-  const key = cacheKey(start, bucket, count);
-  if (useCache) {
-    const hit = await readCache(key);
-    if (hit) {
-      logRequest({ bucket, count, candidates: hit.length, cached: true, status: 200, startedAt });
-      return c.json({ candidates: hit, cached: true } satisfies LoopsResponse);
-    }
+  const apiKey = c.env.ORS_API_KEY;
+  if (!apiKey) {
+    console.error(JSON.stringify({ route: 'POST /loops', cause: 'missing_ors_key' }));
+    log({ candidates: 0, cached: false, upstreamStatuses: [], status: 500 });
+    return apiError(c, 500, { error: 'internal', message: 'Something went wrong.' });
   }
 
-  // Ask ORS from the snapped start and the bucketed length, so a cached answer
-  // is valid for every request that maps to the same key.
+  // Cache per candidate (snapped cell + distance bucket + seed), so shuffles,
+  // overlapping requests and retries after a partial failure reuse earlier work.
   const snapped = snapStart(start);
   const seeds = pickSeeds(count, excludeSeeds);
-  const results = await Promise.allSettled(
-    seeds.map((seed) => fetchLoop(apiKey, snapped, bucket, seed)),
-  );
+  const keys = seeds.map((seed) => candidateKey(snapped, bucket, seed));
+  const hits = await Promise.all(keys.map((key) => readCandidate(key)));
+  const fromCache = hits.filter((h): h is LoopCandidate => h !== null);
+  const missing = seeds.filter((_, i) => hits[i] === null);
 
-  const candidates: LoopCandidate[] = [];
-  const failures: OrsError[] = [];
-  for (const r of results) {
-    if (r.status === 'fulfilled') {
-      if (r.value) candidates.push(r.value);
-    } else {
-      failures.push(r.reason instanceof OrsError ? r.reason : new OrsError(0));
-    }
+  if (missing.length === 0) {
+    log({ candidates: fromCache.length, cached: true, upstreamStatuses: [], status: 200 });
+    return c.json({ candidates: fromCache.sort(bySeed), cached: true } satisfies LoopsResponse);
   }
 
+  if (isBusy()) {
+    // Serve what we have; only fail when there is nothing to show.
+    if (fromCache.length > 0) {
+      log({ candidates: fromCache.length, cached: false, upstreamStatuses: [], status: 200 });
+      return c.json({ candidates: fromCache.sort(bySeed), cached: false } satisfies LoopsResponse);
+    }
+    log({ candidates: 0, cached: false, upstreamStatuses: [], status: 503 });
+    return busyResponse(c);
+  }
+
+  // Ask ORS from the snapped start and the bucketed length, so a cached
+  // candidate is valid for every request that maps to the same key.
+  const abort = new AbortController();
+  const results = await Promise.allSettled(
+    missing.map((seed) =>
+      fetchLoop(apiKey, snapped, bucket, seed, abort.signal).catch((err: unknown) => {
+        if (err instanceof OrsError && BUSY_STATUSES.includes(err.upstreamStatus)) {
+          tripBreaker();
+          abort.abort();
+        }
+        throw err;
+      }),
+    ),
+  );
+
+  const fresh: LoopCandidate[] = [];
+  const upstreamStatuses: number[] = [];
+  let busy = false;
+  results.forEach((r) => {
+    if (r.status === 'fulfilled') {
+      upstreamStatuses.push(200);
+      if (r.value) fresh.push(r.value);
+    } else {
+      const status = r.reason instanceof OrsError ? r.reason.upstreamStatus : 0;
+      upstreamStatuses.push(status);
+      if (BUSY_STATUSES.includes(status)) busy = true;
+    }
+  });
+
+  // Successful candidates are cached even when their siblings failed.
+  if (fresh.length > 0) {
+    await defer(
+      c,
+      Promise.all(
+        fresh.map((cand) => writeCandidate(candidateKey(snapped, bucket, cand.seed), cand)),
+      ),
+    );
+  }
+
+  const candidates = [...fromCache, ...fresh].sort(bySeed);
   if (candidates.length === 0) {
-    const busy = failures.some((f) => f.upstreamStatus === 429);
     const status = busy ? 503 : 502;
-    logRequest({ bucket, count, candidates: 0, cached: false, status, startedAt });
+    log({ candidates: 0, cached: false, upstreamStatuses, status });
     return busy
-      ? apiError(c, 503, {
-          error: 'upstream_busy',
-          message: 'The routing service is busy. Try again in a minute.',
-        })
+      ? busyResponse(c)
       : apiError(c, 502, {
           error: 'upstream_error',
           message: 'The routing service could not generate loops.',
         });
   }
 
-  // Do not pin a degraded set for 24 h when some requests failed upstream
-  // (e.g. a burst of 429s); the next request should try again.
-  if (useCache && failures.length === 0) await writeCache(key, candidates);
-
-  logRequest({
-    bucket,
-    count,
-    candidates: candidates.length,
-    cached: false,
-    status: 200,
-    startedAt,
-  });
+  log({ candidates: candidates.length, cached: false, upstreamStatuses, status: 200 });
   return c.json({ candidates, cached: false } satisfies LoopsResponse);
+}
+
+function busyResponse(c: Context): Response {
+  c.header('Retry-After', '60');
+  return apiError(c, 503, {
+    error: 'upstream_busy',
+    message: 'The routing service is busy. Try again in a minute.',
+  });
 }
