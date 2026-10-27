@@ -32,16 +32,16 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 
 ## Phase 0: Setup and spikes
 
-- [ ] T1 Workspace and tooling, plus the shared contracts · W0 · Opus · high (Orchestrator)
-- [ ] T2 CI on pull requests · W0 · Haiku · low
-- [ ] T3 Worker `POST /loops` proxy · W1 · Sonnet · high
-- [ ] T4 Loop scoring in core, plus the quality spike · W1 · **Opus · xhigh**
-- [ ] T5 Android screen-off recording spike · W1 · **Opus · xhigh**
+- [x] T1 Workspace and tooling, plus the shared contracts · W0 · Opus · high (Orchestrator)
+- [x] T2 CI on pull requests · W0 · Haiku · low
+- [x] T3 Worker `POST /loops` proxy · W1 · Sonnet · high
+- [x] T4 Loop scoring in core, plus the quality spike · W1 · **Opus · xhigh**
+- [x] T5 Android screen-off recording spike · W1 · **Opus · xhigh**
 - [ ] **Checkpoint A: go / no-go** on loop quality and screen-off recording
 
 ## Phase 1: App foundation
 
-- [ ] T6 Design tokens, fonts and base UI components · W1 · Sonnet · medium
+- [x] T6 Design tokens, fonts and base UI components · W1 · Sonnet · medium
 - [ ] T7 App shell, navigation and local database · W2 · Sonnet · medium
 - [ ] T8 Map component · W2 · Sonnet · high
 - [ ] Core batch: progress, off-route, summary and new parks, stats, pace and units · W2 · Opus · high
@@ -79,7 +79,7 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 
 ## Phase 6: Data, telemetry and polish
 
-- [ ] T22 Dog-data pipeline (GB) · W1 · Sonnet · medium
+- [x] T22 Dog-data pipeline (GB) · W1 · Sonnet · medium
 - [ ] T23 Dog pins and off-lead estimate in the app · W4 · Sonnet · high
 - [ ] T24 Counters (client) and Sentry · W6 · Sonnet · medium
 - [ ] T25 Teemo in Rive · W6 · Sonnet · high

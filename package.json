@@ -18,7 +18,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "android:sync": "pnpm --filter @offlead/web android:sync",
     "android:run": "pnpm --filter @offlead/web android:run",
-    "pipeline:build": "pnpm --filter @offlead/pipeline build"
+    "pipeline:build": "pnpm --filter @offlead/pipeline data:build"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
@@ -29,6 +29,6 @@
     "globals": "17.13.0",
     "prettier": "3.9.10",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.1"
+    "typescript-eslint": "8.72.0"
   }
 }

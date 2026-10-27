@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsx build.ts",
+    "data:build": "tsx build.ts",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json",
     "preview": "tsx preview-server.ts",
