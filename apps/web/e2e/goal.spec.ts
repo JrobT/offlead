@@ -10,12 +10,17 @@ const LONDON = { latitude: 51.4618, longitude: -0.1384 };
 const POSTCODE_POINT = { lat: 51.4613, lng: -0.1402 };
 
 const chip = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
-const queryShown = async (page: Page) =>
-  JSON.parse((await page.getByTestId('loop-query').textContent()) ?? '{}') as {
-    goal: unknown;
-    start: { lat: number; lng: number };
-    startSource: string;
-  };
+// The query the goal screen sent, read from the router state in history (the loops screen
+// replaced the placeholder that used to print it).
+const queryShown = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window.history.state as { usr: unknown }).usr as {
+        goal: unknown;
+        start: { lat: number; lng: number };
+        startSource: string;
+      },
+  );
 
 async function noAxeViolations(page: Page) {
   await page.evaluate(() => document.fonts.ready);
