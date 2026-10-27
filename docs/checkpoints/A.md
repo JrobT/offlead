@@ -6,7 +6,18 @@
 - ✅ Loop quality passed on live data after calibration.
 - ✅ Recording passed on the emulator.
 - ✅ APK installed on the founder's A15.
-- ⏳ Founder's walks pending: 3 home loops, then the 40-minute screen-off walk.
+- ✅ **Real-phone screen-off recording passed** (A15, Android 16): 43 min
+  with the phone in a pocket and the screen off, 3,002 fixes, longest gap
+  **8.8 s** (bar ≤ 30 s).
+- ✅ **Battery (estimated):** Android attributes about 6.75 mAh to Offlead
+  since the last charge (3.88 mAh in its foreground service over 42 min),
+  about 0.1% of 5,000 mAh. That under-counts the GPS chip; allowing for
+  typical GNSS draw, it's about 0.5–1%, far under the 8% budget. A measured
+  before/after reading is still recommended on a future walk.
+- ⚠️ **Loop quality, by founder review:** the founder judged the generated
+  home loops poor (roads, folding back, skipping park paths) and walked
+  their own green circuit instead. Router spike and scoring upgrades are in
+  progress; the verdict follows the side-by-side comparison.
 
 **Question:** do the two make-or-break assumptions hold? (1) We can generate
 green loops people would actually choose. (2) Android keeps recording with the

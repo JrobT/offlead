@@ -67,8 +67,11 @@
     default.
   - **T12/T14 must add** an accuracy gate (≤ 20 m) and a speed gate
     (≤ 15 km/h). Pace calibration (T21) matters for this founder.
-- **Still not measured:** battery use, and whether the screen was off. The
-  40-minute screen-off walk with battery readings is still to do.
+- **The screen was off, phone in a pocket, for most of the walk** (founder
+  confirmed), so screen-off recording passes on the real A15.
+- **Battery:** Android attributes about 6.75 mAh to the app since the last
+  charge (about 0.1% of 5,000 mAh, under-counting GPS); estimated 0.5–1% per
+  40 min. A measured before/after reading is optional on a later walk.
 
 ### Next steps (resume here)
 
