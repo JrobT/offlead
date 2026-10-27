@@ -1,0 +1,82 @@
+# GraphHopper 11.1 production config for Offlead's loop router.
+#
+# Run it from this folder (paths below are relative to the working directory)
+# and see README.md for the build and run commands. Every path and port can
+# be overridden on the command line with -Ddw.<key>=<value>, e.g.
+#   -Ddw.graphhopper.datareader.file=/data/great-britain-latest.osm.pbf
+#
+# This is the router spike's config (pipeline/spikes/graphhopper/config.yml,
+# evidence in docs/evidence/ROUTER/) with the paths made relative and logging
+# made safe: nothing the Worker sends may end up in a log.
+graphhopper:
+  datareader.file: great-britain-latest.osm.pbf
+  graph.location: graph
+  # Profiles' custom models (copies of the spike's, kept equal by a Worker test).
+  custom_models.directory: models
+  # GeoJSON areas the models refer to: green.geojson (in_green), busy.geojson
+  # (in_busy), water.geojson (in_water), residential.geojson (in_residential).
+  # Built from the same OSM extract (see README.md); the import fails without them.
+  custom_areas.directory: areas
+
+  profiles:
+    # The loop profile the Worker asks for (GRAPHHOPPER_PROFILE default):
+    # paths by water x 2.2, inside residential landuse x 0.45, on top of
+    # foot_green. Use with round_trip.points 4.
+    - name: foot_green_tuned
+      custom_model_files: [foot-green-tuned.json]
+    # Path-preferring dog-walk profile, before the water/estate tuning. Kept
+    # so the Worker can be pointed at it (GRAPHHOPPER_PROFILE) without a rebuild.
+    - name: foot_green
+      custom_model_files: [foot-green.json]
+    # GraphHopper's stock foot model: walking home (GRAPHHOPPER_ROUTE_PROFILE).
+    - name: foot
+      custom_model_files: [foot.json]
+
+  # No CH or LM: flexible mode only, so round_trip and per-request custom
+  # models work, and the import stays small.
+  profiles_ch: []
+  profiles_lm: []
+
+  # What the profiles' rules and the Worker's `details` need.
+  graph.encoded_values: foot_access, foot_priority, foot_average_speed, foot_road_access, foot_network, hike_rating, mtb_rating, road_class, footway, country
+
+  prepare.min_network_size: 200
+  prepare.subnetworks.threads: 1
+  routing.snap_preventions_default: tunnel, bridge, ferry
+  routing.non_ch.max_waypoint_distance: 30000
+  routing.max_visited_nodes: 2000000
+  import.osm.ignored_highways: motorway
+  # The whole graph in memory; MMAP would trade speed for RAM.
+  graph.dataaccess.default_type: RAM_STORE
+
+server:
+  application_connectors:
+    - type: http
+      port: 8989
+      # Loopback only. Put TLS and the shared secret (GRAPHHOPPER_TOKEN, sent
+      # by the Worker as `Authorization: Bearer`) in a reverse proxy in front:
+      # GraphHopper itself checks neither. See README.md.
+      bind_host: localhost
+      max_request_header_size: 50k
+  # No access log: it would hold every request's URL.
+  request_log:
+    appenders: []
+  admin_connectors:
+    - type: http
+      port: 8990
+      bind_host: localhost
+
+logging:
+  level: INFO
+  loggers:
+    # RouteResource logs one INFO line per /route request (client address,
+    # user agent, profile, distance). WARN drops it.
+    com.graphhopper.resources: WARN
+    # MultiExceptionMapper logs rejected requests at INFO, and its message
+    # holds the request's coordinates ("Point 0 is out of bounds: <lat>,<lon>",
+    # "Cannot find point 0: ..."), with a stack trace. WARN drops those too.
+    com.graphhopper.http: WARN
+  appenders:
+    - type: console
+      time_zone: UTC
+      log_format: '%d{HH:mm:ss.SSS} %-5level %logger{24} - %msg%n'

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { LatLng, LoopCandidate } from '@offlead/core';
-import customModel from './graphhopper-model.json';
+import tuningDelta from './graphhopper-delta.json';
 import { postJson } from './http';
 import {
   mergeWayKinds,
@@ -12,24 +12,44 @@ import {
 
 /** GraphHopper's share of one request's deadline; ORS gets what is left. */
 export const GRAPHHOPPER_TIMEOUT_MS = 3_000;
-/** The approved path-preferring profile (pipeline/spikes/graphhopper/config.yml, foot-green.json). */
-export const DEFAULT_LOOP_PROFILE = 'foot_green';
+/**
+ * The tuned server profile (pipeline/spikes/graphhopper/config.yml and
+ * foot-green-tuned.json): `foot_green` plus paths by water x 2.2 and housing
+ * estates x 0.45. It lives on the server; the Worker only names it.
+ */
+export const DEFAULT_LOOP_PROFILE = 'foot_green_tuned';
 /** GraphHopper's stock foot model: the shortest sensible way home. */
 export const DEFAULT_ROUTE_PROFILE = 'foot';
+/**
+ * `round_trip.points`: N makes N - 1 waypoints, 360 / N degrees on from each
+ * other. 4 gives rounder circuits than GraphHopper's default of 2 (out and
+ * back); the tuning and the overshoot calibration below were measured with
+ * it, so the three go together.
+ */
+export const GRAPHHOPPER_ROUND_TRIP_POINTS = 4;
 
 /**
- * GraphHopper's own overshoot factor (returned loop / requested length).
- * Not measured yet, so 1 (no correction); replace with a fitted function of
- * the target once the self-hosted service has been sampled, the way
- * `orsOvershoot` was fitted for ORS.
+ * GraphHopper's own overshoot factor (returned loop / requested length) with
+ * `round_trip.points` 4 on the tuned profile: 1.25 + 0.26 per km of target,
+ * fitted on London (docs/evidence/ROUTER/README.md, "Tuning"). It is not
+ * ORS's factor (`orsOvershoot`); each router keeps its own.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- same shape as orsOvershoot, ready for a fitted curve
-export function graphHopperOvershoot(_targetMeters: number): number {
-  return 1;
+export function graphHopperOvershoot(targetMeters: number): number {
+  return 1.25 + 0.26 / (targetMeters / 1000);
 }
 
 export function graphHopperRequestLength(targetMeters: number): number {
   return Math.round(targetMeters / graphHopperOvershoot(targetMeters));
+}
+
+/**
+ * The first waypoint's direction for a seed, in degrees: golden-angle steps
+ * (137.5 degrees), so any run of seeds is spread evenly round the compass.
+ * GraphHopper forces the first leg of a round trip this way.
+ */
+export function graphHopperHeading(seed: number): number {
+  // GraphHopper rejects 360 (its range is [0, 360)), so round first, then wrap.
+  return Math.round((seed * 137.5) % 360) % 360;
 }
 
 /**
@@ -114,14 +134,17 @@ export interface GraphHopperConfig {
   url: string;
   /** Optional shared secret, sent as `Authorization: Bearer`. */
   token?: string | undefined;
-  /** Profile for loops (default `foot_green`). */
+  /** Profile for loops (default `foot_green_tuned`). */
   profile?: string | undefined;
   /** Profile for walking home (default `foot`). */
   routeProfile?: string | undefined;
   /**
-   * Send `graphhopper-model.json` as the request's custom model. Off by
-   * default: the `foot_green` profile carries its own model, and this file is
-   * a placeholder until the tuned one lands.
+   * Send `graphhopper-delta.json` as the request's custom model. Off by
+   * default: the tuned profile already carries these rules. GraphHopper
+   * merges a request's model into the profile's, so this is only ever the
+   * delta (paths by water, housing estates), never the whole model: sending
+   * the full model would apply every rule twice. For a server that has only
+   * `foot_green`.
    */
   sendCustomModel?: boolean | undefined;
 }
@@ -144,7 +167,8 @@ export class GraphHopperRouter implements LoopRouter {
 
   /**
    * One round-trip loop from `/route` with `algorithm=round_trip` (flexible
-   * mode, hence `ch.disable`). `details` carries the way info mapped to
+   * mode, hence `ch.disable`): four points, a first heading spread by seed,
+   * and the length corrected for GraphHopper's overshoot. `details` carries the way info mapped to
    * `wayKinds`: only `road_class` (used) and `road_environment`; `surface` is
    * not among the graph's encoded values, and GraphHopper answers 400 for a
    * detail it does not have.
@@ -165,8 +189,10 @@ export class GraphHopperRouter implements LoopRouter {
         algorithm: 'round_trip',
         'round_trip.distance': graphHopperRequestLength(targetMeters),
         'round_trip.seed': seed,
+        'round_trip.points': GRAPHHOPPER_ROUND_TRIP_POINTS,
+        headings: [graphHopperHeading(seed)],
         'ch.disable': true,
-        ...(this.sendCustomModel ? { custom_model: customModel } : {}),
+        ...(this.sendCustomModel ? { custom_model: tuningDelta } : {}),
         details: ['road_class', 'road_environment'],
         points_encoded: false,
         instructions: false,

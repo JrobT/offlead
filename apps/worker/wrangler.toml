@@ -10,9 +10,9 @@ ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:
 
 # Optional (all unset by default):
 #   GRAPHHOPPER_URL       base URL of the self-hosted GraphHopper (https, or localhost); unset = ORS only
-#   GRAPHHOPPER_PROFILE   loop profile, default "foot_green"
+#   GRAPHHOPPER_PROFILE   loop profile, default "foot_green_tuned"
 #   GRAPHHOPPER_ROUTE_PROFILE  walking-home profile, default "foot"
-#   GRAPHHOPPER_CUSTOM_MODEL   "true" sends src/router/graphhopper-model.json with each loop request
+#   GRAPHHOPPER_CUSTOM_MODEL   "true" sends only the delta in src/router/graphhopper-delta.json (server without the tuned profile)
 #   ORS_DAILY_BUDGET      daily cap on ORS calls, all callers, default 1800
 #   ORS_DAILY_IP_SHARE    daily cap on ORS calls per IP, default 100
 #   REPORTS_RETENTION_DAYS  reports older than this are deleted by the daily cron, default 90

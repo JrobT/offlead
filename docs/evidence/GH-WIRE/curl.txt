@@ -1,0 +1,32 @@
+# 1. The Worker (wrangler dev, :8790) -> GraphHopper (:8991), Clapham Common, 2,880 m, seeds 8-10 (a shuffle)
+$ curl -i -X POST http://localhost:8790/loops -H 'Origin: http://localhost:5173' -H 'Content-Type: application/json' --data '{"start":{"lat":51.4638,"lng":-0.1502},"targetMeters":2880,"count":3,"excludeSeeds":[0,1,2,3,4,5,6,7]}'
+HTTP/1.1 200 OK
+Content-Length: 8630
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+
+{"cached": true, "candidates": [
+  {"seed": 8, "distanceMeters": 3343.592, "durationSeconds": 2417.345, "coordinates": "[[-0.149885, 51.464015], [-0.150187, 51.464918]] ... 165 points in all", "wayKinds": "[[0, 8, \"path\"], [8, 10, \"road\"], [10, 12, \"path\"], [12, 14, \"road\"], [14, 18, \"path\"]] ... 21 ranges in all"}
+  {"seed": 9, "distanceMeters": 2112.774, "durationSeconds": 1521.199, "coordinates": "[[-0.149885, 51.464015], [-0.149073, 51.461517]] ... 59 points in all", "wayKinds": "[[0, 38, \"path\"], [38, 53, \"road\"], [53, 58, \"path\"]] ... 3 ranges in all"}
+  {"seed": 10, "distanceMeters": 3190.319, "durationSeconds": 2305.348, "coordinates": "[[-0.149885, 51.464015], [-0.150048, 51.464518]] ... 127 points in all", "wayKinds": "[[0, 5, \"path\"], [5, 15, \"road\"], [15, 20, \"path\"], [20, 22, \"road\"], [22, 24, \"path\"]] ... 19 ranges in all"}
+]}
+
+# 2. The same request, straight to GraphHopper: what the Worker sends (seed 8 -> heading 20)
+$ curl -X POST http://localhost:8991/route -H 'Content-Type: application/json' --data '{"profile":"foot_green_tuned","points":[[-0.1502,51.4638]],"algorithm":"round_trip","round_trip.distance":2149,"round_trip.seed":8,"round_trip.points":4,"headings":[20],"ch.disable":true,"details":["road_class","road_environment"],"points_encoded":false,"instructions":false,"elevation":false}'
+{"info": {"copyrights": ["GraphHopper", "OpenStreetMap contributors"], "took": 597, "road_data_timestamp": "2026-10-26T21:24:46Z"},
+ "distance": 3502.844, "time": 2532003,
+ "points": {"type": "LineString", "coordinates": [[-0.14983, 51.463847], [-0.150187, 51.464918]] ... 168 points in all},
+ "details": {
+   "road_environment": [[0, 31, "road"], [31, 73, "road"], [73, 74, "tunnel"], [74, 128, "road"], [128, 167, "road"]] ... 5 ranges in all
+   "road_class": [[0, 8, "footway"], [8, 10, "service"], [10, 12, "steps"], [12, 13, "service"], [13, 14, "residential"], [14, 15, "pedestrian"], [15, 18, "footway"]] ... 46 ranges in all
+ }}
+
+# 3. Rejected requests are not logged with coordinates (com.graphhopper.http and .resources at WARN)
+$ curl -X POST http://localhost:8991/route ... a point outside the London graph (a rejected request; GraphHopper's default logs its coordinates)
+{"message":"Point 0 is out of bounds: 55.9533,-3.1883, the bounds are: -0.5177851,0.3691845,51.2832276,51.6984808","hints":[{"message":"Poin
+
+$ grep -c -E '51\.46|55\.95|0\.1502|3\.1883' <GraphHopper server log>   (after all of the above and the wire check: Clapham Common's coordinates)
+0
+$ grep -c 'RouteResource\|MultiExceptionMapper' server log
+0

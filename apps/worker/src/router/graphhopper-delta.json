@@ -1,0 +1,9 @@
+{
+  "priority": [
+    {
+      "if": "in_water && (road_class == FOOTWAY || road_class == PATH || road_class == BRIDLEWAY || road_class == TRACK || road_class == CYCLEWAY)",
+      "multiply_by": "2.2"
+    },
+    { "if": "in_residential && !in_green && !in_water", "multiply_by": "0.45" }
+  ]
+}

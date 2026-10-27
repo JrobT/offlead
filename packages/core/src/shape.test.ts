@@ -422,6 +422,7 @@ describe('findSpurs and trimSpurs', () => {
   it('cuts dead ends up to SPUR_MAX_RETURN_M (600 m) in and out, and the limit is a parameter', () => {
     expect(SPUR_MAX_RETURN_M).toBe(600);
     expect(SPUR_DEFAULTS.maxReturnTripMeters).toBe(SPUR_MAX_RETURN_M);
+    expect(SPUR_DEFAULTS.radiusMeters).toBe(14);
     // 290 m deep: 580 m in and out.
     expect(trimSpurs(deadEnd(290)).trimmedMeters).toBeCloseTo(580, -1);
     expect(findSpurs(deadEnd(290), { maxReturnTripMeters: 400 })).toEqual([]);
@@ -498,8 +499,10 @@ describe('findSpurs and trimSpurs', () => {
       [0, 0],
     );
     expect(findSpurs(stub)).toEqual([]);
-    // A 20° hairpin onto a different path: the legs part within ~25 m.
-    const a = 20 * (Math.PI / 180);
+    // A 40° hairpin onto a different path: the legs are 14 m apart within
+    // ~20 m of the tip, too shallow to cut. (A 20° one stays within 14 m for
+    // ~40 m, which is a stub: see "spur radius 14 m" below.)
+    const a = 40 * (Math.PI / 180);
     const v = lineM(
       [0, 0],
       [300, 0],
@@ -533,10 +536,12 @@ describe('findSpurs and trimSpurs', () => {
 
   it('trims the Clapham fixture loop’s dead end, and trimming twice changes nothing', () => {
     const trimmed = trimSpurs(clapham);
-    // The 116 m dead end (vertices 9–23 retrace each other exactly), and a
+    // A 34 m stub near the start (vertices 3–6, found since the radius went
+    // from 8 m to 14 m: the way back runs along the other side of the path),
+    // the 116 m dead end (vertices 9–23 retrace each other exactly), and a
     // 20 m zig-zag where tile geometry doubles back on itself.
-    expect(trimmed.spurs.map((s) => Math.round(s.lengthMeters / 10) * 10)).toEqual([230, 40]);
-    expect(distanceMeters(trimmed.spurs[0]!.tip, clapham[16]!)).toBeLessThan(1);
+    expect(trimmed.spurs.map((s) => Math.round(s.lengthMeters / 10) * 10)).toEqual([30, 230, 40]);
+    expect(distanceMeters(trimmed.spurs[1]!.tip, clapham[16]!)).toBeLessThan(1);
     expect(loopShape(trimmed.line).retracedShare).toBeLessThan(0.01);
     expect(trimSpurs(trimmed.line).trimmedMeters).toBe(0);
     expect(trimSpurs(greenwich).trimmedMeters).toBe(0);
@@ -640,5 +645,67 @@ describe('way kinds', () => {
       [0, 3, 'road'],
       [3, 5, 'path'],
     ]);
+  });
+});
+
+describe('spur radius 14 m (opposite pavements)', () => {
+  /**
+   * A 500 m square with a tail off its east side: 100 m down a street on one
+   * pavement, across, and back on the opposite pavement `width` m away.
+   */
+  const squareWithTail = (width: number): Line =>
+    lineM(
+      [0, 0],
+      [500, 0],
+      [500, 250],
+      [600, 250],
+      [600, 250 + width],
+      [500, 250 + width],
+      [500, 500],
+      [0, 500],
+      [0, 0],
+    );
+
+  it('cuts a tail that comes back on the opposite pavement, 13 m away', () => {
+    const tail = squareWithTail(13);
+    const trimmed = trimSpurs(tail);
+    expect(trimmed.spurs).toHaveLength(1);
+    // About 200 m walked, net of the 13 m join.
+    expect(trimmed.trimmedMeters).toBeGreaterThan(150);
+    expect(trimmed.trimmedMeters).toBeLessThan(215);
+    // The far end of the tail, (600, 250), is gone.
+    expect(trimmed.line.some((p) => toM(p)[0] > 560)).toBe(false);
+    // The old 8 m radius let it through.
+    expect(trimSpurs(tail, { radiusMeters: 8 }).spurs).toHaveLength(0);
+  });
+
+  it('leaves two genuine paths 20 m apart alone', () => {
+    const parallel = lineM(
+      [0, 0],
+      [500, 0],
+      [500, 250],
+      [700, 250],
+      [700, 270],
+      [500, 270],
+      [500, 500],
+      [0, 500],
+      [0, 0],
+    );
+    expect(trimSpurs(parallel).spurs).toHaveLength(0);
+    expect(trimSpurs(squareWithTail(20)).spurs).toHaveLength(0);
+  });
+
+  it('now cuts a narrow hairpin whose legs stay within 14 m for ~40 m', () => {
+    // 20° between the legs: they are 14 m apart 40 m from the tip.
+    const a = 20 * (Math.PI / 180);
+    const hairpin = lineM(
+      [0, 0],
+      [300, 0],
+      [300 - 200 * Math.cos(a), 200 * Math.sin(a)],
+      [-100, 300],
+      [0, 0],
+    );
+    expect(findSpurs(hairpin, { radiusMeters: 8 })).toEqual([]);
+    expect(findSpurs(hairpin).length).toBeGreaterThan(0);
   });
 });
