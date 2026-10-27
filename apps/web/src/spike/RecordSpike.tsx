@@ -1,5 +1,5 @@
-// T5: the /?spike=record screen-off recording spike (the Android app opens
-// here; see capacitor.config.ts). Records with the platform GeoProvider, keeps
+// T5: the /dev/record screen-off recording spike (served by the dev-page
+// registry; it is left out of production builds, see app/dev/registry.ts). Records with the platform GeoProvider, keeps
 // the track in a real `Walk` record in Dexie (saved every 5 s, SPEC F5 asks
 // for at least every 10 s) and exports it as GeoJSON.
 //

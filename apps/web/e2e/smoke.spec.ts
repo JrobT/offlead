@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { evidence } from './evidence';
+import { strings } from '../src/strings';
 
-test('scaffold loads', async ({ page }, testInfo) => {
+// The shell's own journeys are in shell.spec.ts; this is the one-line check
+// that the app boots on Walk.
+test('app boots on the Walk screen', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Offlead' })).toBeVisible();
-  await evidence(page, testInfo, 'scaffold');
+  await expect(page.getByRole('heading', { level: 1, name: strings.home.greeting })).toBeVisible();
 });

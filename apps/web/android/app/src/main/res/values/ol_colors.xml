@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        DESIGN.md `bg` (light), shown behind the page before the WebView draws.
+        The page itself paints under the status and gesture bars, so this is
+        only what the window shows for a frame at start-up. Dark is in
+        values-night/ol_colors.xml.
+    -->
+    <color name="ol_window_background">#FFFFFF</color>
+</resources>

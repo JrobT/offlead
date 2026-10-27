@@ -52,11 +52,25 @@
 /*
  * State variants shared by all components. Each matches the real state
  * (react-aria data attributes) or a forced one (data-demo, used only by the
- * /?dev=ui gallery so every state can be shown side by side).
+ * /dev/ui gallery so every state can be shown side by side).
  */
 @custom-variant hov (&:is([data-hovered], [data-demo~='hover']):not([data-disabled]));
 @custom-variant press (&:is([data-pressed], [data-demo~='pressed']):not([data-disabled]));
 @custom-variant focusring (&:is([data-focus-visible], [data-demo~='focus']));
+
+/*
+ * Safe-area insets. In the Android app the page draws edge-to-edge, under the
+ * status bar and the gesture bar. MainActivity injects --safe-area-inset-*
+ * (the same names Capacitor's SystemBars uses), because older WebViews report
+ * env(safe-area-inset-*) as 0; newer ones report both, hence max(). In a
+ * browser both are 0.
+ */
+:root {
+  --ol-inset-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --ol-inset-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --ol-inset-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --ol-inset-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+}
 
 @keyframes ol-bounce {
   0%,

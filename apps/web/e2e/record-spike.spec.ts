@@ -18,7 +18,7 @@ test('records fixes, saves them to Dexie and exports GeoJSON', async ({
   page,
   context,
 }, testInfo) => {
-  await page.goto('/?spike=record');
+  await page.goto('/dev/record');
   await expect(page.getByRole('heading', { name: 'Screen-off recording' })).toBeVisible();
   await expect(page.getByText('On the web, recording needs the screen on.')).toBeVisible();
 

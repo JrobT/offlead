@@ -4,11 +4,14 @@ const config: CapacitorConfig = {
   appId: 'app.offlead',
   appName: 'Offlead',
   webDir: 'dist',
-  server: {
-    // T5 spike: the Android build opens the screen-off recording spike, the
-    // only native screen so far. Remove when the app shell (T7) and the
-    // Android walking flow (T14) land.
-    appStartPath: '/?spike=record',
+  plugins: {
+    SystemBars: {
+      // Off on purpose: MainActivity draws edge-to-edge and passes the insets
+      // to the page itself (the same way on every WebView version), and the
+      // page sets the bar icon colours from the resolved theme with
+      // SystemBars.setStyle (src/lib/platform/themeChrome.ts).
+      insetsHandling: 'disable',
+    },
   },
   android: {
     // Required by @capacitor-community/background-geolocation: the modern
