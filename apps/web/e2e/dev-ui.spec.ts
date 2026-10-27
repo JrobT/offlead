@@ -17,6 +17,8 @@ function rgb(hex: string): [number, number, number] {
 }
 
 function parseRgb(css: string): [number, number, number] {
+  const c = css.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/);
+  if (c) return [Number(c[1]) * 255, Number(c[2]) * 255, Number(c[3]) * 255];
   const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
   if (!m) throw new Error(`Not an rgb colour: ${css}`);
   return [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -156,7 +158,7 @@ test('theme switcher forces light and dark', async ({ page }) => {
 
 test('close-ups: primary button pressed and focused', async ({ page }, testInfo) => {
   const primary = page.locator('button[data-variant="primary"]:not([data-demo])').first();
-  await primary.scrollIntoViewIfNeeded();
+  await primary.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 
   // Focused with the keyboard.
   await page.keyboard.press('Tab');
@@ -184,4 +186,101 @@ test('close-ups: primary button pressed and focused', async ({ page }, testInfo)
   expect(shadow).not.toMatch(/0px 4px 0px/);
   await closeUp(primary, testInfo, 'button-pressed');
   await page.mouse.up();
+});
+
+test('the focus ring gap shows the card colour, nothing else', async ({ page }, testInfo) => {
+  const primary = page.locator('button[data-variant="primary"]:not([data-demo])').first();
+  await primary.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await page.keyboard.press('Tab');
+  await primary.focus();
+  await page.waitForTimeout(250);
+  const box = await primary.boundingBox();
+  if (!box) throw new Error('no box');
+  const dpr = await page.evaluate(() => window.devicePixelRatio);
+  const shot = (await page.screenshot()).toString('base64');
+  // Sample the pixel in the middle of the 2px gap, left of the button.
+  const gap = await page.evaluate(
+    async ({ shot, x, y }) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${shot}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const g = c.getContext('2d');
+      if (!g) throw new Error('no canvas');
+      g.drawImage(img, 0, 0);
+      return Array.from(g.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3));
+    },
+    { shot, x: (box.x - 1) * dpr, y: (box.y + box.height / 2) * dpr },
+  );
+  expect(gap).toEqual(rgb(expected[scheme(testInfo)].surface));
+});
+
+test('hover states are visibly different from the defaults', async ({ page }) => {
+  const bgOf = (loc: ReturnType<typeof page.locator>) =>
+    loc.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const chipCell = page.locator('button:not([data-selected]):not([data-demo]):not([disabled])', {
+    hasText: /^30 min$/,
+  });
+  const chipDefault = await bgOf(chipCell.first());
+  const chipHover = await bgOf(page.locator('button[data-demo="hover"]', { hasText: '30 min' }));
+  expect(chipHover).not.toBe(chipDefault);
+
+  const sec = page.locator('button[data-variant="secondary"]');
+  const secDefault = await bgOf(sec.first());
+  const secHover = await bgOf(page.locator('button[data-variant="secondary"][data-demo="hover"]'));
+  expect(secHover).not.toBe(secDefault);
+
+  const quietHover = await page
+    .locator('button[data-variant="quiet"][data-demo="hover"]')
+    .evaluate((el) => getComputedStyle(el).textDecorationLine);
+  expect(quietHover).toBe('underline');
+
+  if (isDark(test.info())) {
+    // Dark hovers lighten.
+    expect(luminance(parseRgb(chipHover))).toBeGreaterThan(luminance(parseRgb(chipDefault)));
+    expect(luminance(parseRgb(secHover))).toBeGreaterThan(luminance(parseRgb(secDefault)));
+  }
+});
+
+test('disabled and selected chip label is readable and matches disabled', async ({ page }) => {
+  const chip = page.locator('button[disabled][data-selected]');
+  await expect(chip).toBeVisible();
+  const [color, bg] = await chip.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return [cs.color, cs.backgroundColor];
+  });
+  const disabledPlain = await page
+    .locator('button[disabled]:not([data-selected])', { hasText: '30 min' })
+    .first()
+    .evaluate((el) => getComputedStyle(el).color);
+  expect(color).toBe(disabledPlain);
+  expect(color).not.toBe(bg);
+});
+
+test('segmented thumb uses segment-thumb fill and a 1.5px border-strong border', async ({
+  page,
+}, testInfo) => {
+  const thumb = page.getByTestId('segment-thumb').nth(1);
+  const style = await thumb.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      bg: cs.backgroundColor,
+      border: cs.borderTopWidth,
+      borderColor: cs.borderTopColor,
+      transition: cs.transitionDuration,
+      property: cs.transitionProperty,
+    };
+  });
+  expect(parseRgb(style.bg)).toEqual(rgb(isDark(testInfo) ? '#1F2D25' : '#FFFFFF'));
+  // Authored as 1.5px; Chrome snaps the computed width to whole device pixels.
+  expect(parseFloat(style.border)).toBeGreaterThanOrEqual(1);
+  expect(parseFloat(style.border)).toBeLessThanOrEqual(1.5);
+  expect(parseRgb(style.borderColor)).toEqual(rgb(isDark(testInfo) ? '#5F7A69' : '#768A7D'));
+  if (testInfo.project.name === 'mobile-reduced-motion') {
+    expect(style.property === 'none' || parseFloat(style.transition) === 0).toBe(true);
+  } else {
+    expect(parseFloat(style.transition)).toBeCloseTo(0.2, 2);
+  }
 });

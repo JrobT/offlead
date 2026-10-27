@@ -1,3 +1,6 @@
+import { createRef } from 'react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Badge } from './Badge';
@@ -43,8 +46,12 @@ describe('Button', () => {
         Start walk
       </Button>,
     );
-    const button = screen.getByRole('button', { name: 'Start walk' });
+    const button = screen.getByRole('button', { name: /Start walk/ });
     expect(screen.getAllByTestId('loading-dot')).toHaveLength(3);
+    // Announced to screen readers through an indeterminate progress bar.
+    const progress = screen.getByRole('progressbar', { name: 'Loading' });
+    expect(progress).toBeTruthy();
+    expect(button.contains(progress)).toBe(true);
     expect(button.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(button);
     expect(onPress).not.toHaveBeenCalled();
@@ -83,6 +90,19 @@ describe('Chip', () => {
   });
 });
 
+describe('Chip disabled and selected', () => {
+  it('uses the disabled label colour, not the selected one', () => {
+    render(
+      <Chip isDisabled isSelected>
+        30 min
+      </Chip>,
+    );
+    const cls = screen.getByRole('button', { name: '30 min' }).className;
+    expect(cls).toContain('data-[disabled]:data-[selected]:text-text-disabled');
+    expect(cls).toContain('data-[disabled]:data-[selected]:bg-surface');
+  });
+});
+
 describe('Segmented', () => {
   const options = [
     { value: 'time', label: 'Time' },
@@ -112,5 +132,118 @@ describe('Badge', () => {
     expect(screen.getByText('Estimate')).toBeTruthy();
     rerender(<Badge variant="green">62% green</Badge>);
     expect(screen.queryByText('Estimate')).toBeNull();
+  });
+});
+
+describe('props and refs pass through', () => {
+  it('Button forwards ref, aria and data props', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(
+      <Button ref={ref} aria-describedby="hint" data-testid="go">
+        Go
+      </Button>,
+    );
+    expect(ref.current).toBe(screen.getByTestId('go'));
+    expect(ref.current?.getAttribute('aria-describedby')).toBe('hint');
+  });
+
+  it('Chip forwards ref and aria props', () => {
+    const ref = createRef<HTMLButtonElement>();
+    render(
+      <Chip ref={ref} aria-label="Thirty minutes">
+        30
+      </Chip>,
+    );
+    expect(ref.current).toBe(screen.getByRole('button', { name: 'Thirty minutes' }));
+  });
+
+  it('Segmented forwards ref to the radio group', () => {
+    const ref = createRef<HTMLDivElement>();
+    render(
+      <Segmented
+        ref={ref}
+        aria-label="Goal"
+        options={[
+          { value: 'a', label: 'A' },
+          { value: 'b', label: 'B' },
+        ]}
+      />,
+    );
+    expect(ref.current).toBe(screen.getByRole('radiogroup', { name: 'Goal' }));
+  });
+
+  it('Badge spreads span props and its ref', () => {
+    const ref = createRef<HTMLSpanElement>();
+    render(
+      <Badge ref={ref} aria-label="Dog bins" title="Bins" data-testid="b">
+        2
+      </Badge>,
+    );
+    expect(ref.current).toBe(screen.getByTestId('b'));
+    expect(ref.current?.title).toBe('Bins');
+  });
+});
+
+describe('reduced motion', () => {
+  it('main.tsx wraps the whole app in MotionConfig reducedMotion="user"', () => {
+    const main = readFileSync(path.resolve(import.meta.dirname, '../main.tsx'), 'utf8');
+    expect(main).toMatch(/<MotionConfig reducedMotion="user">/);
+    expect(main.indexOf('<MotionConfig')).toBeLessThan(main.indexOf('<Screen'));
+  });
+
+  it('components switch their transitions off under prefers-reduced-motion', () => {
+    render(
+      <>
+        <Button>Go</Button>
+        <Chip>30</Chip>
+        <Segmented
+          aria-label="Goal"
+          defaultValue="a"
+          options={[
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B' },
+          ]}
+        />
+      </>,
+    );
+    expect(screen.getByRole('button', { name: 'Go' }).className).toContain(
+      'motion-reduce:transition-none',
+    );
+    expect(screen.getByRole('button', { name: '30' }).className).toContain(
+      'motion-reduce:transition-none',
+    );
+    expect(screen.getByTestId('segment-thumb').className).toContain(
+      'motion-reduce:transition-none',
+    );
+  });
+
+  it('loading shows a static ellipsis variant for reduced motion', () => {
+    render(<Button isLoading>Go</Button>);
+    const progress = screen.getByRole('progressbar', { name: 'Loading' });
+    expect(progress.textContent).toContain('…');
+    expect(progress.innerHTML).toContain('motion-reduce:inline');
+    expect(progress.innerHTML).toContain('motion-reduce:hidden');
+  });
+});
+
+describe('Segmented thumb', () => {
+  it('moves with the selection and arrow keys', () => {
+    render(
+      <Segmented
+        aria-label="Goal"
+        defaultValue="time"
+        options={[
+          { value: 'time', label: 'Time' },
+          { value: 'steps', label: 'Steps' },
+        ]}
+      />,
+    );
+    const thumb = screen.getByTestId('segment-thumb');
+    expect(thumb.style.transform).toBe('translateX(0%)');
+    const time = screen.getByRole('radio', { name: 'Time' });
+    time.focus();
+    fireEvent.keyDown(time, { key: 'ArrowRight' });
+    expect((screen.getByRole('radio', { name: 'Steps' }) as HTMLInputElement).checked).toBe(true);
+    expect(thumb.style.transform).toBe('translateX(100%)');
   });
 });

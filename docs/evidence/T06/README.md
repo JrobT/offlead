@@ -52,3 +52,28 @@ Open points for the founder:
 - Nunito and Figtree ship as variable fonts with the weight range clamped
   (800 to 900, 400 to 600), so no separate per-weight files exist.
 - Phosphor icons are not installed yet; no icons are used in T06.
+
+## Round 2: review fixes (after the Sonnet and Opus reviews)
+
+DESIGN.md changed (dark hovers lighten; new `segment-thumb` token), so `main`
+was merged first. Screenshots were recaptured and the dark ones read in
+slices.
+
+| # | Fix | Evidence |
+| --- | --- | --- |
+| 1 | `motion` pinned to 14.6.0 (14.7.0 was inside the release-age window). The four 14.7.0 lockfile entries were replaced; `pnpm-workspace.yaml` has no new exclusions. | `pnpm install` passes the supply-chain check. |
+| 2 | `<MotionConfig reducedMotion="user">` moved to `src/main.tsx` around `<Screen/>` and removed from DevUi. Component test checks the wiring and that every component's transition is `motion-reduce:transition-none`. | `ui.test.tsx` |
+| 3 | `surface-hover` and `primary-soft-hover` mix toward `text` (4% and 6% light, 8% dark, so dark lightens). Dark chip hover and secondary hover are visibly lighter; quiet hover is an underline. E2E asserts hover differs from default and is lighter in dark. | `dev-ui--mobile-dark.png` (Chips, Secondary) |
+| 4 | Segmented uses `segment-thumb` plus a 1.5px `border-strong` border, and slides a CSS `transform` over 200ms (`ease-out`, no transition under reduced motion). `motion` is no longer imported by any component. Arrow keys still work via React Aria (tested). | `dev-ui--mobile-dark.png` (Segmented toggle) |
+| 5 | Disabled and selected chip: compound override makes the label `text-disabled` on `surface`. New gallery cell and e2e check. | `dev-ui--mobile-dark.png` (Chips) |
+| 6 | `ref` props on Button, Chip, ChipGroup and Segmented; Badge extends `ComponentProps<'span'>`. `ui.test.tsx` has typed usage that fails `tsc` if refs or aria props break. | `pnpm typecheck` |
+| 7 | Focus ring gap: nothing in the component paints under it. The white seen earlier was the sticky gallery header overlapping a button scrolled to the top. The close-up now scrolls the button to the centre, and an e2e test samples the gap pixel and asserts it equals the `surface` colour in all four projects. | `button-focused--*.png` |
+| 8 | Loading dots sit in a React Aria indeterminate `ProgressBar` named "Loading" (tested). Caveat: ARIA treats a button's children as presentational, so some screen readers may still read only the button label; the button also has `aria-disabled`. | `ui.test.tsx` |
+| 9 | `no-raw-hex` scans all of `src` except `styles/tokens.css` and test files, strips comments, ignores `&#...;` and `href="#..."`, and flags `rgb()`, `hsl()`, `oklch()` (and similar) and `0x` colour literals. It has its own unit tests. | `no-raw-hex.test.ts` |
+| 10 | Segments use `px-space-3` with equal-width columns and no fixed minimum (a rem minimum made three segments overflow at 200%). The gallery theme switcher label "System" is now "Auto" so it fits at 200% text. | `dev-ui-200pct--*.png` |
+| 11 | Off-token spacing replaced by tokens (`gap-space-1`, `py-space-1`, `size-space-2`, `translate-y-space-1`, and named `control`, `touch`, `chip`, `segment` heights). One `demo` prop on every component. | Code |
+| 12 | `index.html` has light and dark `theme-color` metas, with `media` queries. | Code |
+
+Notes: Chrome snaps the computed 1.5px thumb border to whole device pixels
+(1px at 1x), so the e2e test asserts 1 to 1.5px. Built main chunk:
+`index-*.js` 311.7 kB, 95.2 kB gzip; the gallery chunk is lazy (24.7 kB gzip).

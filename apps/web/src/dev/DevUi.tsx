@@ -1,7 +1,6 @@
 // T6 owns this file: the /?dev=ui component gallery. Dev only; real screens
 // arrive from T7 on.
 import { useEffect, useState, type ReactNode } from 'react';
-import { MotionConfig } from 'motion/react';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Chip, ChipGroup } from '../ui/Chip';
@@ -10,7 +9,7 @@ import { Segmented } from '../ui/Segmented';
 type ThemeChoice = 'system' | 'light' | 'dark';
 
 const themeOptions = [
-  { value: 'system', label: 'System' },
+  { value: 'system', label: 'Auto' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
 ];
@@ -163,242 +162,242 @@ export default function DevUi() {
   }, [theme]);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="mx-auto max-w-[960px] px-space-3 pb-space-7 min-[600px]:px-space-4">
-        <header className="sticky top-0 z-10 -mx-space-3 bg-bg px-space-3 py-space-3 min-[600px]:-mx-space-4 min-[600px]:px-space-4">
-          <div className="flex flex-wrap items-center justify-between gap-space-3">
+    <div className="mx-auto max-w-[960px] px-space-3 pb-space-7 min-[600px]:px-space-4">
+      <header className="sticky top-0 z-10 -mx-space-3 bg-bg px-space-3 py-space-3 min-[600px]:-mx-space-4 min-[600px]:px-space-4">
+        <div className="flex flex-wrap items-center justify-between gap-space-3">
+          <div>
+            <h1 className="text-display-l font-black">Offlead UI kit</h1>
+            <p className="text-small text-text-muted">Friendly Field · tokens, type and states</p>
+          </div>
+          <Segmented
+            aria-label="Theme"
+            value={theme}
+            onChange={(v) => setTheme(v as ThemeChoice)}
+            options={themeOptions}
+          />
+        </div>
+      </header>
+
+      <Section
+        title="In context"
+        note="A loop card the way it will appear: surface fill, 22px corners, no border, no shadow."
+      >
+        <div className="max-w-[420px] rounded-lg bg-surface p-space-3">
+          <div className="flex flex-col gap-space-3">
             <div>
-              <h1 className="text-display-l font-black">Offlead UI kit</h1>
-              <p className="text-small text-text-muted">Friendly Field · tokens, type and states</p>
+              <h3 className="text-subtitle font-extrabold">Pond and the long field</h3>
+              <p className="text-small text-text-muted">2.9 km · 41 minutes</p>
             </div>
+            <div className="flex flex-wrap gap-space-2">
+              <Badge variant="estimate">Off-lead likely</Badge>
+              <Badge variant="green">62% green</Badge>
+              <Badge variant="pins">2 dog bins</Badge>
+            </div>
+            <Button>Start walk</Button>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Buttons" note="Primary has the 4px lip and drops 4px when pressed.">
+        {(['primary', 'secondary', 'quiet'] as const).map((variant) => (
+          <div key={variant} className="mb-space-5">
+            <h3 className="mb-space-3 text-subtitle font-extrabold capitalize">{variant}</h3>
+            <StateGrid>
+              <Cell label="Default">
+                <Button variant={variant}>Start walk</Button>
+              </Cell>
+              <Cell label="Hover">
+                <Button variant={variant} demo="hover">
+                  Start walk
+                </Button>
+              </Cell>
+              <Cell label="Focus-visible">
+                <Button variant={variant} demo="focus">
+                  Start walk
+                </Button>
+              </Cell>
+              <Cell label="Pressed">
+                <Button variant={variant} demo="pressed">
+                  Start walk
+                </Button>
+              </Cell>
+              <Cell label="Disabled">
+                <Button variant={variant} isDisabled>
+                  Start walk
+                </Button>
+              </Cell>
+              <Cell label="Loading">
+                <Button variant={variant} isLoading>
+                  Start walk
+                </Button>
+              </Cell>
+            </StateGrid>
+          </div>
+        ))}
+      </Section>
+
+      <Section title="Chips" note="40px pills for time options. Selected gets the 3px lip.">
+        <StateGrid>
+          <Cell label="Default">
+            <Chip>30 min</Chip>
+          </Cell>
+          <Cell label="Hover">
+            <Chip demo="hover">30 min</Chip>
+          </Cell>
+          <Cell label="Focus-visible">
+            <Chip demo="focus">30 min</Chip>
+          </Cell>
+          <Cell label="Pressed">
+            <Chip demo="pressed">30 min</Chip>
+          </Cell>
+          <Cell label="Selected">
+            <Chip isSelected onChange={() => undefined}>
+              30 min
+            </Chip>
+          </Cell>
+          <Cell label="Disabled">
+            <Chip isDisabled>30 min</Chip>
+          </Cell>
+          <Cell label="Disabled and selected">
+            <Chip isDisabled isSelected>
+              30 min
+            </Chip>
+          </Cell>
+          <Cell label="Toggle (try it)">
+            <Chip isSelected={chipDemo} onChange={setChipDemo}>
+              Dog park
+            </Chip>
+          </Cell>
+        </StateGrid>
+        <div className="mt-space-5">
+          <Cell label="Group: one time option at a time">
+            <ChipGroup
+              aria-label="Walk length"
+              selectedKeys={[time]}
+              onSelectionChange={(keys) => {
+                const next = [...keys][0];
+                if (next) setTime(String(next));
+              }}
+            >
+              {['20', '30', '40', '50'].map((m) => (
+                <Chip key={m} id={m}>
+                  {m} min
+                </Chip>
+              ))}
+            </ChipGroup>
+          </Cell>
+        </div>
+      </Section>
+
+      <Section title="Segmented toggle" note="Time or Steps. The thumb slides over 200ms.">
+        <StateGrid>
+          <Cell label="Working (try it)">
             <Segmented
-              aria-label="Theme"
-              value={theme}
-              onChange={(v) => setTheme(v as ThemeChoice)}
-              options={themeOptions}
+              aria-label="Goal type"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'time', label: 'Time' },
+                { value: 'steps', label: 'Steps' },
+              ]}
             />
-          </div>
-        </header>
+          </Cell>
+          <Cell label="Focus-visible">
+            <Segmented
+              aria-label="Goal type, focus shown"
+              defaultValue="steps"
+              demo="focus"
+              options={[
+                { value: 'time', label: 'Time' },
+                { value: 'steps', label: 'Steps' },
+              ]}
+            />
+          </Cell>
+          <Cell label="Disabled">
+            <Segmented
+              aria-label="Goal type, disabled"
+              isDisabled
+              defaultValue="time"
+              options={[
+                { value: 'time', label: 'Time' },
+                { value: 'steps', label: 'Steps' },
+              ]}
+            />
+          </Cell>
+        </StateGrid>
+      </Section>
 
-        <Section
-          title="In context"
-          note="A loop card the way it will appear: surface fill, 22px corners, no border, no shadow."
-        >
-          <div className="max-w-[420px] rounded-lg bg-surface p-space-3">
-            <div className="flex flex-col gap-space-3">
-              <div>
-                <h3 className="text-subtitle font-extrabold">Pond and the long field</h3>
-                <p className="text-small text-text-muted">2.9 km · 41 minutes</p>
-              </div>
-              <div className="flex flex-wrap gap-space-2">
-                <Badge variant="estimate">Off-lead likely</Badge>
-                <Badge variant="green">62% green</Badge>
-                <Badge variant="pins">2 dog bins</Badge>
-              </div>
-              <Button>Start walk</Button>
-            </div>
+      <Section title="Badges" note="Shown on a surface card, as they appear in loop cards.">
+        <div className="rounded-lg bg-surface p-space-3">
+          <div className="flex flex-wrap gap-space-3">
+            <Cell label="Green share">
+              <Badge variant="green">62% green</Badge>
+            </Cell>
+            <Cell label="Off-lead estimate">
+              <Badge variant="estimate">Off-lead likely</Badge>
+            </Cell>
+            <Cell label="Pins">
+              <Badge variant="pins">2 dog bins</Badge>
+            </Cell>
           </div>
-        </Section>
+        </div>
+      </Section>
 
-        <Section title="Buttons" note="Primary has the 4px lip and drops 4px when pressed.">
-          {(['primary', 'secondary', 'quiet'] as const).map((variant) => (
-            <div key={variant} className="mb-space-5">
-              <h3 className="mb-space-3 text-subtitle font-extrabold capitalize">{variant}</h3>
-              <StateGrid>
-                <Cell label="Default">
-                  <Button variant={variant}>Start walk</Button>
-                </Cell>
-                <Cell label="Hover">
-                  <Button variant={variant} demo="hover">
-                    Start walk
-                  </Button>
-                </Cell>
-                <Cell label="Focus-visible">
-                  <Button variant={variant} demo="focus">
-                    Start walk
-                  </Button>
-                </Cell>
-                <Cell label="Pressed">
-                  <Button variant={variant} demo="pressed">
-                    Start walk
-                  </Button>
-                </Cell>
-                <Cell label="Disabled">
-                  <Button variant={variant} isDisabled>
-                    Start walk
-                  </Button>
-                </Cell>
-                <Cell label="Loading">
-                  <Button variant={variant} isLoading>
-                    Start walk
-                  </Button>
-                </Cell>
-              </StateGrid>
+      <Section
+        title="Type scale"
+        note="Nunito for display, Figtree for body. Seven sizes, rem based."
+      >
+        <ul className="m-0 flex list-none flex-col gap-space-4 p-0">
+          {typeScale.map((t) => (
+            <li key={t.token} className="flex flex-col gap-1">
+              <span className="text-caption font-semibold text-text-muted">
+                {t.token} · {t.spec}
+              </span>
+              <span className={t.className}>{t.sample}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section title="Colour" note="Values are read live from the active theme.">
+        <Swatches theme={theme} />
+      </Section>
+
+      <Section title="Radius, spacing and lip">
+        <div className="flex flex-wrap items-end gap-space-4">
+          {[
+            ['radius-sm', 'rounded-sm'],
+            ['radius-md', 'rounded-md'],
+            ['radius-lg', 'rounded-lg'],
+            ['radius-pill', 'rounded-pill'],
+          ].map(([name, cls]) => (
+            <div key={name} className="flex flex-col gap-1">
+              <span className={`h-14 w-20 bg-primary-soft ${cls}`} aria-hidden="true" />
+              <span className="text-caption text-text-muted">{name}</span>
             </div>
           ))}
-        </Section>
-
-        <Section title="Chips" note="40px pills for time options. Selected gets the 3px lip.">
-          <StateGrid>
-            <Cell label="Default">
-              <Chip>30 min</Chip>
-            </Cell>
-            <Cell label="Hover">
-              <Chip demo="hover">30 min</Chip>
-            </Cell>
-            <Cell label="Focus-visible">
-              <Chip demo="focus">30 min</Chip>
-            </Cell>
-            <Cell label="Pressed">
-              <Chip demo="pressed">30 min</Chip>
-            </Cell>
-            <Cell label="Selected">
-              <Chip isSelected onChange={() => undefined}>
-                30 min
-              </Chip>
-            </Cell>
-            <Cell label="Disabled">
-              <Chip isDisabled>30 min</Chip>
-            </Cell>
-            <Cell label="Toggle (try it)">
-              <Chip isSelected={chipDemo} onChange={setChipDemo}>
-                Dog park
-              </Chip>
-            </Cell>
-          </StateGrid>
-          <div className="mt-space-5">
-            <Cell label="Group: one time option at a time">
-              <ChipGroup
-                aria-label="Walk length"
-                selectedKeys={[time]}
-                onSelectionChange={(keys) => {
-                  const next = [...keys][0];
-                  if (next) setTime(String(next));
-                }}
-              >
-                {['20', '30', '40', '50'].map((m) => (
-                  <Chip key={m} id={m}>
-                    {m} min
-                  </Chip>
-                ))}
-              </ChipGroup>
-            </Cell>
+          <div className="flex flex-col gap-1">
+            <span className="h-14 w-20 rounded-md bg-primary shadow-lip-lg" aria-hidden="true" />
+            <span className="text-caption text-text-muted">lip-lg</span>
           </div>
-        </Section>
-
-        <Section title="Segmented toggle" note="Time or Steps. The thumb slides over 200ms.">
-          <StateGrid>
-            <Cell label="Working (try it)">
-              <Segmented
-                aria-label="Goal type"
-                value={mode}
-                onChange={setMode}
-                options={[
-                  { value: 'time', label: 'Time' },
-                  { value: 'steps', label: 'Steps' },
-                ]}
-              />
-            </Cell>
-            <Cell label="Focus-visible">
-              <Segmented
-                aria-label="Goal type, focus shown"
-                defaultValue="steps"
-                demoFocus="steps"
-                options={[
-                  { value: 'time', label: 'Time' },
-                  { value: 'steps', label: 'Steps' },
-                ]}
-              />
-            </Cell>
-            <Cell label="Disabled">
-              <Segmented
-                aria-label="Goal type, disabled"
-                isDisabled
-                defaultValue="time"
-                options={[
-                  { value: 'time', label: 'Time' },
-                  { value: 'steps', label: 'Steps' },
-                ]}
-              />
-            </Cell>
-          </StateGrid>
-        </Section>
-
-        <Section title="Badges" note="Shown on a surface card, as they appear in loop cards.">
-          <div className="rounded-lg bg-surface p-space-3">
-            <div className="flex flex-wrap gap-space-3">
-              <Cell label="Green share">
-                <Badge variant="green">62% green</Badge>
-              </Cell>
-              <Cell label="Off-lead estimate">
-                <Badge variant="estimate">Off-lead likely</Badge>
-              </Cell>
-              <Cell label="Pins">
-                <Badge variant="pins">2 dog bins</Badge>
-              </Cell>
-            </div>
+          <div className="flex flex-col gap-1">
+            <span className="h-10 w-20 rounded-pill bg-primary shadow-lip-sm" aria-hidden="true" />
+            <span className="text-caption text-text-muted">lip-sm</span>
           </div>
-        </Section>
-
-        <Section
-          title="Type scale"
-          note="Nunito for display, Figtree for body. Seven sizes, rem based."
-        >
-          <ul className="m-0 flex list-none flex-col gap-space-4 p-0">
-            {typeScale.map((t) => (
-              <li key={t.token} className="flex flex-col gap-1">
-                <span className="text-caption font-semibold text-text-muted">
-                  {t.token} · {t.spec}
-                </span>
-                <span className={t.className}>{t.sample}</span>
-              </li>
-            ))}
-          </ul>
-        </Section>
-
-        <Section title="Colour" note="Values are read live from the active theme.">
-          <Swatches theme={theme} />
-        </Section>
-
-        <Section title="Radius, spacing and lip">
-          <div className="flex flex-wrap items-end gap-space-4">
-            {[
-              ['radius-sm', 'rounded-sm'],
-              ['radius-md', 'rounded-md'],
-              ['radius-lg', 'rounded-lg'],
-              ['radius-pill', 'rounded-pill'],
-            ].map(([name, cls]) => (
-              <div key={name} className="flex flex-col gap-1">
-                <span className={`h-14 w-20 bg-primary-soft ${cls}`} aria-hidden="true" />
-                <span className="text-caption text-text-muted">{name}</span>
-              </div>
-            ))}
-            <div className="flex flex-col gap-1">
-              <span className="h-14 w-20 rounded-md bg-primary shadow-lip-lg" aria-hidden="true" />
-              <span className="text-caption text-text-muted">lip-lg</span>
-            </div>
-            <div className="flex flex-col gap-1">
+        </div>
+        <div className="mt-space-4 flex flex-wrap items-end gap-space-3">
+          {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+            <div key={n} className="flex flex-col items-center gap-1">
               <span
-                className="h-10 w-20 rounded-pill bg-primary shadow-lip-sm"
                 aria-hidden="true"
+                className="rounded-sm bg-primary"
+                style={{ width: `var(--ol-space-${n})`, height: `var(--ol-space-${n})` }}
               />
-              <span className="text-caption text-text-muted">lip-sm</span>
+              <span className="text-caption text-text-muted">space-{n}</span>
             </div>
-          </div>
-          <div className="mt-space-4 flex flex-wrap items-end gap-space-3">
-            {[1, 2, 3, 4, 5, 6, 7].map((n) => (
-              <div key={n} className="flex flex-col items-center gap-1">
-                <span
-                  aria-hidden="true"
-                  className="rounded-sm bg-primary"
-                  style={{ width: `var(--ol-space-${n})`, height: `var(--ol-space-${n})` }}
-                />
-                <span className="text-caption text-text-muted">space-{n}</span>
-              </div>
-            ))}
-          </div>
-        </Section>
-      </div>
-    </MotionConfig>
+          ))}
+        </div>
+      </Section>
+    </div>
   );
 }
