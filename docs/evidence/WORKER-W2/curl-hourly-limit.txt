@@ -1,0 +1,42 @@
+30 allowed per install hash per hour; one hash, one IP, 6 requests a minute:
+request  1 -> HTTP/1.1 200 OK
+request  2 -> HTTP/1.1 200 OK
+request  3 -> HTTP/1.1 200 OK
+request  4 -> HTTP/1.1 200 OK
+request  5 -> HTTP/1.1 200 OK
+request  6 -> HTTP/1.1 200 OK
+(waiting 61 s for the per-minute window)
+request  7 -> HTTP/1.1 200 OK
+request  8 -> HTTP/1.1 200 OK
+request  9 -> HTTP/1.1 200 OK
+request 10 -> HTTP/1.1 200 OK
+request 11 -> HTTP/1.1 200 OK
+request 12 -> HTTP/1.1 200 OK
+(waiting 61 s for the per-minute window)
+request 13 -> HTTP/1.1 200 OK
+request 14 -> HTTP/1.1 200 OK
+request 15 -> HTTP/1.1 200 OK
+request 16 -> HTTP/1.1 200 OK
+request 17 -> HTTP/1.1 200 OK
+request 18 -> HTTP/1.1 200 OK
+(waiting 61 s for the per-minute window)
+request 19 -> HTTP/1.1 200 OK
+request 20 -> HTTP/1.1 200 OK
+request 21 -> HTTP/1.1 200 OK
+request 22 -> HTTP/1.1 200 OK
+request 23 -> HTTP/1.1 200 OK
+request 24 -> HTTP/1.1 200 OK
+(waiting 61 s for the per-minute window)
+request 25 -> HTTP/1.1 200 OK
+request 26 -> HTTP/1.1 200 OK
+request 27 -> HTTP/1.1 200 OK
+request 28 -> HTTP/1.1 200 OK
+request 29 -> HTTP/1.1 200 OK
+request 30 -> HTTP/1.1 200 OK
+(waiting 61 s for the per-minute window)
+request 31 -> HTTP/1.1 429 Too Many Requests Retry-After: 2497
+
+the 31st request, in full:
+HTTP/1.1 429 Too Many Requests
+Retry-After: 2497
+{"error":"rate_limited","message":"Too many requests. Try again later."}

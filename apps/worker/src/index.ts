@@ -2,8 +2,12 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import type { Env } from './env';
+import { handleEvents } from './events';
+import { handleGeocode } from './geocode';
 import { apiError, originGuard, parseOrigins, requireJson } from './guards';
 import { handleLoops } from './loops';
+import { handleParkScores, handleReport } from './reports';
+import { handleRouteHome } from './routehome';
 
 export const app = new Hono<{ Bindings: Env }>();
 
@@ -18,18 +22,27 @@ app.onError((err, c) => {
   return apiError(c, 500, { error: 'internal', message: 'Something went wrong.' });
 });
 
+/** The guards every JSON POST goes through, in order: Origin, Content-Type, body size. */
+const postGuards = (maxBytes: number) =>
+  [
+    originGuard,
+    requireJson,
+    bodyLimit({
+      maxSize: maxBytes,
+      onError: (c) =>
+        apiError(c, 413, { error: 'invalid_request', message: 'Request body too large.' }),
+    }),
+  ] as const;
+
 app.get('/health', (c) => c.json({ ok: true }));
 
-app.post(
-  '/loops',
-  originGuard,
-  requireJson,
-  bodyLimit({
-    maxSize: 2048,
-    onError: (c) =>
-      apiError(c, 413, { error: 'invalid_request', message: 'Request body too large.' }),
-  }),
-  handleLoops,
-);
+app.post('/loops', ...postGuards(2048), handleLoops);
+app.post('/route-home', ...postGuards(1024), handleRouteHome);
+app.post('/reports', ...postGuards(1024), handleReport);
+app.post('/events', ...postGuards(16_384), handleEvents);
+
+// GETs have no body, but a foreign Origin is still turned away.
+app.get('/geocode', originGuard, handleGeocode);
+app.get('/park-scores', originGuard, handleParkScores);
 
 export default app;

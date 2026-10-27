@@ -1,0 +1,11 @@
+--- POST /loops, count 2, London start, 3 km (2 live ORS calls)
+{"cached":false,"candidates":[{"seed":0,"distanceMeters":3115.6,"durationSeconds":2243.2,"points":160,"wayKinds":[[0,37,"path"],[37,38,"road"],[38,58,"path"],[58,72,"road"],[72,89,"path"],[89,92,"road"],[92,105,"path"],[105,122,"road"],[122,132,"path"],[132,136,"road"],[136,147,"path"],[147,148,"road"],[148,159,"path"]]},{"seed":1,"distanceMeters":3332.5,"durationSeconds":2399.3,"points":140,"wayKinds":[[0,15,"path"],[15,34,"road"],[34,47,"path"],[47,66,"road"],[66,68,"path"],[68,101,"road"],[101,139,"path"]]}]}
+
+--- the same request again (served from the Cache API, no ORS call)
+{"cached":true,"seeds":[0,1]}
+
+--- POST /route-home (1 live ORS call; GraphHopper is not configured)
+{"distanceMeters":1626.5,"durationSeconds":1171.1,"points":92}
+
+--- GET /geocode?q=SW4 0AA (live postcodes.io, no key)
+{"label":"SW4 0AA","point":{"lat":51.461792,"lng":-0.14831}}

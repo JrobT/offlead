@@ -4,13 +4,24 @@ compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-# Comma-separated origins allowed by CORS and by the POST /loops Origin check
-# (web dev servers + Capacitor Android). Development only: see [env.production].
+# Comma-separated origins allowed by CORS and by the Origin check on the POST
+# routes (web dev servers + Capacitor Android). Development only: see [env.production].
 ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177,http://localhost:5178,http://localhost:5179,https://localhost,capacitor://localhost"
 
-# Per-minute rate limit for POST /loops (Workers Rate Limiting binding).
-# `period` can only be 10 or 60 seconds. Counts are per Cloudflare location and
-# eventually consistent. `namespace_id` must be unique within the account.
+# Optional (all unset by default):
+#   GRAPHHOPPER_URL       base URL of the self-hosted GraphHopper; unset = ORS only
+#   GRAPHHOPPER_PROFILE   profile name, default "foot"
+#   ORS_DAILY_BUDGET      daily cap on ORS calls, default 1800
+#   ORS_URL, POSTCODES_URL  upstream URL overrides, for local fakes only
+# Secrets (set with `wrangler secret put`, locally in .dev.vars):
+#   ORS_API_KEY           openrouteservice key (the fallback router)
+#   GRAPHHOPPER_TOKEN     optional shared secret for the GraphHopper endpoint
+
+# Per-minute rate limits (Workers Rate Limiting binding). `period` can only be
+# 10 or 60 seconds. Counts are per Cloudflare location and eventually
+# consistent. `namespace_id` must be unique within the account.
+# LOOPS_LIMITER guards POST /loops; API_LIMITER guards every other route.
+# The hourly and daily limits and the ORS budget are in D1 (src/limits.ts).
 [[ratelimits]]
 name = "LOOPS_LIMITER"
 namespace_id = "1001"
@@ -18,6 +29,27 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit = 6
   period = 60
+
+[[ratelimits]]
+name = "API_LIMITER"
+namespace_id = "1003"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
+# D1: reports, park scores, event counters and limit counters.
+# LOCAL ONLY for now: there is no Cloudflare login yet, so `database_id` is a
+# placeholder and the database exists only in .wrangler/state. Create it with
+#   pnpm --filter @offlead/worker db:migrate:local
+# (wrangler d1 migrations apply offlead --local). At T27, after `wrangler login`:
+# `wrangler d1 create offlead`, paste the real id here and in [env.production],
+# then `wrangler d1 migrations apply offlead --remote`.
+[[d1_databases]]
+binding = "DB"
+database_name = "offlead"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
 
 # Production: `wrangler deploy --env production`. Vars and bindings are NOT
 # inherited by environments, so both are repeated. No localhost dev ports.
@@ -36,5 +68,17 @@ name = "offlead-worker-production"
     limit = 6
     period = 60
 
-# Secrets (set with `wrangler secret put`, locally in .dev.vars):
-#   ORS_API_KEY
+  [[env.production.ratelimits]]
+  name = "API_LIMITER"
+  namespace_id = "1004"
+
+    [env.production.ratelimits.simple]
+    limit = 20
+    period = 60
+
+  [[env.production.d1_databases]]
+  binding = "DB"
+  database_name = "offlead"
+  # Placeholder: replace with the id from `wrangler d1 create offlead` at T27.
+  database_id = "00000000-0000-0000-0000-000000000000"
+  migrations_dir = "migrations"

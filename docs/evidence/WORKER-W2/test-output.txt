@@ -1,0 +1,344 @@
+
+ RUN  v4.1.12 /Users/truteordare/code/offlead/.claude/worktrees/agent-aca980986474dcb25/apps/worker
+
+ ✓ test/health.test.ts > GET /health > answers ok 4ms
+ ✓ test/health.test.ts > GET /health > only reflects allowed origins 2ms
+ ✓ test/health.test.ts > the Workers test runtime > has the real bindings from wrangler.toml and the migrated D1 3ms
+ ✓ test/router.test.ts > createRouters > puts GraphHopper first when configured, ORS second 4ms
+ ✓ test/router.test.ts > createRouters > is ORS only without GRAPHHOPPER_URL, GraphHopper only without a key, empty with neither 2ms
+ ✓ test/router.test.ts > overshoot calibration, one factor per router > ORS: ratio 1.025 + 0.54 / km 1ms
+ ✓ test/router.test.ts > overshoot calibration, one factor per router > GraphHopper has its own factor, unmeasured so far: none 2ms
+ ✓ test/router.test.ts > way kinds > ORS waytype: 1-3 road, 4-8 path, others other 1ms
+ ✓ test/router.test.ts > way kinds > merges neighbouring ranges of one kind, sorts, and drops empty ranges 1ms
+ ✓ test/router.test.ts > way kinds > ORS: ignores malformed value rows 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class FOOTWAY -> path 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class PATH -> path 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class TRACK -> path 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class BRIDLEWAY -> path 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class CYCLEWAY -> path 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class PEDESTRIAN -> path 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class STEPS -> path 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class MOTORWAY -> road 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class TRUNK -> road 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class PRIMARY -> road 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class SECONDARY -> road 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class TERTIARY -> road 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class RESIDENTIAL -> road 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class UNCLASSIFIED -> road 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class SERVICE -> road 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class LIVING_STREET -> road 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class PLATFORM -> other 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class CORRIDOR -> other 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class OTHER -> other 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class SOMETHING_NEW -> other 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class null -> other 2ms
+ ✓ test/router.test.ts > way kinds > GraphHopper road_class 7 -> other 1ms
+ ✓ test/router.test.ts > way kinds > GraphHopper: maps details and ignores malformed rows 3ms
+ ✓ test/router.test.ts > router adapters > GraphHopper: accepts a bare coordinate array as well as GeoJSON points, and drops elevation 5ms
+ ✓ test/router.test.ts > router adapters > GraphHopper: a result without road_class details has no wayKinds 1ms
+ ✓ test/router.test.ts > router adapters > GraphHopper: an unusable body is an empty result, not an error 1ms
+ ✓ test/router.test.ts > router adapters > ORS: the same router class serves loops and directions with the key 2ms
+ ✓ test/routehome.test.ts > POST /route-home > walks via GraphHopper first, with plain directions (no custom model, no round trip) 10ms
+ ✓ test/routehome.test.ts > POST /route-home > uses ORS when GraphHopper is not configured 6ms
+ ✓ test/routehome.test.ts > POST /route-home > falls back to ORS when GraphHopper gives an error 4ms
+ ✓ test/routehome.test.ts > POST /route-home > falls back to ORS when GraphHopper gives an empty path 4ms
+ ✓ test/routehome.test.ts > POST /route-home > falls back to ORS when GraphHopper gives a network failure 6ms
+ ✓ test/routehome.test.ts > POST /route-home > answers 502 upstream_error when every router fails or finds nothing 6ms
+ ✓ test/routehome.test.ts > POST /route-home > answers 503 upstream_busy on ORS 429, and opens the ORS breaker 7ms
+ ✓ test/routehome.test.ts > POST /route-home > counts an ORS fallback in the daily ORS budget, but not a GraphHopper answer 7ms
+ ✓ test/routehome.test.ts > POST /route-home > answers 503 and makes no ORS call once the daily ORS budget is spent 11ms
+ ✓ test/routehome.test.ts > POST /route-home > answers a generic 500 when no router is configured 2ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects not JSON with 400 invalid_request and no upstream call 2ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects missing to with 400 invalid_request and no upstream call 2ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects missing from with 400 invalid_request and no upstream call 3ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects latitude out of range with 400 invalid_request and no upstream call 2ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects longitude out of range with 400 invalid_request and no upstream call 2ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects non-numeric with 400 invalid_request and no upstream call 2ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects too far apart with 400 invalid_request and no upstream call 2ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > accepts the same point for both ends and a walk of about 49 km 8ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > computes great-circle distance 2ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects Content-Type "text/plain" with 415 before any work 3ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects Content-Type "text/plain;charset=UTF-8" with 415 before any work 3ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects Content-Type "application/x-www-form-urlencoded" with 415 before any work 2ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects Content-Type "" with 415 before any work 3ms
+ ✓ test/events.test.ts > POST /events > accepts a batch with 202 and counts it per event and dimension 14ms
+ ✓ test/events.test.ts > POST /events > adds to the same day`s row across batches 14ms
+ ✓ test/events.test.ts > POST /events > starts new rows on a new UTC day 9ms
+ ✓ test/events.test.ts > POST /events > accepts up to 50 events and rejects 51 or none 6ms
+ ✓ test/events.test.ts > POST /events > accepts the event name app_open 10ms
+ ✓ test/events.test.ts > POST /events > accepts the event name loops_shown 5ms
+ ✓ test/events.test.ts > POST /events > accepts the event name loop_selected 5ms
+ ✓ test/events.test.ts > POST /events > accepts the event name walk_started 7ms
+ ✓ test/events.test.ts > POST /events > accepts the event name walk_completed 6ms
+ ✓ test/events.test.ts > POST /events > accepts the event name share_sent 4ms
+ ✓ test/events.test.ts > POST /events > accepts the event name offlead_report 5ms
+ ✓ test/events.test.ts > POST /events > rejects not JSON with 400 invalid_request and stores nothing 3ms
+ ✓ test/events.test.ts > POST /events > rejects unknown event name with 400 invalid_request and stores nothing 4ms
+ ✓ test/events.test.ts > POST /events > rejects missing installHash with 400 invalid_request and stores nothing 4ms
+ ✓ test/geocode.test.ts > normalisePostcode > "SW4 0AA" -> "SW4 0AA" 5ms
+ ✓ test/geocode.test.ts > normalisePostcode > "sw4 0aa" -> "SW4 0AA" 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "SW40AA" -> "SW4 0AA" 1ms
+ ✓ test/geocode.test.ts > normalisePostcode > "  sw4   0aa " -> "SW4 0AA" 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "M1 1AE" -> "M1 1AE" 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "M60 1NW" -> "M60 1NW" 1ms
+ ✓ test/geocode.test.ts > normalisePostcode > "CR2 6XH" -> "CR2 6XH" 1ms
+ ✓ test/geocode.test.ts > normalisePostcode > "DN55 1PT" -> "DN55 1PT" 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "W1A 1HQ" -> "W1A 1HQ" 1ms
+ ✓ test/geocode.test.ts > normalisePostcode > "EC1A 1BB" -> "EC1A 1BB" 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "gir 0aa" -> "GIR 0AA" 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "" is not a UK postcode 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "   " is not a UK postcode 3ms
+ ✓ test/geocode.test.ts > normalisePostcode > "hello" is not a UK postcode 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "SW4" is not a UK postcode 1ms
+ ✓ test/geocode.test.ts > normalisePostcode > "12345" is not a UK postcode 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "SW4 0" is not a UK postcode 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "SW4 0CC" is not a UK postcode 0ms
+ ✓ test/geocode.test.ts > normalisePostcode > "SW4 0AAA" is not a UK postcode 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "SWW4 0AA" is not a UK postcode 1ms
+ ✓ test/geocode.test.ts > normalisePostcode > "1W4 0AA" is not a UK postcode 1ms
+ ✓ test/geocode.test.ts > normalisePostcode > "SW4 0AA; DROP TABLE x" is not a UK postcode 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "SW4 0AA/../.." is not a UK postcode 1ms
+ ✓ test/geocode.test.ts > normalisePostcode > "SW4%200AA" is not a UK postcode 2ms
+ ✓ test/geocode.test.ts > normalisePostcode > "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" is not a UK postcode 3ms
+ ✓ test/geocode.test.ts > normalisePostcode > "51.4617,-0.1385" is not a UK postcode 1ms
+ ✓ test/geocode.test.ts > GET /geocode > returns a GeocodeResponse for a UK postcode, via postcodes.io 17ms
+ ✓ test/geocode.test.ts > GET /geocode > normalises "sw4 0aa" before the lookup 9ms
+ ✓ test/geocode.test.ts > GET /geocode > normalises "SW40AA" before the lookup 6ms
+ ✓ test/geocode.test.ts > GET /geocode > normalises " SW4  0AA " before the lookup 6ms
+ ✓ test/geocode.test.ts > GET /geocode > can be pointed at another host, for local fakes 8ms
+ ✓ test/geocode.test.ts > GET /geocode > caches a found postcode for 30 days (real Cache API) and answers repeats without upstream 8ms
+ ✓ test/limits.test.ts > windows > an hour window ends on the hour, a day window at UTC midnight 7ms
+ ✓ test/limits.test.ts > consume > allows up to the limit, then refuses without moving the counter 7ms
+ ✓ test/limits.test.ts > consume > adds amounts, and refuses an amount that does not fit 5ms
+ ✓ test/limits.test.ts > consume > refuses an amount larger than the limit even on a fresh key 10ms
+ ✓ test/limits.test.ts > consume > keeps keys apart 4ms
+ ✓ test/limits.test.ts > consume > holds up under concurrent requests: exactly `limit` are let through 16ms
+ ✓ test/limits.test.ts > consume > reports the seconds until the window ends 4ms
+ ✓ test/limits.test.ts > consume > sets rows to expire a day after their window ends 2ms
+ ✓ test/limits.test.ts > consume > allows everything, quietly, without a database; and when D1 errors (logging only the error name) 2ms
+ ✓ test/limits.test.ts > consumeSubjects > limits install hashes and IPs separately 14ms
+ ✓ test/limits.test.ts > consumeSubjects > works without an install hash (IP only), and with an unknown IP 6ms
+ ✓ test/limits.test.ts > consumeSubjects > keeps scopes apart 6ms
+ ✓ test/limits.test.ts > consumeSubjects > charges an amount, all or nothing 7ms
+ ✓ test/limits.test.ts > consumeSubjects > stores only salted hashes of subjects, and the hash changes with the window 7ms
+ ✓ test/limits.test.ts > the global ORS budget > defaults to 1,800 a day and can be set with ORS_DAILY_BUDGET 2ms
+ ✓ test/limits.test.ts > the global ORS budget > reserves calls until the budget is spent, all or nothing 5ms
+ ✓ test/limits.test.ts > pruneExpired > deletes counters whose window ended more than a day ago, and keeps the rest 4ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > returns candidates mapped from ORS GeoJSON, 8 by default 38ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > sends the ORS round_trip request: calibrated length, waytype, lean, key in Authorization 13ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > calibrates the requested length by the live-measured overshoot, target / (1.025 + 0.54 / km) 2ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > honours count (default 8, max 8) 23ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > maps ORS waytype to wayKinds: 1-3 road, 4-8 path, the rest other 9ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > leaves wayKinds out when ORS sends no waytype 9ms
+ ✓ test/reports.test.ts > POST /reports > stores the report and the park totals, and returns the totals with 201 14ms
+ ✓ test/reports.test.ts > POST /reports > aggregates answers from different installs into the park score 23ms
+ ✓ test/reports.test.ts > POST /reports > rejects a second report for the same park from the same install on the same day with 409 9ms
+ ✓ test/reports.test.ts > POST /reports > allows the same install to report on another park, and another install on the same park 15ms
+ ✓ test/reports.test.ts > POST /reports > allows the same install to report on the same park again the next UTC day 14ms
+ ✓ test/geocode.test.ts > GET /geocode > answers 404 not_found for an unknown postcode, and remembers it for a day 7ms
+ ✓ test/geocode.test.ts > GET /geocode > treats a terminated postcode (no position) as not found 5ms
+ ✓ test/geocode.test.ts > GET /geocode > rejects nothing with 400 invalid_request and no upstream call 3ms
+ ✓ test/geocode.test.ts > GET /geocode > rejects empty with 400 invalid_request and no upstream call 2ms
+ ✓ test/geocode.test.ts > GET /geocode > rejects not a postcode with 400 invalid_request and no upstream call 1ms
+ ✓ test/geocode.test.ts > GET /geocode > rejects injection with 400 invalid_request and no upstream call 2ms
+ ✓ test/geocode.test.ts > GET /geocode > rejects too long with 400 invalid_request and no upstream call 1ms
+ ✓ test/geocode.test.ts > GET /geocode > never echoes the query back in an error 2ms
+ ✓ test/geocode.test.ts > GET /geocode > maps upstream failures: 500 and network errors to 502, 429 to 503 5ms
+ ✓ test/geocode.test.ts > GET /geocode > does not cache failures 7ms
+ ✓ test/geocode.test.ts > GET /geocode > is rate limited per IP: 429 with Retry-After, no upstream call 8ms
+ ✓ test/geocode.test.ts > GET /geocode > is rate limited by the real local binding (20 a minute per IP) 25ms
+ ✓ test/geocode.test.ts > GET /geocode > never logs the postcode or its position, on any path 8ms
+ ✓ test/geocode.test.ts > GET /geocode > rejects a foreign Origin with 403, allows no Origin, and sets CORS for allowed ones 7ms
+ ✓ test/geocode.test.ts > GET /geocode > answers a CORS preflight for GET 1ms
+ ✓ test/reports.test.ts > POST /reports > allows 20 reports a day per install hash, then 429 with Retry-After 61ms
+ ✓ test/reports.test.ts > POST /reports > allows 20 reports a day per IP too, even when the install hash changes each time 60ms
+ ✓ test/reports.test.ts > POST /reports > keeps the limit counters free of raw hashes and IP addresses 5ms
+ ✓ test/reports.test.ts > POST /reports > 429s on the per-minute binding (by IP and install hash) 3ms
+ ✓ test/reports.test.ts > POST /reports > rejects not JSON with 400 invalid_request and stores nothing 5ms
+ ✓ test/reports.test.ts > POST /reports > rejects missing parkId with 400 invalid_request and stores nothing 4ms
+ ✓ test/reports.test.ts > POST /reports > rejects empty parkId with 400 invalid_request and stores nothing 2ms
+ ✓ test/reports.test.ts > POST /reports > rejects parkId over 64 characters with 400 invalid_request and stores nothing 3ms
+ ✓ test/reports.test.ts > POST /reports > rejects unknown answer with 400 invalid_request and stores nothing 3ms
+ ✓ test/reports.test.ts > POST /reports > rejects missing installHash with 400 invalid_request and stores nothing 2ms
+ ✓ test/reports.test.ts > POST /reports > rejects malformed installHash with 400 invalid_request and stores nothing 3ms
+ ✓ test/reports.test.ts > POST /reports > rejects uppercase installHash with 400 invalid_request and stores nothing 2ms
+ ✓ test/reports.test.ts > POST /reports > rejects center out of range with 400 invalid_request and stores nothing 2ms
+ ✓ test/reports.test.ts > POST /reports > is safe against SQL in the park id (parameters only) 3ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > serves a repeat request from cache with no upstream calls 19ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > caches each candidate (real Cache API, 24 h) under router + snapped cell + bucket + seed 20ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > shares cache entries across nearby starts and nearby targets 39ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > reuses cached seeds and fetches only the missing ones 22ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects a foreign Origin with 403, allows no Origin 4ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > rejects an oversized body with 413 2ms
+ ✓ test/routehome.test.ts > POST /route-home validation and guards > answers the CORS preflight and tags responses for allowed origins 4ms
+ ✓ test/routehome.test.ts > POST /route-home rate limits > 429s on the per-minute binding without calling upstream 1ms
+ ✓ test/routehome.test.ts > POST /route-home rate limits > 429s on the real local binding after 20 requests a minute 53ms
+ ✓ test/routehome.test.ts > POST /route-home rate limits > 429s after 60 requests an hour from one IP (D1), as ORS is metered 91ms
+ ✓ test/routehome.test.ts > POST /route-home privacy > never logs coordinates or keys, on any path, and never echoes them in errors 7ms
+ ✓ test/routehome.test.ts > POST /route-home privacy > returns the route as geometry only 3ms
+ ✓ test/reports.test.ts > POST /reports > stores the park centroid rounded to ~100 m, and keeps the first one 7ms
+ ✓ test/reports.test.ts > POST /reports > rejects Content-Type "text/plain" with 415 before any work 3ms
+ ✓ test/reports.test.ts > POST /reports > rejects Content-Type "text/plain;charset=UTF-8" with 415 before any work 3ms
+ ✓ test/reports.test.ts > POST /reports > rejects Content-Type "application/x-www-form-urlencoded" with 415 before any work 3ms
+ ✓ test/reports.test.ts > POST /reports > rejects Content-Type "" with 415 before any work 1ms
+ ✓ test/reports.test.ts > POST /reports > rejects a foreign Origin with 403 and stores nothing; allows no Origin 6ms
+ ✓ test/reports.test.ts > POST /reports > rejects an oversized body with 413 0ms
+ ✓ test/reports.test.ts > POST /reports > answers the CORS preflight and tags responses for allowed origins 3ms
+ ✓ test/reports.test.ts > POST /reports > answers a generic 500 without a database, and for a database error 3ms
+ ✓ test/reports.test.ts > POST /reports > logs only status and latency: no park id, install hash or coordinates 4ms
+ ✓ test/reports.test.ts > GET /park-scores > returns an empty list when nothing is reported 2ms
+ ✓ test/reports.test.ts > GET /park-scores > returns the counts for parks in the box, most-reported first, and leaves out parks elsewhere 2ms
+ ✓ test/reports.test.ts > GET /park-scores > includes parks whose centroid is not known yet (older clients), so none is hidden 3ms
+ ✓ test/reports.test.ts > GET /park-scores > returns counts only: no install hashes, no timestamps, no positions 5ms
+ ✓ test/reports.test.ts > GET /park-scores > caps the answer at 500 parks 14ms
+ ✓ test/reports.test.ts > GET /park-scores > allows a short public cache 2ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox missing with 400 invalid_request 1ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox three numbers with 400 invalid_request 1ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox five numbers with 400 invalid_request 0ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox not numbers with 400 invalid_request 1ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox empty parts with 400 invalid_request 1ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox min above max with 400 invalid_request 1ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox min equal to max with 400 invalid_request 1ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox latitude out of range with 400 invalid_request 1ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox longitude out of range with 400 invalid_request 1ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox wider than 1 degree with 400 invalid_request 2ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects bbox taller than 1 degree with 400 invalid_request 1ms
+ ✓ test/reports.test.ts > GET /park-scores > answers 429 on the per-minute binding 1ms
+ ✓ test/reports.test.ts > GET /park-scores > rejects a foreign Origin with 403, allows no Origin, and sets CORS for allowed ones 1ms
+ ✓ test/reports.test.ts > GET /park-scores > answers a generic 500 without a database 1ms
+ ✓ test/reports.test.ts > GET /park-scores > does not log the bbox 2ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > respects excludeSeeds, and a repeated shuffle is served from cache 27ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > skips excluded seeds that are not contiguous 15ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > drops empty candidates and keeps the rest 11ms
+ ✓ test/loops.test.ts > POST /loops (ORS) > caches successful seeds when a sibling fails, and retries only the failed one 17ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > asks GraphHopper first and never touches ORS when it answers 14ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > sends /route with algorithm=round_trip, the custom model and the way details 8ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > uses the configured profile and sends no Authorization without a token 5ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > maps road_class details to wayKinds 8ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > falls back to ORS when GraphHopper answers with an error 15ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > falls back to ORS when GraphHopper cannot be reached 12ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > falls back to ORS on an empty GraphHopper result 13ms
+ ✓ test/events.test.ts > POST /events > rejects malformed installHash with 400 invalid_request and stores nothing 4ms
+ ✓ test/events.test.ts > POST /events > rejects negative value with 400 invalid_request and stores nothing 3ms
+ ✓ test/events.test.ts > POST /events > rejects absurd value with 400 invalid_request and stores nothing 3ms
+ ✓ test/events.test.ts > POST /events > rejects non-numeric value with 400 invalid_request and stores nothing 3ms
+ ✓ test/events.test.ts > POST /events > rejects dim over 32 characters with 400 invalid_request and stores nothing 3ms
+ ✓ test/events.test.ts > POST /events > rejects events not an array with 400 invalid_request and stores nothing 4ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > allows "40-60min" 5ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > allows "2" 5ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > allows "graphic" 4ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > allows "<1km" 6ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > allows "5000steps" 4ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > allows "a_b+c" 5ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > allows "10-20" 7ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > rejects "51.4617" 2ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > rejects "-0.1385" 2ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > rejects "51.4617,-0.1385" 2ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > rejects "51.4617 -0.1385" 1ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > rejects "123456" 3ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > rejects "510000000" 2ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > rejects "SW4 0AA" 2ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > rejects "a/b" 2ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > rejects "" 2ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > rejects "😀" 1ms
+ ✓ test/events.test.ts > POST /events > dimensions are bucket labels, never coordinates > drops unknown fields such as lat and lng instead of storing them 4ms
+ ✓ test/events.test.ts > POST /events > distinct installs (linear counting, see migration 0002) > counts one install once, however many events it sends 9ms
+ ✓ test/events.test.ts > POST /events > distinct installs (linear counting, see migration 0002) > counts different installs separately, per event and dimension 8ms
+ ✓ test/events.test.ts > POST /events > distinct installs (linear counting, see migration 0002) > stores buckets, not install hashes 5ms
+ ✓ test/events.test.ts > POST /events > distinct installs (linear counting, see migration 0002) > maps a hash to 0..4095 from its first 12 bits 1ms
+ ✓ test/events.test.ts > POST /events > distinct installs (linear counting, see migration 0002) > estimates 300 distinct installs within 5% with -m ln(1 - occupied / m) 401ms
+ ✓ test/events.test.ts > POST /events > limits > allows 200 events a day per install hash (batches of 50), then 429 with Retry-After 7ms
+ ✓ test/events.test.ts > POST /events > limits > refuses a whole batch that would pass the limit, and does not count any of it 23ms
+ ✓ test/events.test.ts > POST /events > limits > limits an IP separately from install hashes 5ms
+ ✓ test/events.test.ts > POST /events > limits > 429s on the per-minute binding without writing 2ms
+ ✓ test/events.test.ts > POST /events > guards > rejects Content-Type "text/plain" with 415 before any work 1ms
+ ✓ test/events.test.ts > POST /events > guards > rejects Content-Type "text/plain;charset=UTF-8" with 415 before any work 1ms
+ ✓ test/events.test.ts > POST /events > guards > rejects Content-Type "application/x-www-form-urlencoded" with 415 before any work 2ms
+ ✓ test/events.test.ts > POST /events > guards > rejects Content-Type "" with 415 before any work 1ms
+ ✓ test/events.test.ts > POST /events > guards > rejects a foreign Origin with 403 and stores nothing; allows no Origin 2ms
+ ✓ test/events.test.ts > POST /events > guards > rejects a body over 16 KB with 413 1ms
+ ✓ test/events.test.ts > POST /events > guards > accepts a full 50-event batch within the body limit 2ms
+ ✓ test/events.test.ts > POST /events > guards > answers the CORS preflight and tags responses for allowed origins 3ms
+ ✓ test/events.test.ts > POST /events > guards > answers a generic 500 without a database, and for a database error 2ms
+ ✓ test/events.test.ts > POST /events > logs only the status, the number of events and the latency 2ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > times GraphHopper out after about 5 s and falls back 5011ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > does not top up a partial GraphHopper answer from ORS 6ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > skips a GraphHopper that just failed completely, so requests do not each pay its timeout 16ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > serves ORS-cached loops while GraphHopper is down, with no upstream calls 10ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > keys the cache by router: GraphHopper loops are not served as ORS loops 18ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > works with GraphHopper alone (no ORS key), and answers 502 when it fails 9ms
+ ✓ test/loops.test.ts > POST /loops with GraphHopper > does not use the ORS daily budget for GraphHopper calls 8ms
+ ✓ test/loops.test.ts > GraphHopper custom model file > penalises primary, secondary and trunk roads, harder than residential streets 1ms
+ ✓ test/loops.test.ts > GraphHopper custom model file > leaves footway, path and track unpenalised (the preferred classes) 0ms
+ ✓ test/loops.test.ts > GraphHopper custom model file > only uses multipliers GraphHopper accepts (0 to 1) 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects not JSON with 400 invalid_request 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects missing start with 400 invalid_request 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects out-of-range latitude with 400 invalid_request 0ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects target too small with 400 invalid_request 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects non-integer target with 400 invalid_request 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects count 0 with 400 invalid_request 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects negative seed with 400 invalid_request 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects malformed installHash with 400 invalid_request 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > accepts an installHash 9ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects Content-Type "text/plain" with 415 before doing any work 2ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects Content-Type "text/plain;charset=UTF-8" with 415 before doing any work 3ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects Content-Type "application/x-www-form-urlencoded" with 415 before doing any work 2ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects Content-Type "" with 415 before doing any work 4ms
+ ✓ test/loops.test.ts > POST /loops request checks > accepts application/json with a charset parameter 7ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects a present but non-allowlisted Origin with 403 forbidden 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects the literal Origin "null" (sandboxed iframes, file://) 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > allows requests with no Origin header (curl, the native app) 8ms
+ ✓ test/loops.test.ts > POST /loops request checks > ignores empty entries in ALLOWED_ORIGINS 7ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects an oversized body with 413 1ms
+ ✓ test/loops.test.ts > POST /loops request checks > rejects an oversized body that declares its Content-Length 1ms
+ ✓ test/loops.test.ts > POST /loops per-minute rate limit (Workers Rate Limiting binding) > keys by cf-connecting-ip and, when present, installHash 8ms
+ ✓ test/loops.test.ts > POST /loops per-minute rate limit (Workers Rate Limiting binding) > returns 429 rate_limited with Retry-After and spends no upstream quota 8ms
+ ✓ test/loops.test.ts > POST /loops per-minute rate limit (Workers Rate Limiting binding) > limits by install hash even when the IP differs 1ms
+ ✓ test/loops.test.ts > POST /loops per-minute rate limit (Workers Rate Limiting binding) > fails open when the limiter errors 8ms
+ ✓ test/loops.test.ts > POST /loops per-minute rate limit (Workers Rate Limiting binding) > is enforced by the real local binding: the 7th request in a minute gets 429 19ms
+ ✓ test/loops.test.ts > POST /loops hourly limit per install hash (D1) > allows 30 an hour per install hash, then 429 with Retry-After and no upstream calls 33ms
+ ✓ test/loops.test.ts > POST /loops hourly limit per install hash (D1) > starts a new count the next hour 33ms
+ ✓ test/loops.test.ts > POST /loops hourly limit per install hash (D1) > counts cache hits too (the limit is on requests, not on upstream calls) 28ms
+ ✓ test/loops.test.ts > POST /loops hourly limit per install hash (D1) > stores no raw install hash or IP address in the counters 4ms
+ ✓ test/loops.test.ts > POST /loops hourly limit per install hash (D1) > is not charged for requests that fail validation, the guards, or the per-minute limit 2ms
+ ✓ test/loops.test.ts > POST /loops hourly limit per install hash (D1) > fails open when D1 is unavailable 6ms
+ ✓ test/loops.test.ts > POST /loops global daily ORS budget (D1) > reserves one ORS call per missing seed 13ms
+ ✓ test/loops.test.ts > POST /loops global daily ORS budget (D1) > does not charge cache hits 8ms
+ ✓ test/loops.test.ts > POST /loops global daily ORS budget (D1) > stops calling ORS at the budget and answers 503 upstream_busy 12ms
+ ✓ test/loops.test.ts > POST /loops global daily ORS budget (D1) > uses the default budget of 1,800 a day 8ms
+ ✓ test/loops.test.ts > POST /loops global daily ORS budget (D1) > serves cached candidates when the budget is spent, instead of failing 6ms
+ ✓ test/loops.test.ts > POST /loops global daily ORS budget (D1) > counts per UTC day: the next day starts fresh 11ms
+ ✓ test/loops.test.ts > POST /loops global daily ORS budget (D1) > applies to the fallback: GraphHopper down and the budget spent gives 503 3ms
+ ✓ test/loops.test.ts > POST /loops global daily ORS budget (D1) > fails open when D1 is down, so the app keeps working (ORS has its own quota and breaker) 7ms
+ ✓ test/loops.test.ts > POST /loops upstream failures and circuit breaker > maps upstream 429 to 503 upstream_busy 3ms
+ ✓ test/loops.test.ts > POST /loops upstream failures and circuit breaker > opens the breaker: later requests get 503 with no ORS calls until 60 s pass 10ms
+ ✓ test/loops.test.ts > POST /loops upstream failures and circuit breaker > treats 403 (ORS daily quota) like 429 3ms
+ ✓ test/loops.test.ts > POST /loops upstream failures and circuit breaker > cancels in-flight sibling requests once one returns 429 3ms
+ ✓ test/loops.test.ts > POST /loops upstream failures and circuit breaker > while the breaker is open, serves cached candidates instead of failing 8ms
+ ✓ test/loops.test.ts > POST /loops upstream failures and circuit breaker > a 429 on a few seeds does not discard the successful ones 6ms
+ ✓ test/loops.test.ts > POST /loops upstream failures and circuit breaker > maps other upstream failures to 502 upstream_error and does not trip the breaker 8ms
+ ✓ test/loops.test.ts > POST /loops upstream failures and circuit breaker > maps network errors to 502 upstream_error 3ms
+ ✓ test/loops.test.ts > POST /loops upstream failures and circuit breaker > maps all-empty results to 502 upstream_error 2ms
+ ✓ test/loops.test.ts > error handling > returns a generic 500 internal when no router is configured, and logs the cause 1ms
+ ✓ test/loops.test.ts > error handling > onError returns a generic 500 and logs only the error name 6ms
+ ✓ test/loops.test.ts > distance buckets > 720 m -> 700 m 0ms
+ ✓ test/loops.test.ts > distance buckets > 1080 m -> 1100 m 1ms
+ ✓ test/loops.test.ts > distance buckets > 3040 m -> 3000 m 0ms
+ ✓ test/loops.test.ts > distance buckets > 3060 m -> 3100 m 0ms
+ ✓ test/loops.test.ts > distance buckets > 10000 m -> 10000 m 1ms
+ ✓ test/loops.test.ts > distance buckets > 500 m -> 500 m 0ms
+ ✓ test/loops.test.ts > distance buckets > keeps short targets inside +/-10% (720 m and 1,080 m) 1ms
+ ✓ test/loops.test.ts > distance buckets > stays inside +/-10% across the whole allowed range 10ms
+ ✓ test/loops.test.ts > distance buckets > calibrates from the bucketed length 4ms
+ ✓ test/loops.test.ts > POST /loops secrets and privacy > never puts the ORS key or the GraphHopper token in responses (success or failure) 9ms
+ ✓ test/loops.test.ts > POST /loops secrets and privacy > never logs the keys, the install hash or any coordinates, on any path 15ms
+ ✓ test/loops.test.ts > POST /loops secrets and privacy > logs only bucket, counts, router, fallback, budget flag, upstream statuses, latency and status 7ms
+ ✓ test/loops.test.ts > POST /loops secrets and privacy > logs which router served a request that came from the cache 8ms
+ ✓ test/loops.test.ts > CORS on /loops > answers the preflight for an allowed origin 1ms
+ ✓ test/loops.test.ts > CORS on /loops > adds CORS headers to responses for allowed origins 7ms
+
+ Test Files  8 passed (8)
+      Tests  335 passed (335)
+   Start at  17:20:03
+   Duration  8.54s (transform 5.69s, setup 13.66s, import 897ms, tests 7.40s, environment 1ms)
+

@@ -34,3 +34,83 @@ export const loopBySeed: Record<number, unknown> = {
 };
 export const emptyRoute: unknown = empty;
 export const rateLimitedBody: unknown = rateLimited;
+
+type OrsFixture = {
+  features: {
+    geometry: { coordinates: number[][] };
+    properties: { summary: { distance: number; duration: number } } & Record<string, unknown>;
+  }[];
+};
+
+/** The ORS fixture for `seed`, with `extras.waytype` added: 20 vertices of path, then road. */
+export function orsLoopWithWayTypes(seed: number): unknown {
+  const fixture = structuredClone(loopBySeed[seed]) as OrsFixture;
+  const feature = fixture.features[0]!;
+  const last = feature.geometry.coordinates.length - 1;
+  // 7 footway, 4 path, 3 street, 1 state road, 10 construction (other).
+  feature.properties['extras'] = {
+    waytype: {
+      values: [
+        [0, 10, 7],
+        [10, 20, 4],
+        [20, 30, 3],
+        [30, last - 4, 1],
+        [last - 4, last, 10],
+      ],
+    },
+  };
+  return fixture;
+}
+
+/** A GraphHopper `/route` round_trip response built from the same geometry as the ORS fixture. */
+export function graphHopperLoop(seed: number): unknown {
+  const feature = (loopBySeed[seed] as OrsFixture).features[0]!;
+  const last = feature.geometry.coordinates.length - 1;
+  return {
+    hints: { 'visited_nodes.sum': 1200, 'visited_nodes.average': 1200 },
+    info: { copyrights: ['GraphHopper', 'OpenStreetMap contributors'], took: 12 },
+    paths: [
+      {
+        distance: feature.properties.summary.distance,
+        time: feature.properties.summary.duration * 1000,
+        points_encoded: false,
+        points: {
+          type: 'LineString',
+          coordinates: feature.geometry.coordinates.map(([lng, lat]) => [lng, lat]),
+        },
+        details: {
+          road_class: [
+            [0, 10, 'FOOTWAY'],
+            [10, 20, 'PATH'],
+            [20, 30, 'RESIDENTIAL'],
+            [30, last - 4, 'PRIMARY'],
+            [last - 4, last, 'PLATFORM'],
+          ],
+          road_environment: [[0, last, 'ROAD']],
+          surface: [[0, last, 'asphalt']],
+        },
+      },
+    ],
+  };
+}
+
+/** A GraphHopper response with no usable path (a path of one point). */
+export const graphHopperEmpty: unknown = {
+  paths: [{ distance: 0, time: 0, points: { type: 'LineString', coordinates: [[0, 0]] } }],
+};
+
+export const postcodesSw40aa: unknown = {
+  status: 200,
+  result: {
+    postcode: 'SW4 0AA',
+    latitude: 51.46174,
+    longitude: -0.13853,
+    country: 'England',
+    admin_district: 'Lambeth',
+  },
+};
+export const postcodesNotFound: unknown = { status: 404, error: 'Postcode not found' };
+export const postcodesTerminated: unknown = {
+  status: 200,
+  result: { postcode: 'SW4 9ZZ', latitude: null, longitude: null },
+};

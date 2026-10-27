@@ -1,142 +1,84 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { env as workerEnv } from 'cloudflare:workers';
 import { ApiErrorSchema, LoopsResponseSchema } from '@offlead/core';
-import { app } from '../src/index';
-import { resetBreaker } from '../src/breaker';
-import { targetBucket } from '../src/cache';
-import { emptyRoute, loopBySeed, rateLimitedBody } from './fixtures';
+import { BUSY_STATUSES, breakerFor } from '../src/breaker';
+import { candidateKey, snapStart, targetBucket } from '../src/cache';
+import { LIMITS } from '../src/limits';
+import { orsRequestLength } from '../src/router/ors';
+import customModel from '../src/router/graphhopper-model.json';
+import {
+  emptyRoute,
+  graphHopperEmpty,
+  loopBySeed,
+  orsLoopWithWayTypes,
+  rateLimitedBody,
+} from './fixtures';
+import {
+  COORD_NEEDLES,
+  GH_TOKEN,
+  GH_URL,
+  HASH,
+  HASH_B,
+  LONDON,
+  ORIGIN,
+  SECRET,
+  countCache,
+  fakeLimiter,
+  get,
+  ghEnv,
+  json,
+  postJson,
+  range,
+  rows,
+  seedOf,
+  send,
+  testEnv,
+  useHarness,
+} from './helpers';
 
-const SECRET = 'ors-test-key-7f3a9c2e1b';
-const ORIGIN = 'http://localhost:5173';
-const env = { ALLOWED_ORIGINS: ORIGIN, ORS_API_KEY: SECRET };
-const HASH = 'a'.repeat(64);
+const h = useHarness();
 
-// A London start with distinctive digits, so a leak is easy to grep for.
-const LONDON = { lat: 51.461734, lng: -0.138529 };
-const body = { start: LONDON, targetMeters: 3000 };
-
-/** Minimal in-memory stand-in for `caches.default`. */
-class MemoryCache {
-  readonly store = new Map<string, Response>();
-  readonly puts: Request[] = [];
-  async match(req: Request) {
-    return this.store.get(req.url)?.clone();
-  }
-  async put(req: Request, res: Response) {
-    this.puts.push(req);
-    this.store.set(req.url, res.clone());
-  }
-}
-
-type OrsCall = {
-  url: string;
-  headers: Headers;
-  signal: AbortSignal | null | undefined;
-  body: {
-    coordinates: number[][];
-    instructions: boolean;
-    elevation: boolean;
-    options: { round_trip: { length: number; points: number; seed: number } };
-  };
-};
-type OrsFixture = {
-  features: {
-    geometry: { coordinates: number[][] };
-    properties: { summary: { distance: number; duration: number } };
-  }[];
-};
-
-let orsCalls: OrsCall[];
-let cache: MemoryCache;
-let logs: string[];
-
-const seedOf = (call: OrsCall) => call.body.options.round_trip.seed;
-const seedsCalled = () => orsCalls.map(seedOf).sort((a, b) => a - b);
-const range = (from: number, to: number) =>
-  Array.from({ length: to - from + 1 }, (_, i) => from + i);
-
-function post(payload: unknown, e: object = env, init: RequestInit = {}) {
-  return app.request(
-    '/loops',
-    {
-      method: 'POST',
-      body: typeof payload === 'string' ? payload : JSON.stringify(payload),
-      ...init,
-      headers: { 'Content-Type': 'application/json', Origin: ORIGIN, ...init.headers },
-    },
-    e,
+const body = { start: LONDON, targetMeters: 3000, count: 6 };
+const post = (payload: unknown, e = testEnv(), init: RequestInit = {}) =>
+  postJson('/loops', payload, e, init);
+const seedsCalled = (kind: 'ors' | 'graphhopper' = 'ors') =>
+  h
+    .callsOf(kind)
+    .map(seedOf)
+    .sort((a, b) => a - b);
+const cachedCount = (router: 'ors' | 'graphhopper', seeds: number[], bucket = 3000) =>
+  countCache(
+    h.cache,
+    seeds.map((s) => candidateKey(router, snapStart(LONDON), bucket, s)),
   );
-}
 
-type Handler = (call: OrsCall) => Response | Promise<Response> | undefined;
-
-/** Default ORS mock: serves the fixture matching the requested seed. */
-function mockOrs(handler?: Handler) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string, init: RequestInit) => {
-      const call: OrsCall = {
-        url,
-        headers: new Headers(init.headers),
-        signal: init.signal,
-        body: JSON.parse(init.body as string),
-      };
-      orsCalls.push(call);
-      const custom = handler?.(call);
-      if (custom) return custom;
-      const fixture = loopBySeed[seedOf(call)];
-      return fixture
-        ? Response.json(fixture)
-        : Response.json({ error: 'no fixture for seed' }, { status: 500 });
-    }),
-  );
-}
-
-const json = async <T = unknown>(res: Response) => (await res.json()) as T;
-
-beforeEach(() => {
-  orsCalls = [];
-  logs = [];
-  cache = new MemoryCache();
-  resetBreaker();
-  vi.stubGlobal('caches', { default: cache });
-  mockOrs();
-  for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
-    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
-      logs.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
-    });
-  }
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
-describe('POST /loops', () => {
-  it('returns candidates mapped from ORS GeoJSON', async () => {
-    const res = await post(body);
+describe('POST /loops (ORS)', () => {
+  it('returns candidates mapped from ORS GeoJSON, 8 by default', async () => {
+    const res = await post({ start: LONDON, targetMeters: 3000 });
     expect(res.status).toBe(200);
     const out = LoopsResponseSchema.parse(await res.json());
     expect(out.cached).toBe(false);
-    expect(out.candidates).toHaveLength(6);
+    expect(out.candidates).toHaveLength(8);
+    expect(h.callsOf('ors')).toHaveLength(8);
 
     const first = out.candidates.find((c) => c.seed === 0)!;
-    const feature = (loopBySeed[0] as OrsFixture).features[0]!;
-    expect(first.distanceMeters).toBe(feature.properties.summary.distance);
-    expect(first.durationSeconds).toBe(feature.properties.summary.duration);
+    const feature = (loopBySeed[0] as { features: { geometry: { coordinates: number[][] } }[] })
+      .features[0]!;
     expect(first.coordinates).toEqual(feature.geometry.coordinates);
+    expect(first.distanceMeters).toBe(2900);
+    expect(first.durationSeconds).toBe(2088);
     // [lng, lat] order, and closed.
     expect(first.coordinates[0]![0]).toBeLessThan(0);
     expect(first.coordinates[0]![1]).toBeGreaterThan(51);
     expect(first.coordinates.at(0)).toEqual(first.coordinates.at(-1));
-    expect(new Set(out.candidates.map((c) => c.seed)).size).toBe(6);
+    expect(new Set(out.candidates.map((c) => c.seed)).size).toBe(8);
   });
 
-  it('sends the ORS round_trip request, lean, with the key in Authorization', async () => {
+  it('sends the ORS round_trip request: calibrated length, waytype, lean, key in Authorization', async () => {
     await post({ ...body, count: 2 });
-    expect(orsCalls).toHaveLength(2);
-    const call = orsCalls[0]!;
+    const calls = h.callsOf('ors');
+    expect(calls).toHaveLength(2);
+    const call = calls[0]!;
     expect(call.url).toBe(
       'https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson',
     );
@@ -145,55 +87,90 @@ describe('POST /loops', () => {
     expect(call.body.coordinates).toEqual([[-0.139, 51.462]]);
     expect(call.body.instructions).toBe(false);
     expect(call.body.elevation).toBe(false);
-    expect(call.body.options.round_trip).toMatchObject({ length: 3000, points: 5 });
-    expect(new Set(orsCalls.map(seedOf)).size).toBe(2);
+    expect(call.body.extra_info).toEqual(['waytype']);
+    // 3000 / (1.025 + 0.54 / 3) = 2489.6
+    expect(call.body.options.round_trip).toMatchObject({ length: 2490, points: 5 });
+    expect(new Set(calls.map(seedOf)).size).toBe(2);
     expect(call.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('honours count (default 6, max 8)', async () => {
+  it('calibrates the requested length by the live-measured overshoot, target / (1.025 + 0.54 / km)', () => {
+    // 20 min walk at 1.4 km: ORS overshoots about 1.41x, so ask for 0.71x.
+    expect(orsRequestLength(1400)).toBe(Math.round(1400 / (1.025 + 0.54 / 1.4)));
+    expect(orsRequestLength(1400)).toBe(992);
+    expect(orsRequestLength(3000)).toBe(2490);
+    expect(orsRequestLength(5000)).toBe(Math.round(5000 / 1.133));
+    // The longer the walk, the smaller the correction.
+    expect(orsRequestLength(20_000) / 20_000).toBeGreaterThan(orsRequestLength(1000) / 1000);
+    // Never asks for a degenerate length.
+    expect(orsRequestLength(500)).toBeGreaterThanOrEqual(200);
+  });
+
+  it('honours count (default 8, max 8)', async () => {
     await post({ ...body, count: 8 });
-    expect(orsCalls).toHaveLength(8);
+    expect(h.callsOf('ors')).toHaveLength(8);
     expect((await post({ ...body, count: 9 })).status).toBe(400);
+  });
+
+  it('maps ORS waytype to wayKinds: 1-3 road, 4-8 path, the rest other', async () => {
+    h.mock({ ors: (call) => Response.json(orsLoopWithWayTypes(seedOf(call))) });
+    const out = LoopsResponseSchema.parse(await (await post({ ...body, count: 1 })).json());
+    // footway(7)+path(4) merge into one path range; street(3)+state road(1) into one road range.
+    expect(out.candidates[0]!.wayKinds).toEqual([
+      [0, 20, 'path'],
+      [20, 44, 'road'],
+      [44, 48, 'other'],
+    ]);
+  });
+
+  it('leaves wayKinds out when ORS sends no waytype', async () => {
+    const out = LoopsResponseSchema.parse(await (await post({ ...body, count: 1 })).json());
+    expect(out.candidates[0]).not.toHaveProperty('wayKinds');
   });
 
   it('serves a repeat request from cache with no upstream calls', async () => {
     const first = await post(body);
     expect((await json<{ cached: boolean }>(first)).cached).toBe(false);
-    const before = orsCalls.length;
+    const before = h.calls.length;
 
     const out = LoopsResponseSchema.parse(await (await post(body)).json());
     expect(out.cached).toBe(true);
     expect(out.candidates).toHaveLength(6);
-    expect(orsCalls.length).toBe(before);
+    expect(h.calls.length).toBe(before);
   });
 
-  it('caches each candidate for 24 h under snapped cell + bucket + seed', async () => {
+  it('caches each candidate (real Cache API, 24 h) under router + snapped cell + bucket + seed', async () => {
     await post(body);
-    expect(cache.store.size).toBe(6);
-    const urls = [...cache.store.keys()].sort();
-    expect(urls[0]).toContain('lat=51.462&lng=-0.139&d=3000&seed=0');
-    for (const stored of cache.store.values()) {
-      expect(stored.headers.get('Cache-Control')).toContain('max-age=86400');
-    }
+    expect(await cachedCount('ors', range(0, 5))).toBe(6);
+    expect(await cachedCount('ors', [6])).toBe(0);
+    const stored = await h.cache.match(candidateKey('ors', snapStart(LONDON), 3000, 0));
+    expect(stored!.headers.get('Cache-Control')).toContain('max-age=86400');
+    expect(candidateKey('ors', LONDON, 3000, 0).url).toContain(
+      'r=ors&lat=51.462&lng=-0.139&d=3000&seed=0',
+    );
   });
 
   it('shares cache entries across nearby starts and nearby targets', async () => {
     await post(body);
     // Same ~100 m cell, same distance bucket (3000 for 2925..3074).
-    const near = await post({ start: { lat: 51.4619, lng: -0.1388 }, targetMeters: 3040 });
+    const near = await post({
+      start: { lat: 51.4619, lng: -0.1388 },
+      targetMeters: 3040,
+      count: 6,
+    });
     expect((await json<{ cached: boolean }>(near)).cached).toBe(true);
-    expect(orsCalls).toHaveLength(6);
+    expect(h.callsOf('ors')).toHaveLength(6);
 
     // A different bucket and a different cell each miss.
     const farBucket = await post({ ...body, targetMeters: 3300 });
     expect((await json<{ cached: boolean }>(farBucket)).cached).toBe(false);
-    const farCell = await post({ start: { lat: 51.4717, lng: -0.1385 }, targetMeters: 3000 });
+    const farCell = await post({ ...body, start: { lat: 51.4717, lng: -0.1385 } });
     expect((await json<{ cached: boolean }>(farCell)).cached).toBe(false);
   });
 
   it('reuses cached seeds and fetches only the missing ones', async () => {
     await post(body); // seeds 0..5
-    orsCalls.length = 0;
+    h.calls.length = 0;
     const out = LoopsResponseSchema.parse(await (await post({ ...body, count: 8 })).json());
     expect(seedsCalled()).toEqual([6, 7]);
     expect(out.candidates.map((c) => c.seed)).toEqual(range(0, 7));
@@ -203,7 +180,7 @@ describe('POST /loops', () => {
 
   it('respects excludeSeeds, and a repeated shuffle is served from cache', async () => {
     await post(body); // seeds 0..5
-    orsCalls.length = 0;
+    h.calls.length = 0;
 
     const shuffle = { ...body, excludeSeeds: range(0, 5) };
     const first = LoopsResponseSchema.parse(await (await post(shuffle)).json());
@@ -211,9 +188,9 @@ describe('POST /loops', () => {
     expect(first.candidates.map((c) => c.seed)).toEqual(range(6, 11));
     expect(first.cached).toBe(false);
 
-    orsCalls.length = 0;
+    h.calls.length = 0;
     const again = LoopsResponseSchema.parse(await (await post(shuffle)).json());
-    expect(orsCalls).toHaveLength(0);
+    expect(h.callsOf('ors')).toHaveLength(0);
     expect(again.cached).toBe(true);
     expect(again.candidates.map((c) => c.seed)).toEqual(range(6, 11));
   });
@@ -224,24 +201,225 @@ describe('POST /loops', () => {
   });
 
   it('drops empty candidates and keeps the rest', async () => {
-    mockOrs((call) => (seedOf(call) === 1 ? Response.json(emptyRoute) : undefined));
+    h.mock({ ors: (call) => (seedOf(call) === 1 ? Response.json(emptyRoute) : undefined) });
     const out = LoopsResponseSchema.parse(await (await post(body)).json());
     expect(out.candidates).toHaveLength(5);
     expect(out.candidates.some((c) => c.seed === 1)).toBe(false);
   });
 
   it('caches successful seeds when a sibling fails, and retries only the failed one', async () => {
-    mockOrs((call) => (seedOf(call) === 1 ? new Response('boom', { status: 500 }) : undefined));
+    h.mock({
+      ors: (call) => (seedOf(call) === 1 ? new Response('boom', { status: 500 }) : undefined),
+    });
     const res = await post(body);
     expect(res.status).toBe(200);
     expect(LoopsResponseSchema.parse(await res.json()).candidates).toHaveLength(5);
-    expect(cache.store.size).toBe(5);
+    expect(await cachedCount('ors', range(0, 5))).toBe(5);
 
-    orsCalls.length = 0;
-    mockOrs();
+    h.calls.length = 0;
+    h.mock();
     const retry = LoopsResponseSchema.parse(await (await post(body)).json());
     expect(seedsCalled()).toEqual([1]);
     expect(retry.candidates).toHaveLength(6);
+  });
+});
+
+describe('POST /loops with GraphHopper', () => {
+  it('asks GraphHopper first and never touches ORS when it answers', async () => {
+    const res = await post(body, ghEnv());
+    expect(res.status).toBe(200);
+    expect(LoopsResponseSchema.parse(await res.json()).candidates).toHaveLength(6);
+    expect(h.callsOf('graphhopper')).toHaveLength(6);
+    expect(h.callsOf('ors')).toHaveLength(0);
+    const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
+    expect(line).toMatchObject({ router: 'graphhopper', fallback: false, status: 200 });
+  });
+
+  it('sends /route with algorithm=round_trip, the custom model and the way details', async () => {
+    await post({ ...body, count: 2 }, ghEnv());
+    const call = h.callsOf('graphhopper')[0]!;
+    expect(call.url).toBe(`${GH_URL}/route`);
+    expect(call.headers.get('Authorization')).toBe(`Bearer ${GH_TOKEN}`);
+    expect(call.body).toMatchObject({
+      profile: 'foot',
+      algorithm: 'round_trip',
+      // GraphHopper has no overshoot correction yet: the bucketed target as asked.
+      'round_trip.distance': 3000,
+      'ch.disable': true,
+      points_encoded: false,
+      instructions: false,
+      details: ['road_class', 'road_environment', 'surface'],
+      // [lng, lat], snapped to ~100 m.
+      points: [[-0.139, 51.462]],
+    });
+    expect(call.body['round_trip.seed']).toBeTypeOf('number');
+    expect(call.body.custom_model).toEqual(customModel);
+    expect(call.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('uses the configured profile and sends no Authorization without a token', async () => {
+    await post(
+      { ...body, count: 1 },
+      ghEnv({ GRAPHHOPPER_PROFILE: 'hike', GRAPHHOPPER_TOKEN: undefined }),
+    );
+    const call = h.callsOf('graphhopper')[0]!;
+    expect(call.body.profile).toBe('hike');
+    expect(call.headers.has('Authorization')).toBe(false);
+  });
+
+  it('maps road_class details to wayKinds', async () => {
+    const out = LoopsResponseSchema.parse(
+      await (await post({ ...body, count: 1 }, ghEnv())).json(),
+    );
+    const c = out.candidates[0]!;
+    expect(c.wayKinds).toEqual([
+      [0, 20, 'path'], // FOOTWAY + PATH
+      [20, 44, 'road'], // RESIDENTIAL + PRIMARY
+      [44, 48, 'other'], // PLATFORM
+    ]);
+    // GraphHopper's time is in milliseconds.
+    expect(c.durationSeconds).toBe(2088);
+    expect(c.distanceMeters).toBe(2900);
+    expect(c.coordinates).toHaveLength(49);
+    expect(c.coordinates[0]).toHaveLength(2);
+  });
+
+  it('falls back to ORS when GraphHopper answers with an error', async () => {
+    h.mock({ graphhopper: () => new Response('boom', { status: 500 }) });
+    const res = await post(body, ghEnv());
+    expect(res.status).toBe(200);
+    const out = LoopsResponseSchema.parse(await res.json());
+    expect(out.candidates).toHaveLength(6);
+    expect(h.callsOf('graphhopper')).toHaveLength(6);
+    expect(h.callsOf('ors')).toHaveLength(6);
+    // The fallback's answers are cached under ORS, not GraphHopper.
+    expect(await cachedCount('ors', range(0, 5))).toBe(6);
+    expect(await cachedCount('graphhopper', range(0, 5))).toBe(0);
+    const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
+    expect(line).toMatchObject({ router: 'ors', fallback: true, status: 200 });
+  });
+
+  it('falls back to ORS when GraphHopper cannot be reached', async () => {
+    h.mock({
+      graphhopper: () => {
+        throw new TypeError('connect failed');
+      },
+    });
+    const res = await post(body, ghEnv());
+    expect(res.status).toBe(200);
+    expect(h.callsOf('ors')).toHaveLength(6);
+  });
+
+  it('falls back to ORS on an empty GraphHopper result', async () => {
+    h.mock({ graphhopper: () => Response.json(graphHopperEmpty) });
+    const res = await post(body, ghEnv());
+    expect(LoopsResponseSchema.parse(await res.json()).candidates).toHaveLength(6);
+    expect(h.callsOf('ors')).toHaveLength(6);
+  });
+
+  it('times GraphHopper out after about 5 s and falls back', { timeout: 20_000 }, async () => {
+    h.mock({
+      graphhopper: (call) =>
+        new Promise<Response>((_, reject) => {
+          call.signal?.addEventListener('abort', () => reject(call.signal!.reason));
+        }),
+    });
+    const started = Date.now();
+    const res = await post({ ...body, count: 2 }, ghEnv());
+    const elapsed = Date.now() - started;
+    expect(res.status).toBe(200);
+    expect(elapsed).toBeGreaterThanOrEqual(4_900);
+    expect(elapsed).toBeLessThan(9_000);
+    expect(h.callsOf('ors')).toHaveLength(2);
+  });
+
+  it('does not top up a partial GraphHopper answer from ORS', async () => {
+    h.mock({
+      graphhopper: (call) => (seedOf(call) >= 3 ? new Response('no', { status: 500 }) : undefined),
+    });
+    const out = LoopsResponseSchema.parse(await (await post(body, ghEnv())).json());
+    expect(out.candidates.map((c) => c.seed)).toEqual([0, 1, 2]);
+    expect(h.callsOf('ors')).toHaveLength(0);
+    // GraphHopper answered, so it is not "down".
+    expect(breakerFor('graphhopper').isBusy()).toBe(false);
+  });
+
+  it('skips a GraphHopper that just failed completely, so requests do not each pay its timeout', async () => {
+    h.mock({ graphhopper: () => new Response('down', { status: 503 }) });
+    await post(body, ghEnv());
+    expect(breakerFor('graphhopper').isBusy()).toBe(true);
+    h.calls.length = 0;
+    // A different bucket: nothing cached, and GraphHopper is skipped outright.
+    const res = await post({ ...body, targetMeters: 5000 }, ghEnv());
+    expect(res.status).toBe(200);
+    expect(h.callsOf('graphhopper')).toHaveLength(0);
+    expect(h.callsOf('ors')).toHaveLength(6);
+  });
+
+  it('serves ORS-cached loops while GraphHopper is down, with no upstream calls', async () => {
+    h.mock({ graphhopper: () => new Response('down', { status: 503 }) });
+    await post(body, ghEnv()); // fallback fills the ORS cache and opens the GH breaker
+    h.calls.length = 0;
+    const again = LoopsResponseSchema.parse(await (await post(body, ghEnv())).json());
+    expect(h.calls).toHaveLength(0);
+    expect(again.cached).toBe(true);
+    expect(again.candidates).toHaveLength(6);
+  });
+
+  it('keys the cache by router: GraphHopper loops are not served as ORS loops', async () => {
+    await post(body, ghEnv());
+    expect(await cachedCount('graphhopper', range(0, 5))).toBe(6);
+    h.calls.length = 0;
+    const out = LoopsResponseSchema.parse(await (await post(body, testEnv())).json());
+    expect(out.cached).toBe(false);
+    expect(h.callsOf('ors')).toHaveLength(6);
+    // And the other way: the GraphHopper entries are still there.
+    h.calls.length = 0;
+    expect((await json<{ cached: boolean }>(await post(body, ghEnv()))).cached).toBe(true);
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it('works with GraphHopper alone (no ORS key), and answers 502 when it fails', async () => {
+    const e = ghEnv({ ORS_API_KEY: undefined });
+    expect((await post(body, e)).status).toBe(200);
+    h.mock({ graphhopper: () => new Response('boom', { status: 500 }) });
+    const res = await post({ ...body, targetMeters: 5000 }, e);
+    expect(res.status).toBe(502);
+    expect(ApiErrorSchema.parse(await res.json()).error).toBe('upstream_error');
+  });
+
+  it('does not use the ORS daily budget for GraphHopper calls', async () => {
+    await post(body, ghEnv());
+    expect(await rows('SELECT * FROM limit_counters WHERE key LIKE ?', 'ors:%')).toHaveLength(0);
+  });
+});
+
+describe('GraphHopper custom model file', () => {
+  type Rule = { if?: string; else_if?: string; multiply_by: number };
+  const priority = (customModel as { priority: Rule[] }).priority;
+  const multiplierFor = (roadClass: string) =>
+    priority.find((r) =>
+      (r.if ?? r.else_if)?.split(/\s*\|\|\s*/).some((t) => t === `road_class == ${roadClass}`),
+    )?.multiply_by;
+
+  it('penalises primary, secondary and trunk roads, harder than residential streets', () => {
+    for (const cls of ['TRUNK', 'PRIMARY', 'SECONDARY']) {
+      expect(multiplierFor(cls), cls).toBeLessThan(0.5);
+    }
+    expect(multiplierFor('PRIMARY')!).toBeLessThan(multiplierFor('RESIDENTIAL')!);
+    expect(multiplierFor('TRUNK')!).toBeLessThanOrEqual(multiplierFor('PRIMARY')!);
+    expect(multiplierFor('MOTORWAY')).toBe(0);
+  });
+
+  it('leaves footway, path and track unpenalised (the preferred classes)', () => {
+    for (const cls of ['FOOTWAY', 'PATH', 'TRACK']) expect(multiplierFor(cls), cls).toBeUndefined();
+  });
+
+  it('only uses multipliers GraphHopper accepts (0 to 1)', () => {
+    for (const rule of priority) {
+      expect(rule.multiply_by).toBeGreaterThanOrEqual(0);
+      expect(rule.multiply_by).toBeLessThanOrEqual(1);
+    }
   });
 });
 
@@ -259,7 +437,7 @@ describe('POST /loops request checks', () => {
     const res = await post(payload);
     expect(res.status).toBe(400);
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('invalid_request');
-    expect(orsCalls).toHaveLength(0);
+    expect(h.calls).toHaveLength(0);
   });
 
   it('accepts an installHash', async () => {
@@ -269,53 +447,54 @@ describe('POST /loops request checks', () => {
   it.each(['text/plain', 'text/plain;charset=UTF-8', 'application/x-www-form-urlencoded', ''])(
     'rejects Content-Type %j with 415 before doing any work',
     async (contentType) => {
-      const res = await post(JSON.stringify(body), env, {
+      const res = await post(JSON.stringify(body), testEnv(), {
         headers: { 'Content-Type': contentType },
       });
       expect(res.status).toBe(415);
       expect(ApiErrorSchema.parse(await res.json()).error).toBe('invalid_request');
-      expect(orsCalls).toHaveLength(0);
-      expect(cache.store.size).toBe(0);
+      expect(h.calls).toHaveLength(0);
+      expect(await cachedCount('ors', range(0, 5))).toBe(0);
+      expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
     },
   );
 
   it('accepts application/json with a charset parameter', async () => {
-    const res = await post(body, env, {
+    const res = await post(body, testEnv(), {
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
     });
     expect(res.status).toBe(200);
   });
 
   it('rejects a present but non-allowlisted Origin with 403 forbidden', async () => {
-    const res = await post(body, env, { headers: { Origin: 'https://evil.example' } });
+    const res = await post(body, testEnv(), { headers: { Origin: 'https://evil.example' } });
     expect(res.status).toBe(403);
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('forbidden');
     expect(res.headers.get('access-control-allow-origin')).toBeNull();
-    expect(orsCalls).toHaveLength(0);
+    expect(h.calls).toHaveLength(0);
   });
 
   it('rejects the literal Origin "null" (sandboxed iframes, file://)', async () => {
-    const res = await post(body, env, { headers: { Origin: 'null' } });
+    const res = await post(body, testEnv(), { headers: { Origin: 'null' } });
     expect(res.status).toBe(403);
   });
 
   it('allows requests with no Origin header (curl, the native app)', async () => {
-    const res = await app.request(
+    const res = await send(
       '/loops',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       },
-      env,
+      testEnv(),
     );
     expect(res.status).toBe(200);
   });
 
   it('ignores empty entries in ALLOWED_ORIGINS', async () => {
-    const res = await post(body, { ...env, ALLOWED_ORIGINS: `,, ${ORIGIN} ,` });
+    const res = await post(body, testEnv({ ALLOWED_ORIGINS: `,, ${ORIGIN} ,` }));
     expect(res.status).toBe(200);
-    const bad = await post(body, { ...env, ALLOWED_ORIGINS: ',' }, { headers: { Origin: '' } });
+    const bad = await post(body, testEnv({ ALLOWED_ORIGINS: ',' }), { headers: { Origin: '' } });
     expect(bad.status).toBe(403);
   });
 
@@ -323,35 +502,20 @@ describe('POST /loops request checks', () => {
     const res = await post({ ...body, excludeSeeds: [], padding: 'x'.repeat(3000) });
     expect(res.status).toBe(413);
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('invalid_request');
-    expect(orsCalls).toHaveLength(0);
+    expect(h.calls).toHaveLength(0);
   });
 
   it('rejects an oversized body that declares its Content-Length', async () => {
     const big = JSON.stringify({ ...body, padding: 'x'.repeat(3000) });
-    const res = await post(big, env, {
-      headers: { 'Content-Length': String(big.length) },
-    });
+    const res = await post(big, testEnv(), { headers: { 'Content-Length': String(big.length) } });
     expect(res.status).toBe(413);
   });
 });
 
-describe('POST /loops rate limit', () => {
-  const limiter = (deny: (key: string) => boolean = () => false) => {
-    const keys: string[] = [];
-    return {
-      keys,
-      binding: {
-        limit: async ({ key }: { key: string }) => {
-          keys.push(key);
-          return { success: !deny(key) };
-        },
-      } as RateLimit,
-    };
-  };
-
+describe('POST /loops per-minute rate limit (Workers Rate Limiting binding)', () => {
   it('keys by cf-connecting-ip and, when present, installHash', async () => {
-    const l = limiter();
-    const e = { ...env, LOOPS_LIMITER: l.binding };
+    const l = fakeLimiter();
+    const e = testEnv({ LOOPS_LIMITER: l.binding });
     await post(body, e, { headers: { 'cf-connecting-ip': '203.0.113.9' } });
     await post({ ...body, installHash: HASH }, e, {
       headers: { 'cf-connecting-ip': '203.0.113.9' },
@@ -360,171 +524,337 @@ describe('POST /loops rate limit', () => {
   });
 
   it('returns 429 rate_limited with Retry-After and spends no upstream quota', async () => {
-    const l = limiter();
-    const e = { ...env, LOOPS_LIMITER: l.binding };
     // Warm the cache so we can prove a limited request is not served either.
-    await post(body, { ...env });
-    orsCalls.length = 0;
-    const denied = limiter(() => true);
-    const res = await post(body, { ...env, LOOPS_LIMITER: denied.binding });
+    await post(body);
+    h.calls.length = 0;
+    const denied = fakeLimiter(() => true);
+    const res = await post(body, testEnv({ LOOPS_LIMITER: denied.binding }));
     expect(res.status).toBe(429);
     expect(res.headers.get('Retry-After')).toBe('60');
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('rate_limited');
-    expect(orsCalls).toHaveLength(0);
-    // And an allowed one still works.
-    expect((await post(body, e)).status).toBe(200);
+    expect(h.calls).toHaveLength(0);
   });
 
   it('limits by install hash even when the IP differs', async () => {
-    const l = limiter((key) => key.startsWith('install:'));
-    const e = { ...env, LOOPS_LIMITER: l.binding };
-    const res = await post({ ...body, installHash: HASH }, e, {
+    const l = fakeLimiter((key) => key.startsWith('install:'));
+    const res = await post({ ...body, installHash: HASH }, testEnv({ LOOPS_LIMITER: l.binding }), {
       headers: { 'cf-connecting-ip': '198.51.100.7' },
     });
     expect(res.status).toBe(429);
   });
 
   it('fails open when the limiter errors', async () => {
-    const e = {
-      ...env,
+    const e = testEnv({
       LOOPS_LIMITER: {
         limit: async () => {
           throw new Error('binding down');
         },
       } as RateLimit,
-    };
+    });
     expect((await post(body, e)).status).toBe(200);
+  });
+
+  it('is enforced by the real local binding: the 7th request in a minute gets 429', async () => {
+    const e = testEnv({ LOOPS_LIMITER: workerEnv.LOOPS_LIMITER });
+    const headers = { 'cf-connecting-ip': '203.0.113.77' };
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) statuses.push((await post(body, e, { headers })).status);
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 200, 429]);
+  });
+});
+
+describe('POST /loops hourly limit per install hash (D1)', () => {
+  it('allows 30 an hour per install hash, then 429 with Retry-After and no upstream calls', async () => {
+    expect(LIMITS.loopsPerHourInstall).toBe(30);
+    const payload = { ...body, count: 1, installHash: HASH };
+    for (let i = 0; i < 30; i++) {
+      expect((await post(payload)).status, `request ${i + 1}`).toBe(200);
+    }
+    h.calls.length = 0;
+    const res = await post(payload);
+    expect(res.status).toBe(429);
+    expect(ApiErrorSchema.parse(await res.json()).error).toBe('rate_limited');
+    const retryAfter = Number(res.headers.get('Retry-After'));
+    expect(retryAfter).toBeGreaterThanOrEqual(1);
+    expect(retryAfter).toBeLessThanOrEqual(3600);
+    expect(h.calls).toHaveLength(0);
+
+    // Another install is unaffected, and so is a request without a hash.
+    expect((await post({ ...payload, installHash: HASH_B })).status).toBe(200);
+    expect((await post({ ...body, count: 1 })).status).toBe(200);
+  });
+
+  it('starts a new count the next hour', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-27T12:10:00Z'));
+    const payload = { ...body, count: 1, installHash: HASH };
+    for (let i = 0; i < 30; i++) await post(payload);
+    expect((await post(payload)).status).toBe(429);
+    vi.setSystemTime(new Date('2026-10-27T13:00:01Z'));
+    expect((await post(payload)).status).toBe(200);
+  });
+
+  it('counts cache hits too (the limit is on requests, not on upstream calls)', async () => {
+    const payload = { ...body, count: 1, installHash: HASH };
+    await post(payload);
+    for (let i = 0; i < 29; i++) await post(payload);
+    expect((await post(payload)).status).toBe(429);
+  });
+
+  it('stores no raw install hash or IP address in the counters', async () => {
+    await post({ ...body, count: 1, installHash: HASH }, testEnv(), {
+      headers: { 'cf-connecting-ip': '203.0.113.9' },
+    });
+    const keys = (await rows<{ key: string }>('SELECT key FROM limit_counters')).map((r) => r.key);
+    expect(keys.length).toBeGreaterThanOrEqual(2);
+    for (const key of keys) {
+      expect(key).not.toContain(HASH);
+      expect(key).not.toContain('203.0.113.9');
+    }
+  });
+
+  it('is not charged for requests that fail validation, the guards, or the per-minute limit', async () => {
+    await post({ ...body, count: 0, installHash: HASH });
+    await post({ ...body, installHash: HASH }, testEnv(), {
+      headers: { Origin: 'https://evil.example' },
+    });
+    const denied = fakeLimiter(() => true);
+    await post({ ...body, installHash: HASH }, testEnv({ LOOPS_LIMITER: denied.binding }));
+    expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
+  });
+
+  it('fails open when D1 is unavailable', async () => {
+    const broken = {
+      prepare: () => {
+        throw new Error('D1 down');
+      },
+    } as unknown as D1Database;
+    expect((await post(body, testEnv({ DB: broken }))).status).toBe(200);
+    expect(h.logs.some((l) => l.includes('limits_unavailable'))).toBe(true);
+  });
+});
+
+describe('POST /loops global daily ORS budget (D1)', () => {
+  const budgetRow = () =>
+    rows<{ key: string; count: number }>(
+      "SELECT key, count FROM limit_counters WHERE key LIKE 'ors:%'",
+    );
+
+  it('reserves one ORS call per missing seed', async () => {
+    await post(body);
+    const [row] = await budgetRow();
+    expect(row!.count).toBe(6);
+  });
+
+  it('does not charge cache hits', async () => {
+    await post(body);
+    await post(body);
+    expect((await budgetRow())[0]!.count).toBe(6);
+  });
+
+  it('stops calling ORS at the budget and answers 503 upstream_busy', async () => {
+    const e = testEnv({ ORS_DAILY_BUDGET: '10' });
+    expect((await post(body, e)).status).toBe(200); // 6 of 10
+    h.calls.length = 0;
+    const res = await post({ ...body, targetMeters: 5000 }, e); // needs 6 more
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Retry-After')).toBe('60');
+    expect(ApiErrorSchema.parse(await res.json()).error).toBe('upstream_busy');
+    expect(h.calls).toHaveLength(0);
+    // A refused reservation does not move the counter.
+    expect((await budgetRow())[0]!.count).toBe(6);
+    const line = JSON.parse(h.logs.filter((l) => l.includes('POST /loops')).at(-1)!);
+    expect(line).toMatchObject({ budgetExhausted: true, status: 503 });
+    // A smaller request that still fits is served.
+    expect((await post({ ...body, targetMeters: 5000, count: 4 }, e)).status).toBe(200);
+    expect((await budgetRow())[0]!.count).toBe(10);
+  });
+
+  it('uses the default budget of 1,800 a day', async () => {
+    expect(LIMITS.orsDailyBudget).toBe(1800);
+    // Pre-load the counter with 1,795 calls: 6 more would pass the limit.
+    const day = Math.floor(Date.now() / 1000 / 86_400);
+    await workerEnv.DB.prepare(
+      'INSERT INTO limit_counters (key, count, expires_at) VALUES (?, 1795, ?)',
+    )
+      .bind(`ors:${day}`, (day + 2) * 86_400)
+      .run();
+    expect((await post(body)).status).toBe(503);
+    expect((await post({ ...body, count: 5, targetMeters: 5000 })).status).toBe(200);
+    expect((await budgetRow())[0]!.count).toBe(1800);
+    expect((await post({ ...body, count: 1, targetMeters: 7000 })).status).toBe(503);
+  });
+
+  it('serves cached candidates when the budget is spent, instead of failing', async () => {
+    const e = testEnv({ ORS_DAILY_BUDGET: '3' });
+    await post({ ...body, count: 3 }, e);
+    h.calls.length = 0;
+    const res = await post(body, e); // seeds 3..5 are missing and no budget is left
+    expect(res.status).toBe(200);
+    expect(LoopsResponseSchema.parse(await res.json()).candidates.map((c) => c.seed)).toEqual([
+      0, 1, 2,
+    ]);
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it('counts per UTC day: the next day starts fresh', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-27T23:59:00Z'));
+    const e = testEnv({ ORS_DAILY_BUDGET: '6' });
+    expect((await post(body, e)).status).toBe(200);
+    expect((await post({ ...body, targetMeters: 5000 }, e)).status).toBe(503);
+    vi.setSystemTime(new Date('2026-10-28T00:00:30Z'));
+    expect((await post({ ...body, targetMeters: 5000 }, e)).status).toBe(200);
+  });
+
+  it('applies to the fallback: GraphHopper down and the budget spent gives 503', async () => {
+    h.mock({ graphhopper: () => new Response('down', { status: 503 }) });
+    const e = ghEnv({ ORS_DAILY_BUDGET: '0' });
+    const res = await post(body, e);
+    expect(res.status).toBe(503);
+    expect(h.callsOf('ors')).toHaveLength(0);
+  });
+
+  it('fails open when D1 is down, so the app keeps working (ORS has its own quota and breaker)', async () => {
+    const broken = {
+      prepare: () => {
+        throw new Error('D1 down');
+      },
+    } as unknown as D1Database;
+    expect((await post(body, testEnv({ DB: broken }))).status).toBe(200);
   });
 });
 
 describe('POST /loops upstream failures and circuit breaker', () => {
   it('maps upstream 429 to 503 upstream_busy', async () => {
-    mockOrs(() => Response.json(rateLimitedBody, { status: 429 }));
+    h.mock({ ors: () => Response.json(rateLimitedBody, { status: 429 }) });
     const res = await post(body);
     expect(res.status).toBe(503);
     expect(res.headers.get('Retry-After')).toBe('60');
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('upstream_busy');
-    expect(cache.store.size).toBe(0);
+    expect(await cachedCount('ors', range(0, 5))).toBe(0);
   });
 
   it('opens the breaker: later requests get 503 with no ORS calls until 60 s pass', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-27T12:00:00Z'));
-    mockOrs(() => Response.json(rateLimitedBody, { status: 429 }));
+    h.mock({ ors: () => Response.json(rateLimitedBody, { status: 429 }) });
     expect((await post(body)).status).toBe(503);
-    const callsAfterTrip = orsCalls.length;
-    orsCalls.length = 0;
+    const callsAfterTrip = h.calls.length;
+    h.calls.length = 0;
 
-    mockOrs();
+    h.mock();
     vi.setSystemTime(new Date('2026-10-27T12:00:30Z'));
     const during = await post(body);
     expect(during.status).toBe(503);
     expect(ApiErrorSchema.parse(await during.json()).error).toBe('upstream_busy');
-    expect(orsCalls).toHaveLength(0);
+    expect(h.calls).toHaveLength(0);
     expect(callsAfterTrip).toBeGreaterThan(0);
 
     vi.setSystemTime(new Date('2026-10-27T12:01:01Z'));
     expect((await post(body)).status).toBe(200);
-    expect(orsCalls).toHaveLength(6);
+    expect(h.callsOf('ors')).toHaveLength(6);
   });
 
   it('treats 403 (ORS daily quota) like 429', async () => {
-    mockOrs(() =>
-      Response.json({ error: { code: 4004, message: 'Quota exceeded' } }, { status: 403 }),
-    );
+    expect(BUSY_STATUSES).toEqual([429, 403]);
+    h.mock({
+      ors: () =>
+        Response.json({ error: { code: 4004, message: 'Quota exceeded' } }, { status: 403 }),
+    });
     expect((await post(body)).status).toBe(503);
-    orsCalls.length = 0;
-    mockOrs();
+    h.calls.length = 0;
+    h.mock();
     expect((await post({ ...body, targetMeters: 5000 })).status).toBe(503);
-    expect(orsCalls).toHaveLength(0);
+    expect(h.calls).toHaveLength(0);
   });
 
   it('cancels in-flight sibling requests once one returns 429', async () => {
-    mockOrs((call) => {
-      if (seedOf(call) === 0) return Response.json(rateLimitedBody, { status: 429 });
-      return new Promise<Response>((resolve, reject) => {
-        const timer = setTimeout(() => resolve(Response.json(loopBySeed[seedOf(call)])), 100);
-        call.signal?.addEventListener('abort', () => {
-          clearTimeout(timer);
-          reject(new DOMException('Aborted', 'AbortError'));
+    h.mock({
+      ors: (call) => {
+        if (seedOf(call) === 0) return Response.json(rateLimitedBody, { status: 429 });
+        return new Promise<Response>((resolve, reject) => {
+          const timer = setTimeout(() => resolve(Response.json(loopBySeed[seedOf(call)])), 100);
+          call.signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
         });
-      });
+      },
     });
     const started = Date.now();
     const res = await post(body);
     expect(res.status).toBe(503);
     expect(Date.now() - started).toBeLessThan(90);
-    const siblings = orsCalls.filter((c) => seedOf(c) !== 0);
+    const siblings = h.callsOf('ors').filter((c) => seedOf(c) !== 0);
     expect(siblings).toHaveLength(5);
     expect(siblings.every((c) => c.signal?.aborted)).toBe(true);
   });
 
   it('while the breaker is open, serves cached candidates instead of failing', async () => {
     await post({ ...body, count: 3 }); // seeds 0..2 cached
-    mockOrs(() => Response.json(rateLimitedBody, { status: 429 }));
+    h.mock({ ors: () => Response.json(rateLimitedBody, { status: 429 }) });
     // Seeds 3..5 are missing: they hit 429 and open the breaker, cached ones are returned.
     const partial = await post(body);
     expect(partial.status).toBe(200);
     expect(LoopsResponseSchema.parse(await partial.json()).candidates).toHaveLength(3);
 
-    orsCalls.length = 0;
+    h.calls.length = 0;
     const open = await post(body);
     expect(open.status).toBe(200);
-    expect(orsCalls).toHaveLength(0);
+    expect(h.calls).toHaveLength(0);
     const out = LoopsResponseSchema.parse(await open.json());
     expect(out.candidates.map((c) => c.seed)).toEqual([0, 1, 2]);
     expect(out.cached).toBe(false);
   });
 
   it('a 429 on a few seeds does not discard the successful ones', async () => {
-    mockOrs((call) =>
-      seedOf(call) === 5 ? Response.json(rateLimitedBody, { status: 429 }) : undefined,
-    );
+    h.mock({
+      ors: (call) =>
+        seedOf(call) === 5 ? Response.json(rateLimitedBody, { status: 429 }) : undefined,
+    });
     const res = await post(body);
     expect(res.status).toBe(200);
-    // Seed 5 trips the breaker and aborts siblings that were still pending; whatever
-    // finished first is kept and cached.
     const out = LoopsResponseSchema.parse(await res.json());
     expect(out.candidates.length).toBeGreaterThan(0);
-    expect(cache.store.size).toBe(out.candidates.length);
+    expect(await cachedCount('ors', range(0, 5))).toBe(out.candidates.length);
   });
 
   it('maps other upstream failures to 502 upstream_error and does not trip the breaker', async () => {
-    mockOrs(() => new Response('boom', { status: 500 }));
+    h.mock({ ors: () => new Response('boom', { status: 500 }) });
     const res = await post(body);
     expect(res.status).toBe(502);
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('upstream_error');
-    orsCalls.length = 0;
-    mockOrs();
+    h.calls.length = 0;
+    h.mock();
     expect((await post(body)).status).toBe(200);
   });
 
   it('maps network errors to 502 upstream_error', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
+    h.mock({
+      ors: () => {
         throw new TypeError('network down');
-      }),
-    );
+      },
+    });
     expect((await post(body)).status).toBe(502);
   });
 
   it('maps all-empty results to 502 upstream_error', async () => {
-    mockOrs(() => Response.json(emptyRoute));
+    h.mock({ ors: () => Response.json(emptyRoute) });
     expect((await post(body)).status).toBe(502);
   });
 });
 
 describe('error handling', () => {
-  it('returns a generic 500 internal when the key is missing, and logs the cause', async () => {
-    const res = await post(body, { ALLOWED_ORIGINS: ORIGIN });
+  it('returns a generic 500 internal when no router is configured, and logs the cause', async () => {
+    const res = await post(body, testEnv({ ORS_API_KEY: undefined }));
     expect(res.status).toBe(500);
     expect(ApiErrorSchema.parse(await res.json())).toEqual({
       error: 'internal',
       message: 'Something went wrong.',
     });
-    expect(orsCalls).toHaveLength(0);
-    expect(logs.some((l) => l.includes('missing_ors_key'))).toBe(true);
+    expect(h.calls).toHaveLength(0);
+    expect(h.logs.some((l) => l.includes('no_router_configured'))).toBe(true);
   });
 
   it('onError returns a generic 500 and logs only the error name', async () => {
@@ -538,7 +868,7 @@ describe('error handling', () => {
       error: 'internal',
       message: 'Something went wrong.',
     });
-    const all = logs.join('\n');
+    const all = h.logs.join('\n');
     expect(all).toContain('RangeError');
     expect(all).not.toContain('secret');
     expect(all).not.toContain('51.46');
@@ -572,68 +902,94 @@ describe('distance buckets', () => {
     }
   });
 
-  it('sends the bucketed length to ORS', async () => {
+  it('calibrates from the bucketed length', async () => {
     await post({ ...body, targetMeters: 720, count: 1 });
-    expect(orsCalls[0]!.body.options.round_trip.length).toBe(700);
+    expect(h.callsOf('ors')[0]!.body.options.round_trip.length).toBe(orsRequestLength(700));
   });
 });
 
 describe('POST /loops secrets and privacy', () => {
-  it('never puts the ORS key in responses (success or failure)', async () => {
+  it('never puts the ORS key or the GraphHopper token in responses (success or failure)', async () => {
     const ok = await (await post(body)).text();
-    mockOrs(() => new Response(`upstream echoed ${SECRET}`, { status: 500 }));
-    const bad = await (await post({ ...body, targetMeters: 5000 })).text();
-    const noKey = await (await post(body, { ALLOWED_ORIGINS: ORIGIN })).text();
-    for (const text of [ok, bad, noKey]) expect(text).not.toContain(SECRET);
+    h.mock({
+      ors: () => new Response(`upstream echoed ${SECRET}`, { status: 500 }),
+      graphhopper: () => new Response(`upstream echoed ${GH_TOKEN}`, { status: 500 }),
+    });
+    const bad = await (await post({ ...body, targetMeters: 5000 }, ghEnv())).text();
+    const noKey = await (await post(body, testEnv({ ORS_API_KEY: undefined }))).text();
+    for (const text of [ok, bad, noKey]) {
+      expect(text).not.toContain(SECRET);
+      expect(text).not.toContain(GH_TOKEN);
+    }
   });
 
-  it('never logs the key or any coordinates', async () => {
-    await post(body); // misses
-    await post(body); // hit
-    mockOrs(() => new Response(`echo ${SECRET} 51.461734`, { status: 500 }));
-    await post({ ...body, targetMeters: 5000 }); // upstream failure
+  it('never logs the keys, the install hash or any coordinates, on any path', async () => {
+    await post({ ...body, installHash: HASH }); // misses
+    await post({ ...body, installHash: HASH }); // hit
+    await post(body, ghEnv()); // GraphHopper
+    h.mock({
+      ors: () => new Response(`echo ${SECRET} 51.461734`, { status: 500 }),
+      graphhopper: () => new Response(`echo ${GH_TOKEN} 51.461734`, { status: 500 }),
+    });
+    await post({ ...body, targetMeters: 5000 }, ghEnv()); // both upstreams fail
     await post({ start: { lat: 51.461734, lng: 999 }, targetMeters: 3000 }); // invalid
-    await post(body, { ALLOWED_ORIGINS: ORIGIN }); // missing key
-    await post(body, env, { headers: { Origin: 'https://evil.example' } }); // 403
-    await post(body, env, { headers: { 'Content-Type': 'text/plain' } }); // 415
+    await post(body, testEnv({ ORS_API_KEY: undefined })); // not configured
+    await post(body, testEnv(), { headers: { Origin: 'https://evil.example' } }); // 403
+    await post(body, testEnv(), { headers: { 'Content-Type': 'text/plain' } }); // 415
 
-    expect(logs.length).toBeGreaterThan(0);
-    const all = logs.join('\n');
+    expect(h.logs.length).toBeGreaterThan(0);
+    const all = h.logs.join('\n');
     expect(all).not.toContain(SECRET);
-    for (const needle of ['51.46', '0.1385', '0.138', '0.139', '51.462', '999']) {
+    expect(all).not.toContain(GH_TOKEN);
+    expect(all).not.toContain(HASH);
+    for (const needle of [...COORD_NEEDLES, '999']) {
       expect(all, `logs contain ${needle}`).not.toContain(needle);
     }
   });
 
-  it('logs only bucket, counts, upstream statuses, cache bypass, latency and status', async () => {
-    mockOrs((call) => (seedOf(call) === 1 ? new Response('boom', { status: 500 }) : undefined));
+  it('logs only bucket, counts, router, fallback, budget flag, upstream statuses, latency and status', async () => {
+    h.mock({
+      ors: (call) => (seedOf(call) === 1 ? new Response('boom', { status: 500 }) : undefined),
+    });
     await post({ ...body, excludeSeeds: [7] });
-    const line = JSON.parse(logs.find((l) => l.includes('POST /loops'))!) as Record<
+    const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!) as Record<
       string,
       unknown
     >;
     expect(Object.keys(line).sort()).toEqual(
       [
         'bucket',
+        'budgetExhausted',
         'cacheBypass',
         'cached',
         'candidates',
         'count',
+        'fallback',
         'latencyMs',
         'route',
+        'router',
         'status',
         'upstreamStatuses',
       ].sort(),
     );
     expect(line.cacheBypass).toBe(true);
     expect(line.candidates).toBe(5);
+    expect(line.router).toBe('ors');
     expect([...(line.upstreamStatuses as number[])].sort()).toEqual([200, 200, 200, 200, 200, 500]);
+  });
+
+  it('logs which router served a request that came from the cache', async () => {
+    await post(body, ghEnv());
+    h.logs.length = 0;
+    await post(body, ghEnv());
+    const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
+    expect(line).toMatchObject({ router: 'cache', cached: true, fallback: false });
   });
 });
 
 describe('CORS on /loops', () => {
   it('answers the preflight for an allowed origin', async () => {
-    const res = await app.request(
+    const res = await send(
       '/loops',
       {
         method: 'OPTIONS',
@@ -643,7 +999,7 @@ describe('CORS on /loops', () => {
           'Access-Control-Request-Headers': 'content-type',
         },
       },
-      env,
+      testEnv(),
     );
     expect(res.status).toBeLessThan(300);
     expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
@@ -653,5 +1009,7 @@ describe('CORS on /loops', () => {
   it('adds CORS headers to responses for allowed origins', async () => {
     const ok = await post(body);
     expect(ok.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+    // And a GET route gets them too.
+    expect((await get('/health')).headers.get('access-control-allow-origin')).toBe(ORIGIN);
   });
 });

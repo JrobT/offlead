@@ -1,2 +1,6 @@
 # Copy to .dev.vars (git-ignored) and fill in. Never commit real keys.
 ORS_API_KEY=
+
+# Optional: the self-hosted GraphHopper, tried before ORS. Unset = ORS only.
+# GRAPHHOPPER_URL=
+# GRAPHHOPPER_TOKEN=

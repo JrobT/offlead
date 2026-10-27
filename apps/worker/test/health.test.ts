@@ -1,19 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { app } from '../src/index';
+import { env } from 'cloudflare:workers';
+import { get, send, testEnv, useHarness } from './helpers';
 
-const env = { ALLOWED_ORIGINS: 'http://localhost:5173' };
+useHarness();
 
 describe('GET /health', () => {
   it('answers ok', async () => {
-    const res = await app.request('/health', {}, env);
+    const res = await send('/health', {}, testEnv());
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
   });
 
   it('only reflects allowed origins', async () => {
-    const ok = await app.request('/health', { headers: { Origin: 'http://localhost:5173' } }, env);
+    const ok = await get('/health');
     expect(ok.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
-    const bad = await app.request('/health', { headers: { Origin: 'https://evil.example' } }, env);
+    const bad = await get('/health', testEnv(), { Origin: 'https://evil.example' });
     expect(bad.headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
+
+describe('the Workers test runtime', () => {
+  it('has the real bindings from wrangler.toml and the migrated D1', async () => {
+    const tables = await env.DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+    ).all<{ name: string }>();
+    const names = tables.results.map((t) => t.name);
+    for (const table of [
+      'events_daily',
+      'events_seen',
+      'limit_counters',
+      'offlead_reports',
+      'park_scores',
+    ]) {
+      expect(names).toContain(table);
+    }
+    expect(typeof env.LOOPS_LIMITER.limit).toBe('function');
+    expect(typeof env.API_LIMITER.limit).toBe('function');
   });
 });

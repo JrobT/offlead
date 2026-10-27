@@ -1,0 +1,263 @@
+
+--- reports: one row per park per install per day
+$ wrangler d1 execute offlead --local --command "SELECT id, park_id, answer, substr(install_hash, 1, 8) AS install, day FROM offlead_reports WHERE park_id = 'park-clapham-common' ORDER BY id"
+Use --remote if you want to access the remote instance.
+🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
+🚣 1 command executed successfully.
+[
+  {
+    "results": [
+      {
+        "id": 1,
+        "park_id": "park-clapham-common",
+        "answer": "yes",
+        "install": "aaaaaaaa",
+        "day": "2026-10-27"
+      },
+      {
+        "id": 2,
+        "park_id": "park-clapham-common",
+        "answer": "no",
+        "install": "bbbbbbbb",
+        "day": "2026-10-27"
+      },
+      {
+        "id": 3,
+        "park_id": "park-clapham-common",
+        "answer": "unsure",
+        "install": "cccccccc",
+        "day": "2026-10-27"
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
+
+--- park_scores: the running totals; lat/lng is the park centroid, rounded to ~100 m
+$ wrangler d1 execute offlead --local --command "SELECT park_id, yes, no, unsure, lat, lng FROM park_scores WHERE park_id = 'park-clapham-common'"
+Use --remote if you want to access the remote instance.
+🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
+🚣 1 command executed successfully.
+[
+  {
+    "results": [
+      {
+        "park_id": "park-clapham-common",
+        "yes": 1,
+        "no": 1,
+        "unsure": 1,
+        "lat": 51.462,
+        "lng": -0.138
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
+
+--- park_scores: row count (the 20 limit-park-* rows come from the daily limit demo)
+$ wrangler d1 execute offlead --local --command "SELECT count(*) AS parks, sum(yes + no + unsure) AS reports FROM park_scores"
+Use --remote if you want to access the remote instance.
+🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
+🚣 1 command executed successfully.
+[
+  {
+    "results": [
+      {
+        "parks": 21,
+        "reports": 23
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
+
+--- offlead_reports: 409 left no duplicate (one row per park/install/day)
+$ wrangler d1 execute offlead --local --command "SELECT count(*) AS reports, count(DISTINCT park_id || install_hash || day) AS distinct_keys FROM offlead_reports"
+Use --remote if you want to access the remote instance.
+🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
+🚣 1 command executed successfully.
+[
+  {
+    "results": [
+      {
+        "reports": 23,
+        "distinct_keys": 23
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
+
+--- events_daily: counts, value sums and occupied install buckets
+$ wrangler d1 execute offlead --local --command "SELECT day, event, dim, count, value_sum, installs_buckets FROM events_daily ORDER BY event, dim"
+Use --remote if you want to access the remote instance.
+🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
+🚣 1 command executed successfully.
+[
+  {
+    "results": [
+      {
+        "day": "2026-10-27",
+        "event": "app_open",
+        "dim": "",
+        "count": 203,
+        "value_sum": 0,
+        "installs_buckets": 3
+      },
+      {
+        "day": "2026-10-27",
+        "event": "loops_shown",
+        "dim": "3",
+        "count": 1,
+        "value_sum": 1200,
+        "installs_buckets": 1
+      },
+      {
+        "day": "2026-10-27",
+        "event": "walk_completed",
+        "dim": "40-60min",
+        "count": 1,
+        "value_sum": 0,
+        "installs_buckets": 1
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
+
+--- events_seen: buckets, never install hashes
+$ wrangler d1 execute offlead --local --command "SELECT day, event, dim, bucket FROM events_seen WHERE event = 'app_open' AND dim = '' ORDER BY bucket LIMIT 5"
+Use --remote if you want to access the remote instance.
+🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
+🚣 1 command executed successfully.
+[
+  {
+    "results": [
+      {
+        "day": "2026-10-27",
+        "event": "app_open",
+        "dim": "",
+        "bucket": 2730
+      },
+      {
+        "day": "2026-10-27",
+        "event": "app_open",
+        "dim": "",
+        "bucket": 3003
+      },
+      {
+        "day": "2026-10-27",
+        "event": "app_open",
+        "dim": "",
+        "bucket": 3822
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
+
+--- limit_counters: the ORS budget (key ors:<day>)
+$ wrangler d1 execute offlead --local --command "SELECT key, count, expires_at FROM limit_counters WHERE key LIKE 'ors:%'"
+Use --remote if you want to access the remote instance.
+🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
+🚣 1 command executed successfully.
+[
+  {
+    "results": [
+      {
+        "key": "ors:20753",
+        "count": 1800,
+        "expires_at": 1793232000
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
+
+--- limit_counters: per-subject counters hold salted hashes, never an address or install hash
+$ wrangler d1 execute offlead --local --command "SELECT substr(key, 1, 40) AS key_start, count FROM limit_counters WHERE key NOT LIKE 'ors:%' ORDER BY key LIMIT 8"
+Use --remote if you want to access the remote instance.
+🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
+🚣 1 command executed successfully.
+[
+  {
+    "results": [
+      {
+        "key_start": "events-install:20753:36dcfaeb70eee1b4598",
+        "count": 4
+      },
+      {
+        "key_start": "events-install:20753:c1412c4c1cd83d018e2",
+        "count": 1
+      },
+      {
+        "key_start": "events-install:20753:e38ade1d53543dcac12",
+        "count": 200
+      },
+      {
+        "key_start": "events-ip:20753:22f8ac884890a742fe8ee5f7",
+        "count": 1
+      },
+      {
+        "key_start": "events-ip:20753:424d0cc3fd83c79d7974da9d",
+        "count": 4
+      },
+      {
+        "key_start": "events-ip:20753:a5a121f79a702d27c084fd11",
+        "count": 50
+      },
+      {
+        "key_start": "events-ip:20753:aaf3345d7862d3e6d298d4b6",
+        "count": 50
+      },
+      {
+        "key_start": "events-ip:20753:ac428371c2d0bfb5cc7bd33f",
+        "count": 50
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
+
+--- limit_counters: rows whose key contains a raw IP or install hash (must be 0)
+$ wrangler d1 execute offlead --local --command "SELECT count(*) AS leaks FROM limit_counters WHERE key LIKE '%203.0.113%' OR key LIKE '%198.51.100%' OR key LIKE '%192.0.2%' OR key LIKE '%aaaaaaaa%' OR key LIKE '%bbbbbbbb%'"
+Use --remote if you want to access the remote instance.
+🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
+🚣 1 command executed successfully.
+[
+  {
+    "results": [
+      {
+        "leaks": 0
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
