@@ -1,0 +1,187 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Locator, type TestInfo } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { evidence } from './evidence';
+
+// Hex values live here (and only here) to prove the tokens resolve to the
+// DESIGN.md colours; components never contain them.
+const expected = {
+  light: { bg: '#FFFFFF', surface: '#F4F7F2', text: '#122117', primary: '#14532D', lip: '#0B3A1E' },
+  dark: { bg: '#0C1410', surface: '#142019', text: '#EAF1EC', primary: '#86DCA8', lip: '#4FA877' },
+} as const;
+
+function rgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function parseRgb(css: string): [number, number, number] {
+  const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!m) throw new Error(`Not an rgb colour: ${css}`);
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function luminance([r, g, b]: [number, number, number]) {
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+
+const isDark = (testInfo: TestInfo) => testInfo.project.name.includes('dark');
+const scheme = (testInfo: TestInfo) => (isDark(testInfo) ? 'dark' : 'light');
+
+async function closeUp(target: Locator, testInfo: TestInfo, name: string) {
+  const task = process.env.EVIDENCE_TASK;
+  if (!task) return;
+  const dir = path.resolve(import.meta.dirname, '../../../docs/evidence', task);
+  await mkdir(dir, { recursive: true });
+  const box = await target.boundingBox();
+  if (!box) throw new Error('No box for close-up');
+  const pad = 16;
+  await target.page().screenshot({
+    path: path.join(dir, `${name}--${testInfo.project.name}.png`),
+    clip: {
+      x: Math.max(0, box.x - pad),
+      y: Math.max(0, box.y - pad),
+      width: box.width + pad * 2,
+      height: box.height + pad * 2 + 6,
+    },
+  });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/?dev=ui');
+  await expect(page.getByRole('heading', { name: 'Offlead UI kit' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+});
+
+test('gallery has no axe violations', async ({ page }, testInfo) => {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+  await evidence(page, testInfo, 'dev-ui');
+});
+
+test('background and tokens follow the colour scheme', async ({ page }, testInfo) => {
+  const want = expected[scheme(testInfo)];
+  const bg = parseRgb(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
+  expect(bg).toEqual(rgb(want.bg));
+  if (isDark(testInfo)) expect(luminance(bg)).toBeLessThan(0.1);
+  else expect(luminance(bg)).toBeGreaterThan(0.9);
+
+  const text = parseRgb(await page.evaluate(() => getComputedStyle(document.body).color));
+  expect(text).toEqual(rgb(want.text));
+
+  const primary = page.locator('button[data-variant="primary"]').first();
+  const style = await primary.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { bg: cs.backgroundColor, shadow: cs.boxShadow, radius: cs.borderTopLeftRadius };
+  });
+  expect(parseRgb(style.bg)).toEqual(rgb(want.primary));
+  expect(style.radius).toBe('16px');
+  // Lip: 0 4px 0 <primary-lip>
+  expect(style.shadow).toMatch(/0px 4px 0px/);
+  const lipColour = style.shadow.match(/(rgba?\([^)]*\))\s+0px 4px 0px/)?.[1] ?? '';
+  expect(parseRgb(lipColour)).toEqual(rgb(want.lip));
+});
+
+test('fonts are the self-hosted Nunito and Figtree', async ({ page }) => {
+  const loaded = await page.evaluate(async () => {
+    await document.fonts.load('900 32px "Nunito Variable"');
+    await document.fonts.load('600 16px "Figtree Variable"');
+    return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family);
+  });
+  expect(loaded.some((f) => f.includes('Nunito'))).toBe(true);
+  expect(loaded.some((f) => f.includes('Figtree'))).toBe(true);
+});
+
+test('primary button transition respects reduced motion', async ({ page }, testInfo) => {
+  const primary = page.locator('button[data-variant="primary"]').first();
+  const t = await primary.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { property: cs.transitionProperty, duration: cs.transitionDuration };
+  });
+  if (testInfo.project.name === 'mobile-reduced-motion') {
+    expect(t.property === 'none' || t.duration.split(',').every((d) => parseFloat(d) === 0)).toBe(
+      true,
+    );
+  } else {
+    expect(t.property).not.toBe('none');
+    expect(parseFloat(t.duration.split(',')[0] ?? '0')).toBeCloseTo(0.1, 2);
+  }
+});
+
+test('loading dots are static under reduced motion', async ({ page }, testInfo) => {
+  const loading = page.locator('button[data-variant="primary"][aria-disabled="true"]').first();
+  const dots = loading.getByTestId('loading-dot').first();
+  if (testInfo.project.name === 'mobile-reduced-motion') {
+    await expect(dots).toBeHidden();
+    await expect(loading).toContainText('…');
+  } else {
+    await expect(dots).toBeVisible();
+  }
+});
+
+test('200% text still fits the gallery', async ({ page }, testInfo) => {
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  await page.evaluate(() => document.fonts.ready);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  const culprits = await page.evaluate(() =>
+    [...document.querySelectorAll('body *')]
+      .filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
+      .slice(0, 8)
+      .map(
+        (el) =>
+          `${el.tagName}.${String(el.className).slice(0, 60)} ${el.textContent?.slice(0, 20)}`,
+      ),
+  );
+  expect(overflow, culprits.join('\n')).toBeLessThanOrEqual(1);
+  await evidence(page, testInfo, 'dev-ui-200pct');
+});
+
+test('theme switcher forces light and dark', async ({ page }) => {
+  await page.locator('label', { hasText: /^Dark$/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(
+    luminance(parseRgb(await page.evaluate(() => getComputedStyle(document.body).backgroundColor))),
+  ).toBeLessThan(0.1);
+  await page.locator('label', { hasText: /^Light$/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(
+    luminance(parseRgb(await page.evaluate(() => getComputedStyle(document.body).backgroundColor))),
+  ).toBeGreaterThan(0.9);
+});
+
+test('close-ups: primary button pressed and focused', async ({ page }, testInfo) => {
+  const primary = page.locator('button[data-variant="primary"]:not([data-demo])').first();
+  await primary.scrollIntoViewIfNeeded();
+
+  // Focused with the keyboard.
+  await page.keyboard.press('Tab');
+  await primary.focus();
+  await expect(primary).toHaveAttribute('data-focus-visible', 'true');
+  const outline = await primary.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { width: cs.outlineWidth, offset: cs.outlineOffset, style: cs.outlineStyle };
+  });
+  expect(outline).toEqual({ width: '2px', offset: '2px', style: 'solid' });
+  await page.waitForTimeout(200);
+  await closeUp(primary, testInfo, 'button-focused');
+  await primary.blur();
+
+  // Pressed with the pointer.
+  const box = await primary.boundingBox();
+  if (!box) throw new Error('no box');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(primary).toHaveAttribute('data-pressed', 'true');
+  await page.waitForTimeout(250);
+  const translate = await primary.evaluate((el) => getComputedStyle(el).translate);
+  expect(translate).toBe('0px 4px');
+  const shadow = await primary.evaluate((el) => getComputedStyle(el).boxShadow);
+  expect(shadow).not.toMatch(/0px 4px 0px/);
+  await closeUp(primary, testInfo, 'button-pressed');
+  await page.mouse.up();
+});
