@@ -1,6 +1,8 @@
 import { Route, Routes } from 'react-router';
 import { LOOPS_PATH } from '../features/loops/contract';
-import { LoopsPlaceholder } from '../features/loops/LoopsPlaceholder';
+import { LoopOptions } from '../features/loops/LoopOptions';
+import { WALKING_PATH } from '../features/walking/paths';
+import { WalkingPlaceholder } from '../features/walking/WalkingPlaceholder';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { StatsScreen } from '../features/stats/StatsScreen';
 import { WalkScreen } from '../features/walk/WalkScreen';
@@ -26,8 +28,10 @@ export function AppRoutes() {
         <Route path="stats" element={<StatsScreen />} />
       </Route>
       <Route path="settings" element={<SettingsScreen />} />
-      {/* T11 replaces this */}
-      <Route path={LOOPS_PATH} element={<LoopsPlaceholder />} />
+      {/* Full-bleed map screens sit outside the tab bar. */}
+      <Route path={LOOPS_PATH} element={<LoopOptions />} />
+      {/* T12 replaces this */}
+      <Route path={WALKING_PATH} element={<WalkingPlaceholder />} />
       {devPagesEnabled && (
         <>
           <Route path="dev" element={<DevIndex />} />

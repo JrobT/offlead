@@ -1,10 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeoError } from '../../lib/platform/geoError';
 import type { GeoPermission } from '../../lib/platform/types';
 import { strings } from '../../strings';
-import { LoopsPlaceholder } from '../loops/LoopsPlaceholder';
 import { LOOPS_PATH } from '../loops/contract';
 import { resetGoalCacheForTests } from './goal';
 import { GoalScreen } from './GoalScreen';
@@ -18,12 +17,17 @@ vi.mock('../../lib/platform/geo', () => ({ geo: geoMock }));
 const t = strings.goal;
 const FIX = { lat: 51.5, lng: -0.12, t: 1, accuracy: 5 };
 
+/** Stands in for the loops screen: shows the query the goal screen sent. */
+function SentQuery() {
+  return <pre data-testid="loop-query">{JSON.stringify(useLocation().state)}</pre>;
+}
+
 function mount() {
   return render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
         <Route index element={<GoalScreen />} />
-        <Route path={LOOPS_PATH} element={<LoopsPlaceholder />} />
+        <Route path={LOOPS_PATH} element={<SentQuery />} />
       </Routes>
     </MemoryRouter>,
   );
