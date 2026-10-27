@@ -1,0 +1,296 @@
+// T10: the loops hook (SPEC §8 F3, plan Task 10). Implements `UseLoops` from
+// ./contract.ts:
+//
+// 1. asks the Worker for candidates (`POST /loops`), while it warms the
+//    area's tiles (green polygons, roads and park names, from the same
+//    OpenFreeMap tiles the map draws);
+// 2. scores them in core (green share, shape, variety against the last 7
+//    days of walks, off-lead estimate), picks the best 3 that pass the
+//    quality bar, and names them;
+// 3. when fewer than 3 pass, makes exactly one top-up request with every seed
+//    received so far in `excludeSeeds`, then shows what passed;
+// 4. saves the loops shown to Dexie.
+//
+// A shuffle sends every seed received for the query and never shows a loop
+// already shown. A new query, or unmounting, aborts the request in flight.
+import {
+  bboxAround,
+  bboxOfLines,
+  clearAreaContextCache,
+  goalToDistance,
+  loadAreaContext,
+  LoopsResponseSchema,
+  recentTracks,
+  TileLoadError,
+  type AreaContext,
+  type Goal,
+  type LatLng,
+  type Line,
+  type LoopCandidate,
+  type LoopsRequest,
+  type Pace,
+} from '@offlead/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiFailure, postJson } from '../../lib/api/client';
+import type { OffleadDB } from '../../lib/db/schema';
+import { loadSettings } from '../../lib/settings';
+import { strings } from '../../strings';
+import type { LoopsState, UseLoops, UseLoopsResult } from './contract';
+import { rankLoops, type ShownLoop } from './rankLoops';
+
+/** The Worker accepts at most this many excluded seeds (`LoopsRequestSchema`). */
+export const MAX_EXCLUDED_SEEDS = 64;
+/** Tiles warmed around the start while the Worker routes, as a share of the target. */
+const WARM_RADIUS_SHARE = 0.35;
+/** Margin round the candidates when loading their area (m). */
+const AREA_MARGIN_M = 100;
+const RECENT_MS = 7 * 86_400_000;
+
+type RunKind = 'fresh' | 'shuffle';
+
+interface Session {
+  key: string;
+  /** Every seed received for this query, shown or not. */
+  seeds: Set<number>;
+  /** Every loop shown for this query. */
+  shown: ShownLoop[];
+  /** What `retry` repeats. */
+  lastKind: RunKind;
+}
+
+interface View {
+  key: string | null;
+  state: LoopsState;
+  shuffling: boolean;
+}
+
+const LOADING: LoopsState = { status: 'loading' };
+
+function queryKey(goal: Goal, start: LatLng): string {
+  return JSON.stringify({ goal, start: { lat: start.lat, lng: start.lng } });
+}
+
+async function appDatabase(): Promise<OffleadDB> {
+  return (await import('../../lib/db/schema')).db;
+}
+
+/** The copy for a state (DESIGN.md §9). Partial copy depends on how many loops passed. */
+export function loopsStateCopy(state: LoopsState): string {
+  switch (state.status) {
+    case 'loading':
+      return strings.loops.loading;
+    case 'ready':
+      return strings.loops.ready;
+    case 'partial':
+      return state.loops.length >= 2 ? strings.loops.onlyTwo : strings.loops.weakHidden;
+    case 'none':
+      return strings.loops.noneGood;
+    case 'offline':
+      return strings.errors.noSignal;
+    case 'busy':
+      return strings.errors.routingBusy;
+    case 'error':
+      return strings.loops.error;
+  }
+}
+
+/** What a failure means to the screen. */
+export function failureState(error: unknown): LoopsState {
+  if (error instanceof ApiFailure) {
+    if (error.kind === 'offline' || error.kind === 'timeout') return { status: 'offline' };
+    // 429 from our limits, or 503 when the router is out of quota: both are "busy".
+    if (error.kind === 'busy' || (error.status === 503 && error.body?.error === 'upstream_busy')) {
+      return error.retryAfterSec === undefined
+        ? { status: 'busy' }
+        : { status: 'busy', retryAfterSec: error.retryAfterSec };
+    }
+    return { status: 'error' };
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { status: 'offline' };
+  return { status: 'error' };
+}
+
+class Aborted extends Error {
+  constructor() {
+    super('aborted');
+    this.name = 'AbortError';
+  }
+}
+
+function checkAborted(signal: AbortSignal) {
+  if (signal.aborted) throw new Aborted();
+}
+
+async function requestCandidates(
+  start: LatLng,
+  targetMeters: number,
+  exclude: Iterable<number>,
+  signal: AbortSignal,
+): Promise<LoopCandidate[]> {
+  const excludeSeeds = [...exclude].sort((a, b) => a - b).slice(-MAX_EXCLUDED_SEEDS);
+  const body: LoopsRequest = { start: { lat: start.lat, lng: start.lng }, targetMeters };
+  if (excludeSeeds.length > 0) body.excludeSeeds = excludeSeeds;
+  const res = await postJson('/loops', body, LoopsResponseSchema, { signal });
+  return res.candidates;
+}
+
+async function loadArea(
+  start: LatLng,
+  candidates: readonly LoopCandidate[],
+  signal: AbortSignal,
+): Promise<AreaContext> {
+  const lines: Line[] = [[[start.lng, start.lat]], ...candidates.map((c) => c.coordinates as Line)];
+  const area = await loadAreaContext(bboxOfLines(lines, AREA_MARGIN_M), { signal });
+  // Not one tile loaded: scoring would call every loop grey. Better to say so.
+  if (area.tileCount > 0 && area.coverage === 0) throw new TileLoadError('no tiles loaded');
+  return area;
+}
+
+function targetFor(goal: Goal, pace: Pace): number {
+  return Math.min(20_000, Math.max(500, Math.round(goalToDistance(goal, pace).target)));
+}
+
+async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): Promise<LoopsState> {
+  const { goal, start } = JSON.parse(session.key) as { goal: Goal; start: LatLng };
+  const [{ settings }, db] = await Promise.all([loadSettings(), appDatabase()]);
+  checkAborted(signal);
+  const pace: Pace = {
+    metresPerMinute: settings.metresPerMinute,
+    metresPerStep: settings.metresPerStep,
+  };
+  const targetMeters = targetFor(goal, pace);
+  const now = Date.now();
+
+  // Warm the tiles round the start while the Worker routes; failures surface later.
+  loadAreaContext(bboxAround(start, targetMeters * WARM_RADIUS_SHARE), { signal }).catch(
+    () => undefined,
+  );
+  const history = Promise.all([
+    db.walks
+      .where('startedAt')
+      .aboveOrEqual(now - RECENT_MS)
+      .toArray(),
+    db.favourites.toArray(),
+  ]);
+
+  const received = (candidates: LoopCandidate[]) => {
+    for (const c of candidates) session.seeds.add(c.seed);
+  };
+  const first = await requestCandidates(
+    start,
+    targetMeters,
+    kind === 'shuffle' ? session.seeds : [],
+    signal,
+  );
+  checkAborted(signal);
+  received(first);
+
+  const [walks, favourites] = await history;
+  const rank = async (candidates: LoopCandidate[]) => {
+    const area = await loadArea(start, candidates, signal);
+    checkAborted(signal);
+    return rankLoops({
+      candidates,
+      targetMeters,
+      start,
+      area,
+      recentTracks: recentTracks(walks, now),
+      favouriteIds: favourites.map((f) => f.loopId),
+      shown: session.shown,
+      pace,
+      now,
+    });
+  };
+
+  let ranked = await rank(first);
+  if (ranked.loops.length < 3) {
+    // Exactly one top-up, with every seed received so far.
+    try {
+      const more = await requestCandidates(start, targetMeters, session.seeds, signal);
+      checkAborted(signal);
+      received(more);
+      const seen = new Set(first.map((c) => c.seed));
+      ranked = await rank([...first, ...more.filter((c) => !seen.has(c.seed))]);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      // Show what passed; only a top-up failure with nothing to show is reported.
+      if (ranked.loops.length === 0) throw error;
+    }
+  }
+  checkAborted(signal);
+
+  const { loops, shortfall } = ranked;
+  if (import.meta.env.DEV) {
+    // Dev only: why candidates were dropped, for /dev/loops and the console.
+    (globalThis as { __loopsDebug?: unknown }).__loopsDebug = {
+      targetMeters,
+      shortfall,
+      dropped: ranked.dropped,
+    };
+  }
+  if (loops.length > 0) await db.loops.bulkPut(loops);
+  checkAborted(signal);
+  for (const loop of loops) {
+    const pick = ranked.scored.find((s) => s.candidate.seed === loop.seed);
+    if (pick) session.shown.push({ id: loop.id, line: pick.candidate.coordinates as Line });
+  }
+
+  if (loops.length === 0) return { status: 'none', reason: shortfall?.reason ?? 'none_in_window' };
+  if (shortfall) return { status: 'partial', loops, reason: shortfall.reason };
+  return { status: 'ready', loops };
+}
+
+export const useLoops: UseLoops = (query) => {
+  const key = query ? queryKey(query.goal, query.start) : null;
+  const [view, setView] = useState<View>({ key: null, state: LOADING, shuffling: false });
+  const [request, setRequest] = useState<{ n: number; kind: RunKind | 'retry' }>({
+    n: 0,
+    kind: 'fresh',
+  });
+  const session = useRef<Session | null>(null);
+
+  useEffect(() => {
+    if (!key) return;
+    if (session.current?.key !== key) {
+      session.current = { key, seeds: new Set(), shown: [], lastKind: 'fresh' };
+    } else if (request.kind !== 'retry') {
+      session.current.lastKind = request.kind;
+    }
+    const current = session.current;
+    const kind = current.lastKind;
+    const controller = new AbortController();
+    runQuery(current, kind, controller.signal).then(
+      (state) => {
+        if (!controller.signal.aborted) setView({ key, state, shuffling: false });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (!(error instanceof ApiFailure) && !(error instanceof TileLoadError)) {
+          console.warn('[loops] failed', error);
+        }
+        if (error instanceof TileLoadError) clearAreaContextCache();
+        setView({ key, state: failureState(error), shuffling: false });
+      },
+    );
+    return () => controller.abort();
+  }, [key, request]);
+
+  const shuffle = useCallback(() => {
+    setView((v) => ({ ...v, shuffling: true }));
+    setRequest((r) => ({ n: r.n + 1, kind: 'shuffle' }));
+  }, []);
+
+  const retry = useCallback(() => {
+    setView((v) => ({ ...v, state: LOADING, shuffling: false }));
+    setRequest((r) => ({ n: r.n + 1, kind: 'retry' }));
+  }, []);
+
+  const current = view.key === key && key !== null;
+  const result: UseLoopsResult = {
+    state: current ? view.state : LOADING,
+    shuffle,
+    shuffling: current ? view.shuffling : false,
+    retry,
+  };
+  return result;
+};
