@@ -1,12 +1,11 @@
-// T6 owns this file: the /?dev=ui component gallery. Dev only; real screens
-// arrive from T7 on.
+// T6 owns this file: the /dev/ui component gallery (served by the dev-page
+// registry from T7). Dev only.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Chip, ChipGroup } from '../ui/Chip';
+import { useTheme, type ThemeChoice } from '../lib/settings';
 import { Segmented } from '../ui/Segmented';
-
-type ThemeChoice = 'system' | 'light' | 'dark';
 
 const themeOptions = [
   { value: 'system', label: 'Auto' },
@@ -150,16 +149,11 @@ function Swatches({ theme }: { theme: ThemeChoice }) {
 }
 
 export default function DevUi() {
-  const [theme, setTheme] = useState<ThemeChoice>('system');
+  // The same store as Settings, so a theme picked here persists too.
+  const [theme, setTheme] = useTheme();
   const [time, setTime] = useState('30');
   const [mode, setMode] = useState('time');
   const [chipDemo, setChipDemo] = useState(false);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'system') root.removeAttribute('data-theme');
-    else root.setAttribute('data-theme', theme);
-  }, [theme]);
 
   return (
     <div className="mx-auto max-w-[960px] px-space-3 pb-space-7 min-[600px]:px-space-4">
@@ -172,7 +166,7 @@ export default function DevUi() {
           <Segmented
             aria-label="Theme"
             value={theme}
-            onChange={(v) => setTheme(v as ThemeChoice)}
+            onChange={(v) => void setTheme(v as ThemeChoice)}
             options={themeOptions}
           />
         </div>

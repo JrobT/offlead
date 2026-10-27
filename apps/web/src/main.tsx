@@ -1,24 +1,24 @@
-import { StrictMode, lazy, Suspense, type ComponentType } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
-import { App } from './App';
+import { App } from './app/App';
+import { initSettings } from './lib/settings';
 import './styles/global.css';
 
-// Dev-only surfaces, chosen by query string (?dev=ui, ?spike=record).
-// Owned by the Orchestrator; real routing arrives in T7.
-const params = new URLSearchParams(window.location.search);
-let Screen: ComponentType = App;
-if (params.get('dev') === 'ui') Screen = lazy(() => import('./dev/DevUi'));
-if (params.get('spike') === 'record') Screen = lazy(() => import('./spike/RecordSpike'));
-
+// Global providers live here (lesson T06). Routing is in app/routes.tsx; dev
+// pages (/dev/ui, /dev/record, ...) are discovered from src/dev by the registry.
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
+
+// Loads or creates the settings row, reconciles the theme, asks for persistent
+// storage. The screens don't wait for it: the theme was already applied by the
+// inline script in index.html.
+void initSettings();
+
 createRoot(root).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
-      <Suspense fallback={null}>
-        <Screen />
-      </Suspense>
+      <App />
     </MotionConfig>
   </StrictMode>,
 );
