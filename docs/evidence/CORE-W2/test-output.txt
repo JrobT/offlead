@@ -1,0 +1,273 @@
+$ pnpm --filter @offlead/core exec vitest run --reporter=verbose
+RUN  v4.1.12 /Users/truteordare/code/offlead/.claude/worktrees/agent-a5d0fc85bec05a95c/packages/core
+
+ ✓ src/goal.test.ts > goalToDistance > turns 40 minutes into a 2.88 km target 1ms
+ ✓ src/goal.test.ts > goalToDistance > turns 5,000 steps into a 3.5 km target 0ms
+ ✓ src/goal.test.ts > goalToDistance > accepts ±10% around the target 0ms
+ ✓ src/routeLine.test.ts > PreparedRoute > measures length like turf, within 0.1% 1ms
+ ✓ src/routeLine.test.ts > PreparedRoute > finds the nearest point on the whole line or a window 0ms
+ ✓ src/routeLine.test.ts > PreparedRoute > prefers the pass nearer the hint when two are similar 0ms
+ ✓ src/routeLine.test.ts > PreparedRoute > returns points and slices along the line 1ms
+ ✓ src/routeLine.test.ts > PreparedRoute > drops duplicate and invalid vertices 0ms
+ ✓ src/routeLine.test.ts > PreparedRoute > computes bearings and accepts lat/lng objects 0ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > stays quiet on route, including a few metres of GPS wobble 2ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > ignores a brief wobble beyond 40 m 0ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > nudges once after 10 s more than 40 m off, then offers a way home after 60 s 1ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > ends the episode only after 3 s back within 30 m (hysteresis) 0ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > catches up at once after a gap in fixes (no timers) 0ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > counts being near another part of the loop as on route 0ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > ignores stale, out-of-order and inaccurate fixes 0ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > accepts [lng, lat] positions too 0ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > setRoute swaps to the way-home line and resets 1ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > a burst of 300 queued fixes surfaces at most one event, for the final state 1ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > after a burst, offers the way home once if it was never shown live 0ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > a stale backlog that ends back on route says backOnRoute once if the walker was nudged 0ms
+ ✓ src/offRoute.test.ts > OffRouteDetector > respects custom thresholds 0ms
+ ✓ src/units.test.ts > formatDistance > uses UK conventions in km 9ms
+ ✓ src/units.test.ts > formatDistance > uses miles throughout in mi 0ms
+ ✓ src/units.test.ts > formatDistance > can keep the unit on the same line 0ms
+ ✓ src/units.test.ts > formatDistance > handles bad input 0ms
+ ✓ src/units.test.ts > formatSpeed and formatPace > formats speeds 0ms
+ ✓ src/units.test.ts > formatSpeed and formatPace > formats paces as minutes per unit 0ms
+ ✓ src/units.test.ts > parsing > parses distances with or without units 0ms
+ ✓ src/units.test.ts > parsing > rejects nonsense 0ms
+ ✓ src/units.test.ts > parsing > parses speeds 0ms
+ ✓ src/units.test.ts > parsing > parses paces and round-trips with formatPace 0ms
+ ✓ src/units.test.ts > parsing > converts between metres and units 0ms
+ ✓ src/pace.test.ts > calibratePace > shifts the founder's 40-minute target from about 2.9 km to about 4.5 km 1ms
+ ✓ src/pace.test.ts > calibratePace > uses elapsed time, so sniff stops lower the pace 0ms
+ ✓ src/pace.test.ts > calibratePace > needs 3 usable walks before it changes anything 0ms
+ ✓ src/pace.test.ts > calibratePace > uses only the 10 most recent walks, in any input order 0ms
+ ✓ src/pace.test.ts > calibratePace > takes the median, so one odd walk does not move it 0ms
+ ✓ src/pace.test.ts > calibratePace > clamps to a sane range 0ms
+ ✓ src/pace.test.ts > calibratePace > ignores very short walks and falls back to the default pace 1ms
+ ✓ src/pace.test.ts > calibratePace > derives metres per step from counted steps only 0ms
+ ✓ src/pace.test.ts > calibratePace > clamps an implausible stride 0ms
+ ✓ src/pace.test.ts > median and conversions > works for odd, even and empty lists 0ms
+ ✓ src/pace.test.ts > median and conversions > converts km/h and metres per minute 0ms
+ ✓ src/stats.test.ts > local calendar (Europe/London) > puts a walk just after local midnight in BST on the local day, not the UTC day 11ms
+ ✓ src/stats.test.ts > local calendar (Europe/London) > finds local midnight across both clock changes 0ms
+ ✓ src/stats.test.ts > local calendar (Europe/London) > counts days on the calendar, with leap years 0ms
+ ✓ src/stats.test.ts > local calendar (Europe/London) > takes the time zone as an option 0ms
+ ✓ src/stats.test.ts > periods > weeks start on Monday and span the clock change correctly 0ms
+ ✓ src/stats.test.ts > periods > a week can cross the year; weekStartsOn is configurable 0ms
+ ✓ src/stats.test.ts > periods > months and years have the right lengths, including leap years 0ms
+ ✓ src/stats.test.ts > periods > shifts back and forward across month and year boundaries 0ms
+ ✓ src/stats.test.ts > aggregation > assigns walks near midnight to the local month 1ms
+ ✓ src/stats.test.ts > aggregation > assigns walks near New Year to the local year 0ms
+ ✓ src/stats.test.ts > aggregation > totals and averages steps, distance and time 0ms
+ ✓ src/stats.test.ts > aggregation > ranks favourite spots by visits and lists new parks in discovery order 1ms
+ ✓ src/stats.test.ts > walkStreak > counts consecutive local days across the autumn clock change 0ms
+ ✓ src/stats.test.ts > walkStreak > counts across a leap day and month end 0ms
+ ✓ src/stats.test.ts > walkStreak > is neutral: a day without a walk yet doesn't end the streak 0ms
+ ✓ src/stats.test.ts > walkStreak > counts two walks on one day once and handles no walks 0ms
+ ✓ src/stats.test.ts > walkStreak > uses the given time zone 0ms
+ ✓ src/api.test.ts > ParkIdSchema > accepts pipeline park ids 1ms
+ ✓ src/api.test.ts > ParkIdSchema > rejects free-form and malformed ids 0ms
+ ✓ src/api.test.ts > ParkIdSchema > is enforced on reports 1ms
+ ✓ src/api.test.ts > event dims > accepts short bucket labels 0ms
+ ✓ src/api.test.ts > event dims > rejects anything that could carry coordinates or ids 0ms
+ ✓ src/ids.test.ts > UUIDv7 > encodes the time, version and variant 1ms
+ ✓ src/ids.test.ts > UUIDv7 > is deterministic with an injected clock and random source 0ms
+ ✓ src/ids.test.ts > UUIDv7 > sorts by time as strings 1ms
+ ✓ src/ids.test.ts > UUIDv7 > stays strictly increasing within one millisecond and when the clock goes back 34ms
+ ✓ src/ids.test.ts > UUIDv7 > uses crypto by default 3ms
+ ✓ src/ids.test.ts > UUIDv7 > rejects non-v7 ids and a bad clock 0ms
+ ✓ src/scoring.test.ts > withinWindow > accepts ±10% of the target, inclusive 1ms
+ ✓ src/scoring.test.ts > withinWindow > agrees with goalToDistance at the window edges 0ms
+ ✓ src/scoring.test.ts > closenessToTarget > is 1 on target, 0.5 at 5% off and 0 at or past the window edge 0ms
+ ✓ src/scoring.test.ts > scoreLoop > ranks greener loops higher 0ms
+ ✓ src/scoring.test.ts > scoreLoop > lets green dominate: 10 points of green beat a perfect hit on the target 0ms
+ ✓ src/scoring.test.ts > scoreLoop > penalises retracing, high values much more than low ones 0ms
+ ✓ src/scoring.test.ts > scoreLoop > no longer measures the old opposite-direction out-and-back while scoring 2ms
+ ✓ src/scoring.test.ts > scoreLoop > rewards park paths and penalises roads, when the router sent way kinds 2ms
+ ✓ src/scoring.test.ts > scoreLoop > allows one self-touch and charges a little for each one after 0ms
+ ✓ src/scoring.test.ts > scoreLoop > caps the self-touch penalty at 5 touches 0ms
+ ✓ src/scoring.test.ts > scoreLoop > penalises overlap with recent walks, except for favourites 0ms
+ ✓ src/scoring.test.ts > scoreLoop > keeps the off-lead and pin placeholders at 0 until they are supplied 0ms
+ ✓ src/scoring.test.ts > scoreLoop > sums its parts and reports the window 0ms
+ ✓ src/scoring.test.ts > scoreLoop > clamps out-of-range inputs 0ms
+ ✓ src/scoring.test.ts > scoreLoop > takes custom weights 0ms
+ ✓ src/scoring.test.ts > scoreCandidates > measures green share, out-and-back and variety for real geometry 5ms
+ ✓ src/scoring.test.ts > scoreCandidates > ranks a loop walked in the last 7 days below an equal fresh loop 3ms
+ ✓ src/scoring.test.ts > scoreCandidates > waives the variety penalty for favourites 4ms
+ ✓ src/scoring.test.ts > scoreCandidates > feeds the off-lead and pin hooks through 1ms
+ ✓ src/scoring.test.ts > pickBest > returns the best three by score 1ms
+ ✓ src/scoring.test.ts > pickBest > drops loops outside the ±10% window and says why 1ms
+ ✓ src/scoring.test.ts > pickBest > skips near-duplicates that share more than 60% of their length 1ms
+ ✓ src/scoring.test.ts > pickBest > blames duplicates, not the window, when a duplicate is what came up short 1ms
+ ✓ src/scoring.test.ts > pickBest > hides mostly out-and-back loops and shows fewer (quality bar) 0ms
+ ✓ src/scoring.test.ts > pickBest > hides barely green loops (under 15%) 0ms
+ ✓ src/scoring.test.ts > pickBest > returns no loops, with the reason, when every fitting loop is weak 0ms
+ ✓ src/scoring.test.ts > pickBest > names the quality bar when it hid more loops than duplicates did 1ms
+ ✓ src/scoring.test.ts > pickBest > can turn the quality bar off for spike comparisons 0ms
+ ✓ src/scoring.test.ts > pickBest > keeps loops that share less than 60% 1ms
+ ✓ src/scoring.test.ts > pickBest > reports why it came up short, with counts 0ms
+ ✓ src/scoring.test.ts > pickBest > honours n and breaks ties deterministically 0ms
+ ✓ src/scoring.test.ts > trimming spurs before measuring > trimCandidate cuts the stub, recomputes distance and duration, and re-indexes way kinds 1ms
+ ✓ src/scoring.test.ts > trimming spurs before measuring > scoreCandidates measures and returns the trimmed loop, keeping the original 1ms
+ ✓ src/scoring.test.ts > trimming spurs before measuring > a spur no longer pushes a loop out of the window 2ms
+ ✓ src/scoring.test.ts > trimming spurs before measuring > counts loops that cutting spurs took out of the window, and names it in the shortfall 2ms
+ ✓ src/scoring.test.ts > quality bar with the any-direction retrace > hides a loop that walks its lap twice, which the old measure called clean 2ms
+ ✓ src/scoring.test.ts > the proposed strict shape bar (PickOptions.strictShape) > is off by default: messy and road loops are still shown 0ms
+ ✓ src/scoring.test.ts > the proposed strict shape bar (PickOptions.strictShape) > hides more than 2 self-touches as messy_shape, and says so 0ms
+ ✓ src/scoring.test.ts > the proposed strict shape bar (PickOptions.strictShape) > hides loops over 60% road as mostly_roads, only when way kinds are known 0ms
+ ✓ src/scoring.test.ts > the proposed strict shape bar (PickOptions.strictShape) > keeps the approved bar first, and names whichever hid most 0ms
+ ✓ src/scoring.test.ts > the proposed strict shape bar (PickOptions.strictShape) > is skipped with the whole bar for spike comparisons 0ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > a plain loop retraces nothing and never touches itself 2ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > a figure of eight touches itself once, at the centre 1ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > a lollipop reports its stem, and only the stem beyond 120 m counts as retraced 0ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > makes the first 120 m of stem free, and charges only what is beyond (decision 42 threshold) 1ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > counts a pass running alongside an earlier one as one touch, at any offset near the radius 9ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > counts a single crossing once, however densely the line is drawn 2ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > does not count opposite pavements 14 m apart, but does count a return 6 m away 0ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > counts a fold at a junction the loop passes through twice (shared vertex) 1ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > counts retracing in any direction, including a second lap the same way 1ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > counts a pure out-and-back as ≈ 0.5 less the stem allowance 0ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > counts separate places separately 0ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > is 0 for degenerate lines 0ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > takes a custom radius 0ms
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > runs in linear time on a long loop 7ms
+ ✓ src/shape.test.ts > loopShape on London fixture loops > finds the Clapham loop folding back where it goes in and out of a dead end 0ms
+ ✓ src/shape.test.ts > loopShape on London fixture loops > finds no retrace on the Greenwich street loop beyond its stem 0ms
+ ✓ src/shape.test.ts > loopShape on London fixture loops > does not depend on direction or vertex density 3ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > finds and cuts a 150 m dead end (300 m in and out) 3ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > cuts a spur that leaves the main route at an angle, at the junction 1ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > keeps the start when the walk sets off up a dead end and comes back past the door 0ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > cuts dead ends up to SPUR_MAX_RETURN_M (600 m) in and out, and the limit is a parameter 2ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > cuts a cul-de-sac that ends in a turning circle 2ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > does not take a switchback onto a parallel path 20 m away for a turning circle 0ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > leaves alone longer dead ends, the stem, a whole out-and-back and plain loops 1ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > ignores stubs under 15 m and sharp V turns where two paths meet 0ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > cuts a spur off a spur over a second round 0ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > trims the Clapham fixture loop’s dead end, and trimming twice changes nothing 1ms
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > maps each trimmed vertex back to where it came from 0ms
+ ✓ src/shape.test.ts > way kinds > splits the length into road, path, park path and other 1ms
+ ✓ src/shape.test.ts > way kinds > does not count the pavement beside a park as a park path 0ms
+ ✓ src/shape.test.ts > way kinds > counts stretches the router left out as other, and never counts one twice 0ms
+ ✓ src/shape.test.ts > way kinds > is undefined without way kinds 0ms
+ ✓ src/shape.test.ts > way kinds > re-indexes way kinds onto a trimmed line 0ms
+ ✓ src/summary.test.ts > summariseWalk > measures time, distance, steps and green share 7ms
+ ✓ src/summary.test.ts > summariseWalk > lists parks passed in the order reached, ignoring a 10 m clip 10ms
+ ✓ src/summary.test.ts > summariseWalk > accepts prepared green areas 5ms
+ ✓ src/summary.test.ts > summariseWalk > takes pauses out of the duration and adds no distance across them 6ms
+ ✓ src/summary.test.ts > summariseWalk > cleans a faulty GPS track (spikes and 59 km/h jumps) to within 2% 14ms
+ ✓ src/summary.test.ts > summariseWalk > copes with an empty track 0ms
+ ✓ src/summary.test.ts > applyParksSeen > reports each park as new exactly once across walks 0ms
+ ✓ src/progress.test.ts > LoopProgress > tracks a full lap monotonically and auto-ends only at the finish 13ms
+ ✓ src/progress.test.ts > LoopProgress > does not end at the start before 50% 1ms
+ ✓ src/progress.test.ts > LoopProgress > never goes backwards when the walker turns round 1ms
+ ✓ src/progress.test.ts > LoopProgress > keeps to the outward pass on a shared stem from the door 1ms
+ ✓ src/progress.test.ts > LoopProgress > doesn't jump to the return path on the other side of a hedge 1ms
+ ✓ src/progress.test.ts > LoopProgress > keeps to the right pass through a figure-of-eight crossing 0ms
+ ✓ src/progress.test.ts > LoopProgress > accepts a shortcut once the walker is back on a later part 5ms
+ ✓ src/progress.test.ts > LoopProgress > a single stray fix near a later part does not jump progress 1ms
+ ✓ src/progress.test.ts > LoopProgress > does not auto-end at the midpoint of a two-petal loop through the start 1ms
+ ✓ src/progress.test.ts > LoopProgress > gives the walked and remaining parts for the map 2ms
+ ✓ src/progress.test.ts > LoopProgress > reports distance from the loop and the projected point 0ms
+ ✓ src/progress.test.ts > LoopProgress > copes with an empty or one-point loop 0ms
+ ✓ src/progress.test.ts > LoopProgress: wrong way, mid-loop starts and walked distance > walking backwards from the start is not 99% done, and never auto-ends there 2ms
+ ✓ src/progress.test.ts > LoopProgress: wrong way, mid-loop starts and walked distance > a few wrong steps then the right way round tracks forwards 1ms
+ ✓ src/progress.test.ts > LoopProgress: wrong way, mid-loop starts and walked distance > the whole loop backwards: reversed progress, auto-end only at the finish 12ms
+ ✓ src/progress.test.ts > LoopProgress: wrong way, mid-loop starts and walked distance > starting mid-loop counts from where the walker joined 7ms
+ ✓ src/progress.test.ts > LoopProgress: wrong way, mid-loop starts and walked distance > needs the walked distance too: a shortcut home at 60% only auto-ends with 50% walked 0ms
+ ✓ src/progress.test.ts > LoopProgress: wrong way, mid-loop starts and walked distance > with start: home, auto-end waits until the walker is back home, not at the loop start 21ms
+ ✓ src/geometry.test.ts > lineLengthMeters > measures a line in metres 1ms
+ ✓ src/geometry.test.ts > lineLengthMeters > is 0 for fewer than two points 0ms
+ ✓ src/geometry.test.ts > greenShare > is 0.5 for a line half inside a square park, even with no vertex inside 1ms
+ ✓ src/geometry.test.ts > greenShare > is ≈ 0.5 for a loop half inside a park 0ms
+ ✓ src/geometry.test.ts > greenShare > is 1 inside, 0 outside, and 0 with no polygons or no length 0ms
+ ✓ src/geometry.test.ts > greenShare > does not count the part of a line that passes through a hole 0ms
+ ✓ src/geometry.test.ts > greenShare > handles MultiPolygons 0ms
+ ✓ src/geometry.test.ts > greenShare > does not double count overlapping polygons 0ms
+ ✓ src/geometry.test.ts > greenShare > accepts Features and prepared polygons with the same result 0ms
+ ✓ src/geometry.test.ts > greenShare > splits a long segment that crosses many polygons 1ms
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > counts a path exactly on a diagonal park edge as green 0ms
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > counts a path 3 m outside the edge, not one 6 m outside 0ms
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > adds at most the tolerance where a line leaves a park 3ms
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > applies only to parks, not to small verges beside the road 0ms
+ ✓ src/geometry.test.ts > greenShare > matches brute-force sampling on random lines over a concave park with holes 67ms
+ ✓ src/geometry.test.ts > outAndBackRatio > is ≈ 0 for a proper loop 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > is just under 0.5 for a pure out-and-back 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > measures the stick of a lollipop 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > counts a return within 10 m (the same way, give or take noise) 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > does not count a loop round a narrow strip park or along opposite pavements 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > ignores repeats in the same direction (two laps) 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > is not fooled by the start and finish meeting 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > is 0 for degenerate lines 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > is 1 for the same loop and 0 with no recent walks 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > is direction-agnostic 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > counts walks within 20 m, not 30 m 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > measures a recent walk that covers half the loop 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > adds up several walks without double counting 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > ignores walks far away, and degenerate tracks 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > nearShare takes a custom radius 0ms
+ ✓ src/geometry.test.ts > sharedShare > uses the larger one-way share, so a loop inside another counts as shared 1ms
+ ✓ src/tiles.test.ts > tile maths > finds the z14 tile for Clapham Common, Hampstead Heath and Greenwich 1ms
+ ✓ src/tiles.test.ts > tile maths > lists every tile intersecting a box 0ms
+ ✓ src/tiles.test.ts > tile maths > builds a box around lines with a margin 0ms
+ ✓ src/tiles.test.ts > tile maths > fills a tile URL template 0ms
+ ✓ src/tiles.test.ts > what counts as green > is pinned to an allowlist 0ms
+ ✓ src/tiles.test.ts > what counts as green > keeps public green and drops designations, private and restricted land 0ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > decodes Clapham Common from a saved z14 tile 8ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > decodes park-layer polygons (nature reserves) as well as landcover 4ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > decodes other layers on request (roads and paths for the spike) 2ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > refuses gzip-compressed data in the sync decoder with a clear error 0ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > scores a real walk across Clapham Common as mostly green, and a street walk as not 10ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > matches brute force to 3 decimals on a routed loop in and out of Clapham Common 24ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > measures a line across two overlapping tiles without double counting 29ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > Greenwich: a World Heritage Site is not a park > the park layer has a Maritime Greenwich polygon that covers town streets 2ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > Greenwich: a World Heritage Site is not a park > scores a street-only loop inside the World Heritage Site as ≈ 0 green 3ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > reads the URL template from TileJSON and decodes the covering tiles 5ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > caches the TileJSON for the session and decoded tiles in an LRU 5ms
+ ✓ src/accuracyReport.test.ts > distance accuracy by fault family > excursions 118ms
+ ✓ src/walkPerf.test.ts > walk pipeline performance > handles 3,600 fixes well under 1 ms each (routed loop) 143ms
+ ✓ src/trackFilter.test.ts > filterTrack: the real problem > the raw track is badly inflated (the test means something) 5ms
+ ✓ src/trackFilter.test.ts > filterTrack: the real problem > cleans every walk to within 4% of the true path, 2% on average 59ms
+ ✓ src/trackFilter.test.ts > filterTrack: the real problem > drops spikes on accuracy or speed, and undoes excursions 2ms
+ ✓ src/trackFilter.test.ts > filterTrack: the real problem > measures moving time without the stops 12ms
+ ✓ src/trackFilter.test.ts > filterTrack: the real problem > tolerates 7× noisier fixes (1.5 m white noise) within 4% 28ms
+ ✓ src/accuracyReport.test.ts > distance accuracy by fault family > detours-spikes 47ms
+ ✓ src/accuracyReport.test.ts > distance accuracy by fault family > detours-excursions 40ms
+ ✓ src/accuracyReport.test.ts > distance accuracy by fault family > wrong-way-u-turns 14ms
+ ✓ src/trackFilter.test.ts > filterTrack: the real problem > matches a clean track almost exactly 4ms
+ ✓ src/trackFilter.test.ts > filterTrack: city blocks (sharp turns, no faults) > keeps the distance within 1.5% and undoes almost nothing 13ms
+ ✓ src/trackFilter.test.ts > TrackFilter gates > drops fixes reporting worse than 20 m 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter gates > drops a 150 m spike that claims good accuracy 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter gates > undoes a 35 m excursion entered and left at 59 km/h 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter gates > follows a real sideways step that never jumps back 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter gates > drops invalid, duplicate and out-of-order fixes 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter gates > re-anchors after a bus ride instead of freezing, without counting the ride 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter smoothing and time > adds nothing while standing still with jitter 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter smoothing and time > counts a fix gap while walking as moving, and a long stop as not 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter smoothing and time > breakSegment splits the track and adds no distance across a pause 1ms
+ ✓ src/trackFilter.test.ts > TrackFilter smoothing and time > streams the same result as the batch filter 6ms
+ ✓ src/trackFilter.test.ts > TrackFilter smoothing and time > keeps points at least the minimum step apart 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter smoothing and time > handles an empty track 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter never erases a genuine detour > keeps a dog detour with a spike at the turn and one on the way back 1ms
+ ✓ src/trackFilter.test.ts > TrackFilter never erases a genuine detour > keeps a 40 m cul-de-sac with a spike towards the street 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter never erases a genuine detour > 200 random detour walks with 8–15 m spikes: none loses more than 5% 27ms
+ ✓ src/trackFilter.test.ts > TrackFilter start-up, standing still and stability > doesn't let a poor first fix anchor the walk 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter start-up, standing still and stability > adds little at a café table with correlated drift 7ms
+ ✓ src/trackFilter.test.ts > TrackFilter start-up, standing still and stability > resumes counting as soon as the walker leaves the café 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter start-up, standing still and stability > stableLength marks the points an excursion undo can never remove 3ms
+ ✓ src/trackFilter.test.ts > TrackFilter bridging > uses 20–35 m fixes across a 141 s stretch without good ones 14ms
+ ✓ src/trackFilter.test.ts > TrackFilter bridging > only bridges after 20 s without a good fix, and stops at the next good one 0ms
+ ✓ src/trackFilter.test.ts > TrackFilter bridging > never bridges with fixes worse than 35 m 0ms
+ ✓ src/accuracyReport.test.ts > distance accuracy by fault family > bursts 49ms
+ ✓ src/accuracyReport.test.ts > distance accuracy by fault family > drift-cafe-stops 49ms
+ ✓ src/accuracyReport.test.ts > distance accuracy by fault family > long-gap-bridged 12ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > decompresses gzip tiles itself (DecompressionStream) 225ms
+ ✓ src/accuracyReport.test.ts > distance accuracy by fault family > long-gap-not-bridged 11ms
+ ✓ src/accuracyReport.test.ts > distance accuracy by fault family > bridging beats a straight chord across the long gap 0ms
+ ↓ src/accuracyReport.test.ts > distance accuracy by fault family > writes the evidence files
+ ✓ src/tiles.test.ts > loadGreenPolygons > returns per-tile failures with partial coverage instead of throwing 2ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > times out a slow tile and keeps the rest 54ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > throws TileLoadError when TileJSON is unavailable, and retries next time 1ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > rejects a TileJSON with no template 0ms
+ ✓ src/walkPerf.test.ts > walk pipeline performance > handles 3,600 fixes well under 1 ms each (dense loop (5 m vertices)) 340ms
+
+ Test Files  17 passed (17)
+      Tests  264 passed | 1 skipped (265)
+   Start at  17:58:29
+   Duration  738ms (transform 1.23s, setup 0ms, import 1.80s, tests 1.75s, environment 1ms)

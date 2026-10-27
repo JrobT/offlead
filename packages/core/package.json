@@ -8,7 +8,8 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "evidence:accuracy": "WRITE_EVIDENCE=1 vitest run src/accuracyReport.test.ts"
   },
   "dependencies": {
     "@mapbox/vector-tile": "3.0.0",
