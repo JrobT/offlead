@@ -5,136 +5,137 @@
     "feedSeconds": 810
   },
   "recorded": {
-    "points": 802,
-    "distanceM": 2886.4,
-    "rawDistanceM": 2889.7,
-    "distanceErrorPct": -0.38,
-    "rawDistanceErrorPct": -0.27,
-    "fedPointsReceived": 795,
-    "fedPointsMissedInsideWindow": 14,
+    "points": 796,
+    "distanceM": 2882.1,
+    "rawDistanceM": 2886.8,
+    "distanceErrorPct": -0.53,
+    "rawDistanceErrorPct": -0.37,
+    "fedPointsReceived": 789,
+    "fedPointsMissedInsideWindow": 20,
     "firstFedIndex": 2,
     "lastFedIndex": 810,
     "unmatchedFixes": 2,
-    "maxDeviationM": 0.21,
+    "maxDeviationM": 0.22,
     "p95DeviationM": 0.17
   },
   "gaps": {
-    "maxGapS": 4.699,
+    "maxGapS": 4.851,
     "maxGapPhase": "Screen off, forced deep Doze",
     "gapsOver30s": 0,
-    "medianIntervalS": 1.007,
+    "medianIntervalS": 1.005,
     "screenOffSeconds": 520,
     "screenOffFixes": 510,
-    "screenOffMaxGapS": 4.699,
-    "pageMaxDeliveryGapS": 4.7,
+    "screenOffMaxGapS": 4.851,
+    "pageMaxDeliveryGapS": 4.852,
     "top": [
       {
-        "s": 4.699,
+        "s": 4.851,
         "phase": "Screen off, forced deep Doze",
         "index": 195
       },
       {
-        "s": 1.906,
-        "phase": "Screen off",
-        "index": 133
+        "s": 1.972,
+        "phase": "Screen on, after",
+        "index": 654
       },
       {
-        "s": 1.788,
-        "phase": "Screen off, forced deep Doze",
-        "index": 329
+        "s": 1.932,
+        "phase": "Screen on, after",
+        "index": 681
       },
       {
-        "s": 1.353,
-        "phase": "Screen off, forced deep Doze",
-        "index": 197
+        "s": 1.927,
+        "phase": "Screen on, after",
+        "index": 642
       },
       {
-        "s": 1.223,
-        "phase": "Screen off, forced deep Doze",
-        "index": 330
+        "s": 1.889,
+        "phase": "Screen on, after",
+        "index": 632
       }
     ]
   },
   "dexie": {
-    "saves": 119,
+    "saves": 118,
     "whileHidden": 58,
-    "maxIntervalS": 224.85,
-    "maxSaveTookS": 218.82,
+    "maxIntervalS": 223.97,
+    "maxSaveTookS": 218.95,
     "firstStalledSaveSecondsAfterScreenOff": 300.7,
-    "lastSavedPoints": 802
+    "lastSavedPoints": 796
   },
   "journal": {
-    "writes": 162,
+    "writes": 161,
     "whileHidden": 102,
-    "maxIntervalS": 6.71,
-    "maxIntervalWhileHiddenS": 6.71
+    "maxIntervalS": 8.87,
+    "maxIntervalWhileHiddenS": 8.87
   },
   "durable": {
-    "maxIntervalS": 6.71
+    "maxIntervalS": 8.87,
+    "maxUnsavedFixS": 7.87
   },
   "timers": {
     "ticks": 12,
-    "maxTickIntervalS": 484.9,
+    "maxTickIntervalS": 484.6,
     "expectedTickIntervalS": 30
   },
   "lifecycle": [
     {
-      "at": 1793102461857,
+      "at": 1793106090858,
       "event": "hidden",
-      "secondsAfterScreenOff": 0
+      "secondsAfterScreenOff": 0.1
     },
     {
-      "at": 1793102761858,
+      "at": 1793106390858,
       "event": "freeze",
-      "secondsAfterScreenOff": 300
+      "secondsAfterScreenOff": 300.1
     },
     {
-      "at": 1793102981375,
+      "at": 1793106610363,
+      "event": "resume",
+      "secondsAfterScreenOff": 519.6
+    },
+    {
+      "at": 1793106610387,
       "event": "visible",
-      "secondsAfterScreenOff": 519.5
+      "secondsAfterScreenOff": 519.6
     },
     {
-      "at": 1793102981377,
+      "at": 1793106610388,
       "event": "resume",
-      "secondsAfterScreenOff": 519.5
-    },
-    {
-      "at": 1793102981378,
-      "event": "resume",
-      "secondsAfterScreenOff": 519.5
+      "secondsAfterScreenOff": 519.6
     }
   ],
-  "clockOffsetMs": 936,
+  "clockOffsetMs": 787,
   "phases": [
     {
       "phase": "Screen on, before",
       "seconds": null,
-      "fixes": 37,
-      "maxGapS": 1.018
+      "fixes": 36,
+      "maxGapS": 1.87
     },
     {
       "phase": "Screen off",
       "seconds": 160,
-      "fixes": 157,
-      "maxGapS": 1.906
+      "fixes": 158,
+      "maxGapS": 1.018
     },
     {
       "phase": "Screen off, forced deep Doze",
       "seconds": 180,
       "fixes": 175,
-      "maxGapS": 4.699
+      "maxGapS": 4.851
     },
     {
       "phase": "Screen off, after Doze",
       "seconds": 180,
-      "fixes": 178,
-      "maxGapS": 1.016
+      "fixes": 177,
+      "maxGapS": 1.779
     },
     {
       "phase": "Screen on, after",
       "seconds": null,
-      "fixes": 254,
-      "maxGapS": 1.011
+      "fixes": 249,
+      "maxGapS": 1.972
     }
   ],
   "deviceStates": [

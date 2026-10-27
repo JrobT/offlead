@@ -70,7 +70,8 @@
     "maxIntervalWhileHiddenS": null
   },
   "durable": {
-    "maxIntervalS": 223.56
+    "maxIntervalS": 223.56,
+    "maxUnsavedFixS": 223.39
   },
   "timers": {
     "ticks": 0,

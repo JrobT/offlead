@@ -193,9 +193,12 @@ function timeline({
       const px = x(minutes(peak.at - peak.ms / 2));
       const label = `${series.length > 1 ? `${sr.name}: ` : ''}longest ${(peak.ms / 1000).toFixed(1)} s${off ? ' (off scale)' : ''}`;
       const right = px < W * 0.6;
+      // Above the peak, unless that would sit on the limit line: then below it.
+      const above = y(peak.ms / 1000) - 6 - si * 14;
+      const labelY = Math.abs(above - 4 - y(limitS)) < 10 ? y(peak.ms / 1000) + 18 : above;
       return `<path d="${d}" fill="none" stroke="${sr.color}" stroke-width="${sr.width ?? 2}" stroke-linejoin="round"/>
         <circle cx="${px}" cy="${y(peak.ms / 1000)}" r="4" fill="${sr.color}" stroke="${C.bg}" stroke-width="2"/>
-        <text x="${off ? px : right ? px + 8 : px - 8}" y="${off ? T - 8 : y(peak.ms / 1000) - 6 - si * 14}" text-anchor="${off ? 'middle' : right ? 'start' : 'end'}" font-size="12" font-weight="600" fill="${C.text}">${esc(label)}</text>`;
+        <text x="${off ? px : right ? px + 8 : px - 8}" y="${off ? T - 8 : labelY}" text-anchor="${off ? 'middle' : right ? 'start' : 'end'}" font-size="12" font-weight="600" fill="${C.text}">${esc(label)}</text>`;
     })
     .join('');
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">
@@ -247,9 +250,9 @@ const tiles = [
   ],
   [
     'Longest unsaved',
-    `${s.durable.maxIntervalS.toFixed(1)} s`,
+    `${s.durable.maxUnsavedFixS.toFixed(1)} s`,
     s.journal.writes
-      ? `Dexie alone: ${s.dexie.maxIntervalS.toFixed(1)} s`
+      ? `Dexie alone: ${s.dexie.maxIntervalS.toFixed(0)} s`
       : 'Dexie only (no journal)',
   ],
 ]

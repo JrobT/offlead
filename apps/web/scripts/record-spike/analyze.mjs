@@ -172,6 +172,15 @@ export function analyse(dir) {
   const journalIntervals = intervalsOf(journal);
   const durable = [...saves.filter(recording), ...journal].sort((a, b) => a.at - b.at);
   const durableIntervals = intervalsOf(durable);
+  // The crash-loss bound: how long each received fix waited until a durable
+  // write (Dexie or journal) covered it. Unlike the gap between writes, this
+  // ignores holes where no new fix arrived.
+  let maxUnsavedFixS = 0;
+  for (let i = 0, j = 0; i < times.length; i++) {
+    while (j < durable.length && durable[j].points < i + 1) j++;
+    if (j >= durable.length) break;
+    maxUnsavedFixS = Math.max(maxUnsavedFixS, (durable[j].at - hostTime(times[i])) / 1000);
+  }
   const hidden = (e) => e.visibility === 'hidden';
   const tickIntervals = intervalsOf(ticks);
 
@@ -246,7 +255,10 @@ export function analyse(dir) {
         2,
       ),
     },
-    durable: { maxIntervalS: round(maxOf(durableIntervals.map((s) => s.ms / 1000)), 2) },
+    durable: {
+      maxIntervalS: round(maxOf(durableIntervals.map((s) => s.ms / 1000)), 2),
+      maxUnsavedFixS: round(maxUnsavedFixS, 2),
+    },
     timers: {
       ticks: ticks.length,
       // A tick is logged every 30 s of a 1 s setInterval; longer means timers were throttled or stopped.
@@ -375,6 +387,13 @@ function toCsv(s) {
       's',
       '10',
       s.pass.persistedAtLeastEvery10s,
+    ],
+    [
+      'longest a received fix waited to be persisted (crash-loss bound)',
+      s.durable.maxUnsavedFixS,
+      's',
+      '10',
+      s.durable.maxUnsavedFixS <= 10,
     ],
     [
       'longest gap between timer ticks (expected 30 s)',

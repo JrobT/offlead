@@ -134,6 +134,9 @@ export const androidGeo: GeoProvider = {
 
   async watch(options, onPoint, onError) {
     if (options.background) await ensureNotificationPermission();
+    // Set only once removeWatcher has succeeded, so a failed stop can be retried.
+    let stopped = false;
+    let stopping: Promise<void> | undefined;
     const id = await addWatcher(
       {
         ...(options.background
@@ -147,15 +150,21 @@ export const androidGeo: GeoProvider = {
         distanceFilter: 0,
       },
       (location, error) => {
+        if (stopped) return; // a late delivery after stop
         if (error) onError(toGeoError(error));
         else if (location) onPoint(toTrackPoint(location));
       },
     );
-    let stopped = false;
-    return async () => {
-      if (stopped) return;
-      stopped = true;
-      await BackgroundGeolocation.removeWatcher({ id });
+    return () => {
+      if (stopped) return Promise.resolve();
+      stopping ??= BackgroundGeolocation.removeWatcher({ id })
+        .then(() => {
+          stopped = true;
+        })
+        .finally(() => {
+          stopping = undefined;
+        });
+      return stopping;
     };
   },
 };

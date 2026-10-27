@@ -1,6 +1,15 @@
 import { SCHEMA_VERSION, type TrackPoint, type Walk } from '@offlead/core';
 import { describe, expect, it } from 'vitest';
-import { gapsOver, haversineM, maxGapMs, trackDistance, uuidv7, walkToGeoJSON } from './track';
+import {
+  foldJournal,
+  gapsOver,
+  haversineM,
+  isValidPoint,
+  maxGapMs,
+  trackDistance,
+  uuidv7,
+  walkToGeoJSON,
+} from './track';
 
 // ~1.19 m per second at 4.3 km/h; 0.00001° of latitude is ~1.11 m.
 function north(from: TrackPoint, metres: number, dtMs: number, accuracy = 5): TrackPoint {
@@ -73,6 +82,112 @@ describe('walkToGeoJSON', () => {
     expect(feature.properties.times).toEqual([start.t, p2.t]);
     expect(feature.properties.accuracy).toEqual([5, 7]);
     expect(feature.properties.pointCount).toBe(2);
+  });
+});
+
+function makeWalk(track: TrackPoint[]): Walk {
+  return {
+    id: uuidv7(1),
+    startedAt: start.t,
+    endedAt: track.at(-1)?.t ?? start.t,
+    durationSec: 0,
+    movingSec: 0,
+    distanceM: trackDistance(track).distanceM,
+    stepsEst: 0,
+    goal: { kind: 'time', minutes: 40 },
+    track,
+    greenShare: 0,
+    parksPassed: [],
+    newParks: [],
+    schemaVersion: SCHEMA_VERSION,
+    syncState: 'local',
+  };
+}
+
+/** A straight walk north: `n` points, 6 m and 1 s apart. */
+function walkNorth(n: number): TrackPoint[] {
+  const track = [start];
+  while (track.length < n) track.push(north(track.at(-1)!, 6, 1000));
+  return track;
+}
+
+describe('foldJournal', () => {
+  const full = walkNorth(20);
+
+  it('appends the journal points beyond the stored walk and updates the totals', () => {
+    const stored = makeWalk(full.slice(0, 12));
+    const { walk, recovered } = foldJournal(stored, full);
+    expect(recovered).toBe(8);
+    expect(walk.track).toEqual(full);
+    expect(walk.endedAt).toBe(full.at(-1)!.t);
+    expect(walk.durationSec).toBe(19);
+    expect(walk.distanceM).toBeCloseTo(114, 0);
+    expect(walk.stepsEst).toBe(Math.round(walk.distanceM / 0.7));
+  });
+
+  it('ignores duplicates, inside the journal and against the stored walk', () => {
+    const stored = makeWalk(full.slice(0, 12));
+    const journal = [...full.slice(8), ...full.slice(15), full[19]];
+    const { walk, recovered } = foldJournal(stored, journal);
+    expect(recovered).toBe(8);
+    expect(walk.track.map((p) => p.t)).toEqual(full.map((p) => p.t));
+  });
+
+  it('fills gaps in the stored walk and keeps stored points the journal lacks', () => {
+    const stored = makeWalk([...full.slice(0, 5), ...full.slice(10, 15)]);
+    const journal = full.slice(3, 12);
+    const { walk, recovered } = foldJournal(stored, journal);
+    expect(recovered).toBe(5); // indexes 5..9
+    expect(walk.track.map((p) => p.t)).toEqual(full.slice(0, 15).map((p) => p.t));
+  });
+
+  it('sorts out-of-order journal points by time', () => {
+    const stored = makeWalk(full.slice(0, 5));
+    const journal = [full[9], full[6], full[5], full[8], full[7]];
+    const { walk } = foldJournal(stored, journal);
+    expect(walk.track.map((p) => p.t)).toEqual(full.slice(0, 10).map((p) => p.t));
+  });
+
+  it('drops invalid journal points', () => {
+    const stored = makeWalk(full.slice(0, 5));
+    const good = full[5]!;
+    const journal: unknown[] = [
+      null,
+      'not a point',
+      { ...good, t: good.t + 1, lat: Number.NaN },
+      { ...good, t: good.t + 2, lng: Number.POSITIVE_INFINITY },
+      { ...good, t: good.t + 3, lat: 91 },
+      { ...good, t: good.t + 4, accuracy: -1 },
+      { ...good, t: Number.NaN },
+      { lat: good.lat, lng: good.lng, t: good.t + 5 },
+      { ...good, t: String(good.t + 6) },
+      good,
+    ];
+    const { walk, recovered } = foldJournal(stored, journal);
+    expect(recovered).toBe(1);
+    expect(walk.track.at(-1)).toEqual(good);
+  });
+
+  it('is idempotent', () => {
+    const stored = makeWalk(full.slice(0, 12));
+    const once = foldJournal(stored, full);
+    const twice = foldJournal(once.walk, full);
+    expect(twice.recovered).toBe(0);
+    expect(twice.walk).toBe(once.walk);
+  });
+
+  it('keeps a later stored end time', () => {
+    const stored = { ...makeWalk(full.slice(0, 5)), endedAt: full[19]!.t + 60_000 };
+    expect(foldJournal(stored, full).walk.endedAt).toBe(full[19]!.t + 60_000);
+  });
+});
+
+describe('isValidPoint', () => {
+  it('accepts a fix and rejects junk', () => {
+    expect(isValidPoint(start)).toBe(true);
+    expect(isValidPoint({ ...start, accuracy: 0 })).toBe(true);
+    expect(isValidPoint({ ...start, lng: 181 })).toBe(false);
+    expect(isValidPoint(undefined)).toBe(false);
   });
 });
 

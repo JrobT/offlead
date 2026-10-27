@@ -1,7 +1,7 @@
 // Pure track helpers for the T5 recording spike. The real versions belong in
 // packages/core (walking stats arrive with T12/T15); these stay small and
 // spike-only on purpose.
-import type { LatLng, TrackPoint, Walk } from '@offlead/core';
+import { DEFAULT_PACE, type LatLng, type TrackPoint, type Walk } from '@offlead/core';
 
 const EARTH_RADIUS_M = 6_371_008.8;
 
@@ -122,6 +122,70 @@ export function walkToGeoJSON(walk: Walk, extra: Record<string, number> = {}) {
       },
     ],
   };
+}
+
+/** A usable fix: finite coordinates in range, a finite time, a finite accuracy ≥ 0. */
+export function isValidPoint(value: unknown): value is TrackPoint {
+  if (typeof value !== 'object' || value === null) return false;
+  const { lat, lng, t, accuracy } = value as Record<string, unknown>;
+  return (
+    typeof lat === 'number' &&
+    Number.isFinite(lat) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    typeof lng === 'number' &&
+    Number.isFinite(lng) &&
+    lng >= -180 &&
+    lng <= 180 &&
+    typeof t === 'number' &&
+    Number.isFinite(t) &&
+    typeof accuracy === 'number' &&
+    Number.isFinite(accuracy) &&
+    accuracy >= 0
+  );
+}
+
+/** The walk with its totals worked out for `track`. */
+export function withTrack(
+  walk: Walk,
+  track: TrackPoint[],
+  endedAt: number,
+  distanceM: number,
+): Walk {
+  const durationSec = Math.max(0, Math.round((endedAt - walk.startedAt) / 1000));
+  const rounded = Math.round(distanceM * 10) / 10;
+  return {
+    ...walk,
+    track,
+    endedAt,
+    durationSec,
+    movingSec: durationSec,
+    distanceM: rounded,
+    stepsEst: Math.round(rounded / DEFAULT_PACE.metresPerStep),
+  };
+}
+
+/**
+ * Folds journal points into a stored walk: the union of both tracks by time
+ * (the walk's own point wins a tie), sorted, with invalid journal points
+ * dropped. Idempotent: folding the same journal again recovers nothing.
+ */
+export function foldJournal(
+  walk: Walk,
+  journal: readonly unknown[],
+): { walk: Walk; recovered: number } {
+  const byTime = new Map<number, TrackPoint>();
+  for (const point of walk.track) byTime.set(point.t, point);
+  let recovered = 0;
+  for (const point of journal) {
+    if (!isValidPoint(point) || byTime.has(point.t)) continue;
+    byTime.set(point.t, { lat: point.lat, lng: point.lng, t: point.t, accuracy: point.accuracy });
+    recovered++;
+  }
+  if (!recovered) return { walk, recovered: 0 };
+  const track = [...byTime.values()].sort((a, b) => a.t - b.t);
+  const endedAt = Math.max(walk.endedAt, track.at(-1)!.t);
+  return { walk: withTrack(walk, track, endedAt, trackDistance(track).distanceM), recovered };
 }
 
 /** RFC 9562 UUIDv7: 48-bit ms timestamp, then random bits. */

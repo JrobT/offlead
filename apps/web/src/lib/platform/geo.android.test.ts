@@ -65,6 +65,33 @@ describe('androidGeo.watch', () => {
     expect(bg.removeWatcher).toHaveBeenCalledExactlyOnceWith({ id: 'w1' });
   });
 
+  it('lets a failed stop be retried, and ignores fixes after a stop', async () => {
+    let callback: Callback | undefined;
+    bg.addWatcher.mockImplementation(async (_options, cb) => {
+      callback = cb;
+      return 'w6';
+    });
+    bg.removeWatcher.mockRejectedValueOnce(new Error('bridge busy'));
+    const onPoint = vi.fn();
+    const stop = await androidGeo.watch({ background: true }, onPoint, vi.fn());
+
+    await expect(stop()).rejects.toThrow('bridge busy');
+    callback!(fix); // still watching after a failed stop
+    expect(onPoint).toHaveBeenCalledTimes(1);
+
+    await stop();
+    expect(bg.removeWatcher).toHaveBeenCalledTimes(2);
+    callback!(fix); // late delivery after a successful stop
+    expect(onPoint).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one removeWatcher between concurrent stops', async () => {
+    bg.addWatcher.mockResolvedValue('w7');
+    const stop = await androidGeo.watch({ background: false }, vi.fn(), vi.fn());
+    await Promise.all([stop(), stop()]);
+    expect(bg.removeWatcher).toHaveBeenCalledOnce();
+  });
+
   it('leaves the notification off for a foreground watcher', async () => {
     bg.addWatcher.mockResolvedValue('w2');
     await androidGeo.watch({ background: false }, vi.fn(), vi.fn());

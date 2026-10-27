@@ -138,11 +138,20 @@ $ADB -s <serial> shell ls /storage/emulated/0/Android/data/app.offlead/files/exp
 $ADB -s <serial> pull /storage/emulated/0/Android/data/app.offlead/files/exports/walk-<id>.geojson docs/evidence/T05/a15-walk.geojson
 ```
 
-If `pull` is refused, read the file as the app instead:
+This path is for the **debug** build used here. A release build keeps exports
+private in `files/exports/` inside the app's data directory, which only the
+app can read. If `pull` is refused, or the shown path starts with
+`/data/user/0/app.offlead/`, read the file as the app instead (debuggable
+builds only):
 
 ```sh
+$ADB -s <serial> shell run-as app.offlead cat files/exports/walk-<id>.geojson > docs/evidence/T05/a15-walk.geojson
+# or, for the external copy:
 $ADB -s <serial> shell run-as app.offlead cat /storage/emulated/0/Android/data/app.offlead/files/exports/walk-<id>.geojson > docs/evidence/T05/a15-walk.geojson
 ```
+
+The walk itself never goes to Google backups or device transfer: the app
+opts out of both.
 
 **Battery used** is the `level:` before minus the `level:` after. It passes
 at 8 points or fewer.

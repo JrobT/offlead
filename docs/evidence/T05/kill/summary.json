@@ -1,20 +1,20 @@
 {
   "screenOffBeforeKillS": 399,
   "fedBeforeKill": 420,
-  "recoveredWalkPoints": 408,
-  "recoveredFromJournal": 95,
-  "lastRecoveredFixBeforeKillS": 5.5,
+  "recoveredWalkPoints": 412,
+  "recoveredFromJournal": 99,
+  "lastRecoveredFixBeforeKillS": 0.8,
   "lastFedBeforeKillS": 0,
-  "trackLostS": 5.5,
+  "trackLostS": 0.8,
   "dexieOnly": {
     "lastSavedPoints": 313,
-    "lastSaveBeforeKillS": 102.4
+    "lastSaveBeforeKillS": 101.1
   },
   "journal": {
-    "lastJournaledPoints": 408,
-    "lastWriteBeforeKillS": 5.5
+    "lastJournaledPoints": 412,
+    "lastWriteBeforeKillS": 0.8
   },
-  "clockOffsetMs": 933,
+  "clockOffsetMs": 828,
   "pass": {
     "lostAtMost10s": true
   }

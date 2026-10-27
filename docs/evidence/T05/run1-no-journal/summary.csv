@@ -22,4 +22,5 @@ slowest Dexie save,,s,,
 native journal writes,0,,,
 longest gap between journal writes while hidden,,s,10,false
 longest gap between persisted writes (Dexie or journal),223.56,s,10,false
+longest a received fix waited to be persisted (crash-loss bound),223.39,s,10,false
 longest gap between timer ticks (expected 30 s),,s,,

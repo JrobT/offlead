@@ -10,7 +10,7 @@
 // back into Dexie on the next launch if the app was killed meanwhile.
 // Dev surface: strings stay inline.
 import { Capacitor } from '@capacitor/core';
-import { DEFAULT_PACE, SCHEMA_VERSION, type TrackPoint, type Walk } from '@offlead/core';
+import { SCHEMA_VERSION, type TrackPoint, type Walk } from '@offlead/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { db } from '../lib/db/schema';
 import { geo } from '../lib/platform/geo';
@@ -21,7 +21,7 @@ import {
   type NotificationPermissionState,
   type PowerStatus,
 } from '../lib/platform/offleadNative';
-import { createDistanceAccumulator, trackDistance, uuidv7, walkToGeoJSON } from './track';
+import { createDistanceAccumulator, foldJournal, uuidv7, walkToGeoJSON, withTrack } from './track';
 import './RecordSpike.css';
 
 /** Save cadence; SPEC F5 asks for at least every 10 s. */
@@ -44,8 +44,7 @@ interface Recording {
   saving?: Promise<void>;
   savedPoints: number;
   lastSavedAt?: number;
-  /** Points handed to the native journal, and how many it has confirmed. */
-  journalQueued: number;
+  /** Points the native journal has confirmed on disk; the next append starts here. */
   journaledPoints: number;
   lastJournaledAt?: number;
   journalChain: Promise<void>;
@@ -111,21 +110,6 @@ function viewOf(rec: Recording): View {
   };
 }
 
-/** The walk with its totals worked out for `track`, ready to store. */
-function withTrack(walk: Walk, track: TrackPoint[], endedAt: number, distanceM: number): Walk {
-  const durationSec = Math.max(0, Math.round((endedAt - walk.startedAt) / 1000));
-  const rounded = Math.round(distanceM * 10) / 10;
-  return {
-    ...walk,
-    track,
-    endedAt,
-    durationSec,
-    movingSec: durationSec,
-    distanceM: rounded,
-    stepsEst: Math.round(rounded / DEFAULT_PACE.metresPerStep),
-  };
-}
-
 /** A copy of the walk being recorded, ready to store. */
 function snapshotWalk(rec: Recording, endedAt: number): Walk {
   return withTrack(rec.walk, rec.walk.track.slice(), endedAt, rec.distance.distanceM);
@@ -177,26 +161,33 @@ async function readChecks(): Promise<Checks> {
   return checks;
 }
 
-/** Hands points not yet journaled to the native journal; calls run in order. */
+/**
+ * Appends the points the journal hasn't confirmed yet. Appends run one at a
+ * time, and each one slices from the confirmed count when it runs, so a
+ * failed append leaves the count alone and the next one retries those points
+ * (a retry after a partial write can duplicate lines; foldJournal drops them).
+ */
 function appendJournal(rec: Recording): Promise<void> {
-  const from = rec.journalQueued;
-  const to = rec.walk.track.length;
-  if (!isNative || to <= from) return rec.journalChain;
-  rec.journalQueued = to;
+  if (!isNative) return rec.journalChain;
   const walkId = rec.walk.id;
-  const points = rec.walk.track.slice(from, to);
-  rec.journalChain = rec.journalChain
-    .then(() => OffleadNative.journalAppend({ walkId, points }))
-    .then(
-      ({ bytes }) => {
-        rec.journaledPoints = to;
-        rec.lastJournaledAt = Date.now();
-        console.log(
-          `[T05] journal points=${to} bytes=${bytes} visibility=${document.visibilityState}`,
-        );
-      },
-      (error: unknown) => console.error(`[T05] journal failed: ${errorText(error)}`),
-    );
+  rec.journalChain = rec.journalChain.then(async () => {
+    const from = rec.journaledPoints;
+    const to = rec.walk.track.length;
+    if (to <= from) return;
+    try {
+      const { bytes } = await OffleadNative.journalAppend({
+        walkId,
+        points: rec.walk.track.slice(from, to),
+      });
+      rec.journaledPoints = to;
+      rec.lastJournaledAt = Date.now();
+      console.log(
+        `[T05] journal points=${to} bytes=${bytes} visibility=${document.visibilityState}`,
+      );
+    } catch (error) {
+      console.error(`[T05] journal failed from=${from} to=${to}: ${errorText(error)}`);
+    }
+  });
   return rec.journalChain;
 }
 
@@ -208,13 +199,9 @@ async function loadLastWalk(): Promise<{ walk: Walk; recovered: number } | undef
   const walk = await db.walks.orderBy('startedAt').last();
   if (!walk || !isNative) return walk && { walk, recovered: 0 };
   const { points } = await OffleadNative.journalRead({ walkId: walk.id });
-  const lastT = walk.track.at(-1)?.t ?? -Infinity;
-  const extra = points.filter((p) => p.t > lastT);
-  if (!extra.length) return { walk, recovered: 0 };
-  const track = [...walk.track, ...extra];
-  const recovered = withTrack(walk, track, track.at(-1)!.t, trackDistance(track).distanceM);
-  await db.walks.put(recovered);
-  return { walk: recovered, recovered: extra.length };
+  const folded = foldJournal(walk, points);
+  if (folded.recovered) await db.walks.put(folded.walk);
+  return folded;
 }
 
 const STATUS_LABEL: Record<Status, string> = {
@@ -336,7 +323,6 @@ export default function RecordSpike() {
         distance: createDistanceAccumulator(),
         active: true,
         savedPoints: 0,
-        journalQueued: 0,
         journaledPoints: 0,
         journalChain: Promise.resolve(),
         maxLagMs: 0,
@@ -376,7 +362,11 @@ export default function RecordSpike() {
     try {
       await rec.stop?.();
     } catch (error) {
-      note(`Stop failed: ${errorText(error)}`);
+      // The watcher (and its foreground service) is still running: keep
+      // recording so Stop can be tried again.
+      note(`Couldn't stop: ${errorText(error)}. Tap Stop again.`);
+      setStatus('recording');
+      return;
     }
     rec.active = false;
     rec.stop = undefined;
@@ -543,14 +533,14 @@ export default function RecordSpike() {
   return (
     <main className="spike mx-auto min-h-dvh max-w-[560px] bg-bg px-4 text-text">
       <header className="mb-4">
-        <p className="text-sm font-semibold text-text-muted">Spike T5 · not the real app</p>
-        <h1 className="text-2xl leading-tight font-black">Screen-off recording</h1>
+        <p className="text-small font-semibold text-text-muted">Spike T5 · not the real app</p>
+        <h1 className="text-display-l font-black">Screen-off recording</h1>
       </header>
 
       <p
         role="status"
         aria-live="polite"
-        className="mb-4 inline-flex items-center gap-2 rounded-pill bg-surface px-3 py-1 text-sm font-bold"
+        className="mb-4 inline-flex items-center gap-2 rounded-pill bg-surface px-3 py-1 text-small font-semibold"
       >
         <span
           aria-hidden="true"
@@ -562,11 +552,11 @@ export default function RecordSpike() {
       <dl className="mb-5 grid grid-cols-2 gap-3">
         {stats.map((stat) => (
           <div key={stat.label} className="rounded-md bg-surface px-4 py-3">
-            <dt className="text-xs font-semibold tracking-wide text-text-muted uppercase">
+            <dt className="text-caption font-semibold tracking-wide text-text-muted uppercase">
               {stat.label}
             </dt>
-            <dd className="text-2xl font-black tabular-nums">{stat.value}</dd>
-            {stat.sub && <dd className="text-xs text-text-muted tabular-nums">{stat.sub}</dd>}
+            <dd className="font-display text-title font-extrabold tabular-nums">{stat.value}</dd>
+            {stat.sub && <dd className="text-caption text-text-muted tabular-nums">{stat.sub}</dd>}
           </div>
         ))}
       </dl>
@@ -576,7 +566,7 @@ export default function RecordSpike() {
           type="button"
           onClick={() => void start()}
           disabled={status === 'starting' || recording || status === 'stopping'}
-          className="min-h-touch rounded-md bg-primary text-lg font-bold text-on-primary shadow-lip-lg disabled:opacity-40 disabled:shadow-none"
+          className="min-h-touch rounded-md bg-primary text-body font-semibold text-on-primary shadow-lip-lg disabled:opacity-40 disabled:shadow-none"
         >
           Start
         </button>
@@ -584,7 +574,7 @@ export default function RecordSpike() {
           type="button"
           onClick={() => void stop()}
           disabled={!recording}
-          className="min-h-touch rounded-md border-2 border-error bg-bg text-lg font-bold text-error disabled:opacity-40"
+          className="min-h-touch rounded-md border-2 border-error bg-bg text-body font-semibold text-error disabled:opacity-40"
         >
           Stop
         </button>
@@ -593,11 +583,11 @@ export default function RecordSpike() {
         type="button"
         onClick={() => void exportWalk()}
         disabled={recording || (!lastWalk && view.points === 0)}
-        className="mb-2 min-h-touch w-full rounded-md bg-primary-soft text-lg font-bold text-primary disabled:opacity-40"
+        className="mb-2 min-h-touch w-full rounded-md bg-primary-soft text-body font-semibold text-primary disabled:opacity-40"
       >
         Export GeoJSON
       </button>
-      <p className="mb-5 text-sm break-all text-text-muted">
+      <p className="mb-5 text-small break-all text-text-muted">
         {exportPath
           ? `Saved to ${exportPath}`
           : lastWalk
@@ -610,10 +600,10 @@ export default function RecordSpike() {
         aria-labelledby="checks"
         className="mb-5 rounded-md border border-border-subtle px-4 py-3"
       >
-        <h2 id="checks" className="mb-2 text-sm font-bold">
+        <h2 id="checks" className="mb-2 text-small font-semibold">
           {isNative ? 'Phone checks' : 'Browser checks'}
         </h2>
-        <ul className="space-y-1 text-sm">
+        <ul className="space-y-1 text-small">
           {checkRows.map(([label, value, ok]) => (
             <li key={label} className="flex justify-between gap-3">
               <span>{label}</span>
@@ -624,15 +614,17 @@ export default function RecordSpike() {
           ))}
         </ul>
         {!isNative && (
-          <p className="mt-2 text-xs text-text-muted">On the web, recording needs the screen on.</p>
+          <p className="mt-2 text-caption text-text-muted">
+            On the web, recording needs the screen on.
+          </p>
         )}
       </section>
 
       <section aria-labelledby="log">
-        <h2 id="log" className="mb-1 text-sm font-bold">
+        <h2 id="log" className="mb-1 text-small font-semibold">
           Log
         </h2>
-        <ol className="space-y-0.5 font-mono text-xs break-all text-text-muted">
+        <ol className="space-y-0.5 font-mono text-caption break-all text-text-muted">
           {log.length ? (
             log.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)
           ) : (
