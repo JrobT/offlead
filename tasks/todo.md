@@ -51,16 +51,16 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [x] T5 Android screen-off recording spike · W1 · **Opus · xhigh**
 - [ ] **Checkpoint A: go / no-go**: loop quality passed live; recording passed on the emulator; founder walks pending
 
-- [ ] **GraphHopper tuning** towards the founder's own route (Opus · xhigh)
+- [x] **GraphHopper tuning** towards the founder's own route (Opus · xhigh)
 - [ ] **T3b GraphHopper service:** packaging, weekly UK graph, private endpoint, ORS fallback (W2)
 
 ## Phase 1: App foundation
 
 - [x] T6 Design tokens, fonts and base UI components · W1 · Sonnet · medium
-- [ ] T7 App shell, navigation and local database · W2 · Sonnet · medium
-- [ ] T8 Map component · W2 · Sonnet · high
-- [ ] Core batch: progress, off-route, summary and new parks, stats, pace and units · W2 · Opus · high
-- [ ] Worker batch: `/geocode`, `/route-home`, `/reports` + migration, `/events` + migration · W2 · Sonnet · medium
+- [x] T7 App shell, navigation and local database · W2 · Sonnet · medium
+- [x] T8 Map component · W2 · Sonnet · high
+- [x] Core batch: progress, off-route, summary and new parks, stats, pace and units · W2 · Opus · high
+- [x] Worker batch: `/geocode`, `/route-home`, `/reports` + migration, `/events` + migration · W2 · Sonnet · medium
 - [ ] **Checkpoint B: foundation reviewed** (Teemo art can start)
 
 ## Phase 2: Find a loop (J1)
@@ -81,7 +81,7 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 
 - [ ] T15 Walk summary and favourites · W5 · Sonnet · medium
 - [ ] T16 Off-lead reports (client) · W6 · Sonnet · medium
-- [ ] T17 Share card renderer · W2 · Sonnet · high
+- [x] T17 Share card renderer · W2 · Sonnet · high
 - [ ] T18 Share delivery (Instagram sticker, share sheet, web) · W4 · Opus · high
 - [ ] **Checkpoint E: walk → summary → report → Story**
 
