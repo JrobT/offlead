@@ -52,6 +52,24 @@
     launch on the real phone is not yet visually confirmed: the phone was
     locked when screenshotted.
 
+### Founder's first real walk (2026-10-27)
+
+- **Recorded on the A15** with the T5 test app: 43.3 min, 3,002 fixes about
+  every 0.9 s, **longest gap 8.8 s** (bar ≤ 30 s). Track pulled to the
+  git-ignored `pipeline/out/walks/`.
+- **The founder walked their own route, not the generated loops:** a big
+  circuit along the green edges, which is a ground-truth example of a "good
+  loop". It has been given to the router spike as a private reference.
+- **GPS quality:** median accuracy 4 m, p90 22 m, max 157 m, with jumps of
+  up to 59 km/h.
+  - The app-filtered distance (5.5 km) was inflated; re-smoothed, it's
+    **about 4.9 km, about 6.8 km/h**, much faster than the 4.3 km/h
+    default.
+  - **T12/T14 must add** an accuracy gate (≤ 20 m) and a speed gate
+    (≤ 15 km/h). Pace calibration (T21) matters for this founder.
+- **Still not measured:** battery use, and whether the screen was off. The
+  40-minute screen-off walk with battery readings is still to do.
+
 ### Next steps (resume here)
 
 1. **Founder walks the 3 home loops.** Follow the GPX in Organic Maps and
