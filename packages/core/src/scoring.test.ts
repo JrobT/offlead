@@ -5,14 +5,19 @@ import { goalToDistance, type Goal } from './goal';
 import {
   closenessToTarget,
   isMostlyOutAndBack,
+  measureLoop,
   MIN_GREEN_SHARE,
   MOSTLY_OUT_AND_BACK,
-  OUT_AND_BACK_SOFT_LIMIT,
-  outAndBackPenalty,
+  qualityBarReason,
+  RETRACED_SOFT_LIMIT,
+  retracedPenalty,
   pickBest,
   SCORE_WEIGHTS,
   scoreCandidates,
   scoreLoop,
+  STRICT_MAX_ROAD_SHARE,
+  STRICT_MAX_SELF_TOUCHES,
+  trimCandidate,
   withinWindow,
   type LoopMetrics,
   type ScoredLoop,
@@ -24,6 +29,11 @@ function metrics(overrides: Partial<LoopMetrics> = {}): LoopMetrics {
     distanceMeters: 2880,
     targetMeters: 2880,
     greenShare: 0.5,
+    retraced: 0,
+    stemMeters: 0,
+    selfTouches: 0,
+    spursTrimmed: 0,
+    spurMeters: 0,
     outAndBack: 0,
     recentOverlap: 0,
     offLead: 0,
@@ -52,11 +62,20 @@ function rectLoop(
   };
 }
 
+/** A scored loop with the given metrics and a forced total. */
+function asScored(candidate: LoopCandidate, m: LoopMetrics, total: number): ScoredLoop {
+  return {
+    candidate,
+    original: candidate,
+    spurs: [],
+    metrics: m,
+    score: { ...scoreLoop(m), total },
+  };
+}
+
 function scored(seed: number, total: number, overrides: Partial<LoopMetrics> = {}): ScoredLoop {
   const candidate = rectLoop(seed, seed * 1000, 0, seed * 1000 + 600, 840);
-  const m = metrics(overrides);
-  const score = scoreLoop(m);
-  return { candidate, metrics: m, score: { ...score, total } };
+  return asScored(candidate, metrics(overrides), total);
 }
 
 describe('withinWindow', () => {
@@ -109,32 +128,66 @@ describe('scoreLoop', () => {
     expect(greenerButOff.total).toBeGreaterThan(exactButGrey.total);
   });
 
-  it('penalises out-and-back sections, high values much more than low ones', () => {
-    const loop = scoreLoop(metrics({ outAndBack: 0 }));
-    const spur = scoreLoop(metrics({ outAndBack: 0.1 }));
-    const lollipop = scoreLoop(metrics({ outAndBack: 0.25 }));
+  it('penalises retracing, high values much more than low ones', () => {
+    const loop = scoreLoop(metrics({ retraced: 0 }));
+    const spur = scoreLoop(metrics({ retraced: 0.1 }));
+    const lollipop = scoreLoop(metrics({ retraced: 0.25 }));
     // Below the soft limit: the gentle slope only.
-    expect(spur.parts.outAndBack).toBeCloseTo(-SCORE_WEIGHTS.outAndBack * 0.1);
-    expect(outAndBackPenalty(OUT_AND_BACK_SOFT_LIMIT)).toBeCloseTo(
-      SCORE_WEIGHTS.outAndBack * OUT_AND_BACK_SOFT_LIMIT,
+    expect(spur.parts.retraced).toBeCloseTo(-SCORE_WEIGHTS.retraced * 0.1);
+    expect(retracedPenalty(RETRACED_SOFT_LIMIT)).toBeCloseTo(
+      SCORE_WEIGHTS.retraced * RETRACED_SOFT_LIMIT,
     );
     // Above it, the excess slope adds on.
-    expect(lollipop.parts.outAndBack).toBeCloseTo(
-      -(SCORE_WEIGHTS.outAndBack * 0.25 + SCORE_WEIGHTS.outAndBackExcess * 0.1),
+    expect(lollipop.parts.retraced).toBeCloseTo(
+      -(SCORE_WEIGHTS.retraced * 0.25 + SCORE_WEIGHTS.retracedExcess * 0.1),
     );
-    expect(outAndBackPenalty(0.3) - outAndBackPenalty(0.2)).toBeGreaterThan(
-      2 * (outAndBackPenalty(0.1) - outAndBackPenalty(0)),
+    expect(retracedPenalty(0.3) - retracedPenalty(0.2)).toBeGreaterThan(
+      2 * (retracedPenalty(0.1) - retracedPenalty(0)),
     );
     expect(lollipop.total).toBeLessThan(spur.total);
     expect(spur.total).toBeLessThan(loop.total);
-    // A lollipop (half the walk is the stick) needs ~35 more points of green
+    // A loop retracing a quarter of itself needs ~35 more points of green
     // to beat a proper loop.
-    expect(scoreLoop(metrics({ greenShare: 0.9, outAndBack: 0.25 })).total).toBeGreaterThan(
+    expect(scoreLoop(metrics({ greenShare: 0.9, retraced: 0.25 })).total).toBeGreaterThan(
       loop.total,
     );
-    expect(scoreLoop(metrics({ greenShare: 0.8, outAndBack: 0.25 })).total).toBeLessThan(
-      loop.total,
+    expect(scoreLoop(metrics({ greenShare: 0.8, retraced: 0.25 })).total).toBeLessThan(loop.total);
+  });
+
+  it('scores the any-direction retrace, not the old opposite-direction measure', () => {
+    // outAndBack is still reported for continuity, but no longer costs points.
+    expect(scoreLoop(metrics({ outAndBack: 0.4 })).total).toBeCloseTo(scoreLoop(metrics()).total);
+  });
+
+  it('rewards park paths and penalises roads, when the router sent way kinds', () => {
+    const plain = scoreLoop(metrics());
+    expect(plain.parts.parkPath).toBe(0);
+    expect(plain.parts.road).toBe(0);
+    const ways = scoreLoop(metrics({ parkPathShare: 0.5, roadShare: 0.25, pathShare: 0.6 }));
+    expect(ways.parts.parkPath).toBeCloseTo(SCORE_WEIGHTS.parkPath * 0.5);
+    expect(ways.parts.road).toBeCloseTo(-SCORE_WEIGHTS.road * 0.25);
+    expect(SCORE_WEIGHTS.parkPath).toBe(0.6);
+    expect(SCORE_WEIGHTS.road).toBe(0.4);
+    // The founder's case: the same green share, through the park on paths
+    // vs round it on the pavement, is not a close call.
+    const throughPark = scoreLoop(
+      metrics({ greenShare: 0.4, parkPathShare: 0.35, roadShare: 0.5 }),
     );
+    const roundPark = scoreLoop(metrics({ greenShare: 0.4, parkPathShare: 0, roadShare: 0.9 }));
+    expect(throughPark.total - roundPark.total).toBeGreaterThan(0.3);
+    // Even a greener loop on roads loses to a park-path loop.
+    const greenerRoads = scoreLoop(metrics({ greenShare: 0.6, parkPathShare: 0, roadShare: 0.9 }));
+    expect(throughPark.total).toBeGreaterThan(greenerRoads.total);
+  });
+
+  it('allows one self-touch and charges a little for each one after', () => {
+    const clean = scoreLoop(metrics({ selfTouches: 0 }));
+    const figureEight = scoreLoop(metrics({ selfTouches: 1 }));
+    const messy = scoreLoop(metrics({ selfTouches: 4 }));
+    expect(figureEight.total).toBeCloseTo(clean.total);
+    expect(messy.parts.selfTouches).toBeCloseTo(-3 * SCORE_WEIGHTS.selfTouch);
+    // Small: 3 extra touches cost about 12 points of green.
+    expect(clean.total - messy.total).toBeLessThan(0.15);
   });
 
   it('penalises overlap with recent walks, except for favourites', () => {
@@ -156,7 +209,16 @@ describe('scoreLoop', () => {
   });
 
   it('sums its parts and reports the window', () => {
-    const s = scoreLoop(metrics({ greenShare: 0.7, outAndBack: 0.1, recentOverlap: 0.2 }));
+    const s = scoreLoop(
+      metrics({
+        greenShare: 0.7,
+        retraced: 0.1,
+        selfTouches: 3,
+        parkPathShare: 0.3,
+        roadShare: 0.2,
+        recentOverlap: 0.2,
+      }),
+    );
     const sum = Object.values(s.parts).reduce((a, b) => a + b, 0);
     expect(s.total).toBeCloseTo(sum);
     expect(s.inWindow).toBe(true);
@@ -186,6 +248,12 @@ describe('scoreCandidates', () => {
     expect(a!.metrics.greenShare).toBeGreaterThan(0.5);
     expect(b!.metrics.greenShare).toBe(0);
     expect(a!.metrics.outAndBack).toBeLessThan(0.01);
+    expect(a!.metrics.retraced).toBe(0);
+    expect(a!.metrics.selfTouches).toBe(0);
+    expect(a!.metrics.spursTrimmed).toBe(0);
+    // No way kinds from this router: those shares are unknown, not 0.
+    expect(a!.metrics.roadShare).toBeUndefined();
+    expect(a!.metrics.parkPathShare).toBeUndefined();
     expect(a!.score.total).toBeGreaterThan(b!.score.total);
   });
 
@@ -261,8 +329,7 @@ describe('pickBest', () => {
     };
     const different = rectLoop(3, 2000, 0, 2600, 840);
     const loops: ScoredLoop[] = [best, nearCopy, different].map((candidate, i) => {
-      const m = metrics({ distanceMeters: 2880 });
-      return { candidate, metrics: m, score: { ...scoreLoop(m), total: 1 - i * 0.1 } };
+      return asScored(candidate, metrics({ distanceMeters: 2880 }), 1 - i * 0.1);
     });
     const result = pickBest(loops);
     expect(result.picks.map((p) => p.candidate.seed)).toEqual([1, 3]);
@@ -281,8 +348,7 @@ describe('pickBest', () => {
       coordinates: lineM([0, 0], [600, 0], [600, 600], [400, 840], [0, 840], [0, 0]),
     };
     const loops: ScoredLoop[] = [best, nearCopy].map((candidate, i) => {
-      const m = metrics({ distanceMeters: 2880 });
-      return { candidate, metrics: m, score: { ...scoreLoop(m), total: 1 - i * 0.1 } };
+      return asScored(candidate, metrics({ distanceMeters: 2880 }), 1 - i * 0.1);
     });
     const { picks, shortfall, counts } = pickBest(loops);
     expect(picks).toHaveLength(1);
@@ -293,6 +359,8 @@ describe('pickBest', () => {
       duplicates: 1,
       outAndBack: 0,
       belowBar: 0,
+      messyShape: 0,
+      mostlyRoads: 0,
       outAndBackPicks: 0,
     });
     expect(counts).toEqual({
@@ -301,16 +369,19 @@ describe('pickBest', () => {
       duplicates: 1,
       outAndBack: 0,
       belowBar: 0,
+      messyShape: 0,
+      mostlyRoads: 0,
       outAndBackPicks: 0,
     });
   });
 
   it('hides mostly out-and-back loops and shows fewer (quality bar)', () => {
     const loops = [
-      scored(1, 0.9, { outAndBack: MOSTLY_OUT_AND_BACK }),
-      scored(2, 0.5, { outAndBack: 0.3 }),
-      scored(3, 0.4, { outAndBack: 0.05 }),
-      scored(4, 0.3, { outAndBack: 0.4, distanceMeters: 5000 }), // out of window: not counted
+      scored(1, 0.9, { retraced: MOSTLY_OUT_AND_BACK }),
+      scored(2, 0.5, { retraced: 0.3 }),
+      // The old opposite-direction measure no longer hides anything.
+      scored(3, 0.4, { retraced: 0.05, outAndBack: 0.4 }),
+      scored(4, 0.3, { retraced: 0.4, distanceMeters: 5000 }), // out of window: not counted
     ];
     const result = pickBest(loops);
     expect(result.picks.map((p) => p.candidate.seed)).toEqual([3]);
@@ -341,7 +412,7 @@ describe('pickBest', () => {
   });
 
   it('returns no loops, with the reason, when every fitting loop is weak', () => {
-    const loops = [scored(1, 0.9, { greenShare: 0.02 }), scored(2, 0.5, { outAndBack: 0.35 })];
+    const loops = [scored(1, 0.9, { greenShare: 0.02 }), scored(2, 0.5, { retraced: 0.35 })];
     const result = pickBest(loops);
     expect(result.picks).toEqual([]);
     expect(result.shortfall).toMatchObject({
@@ -359,8 +430,8 @@ describe('pickBest', () => {
     };
     const good = metrics({ distanceMeters: 2880 });
     const loops: ScoredLoop[] = [
-      { candidate: best, metrics: good, score: { ...scoreLoop(good), total: 1 } },
-      { candidate: nearCopy, metrics: good, score: { ...scoreLoop(good), total: 0.9 } },
+      asScored(best, good, 1),
+      asScored(nearCopy, good, 0.9),
       scored(3, 0.5, { greenShare: 0.03 }),
       scored(4, 0.4, { greenShare: 0.0 }),
     ];
@@ -370,7 +441,7 @@ describe('pickBest', () => {
   });
 
   it('can turn the quality bar off for spike comparisons', () => {
-    const loops = [scored(1, 0.9, { outAndBack: 0.3 }), scored(2, 0.5, { greenShare: 0.05 })];
+    const loops = [scored(1, 0.9, { retraced: 0.3 }), scored(2, 0.5, { greenShare: 0.05 })];
     const result = pickBest(loops, 3, { qualityBar: false });
     expect(result.picks.map((p) => p.candidate.seed)).toEqual([1, 2]);
     expect(result.counts.belowBar).toBe(0);
@@ -382,8 +453,7 @@ describe('pickBest', () => {
     // Shares only the 600 m south side (plus a little) of 2,880 m.
     const b = rectLoop(2, 0, -840, 600, 0);
     const loops: ScoredLoop[] = [a, b].map((candidate, i) => {
-      const m = metrics({ distanceMeters: 2880 });
-      return { candidate, metrics: m, score: { ...scoreLoop(m), total: 1 - i * 0.1 } };
+      return asScored(candidate, metrics({ distanceMeters: 2880 }), 1 - i * 0.1);
     });
     expect(pickBest(loops).picks).toHaveLength(2);
   });
@@ -406,5 +476,163 @@ describe('pickBest', () => {
     const loops = [scored(3, 0.5), scored(1, 0.5), scored(2, 0.5)];
     expect(pickBest(loops, 2).picks.map((p) => p.candidate.seed)).toEqual([1, 2]);
     expect(pickBest(loops, 1).picks).toHaveLength(1);
+  });
+});
+
+describe('trimming spurs before measuring', () => {
+  // A 600 × 840 m loop (2,880 m) with a 150 m dead end off its east side.
+  const withSpur: LoopCandidate = {
+    seed: 7,
+    distanceMeters: 3180,
+    durationSeconds: 2650,
+    coordinates: lineM(
+      [0, 0],
+      [600, 0],
+      [600, 400],
+      [750, 400],
+      [600, 400],
+      [600, 840],
+      [0, 840],
+      [0, 0],
+    ),
+    wayKinds: [
+      [0, 2, 'road'],
+      [2, 4, 'path'],
+      [4, 7, 'road'],
+    ],
+  };
+  const park = prepareAreas([rect(0, 0, 600, 600)]);
+
+  it('trimCandidate cuts the stub, recomputes distance and duration, and re-indexes way kinds', () => {
+    const { candidate, trimmedMeters, spurs } = trimCandidate(withSpur);
+    expect(spurs).toHaveLength(1);
+    expect(trimmedMeters).toBeCloseTo(300, 0);
+    expect(candidate.distanceMeters).toBeCloseTo(2880, 0);
+    expect(candidate.durationSeconds).toBe(Math.round((2650 * candidate.distanceMeters) / 3180));
+    expect(lineLengthMeters(candidate.coordinates)).toBeCloseTo(2880, 0);
+    expect(candidate.wayKinds).toEqual([[0, candidate.coordinates.length - 1, 'road']]);
+    expect(candidate.seed).toBe(7);
+    // Nothing to cut: the same object back.
+    const plain = rectLoop(1, 0, 0, 600, 840);
+    expect(trimCandidate(plain).candidate).toBe(plain);
+  });
+
+  it('scoreCandidates measures and returns the trimmed loop, keeping the original', () => {
+    const [s] = scoreCandidates([withSpur], { targetMeters: 2880, green: park });
+    expect(s!.original).toBe(withSpur);
+    expect(s!.spurs).toHaveLength(1);
+    expect(s!.candidate.coordinates.length).toBe(withSpur.coordinates.length - 2);
+    expect(s!.metrics.spursTrimmed).toBe(1);
+    expect(s!.metrics.spurMeters).toBeCloseTo(300, 0);
+    // Measured without the stub: in the window, no fold, no self-touch.
+    expect(s!.metrics.distanceMeters).toBeCloseTo(2880, 0);
+    expect(s!.score.inWindow).toBe(true);
+    expect(s!.metrics.retraced).toBe(0);
+    expect(s!.metrics.selfTouches).toBe(0);
+    // All road once the path stub is gone; none of it is park path.
+    expect(s!.metrics.roadShare).toBeCloseTo(1, 3);
+    expect(s!.metrics.parkPathShare).toBe(0);
+    // measureLoop trims too.
+    expect(measureLoop(withSpur, { targetMeters: 2880, green: park })).toEqual(s!.metrics);
+  });
+
+  it('a spur no longer pushes a loop out of the window', () => {
+    // Untrimmed, this loop is 10.4% over the target.
+    expect(withSpur.distanceMeters / 2880).toBeGreaterThan(1.1);
+    const [s] = scoreCandidates([withSpur], { targetMeters: 2880, green: park });
+    expect(pickBest([s!], 1).picks).toHaveLength(1);
+  });
+});
+
+describe('quality bar with the any-direction retrace', () => {
+  it('hides a loop that walks its lap twice, which the old measure called clean', () => {
+    const lap: [number, number][] = [
+      [0, 0],
+      [600, 0],
+      [600, 840],
+      [0, 840],
+      [0, 0],
+    ];
+    const twice: LoopCandidate = {
+      seed: 1,
+      distanceMeters: 5760,
+      durationSeconds: 4800,
+      coordinates: lineM(...lap, ...lap.slice(1)),
+    };
+    const [s] = scoreCandidates([twice], {
+      targetMeters: 5760,
+      green: [rect(-100, -100, 700, 1000)],
+    });
+    expect(s!.metrics.outAndBack).toBeLessThan(0.01);
+    expect(s!.metrics.retraced).toBeGreaterThan(0.45);
+    expect(isMostlyOutAndBack(s!)).toBe(true);
+    expect(pickBest([s!]).dropped[0]).toMatchObject({ reason: 'below_quality_bar' });
+  });
+});
+
+describe('the proposed strict shape bar (PickOptions.strictShape)', () => {
+  const messy = (seed: number, total: number) =>
+    scored(seed, total, { selfTouches: STRICT_MAX_SELF_TOUCHES + 1 });
+  const roads = (seed: number, total: number) =>
+    scored(seed, total, { roadShare: STRICT_MAX_ROAD_SHARE + 0.05 });
+
+  it('is off by default: messy and road loops are still shown', () => {
+    expect(STRICT_MAX_SELF_TOUCHES).toBe(2);
+    expect(STRICT_MAX_ROAD_SHARE).toBe(0.6);
+    const result = pickBest([messy(1, 0.9), roads(2, 0.8), scored(3, 0.7)]);
+    expect(result.picks.map((p) => p.candidate.seed)).toEqual([1, 2, 3]);
+    expect(result.counts).toMatchObject({ messyShape: 0, mostlyRoads: 0 });
+    expect(qualityBarReason(messy(1, 1))).toBeNull();
+  });
+
+  it('hides more than 2 self-touches as messy_shape, and says so', () => {
+    const result = pickBest(
+      [messy(1, 0.9), scored(2, 0.8, { selfTouches: 2 }), scored(3, 0.7)],
+      3,
+      {
+        strictShape: true,
+      },
+    );
+    expect(result.picks.map((p) => p.candidate.seed)).toEqual([2, 3]);
+    expect(result.dropped[0]).toMatchObject({
+      reason: 'messy_shape',
+      detail: 'comes back onto itself in 3 places',
+    });
+    expect(result.shortfall).toMatchObject({ reason: 'messy_shape', messyShape: 1, belowBar: 0 });
+  });
+
+  it('hides loops over 60% road as mostly_roads, only when way kinds are known', () => {
+    const result = pickBest(
+      [roads(1, 0.9), scored(2, 0.8, { roadShare: STRICT_MAX_ROAD_SHARE }), scored(3, 0.7)],
+      3,
+      { strictShape: true },
+    );
+    expect(result.picks.map((p) => p.candidate.seed)).toEqual([2, 3]);
+    expect(result.dropped[0]).toMatchObject({ reason: 'mostly_roads', detail: '65% on roads' });
+    expect(result.shortfall).toMatchObject({ reason: 'mostly_roads', mostlyRoads: 1 });
+    // No way kinds: never "mostly roads".
+    expect(qualityBarReason(scored(4, 1), { strictShape: true })).toBeNull();
+  });
+
+  it('keeps the approved bar first, and names whichever hid most', () => {
+    // Barely green and messy: the approved reason wins.
+    const both = scored(1, 0.9, { greenShare: 0.05, selfTouches: 5 });
+    expect(qualityBarReason(both, { strictShape: true })).toBe('below_quality_bar');
+    const result = pickBest([both, messy(2, 0.8), messy(3, 0.7), scored(4, 0.6)], 3, {
+      strictShape: true,
+    });
+    expect(result.counts).toMatchObject({ belowBar: 1, messyShape: 2, mostlyRoads: 0 });
+    expect(result.shortfall?.reason).toBe('messy_shape');
+    // A tie goes to the approved bar.
+    const tie = pickBest([both, messy(2, 0.8), scored(3, 0.7)], 3, { strictShape: true });
+    expect(tie.shortfall?.reason).toBe('below_quality_bar');
+  });
+
+  it('is skipped with the whole bar for spike comparisons', () => {
+    const result = pickBest([messy(1, 0.9), roads(2, 0.8)], 3, {
+      strictShape: true,
+      qualityBar: false,
+    });
+    expect(result.picks).toHaveLength(2);
   });
 });
