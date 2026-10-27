@@ -1,9 +1,97 @@
 # Implementation Plan: Offlead release 1
 
 > **Inputs:** [`docs/spec/SPEC.md`](../docs/spec/SPEC.md) ·
-> [`DESIGN.md`](../DESIGN.md) · **Created:** 2026-10-27 · **Status:**
-> awaiting founder review. Nothing has been built yet; the repo has docs
-> only.
+> [`DESIGN.md`](../DESIGN.md) · **Created:** 2026-10-27 · **Status
+> (2026-10-27, end of day):** W0 and W1 are built, reviewed and merged on
+> `main`, with CI green. **Checkpoint A is in progress:** the founder's two
+> walks are pending. See "Progress log" below; resume from "Next steps".
+
+## Progress log (2026-10-27)
+
+### Build status
+
+| Item                                                                                                                   | State                                                                                                                                  | Where                                      |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Spec, DESIGN.md, plan                                                                                                  | Approved                                                                                                                               | `docs/spec/SPEC.md`, `DESIGN.md`, `tasks/` |
+| Repo and CI                                                                                                            | Private `github.com/JrobT/offlead`. CI runs lint, format, typecheck, unit, Playwright e2e (video), gitleaks and audit; green on `main` | `.github/workflows/ci.yml`                 |
+| W0: T1 workspace and contracts                                                                                         | Merged                                                                                                                                 | `docs/evidence/T01/`                       |
+| W1: T2 CI · T3 `/loops` Worker · T4 scoring · T5 Android recording test · T6 tokens and UI kit · T22 dog-data pipeline | All merged after Opus code review (plus Opus security audit for T3, Sonnet visual review for T6) and their must-fixes                  | `docs/evidence/T02` … `T22/`               |
+| Tests on `main`                                                                                                        | 83 core, 61 pipeline, 62 worker, 52 web unit tests; 7 JVM; 56 e2e (stable 112/112 with each run twice)                                 | `pnpm test`, `pnpm test:e2e`               |
+| Shell bundle                                                                                                           | 96 KB gzip (budget 150 KB)                                                                                                             | `pnpm build`                               |
+
+### Checkpoint A (go / no-go); full pack in `docs/checkpoints/A.md`
+
+- **Decisions approved by the founder:**
+  1. The quality bar (hide loops that are mostly out-and-back, ≥ 25%, or
+     barely green, < 15%; show fewer). Implemented in `pickBest`.
+  2. The T14 native journal inside the location service.
+  3. `proj4` for the pipeline only.
+
+  These are SPEC decisions 42–44.
+
+- **Assumption 1 (loop quality): passed on live data.** openrouteservice
+  overshoots the requested length (median 1.21×, 1.40× at 1.4 km).
+  Calibrating requests to `target ÷ (1.025 + 0.54/km)` with 8 candidates
+  gives 18/20 sets with ≥ 3 loops in ±10%, 12/20 showing 3 loops after the
+  quality bar, and a median pick 41% green. Evidence:
+  `docs/evidence/CPA-live/`.
+- **Assumption 2 (screen-off recording):** passed on the emulator (gap 4.9 s,
+  distance −0.53%, kill loses 0.8 s). A real A15 walk is pending.
+- **Founder's home loops** (start point kept only in the git-ignored
+  `pipeline/out/starts-home.json`):
+  - 40 min gives 3 loops (2.91 km at 40% green; 2.91 km at 31%; 3.04 km at
+    25%). 20 min gives 1, 60 min gives 2, 5,000 steps gives 2.
+  - The GPX and renders are **local only** (git-ignored): `pipeline/out/home/`,
+    `pipeline/out/home-gpx/`, `pipeline/out/home-renders/`,
+    `pipeline/out/starts-home.json`.
+- **Founder's phone:** Samsung Galaxy A15 5G, **SM-A156B, Android 16**,
+  adb serial `<the A15 serial>`.
+  - The debug APK (spike T5, built from `main` @ `ca170df`) is installed.
+  - The three GPX files are in `/sdcard/Download/Offlead/` on the phone.
+  - The founder has installed Organic Maps to follow the GPX loops. The app
+    launch on the real phone is not yet visually confirmed: the phone was
+    locked when screenshotted.
+
+### Next steps (resume here)
+
+1. **Founder walks the 3 home loops.** Follow the GPX in Organic Maps and
+   record with the Offlead test app (Start before setting off, Stop at
+   home). Then the founder says which loops they'd choose and why.
+2. **Founder does the 40-minute screen-off walk** on the A15, with the
+   battery above 60% at the start (it was at 26%). Follow
+   `docs/evidence/T05/real-walk-checklist.md`. Pull the export with
+   `adb shell run-as app.offlead`.
+3. **Pass or adjust Checkpoint A** in `docs/checkpoints/A.md`. Then start
+   **W2** (T7, T8, T17, the core batch, the Worker batch). The Worker batch
+   now includes:
+   - ORS calibration;
+   - `count` 8 by default;
+   - postcodes.io `/geocode`;
+   - D1 hourly and daily limits;
+   - `vitest-pool-workers`.
+4. **Prompt the founder when needed** (see "When the founder is asked for
+   things"): `wrangler login` and R2 before the T22 publish and T23; a Meta
+   App ID for T18; a Sentry DSN for T24.
+
+### Known environment gotchas (also in `docs/evidence/lessons.md`)
+
+- **Android builds** need `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`
+  and `ANDROID_HOME=$HOME/Library/Android/sdk`, because `local.properties` is
+  git-ignored.
+- **Emulator checks:** cold-boot with `-no-snapshot`, then install, launch and
+  check in one session. Read the launch activity from `aapt dump badging`.
+- **Samsung A15 over USB:** adb only appears once **Auto Blocker** is off
+  (Settings → Security and privacy → Auto Blocker, or its "Block commands
+  via USB cable" option), and developer mode has been reset (off, restart,
+  on, revoke authorisations, replug). Auto Blocker may re-enable itself
+  after about 30 minutes, so reinstall builds promptly. The founder should
+  turn it back on after testing.
+- **Geocoding:** the ORS key is refused by the HeiGIT Pelias geocoder; use
+  postcodes.io for UK postcodes.
+- **Supply chain:** `minimumReleaseAge: 4320` (3 days), no exclusions.
+  `undici` is overridden to 7.30.1 (GHSA-xjj6-f33q-929c).
+- **The pipeline data build** is `pnpm pipeline:build` (`data:build`), never
+  `build`.
 
 ## Overview
 

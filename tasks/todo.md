@@ -14,12 +14,23 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [x] T00 Toolchain installed and evidence workflow checked (emulator
       screenshot and recording)
 - [x] Private repo `JrobT/offlead` created; spec, design and plan pushed
+- [x] W0 + W1 merged with reviews (T1, T2, T3, T4, T5, T6, T22); CI green
+- [x] Checkpoint A decisions approved (quality bar, T14 native journal,
+      `proj4`) and implemented or planned
+- [x] Live loop-quality runs (calibration found and fixed: 18/20 in window)
+- [x] Founder's home loops generated (3 × 40 min); GPX on the phone
+- [x] Debug APK installed on the founder's A15 (SM-A156B, Android 16)
 
 ## Founder (outside the code). Prompted when needed
 
-- [ ] openrouteservice key in `apps/worker/.dev.vars` and 5 London start
-      points _(before W1: T3 live calls, T4 spike)_
-- [ ] Samsung A15 plugged in with USB debugging _(T5 real walk)_
+- [x] openrouteservice key in `apps/worker/.dev.vars` (HeiGIT); 5 London
+      parks used as start points
+- [x] Samsung A15 connected over USB (Auto Blocker off, developer mode reset)
+- [ ] **Walk the 3 home loops** (Organic Maps for the GPX + the Offlead app
+      recording) and say which you'd choose _(Checkpoint A)_
+- [ ] **40-minute screen-off walk** on the A15, battery above 60% at the
+      start _(Checkpoint A)_
+- [ ] Turn Samsung Auto Blocker back on after testing
 - [ ] `pnpm exec wrangler login` and R2 enabled _(T22 upload)_
 - [ ] Draw Teemo and build the Rive file _(from Checkpoint B; needed by T25)_
 - [ ] Recruit 12+ closed testers _(by Checkpoint D)_
@@ -37,7 +48,7 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [x] T3 Worker `POST /loops` proxy · W1 · Sonnet · high
 - [x] T4 Loop scoring in core, plus the quality spike · W1 · **Opus · xhigh**
 - [x] T5 Android screen-off recording spike · W1 · **Opus · xhigh**
-- [ ] **Checkpoint A: go / no-go** on loop quality and screen-off recording
+- [ ] **Checkpoint A: go / no-go**: loop quality passed live; recording passed on the emulator; founder walks pending
 
 ## Phase 1: App foundation
 

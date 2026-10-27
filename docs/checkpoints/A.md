@@ -1,5 +1,13 @@
 # Checkpoint A: go / no-go (2026-10-27)
 
+## Status
+
+- ✅ Decisions approved.
+- ✅ Loop quality passed on live data after calibration.
+- ✅ Recording passed on the emulator.
+- ✅ APK installed on the founder's A15.
+- ⏳ Founder's walks pending: 3 home loops, then the 40-minute screen-off walk.
+
 **Question:** do the two make-or-break assumptions hold? (1) We can generate
 green loops people would actually choose. (2) Android keeps recording with the
 phone in a pocket. Answer them before building any app screens.
