@@ -60,21 +60,16 @@ async function waitForLoops(page: Page) {
   await expect(screen(page)).toHaveAttribute('data-map-idle', 'true');
 }
 
-/** A real swipe: a touch scroll gesture over the carousel (left = next card). */
+/** A swipe to the next (or previous) card, by scrolling the carousel. */
 async function swipe(page: Page, direction: 'next' | 'previous' = 'next') {
   const box = await page.getByTestId('loop-carousel').boundingBox();
   if (!box) throw new Error('No carousel on the page');
-  const client = await page.context().newCDPSession(page);
-  await client.send('Input.synthesizeScrollGesture', {
-    x: box.x + box.width * 0.6,
-    y: box.y + box.height / 2,
-    // Past the halfway point, so the snap lands on the next card without
-    // relying on fling momentum (slow CI runners lose it; see CI-E2E lessons).
-    xDistance: direction === 'next' ? -box.width * 0.75 : box.width * 0.75,
-    speed: 600,
-    gestureSourceType: 'touch',
-  });
-  await client.detach();
+  // A horizontal wheel scroll past the snap midpoint: the browser's own
+  // scrolling, scroll-snap and scrollend, which is what the carousel listens
+  // to. CDP's synthesizeScrollGesture does nothing on GitHub's Linux
+  // runners (the carousel never moved), so it isn't used.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(direction === 'next' ? box.width * 0.75 : -box.width * 0.75, 0);
 }
 
 async function noAxeViolations(page: Page, { afterPendingButton = false } = {}) {
