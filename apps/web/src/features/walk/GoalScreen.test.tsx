@@ -1,0 +1,148 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GeoError } from '../../lib/platform/geoError';
+import type { GeoPermission } from '../../lib/platform/types';
+import { strings } from '../../strings';
+import { LoopsPlaceholder } from '../loops/LoopsPlaceholder';
+import { LOOPS_PATH } from '../loops/contract';
+import { resetGoalCacheForTests } from './goal';
+import { GoalScreen } from './GoalScreen';
+
+const geoMock = vi.hoisted(() => ({
+  permission: vi.fn<() => Promise<GeoPermission>>(),
+  currentPosition: vi.fn(),
+}));
+vi.mock('../../lib/platform/geo', () => ({ geo: geoMock }));
+
+const t = strings.goal;
+const FIX = { lat: 51.5, lng: -0.12, t: 1, accuracy: 5 };
+
+function mount() {
+  return render(
+    <MemoryRouter initialEntries={['/']}>
+      <Routes>
+        <Route index element={<GoalScreen />} />
+        <Route path={LOOPS_PATH} element={<LoopsPlaceholder />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const sentQuery = async () =>
+  JSON.parse((await screen.findByTestId('loop-query')).textContent ?? '{}') as unknown;
+
+beforeEach(() => {
+  resetGoalCacheForTests();
+  geoMock.permission.mockReset();
+  geoMock.currentPosition.mockReset();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('GoalScreen', () => {
+  it('shows no form before a goal is chosen', () => {
+    mount();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText(t.explainerTitle)).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: strings.home.greeting })).toBeTruthy();
+    expect(screen.getByTestId('teemo-slot')).toBeTruthy();
+  });
+
+  it('with location granted, one fix goes straight to the loops screen', async () => {
+    geoMock.permission.mockResolvedValue('granted');
+    geoMock.currentPosition.mockResolvedValue(FIX);
+    mount();
+    fireEvent.click(screen.getByRole('radio', { name: t.stepsLabel }));
+    fireEvent.click(screen.getByRole('radio', { name: t.stepsAria(5000) }));
+    expect(await sentQuery()).toEqual({
+      goal: { kind: 'steps', steps: 5000 },
+      start: { lat: 51.5, lng: -0.12 },
+      startSource: 'gps',
+    });
+    expect(geoMock.currentPosition).toHaveBeenCalledTimes(1);
+  });
+
+  it('first time: explains, then asks', async () => {
+    geoMock.permission.mockResolvedValue('prompt');
+    geoMock.currentPosition.mockResolvedValue(FIX);
+    mount();
+    fireEvent.click(screen.getByRole('radio', { name: t.minutes(40) }));
+    await screen.findByText(t.explainerBody);
+    expect(geoMock.currentPosition).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: t.explainerAllow }));
+    expect(await sentQuery()).toMatchObject({
+      goal: { kind: 'time', minutes: 40 },
+      startSource: 'gps',
+    });
+  });
+
+  it('refused location shows the postcode field with the refused copy', async () => {
+    geoMock.permission.mockResolvedValue('prompt');
+    geoMock.currentPosition.mockRejectedValue(new GeoError('denied', 'no'));
+    mount();
+    fireEvent.click(screen.getByRole('radio', { name: t.minutes(20) }));
+    fireEvent.click(await screen.findByRole('button', { name: t.explainerAllow }));
+    await screen.findByText(strings.location.refused);
+    expect(screen.getByRole('textbox', { name: t.postcodeLabel })).toBeTruthy();
+  });
+
+  it('a postcode that fails shows an inline error; a good one navigates', async () => {
+    geoMock.permission.mockResolvedValue('denied');
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'invalid_request', message: 'no' }), { status: 400 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ label: 'SW4 0AA', point: { lat: 51.4, lng: -0.14 } })),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    mount();
+    fireEvent.click(screen.getByRole('radio', { name: t.minutes(60) }));
+    const box = await screen.findByRole('textbox', { name: t.postcodeLabel });
+    fireEvent.change(box, { target: { value: 'nope' } });
+    fireEvent.click(screen.getByRole('button', { name: t.postcodeGo }));
+    expect(await screen.findByText(t.postcodeInvalid)).toBeTruthy();
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(box, { target: { value: 'SW4 0AA' } });
+    fireEvent.click(screen.getByRole('button', { name: t.postcodeGo }));
+    expect(await sentQuery()).toEqual({
+      goal: { kind: 'time', minutes: 60 },
+      start: { lat: 51.4, lng: -0.14 },
+      startSource: 'postcode',
+    });
+  });
+
+  it('remembers the chosen goal when the screen is opened again', async () => {
+    geoMock.permission.mockResolvedValue('denied');
+    const first = mount();
+    fireEvent.click(screen.getByRole('radio', { name: t.minutes(40) }));
+    await screen.findByRole('textbox', { name: t.postcodeLabel });
+    first.unmount();
+    mount();
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: t.minutes(40) }).getAttribute('aria-checked')).toBe(
+        'true',
+      ),
+    );
+  });
+
+  it('custom: checks the range, then asks for a start point', async () => {
+    geoMock.permission.mockResolvedValue('granted');
+    geoMock.currentPosition.mockResolvedValue(FIX);
+    mount();
+    fireEvent.click(screen.getByRole('radio', { name: t.custom }));
+    const box = screen.getByRole('textbox', { name: t.customMinutesLabel });
+    fireEvent.change(box, { target: { value: '500' } });
+    fireEvent.click(screen.getByRole('button', { name: t.customGo }));
+    expect(await screen.findByText(t.customMinutesError)).toBeTruthy();
+    expect(geoMock.permission).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: t.customGo }));
+    expect(await sentQuery()).toMatchObject({ goal: { kind: 'time', minutes: 25 } });
+  });
+});

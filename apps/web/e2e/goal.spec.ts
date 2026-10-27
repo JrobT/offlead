@@ -1,0 +1,181 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { LOOPS_PATH } from '../src/features/loops/contract';
+import { strings } from '../src/strings';
+import { evidence } from './evidence';
+
+const t = strings.goal;
+// A London start (never a personal location): Clapham Common.
+const LONDON = { latitude: 51.4618, longitude: -0.1384 };
+const POSTCODE_POINT = { lat: 51.4613, lng: -0.1402 };
+
+const chip = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
+const queryShown = async (page: Page) =>
+  JSON.parse((await page.getByTestId('loop-query').textContent()) ?? '{}') as {
+    goal: unknown;
+    start: { lat: number; lng: number };
+    startSource: string;
+  };
+
+async function noAxeViolations(page: Page) {
+  await page.evaluate(() => document.fonts.ready);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+}
+
+async function routeGeocode(page: Page, status: number, body: unknown) {
+  await page.route('**/geocode?q=*', (route) =>
+    route.fulfill({
+      status,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+test.describe('goal screen', () => {
+  test('no form before a goal is chosen', async ({ page }, testInfo) => {
+    await page.goto('/');
+    await expect(
+      page.getByRole('heading', { level: 1, name: strings.home.greeting }),
+    ).toBeVisible();
+    await expect(page.getByTestId('teemo-slot')).toBeVisible();
+    for (const name of [t.minutes(20), t.minutes(40), t.minutes(60), t.custom]) {
+      await expect(chip(page, name)).toBeVisible();
+    }
+    await expect(page.getByRole('radio', { name: t.timeLabel, exact: true })).toBeChecked();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await evidence(page, testInfo, 'goal-initial');
+    await noAxeViolations(page);
+
+    await page.getByRole('radio', { name: t.stepsLabel, exact: true }).check({ force: true });
+    await expect(chip(page, t.stepsAria(5000))).toBeVisible();
+    await expect(chip(page, t.minutes(20))).toHaveCount(0);
+    await evidence(page, testInfo, 'goal-steps');
+  });
+
+  test('custom length is checked before asking for a start', async ({ page }, testInfo) => {
+    await page.goto('/');
+    await chip(page, t.custom).click();
+    const box = page.getByRole('textbox', { name: t.customMinutesLabel });
+    await box.fill('500');
+    await page.getByRole('button', { name: t.customGo }).click();
+    await expect(page.getByText(t.customMinutesError)).toBeVisible();
+    await evidence(page, testInfo, 'goal-custom-error');
+    await noAxeViolations(page);
+  });
+
+  test.describe('location allowed', () => {
+    test.use({ geolocation: LONDON, permissions: ['geolocation'] });
+
+    test('a chip takes one fix and opens the loops screen', async ({ page }) => {
+      await page.goto('/');
+      await chip(page, t.minutes(40)).click();
+      await expect(page).toHaveURL(new RegExp(`${LOOPS_PATH}$`));
+      const query = await queryShown(page);
+      expect(query).toMatchObject({ goal: { kind: 'time', minutes: 40 }, startSource: 'gps' });
+      expect(query.start.lat).toBeCloseTo(LONDON.latitude, 3);
+      expect(query.start.lng).toBeCloseTo(LONDON.longitude, 3);
+    });
+  });
+
+  test.describe('location not allowed', () => {
+    test('explains first, then offers a postcode when refused', async ({ page }, testInfo) => {
+      await page.goto('/');
+      await chip(page, t.minutes(20)).click();
+      await expect(page.getByRole('heading', { name: t.explainerTitle })).toBeVisible();
+      await expect(page.getByText(t.explainerBody)).toBeVisible();
+      await evidence(page, testInfo, 'goal-explainer');
+      await noAxeViolations(page);
+
+      await page.getByRole('button', { name: t.explainerAllow }).click();
+      await expect(page.getByText(strings.location.refused)).toBeVisible();
+      const field = page.getByRole('textbox', { name: t.postcodeLabel });
+      await expect(field).toBeFocused();
+      await evidence(page, testInfo, 'goal-postcode');
+      await noAxeViolations(page);
+    });
+
+    test('an invalid postcode shows an inline error', async ({ page }, testInfo) => {
+      await routeGeocode(page, 400, { error: 'invalid_request', message: 'q must be a postcode' });
+      await page.goto('/');
+      await chip(page, t.minutes(20)).click();
+      await page.getByRole('button', { name: t.explainerPostcode }).click();
+      const field = page.getByRole('textbox', { name: t.postcodeLabel });
+      await field.fill('not a postcode');
+      await page.getByRole('button', { name: t.postcodeGo }).click();
+      await expect(page.getByText(t.postcodeInvalid)).toBeVisible();
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await expect(page).not.toHaveURL(new RegExp(LOOPS_PATH));
+      await evidence(page, testInfo, 'goal-postcode-error');
+      await noAxeViolations(page);
+    });
+
+    test('a valid postcode opens the loops screen', async ({ page }) => {
+      await routeGeocode(page, 200, { label: 'SW4 0AA', point: POSTCODE_POINT });
+      await page.goto('/');
+      await chip(page, t.minutes(60)).click();
+      await page.getByRole('button', { name: t.explainerPostcode }).click();
+      await page.getByRole('textbox', { name: t.postcodeLabel }).fill('SW4 0AA');
+      await page.getByRole('button', { name: t.postcodeGo }).click();
+      await expect(page).toHaveURL(new RegExp(`${LOOPS_PATH}$`));
+      expect(await queryShown(page)).toEqual({
+        goal: { kind: 'time', minutes: 60 },
+        start: POSTCODE_POINT,
+        startSource: 'postcode',
+      });
+    });
+  });
+
+  test('the last goal is remembered after a reload', async ({ page }, testInfo) => {
+    await page.goto('/');
+    await page.getByRole('radio', { name: t.stepsLabel, exact: true }).check({ force: true });
+    await chip(page, t.stepsAria(8000)).click();
+    await expect(page.getByRole('heading', { name: t.explainerTitle })).toBeVisible();
+    // The goal is saved as soon as it is chosen; wait for the row before reloading.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<unknown>((resolve) => {
+              const open = indexedDB.open('offlead');
+              open.onerror = () => resolve(undefined);
+              open.onsuccess = () => {
+                const get = open.result.transaction('settings').objectStore('settings').get('app');
+                get.onsuccess = () => {
+                  open.result.close();
+                  resolve((get.result as { lastGoal?: unknown } | undefined)?.lastGoal);
+                };
+                get.onerror = () => resolve(undefined);
+              };
+            }),
+        ),
+      )
+      .toEqual({ kind: 'steps', steps: 8000 });
+
+    await page.reload();
+    await expect(page.getByRole('radio', { name: t.stepsLabel, exact: true })).toBeChecked();
+    await expect(chip(page, t.stepsAria(8000))).toBeChecked();
+    // Remembered, but nothing opens until a chip is tapped.
+    await expect(page.getByRole('heading', { name: t.explainerTitle })).toHaveCount(0);
+    await evidence(page, testInfo, 'goal-remembered');
+  });
+
+  test('fits a 360 px wide phone, with large steps and the postcode field', async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/');
+    await page.getByRole('radio', { name: t.stepsLabel, exact: true }).check({ force: true });
+    await chip(page, t.stepsAria(5000)).click();
+    await page.getByRole('button', { name: t.explainerPostcode }).click();
+    await expect(page.getByRole('textbox', { name: t.postcodeLabel })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await evidence(page, testInfo, 'goal-360');
+    await noAxeViolations(page);
+  });
+});
