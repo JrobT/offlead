@@ -1,0 +1,13 @@
+project,pair,route,background,ratio
+desktop-light,route over park,#c2185b,#c9e4cf,4.33
+desktop-light,route over wood,#c2185b,#b3d5bc,3.68
+desktop-light,route over land,#c2185b,#f1f3ee,5.26
+mobile-dark,route over park,#ff5c9a,#1a2c25,5.07
+mobile-dark,route over wood,#ff5c9a,#21362b,4.46
+mobile-dark,route over land,#ff5c9a,#121916,6.16
+mobile-light,route over park,#c2185b,#c9e4cf,4.33
+mobile-light,route over wood,#c2185b,#b3d5bc,3.68
+mobile-light,route over land,#c2185b,#f1f3ee,5.26
+mobile-reduced-motion,route over park,#c2185b,#c9e4cf,4.33
+mobile-reduced-motion,route over wood,#c2185b,#b3d5bc,3.68
+mobile-reduced-motion,route over land,#c2185b,#f1f3ee,5.26
