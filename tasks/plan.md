@@ -798,6 +798,21 @@ already shown. The chosen loops are saved to Dexie.
 - Screen wake lock with a notice about the screen-on limit.
 - Auto-end within about 30 m of the start after 50% progress; end confirms
   if under 50% is done.
+- **Using the core walk logic (CORE-W2):**
+  - **Persistence stores raw fixes only** (lat, lng, t, accuracy), never the
+    filter's kept points. The live distance and map line come from a
+    `TrackFilter` fed in memory; the summary re-filters the saved raw track.
+    Kept points after `filter.stableLength` can still be removed by an
+    excursion undo, so re-read `filter.points` after each fix.
+  - Create `LoopProgress(loop, { start: home })`, where `home` is where the
+    walk began. On every fix call `progress.update(position, walkedM)` with
+    the filter's `currentPosition` and `distanceM`. Auto-end needs both 50%
+    progress and 50% of the loop actually walked. A walker who goes round the other way
+    gets `state.reversed` and a reversed `walkedLine()`.
+  - Call `offRoute.update(fix, Date.now())`, so a backlog of fixes delivered
+    when the screen comes on surfaces at most one event.
+  - Pauses: call `filter.breakSegment()` on pause and on resume, and save the
+    pause intervals in `Walk.pauses`.
 
 **Acceptance criteria:**
 

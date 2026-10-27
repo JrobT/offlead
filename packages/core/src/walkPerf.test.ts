@@ -42,9 +42,9 @@ function run(loop: Line, fixes: readonly TrackPoint[]): Timing {
     filter.push(fix);
     const b = performance.now();
     const pos = filter.currentPosition;
-    if (pos) progress.update(pos);
+    if (pos) progress.update(pos, filter.distanceM);
     const c = performance.now();
-    if (pos) off.update({ position: pos, t: fix.t, accuracy: fix.accuracy });
+    if (pos) off.update({ position: pos, t: fix.t, accuracy: fix.accuracy }, fix.t);
     const d = performance.now();
     tf += b - a;
     tp += c - b;

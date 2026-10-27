@@ -3,7 +3,7 @@ import { lineLengthMeters } from './geometry';
 import type { Line, Position } from './geo';
 import { LoopProgress, walkedPart } from './progress';
 import { prepareRoute } from './routeLine';
-import { at, seeded, syntheticLoop } from './syntheticWalk';
+import { at, seeded, syntheticLoop, toXY } from './syntheticWalk';
 
 const pts = (...xy: [number, number][]): Line => xy.map(([x, y]) => at(x, y));
 
@@ -165,14 +165,14 @@ describe('LoopProgress', () => {
 
   it('reports distance from the loop and the projected point', () => {
     const p = new LoopProgress(pts([0, 0], [1000, 0], [1000, 500], [0, 500], [0, 0]));
-    // Starting 25 m off the loop, 300 m along it: distance is to the loop
-    // anywhere; progress only moves once 3 fixes agree.
+    // Distance is to the loop anywhere, from the first fix.
     const first = p.update(at(300, 25));
     expect(first.distanceFromLoopM).toBeCloseTo(25, 0);
+    expect(first.phase).toBe('locating');
     expect(first.alongM).toBe(0);
-    p.update(at(301, 24));
-    const s = p.update(at(302, 24));
-    expect(s.alongM).toBeCloseTo(302, 0);
+    for (let x = 0; x <= 10; x++) p.update(at(x, 5));
+    const s = p.update(at(15, 4));
+    expect(s.distanceFromLoopM).toBeCloseTo(4, 0);
     expect(s.onLoop).toBeDefined();
   });
 
@@ -183,5 +183,109 @@ describe('LoopProgress', () => {
     const s = one.update(at(0, 0));
     expect(s.share).toBe(0);
     expect(s.autoEnd).toBe(false);
+  });
+});
+
+describe('LoopProgress: wrong way, mid-loop starts and walked distance', () => {
+  const loop = syntheticLoop(1500, 900);
+  const route = prepareRoute(loop);
+  const L = route.lengthM;
+  /** Positions every `step` m from loop position `from` to `to` (either direction, wrapping). */
+  const along = (from: number, to: number, step = 1.4): Position[] => {
+    const out: Position[] = [];
+    const dir = to >= from ? 1 : -1;
+    for (let a = from; dir > 0 ? a <= to : a >= to; a += dir * step) {
+      out.push(route.pointAt(((a % L) + L) % L)!);
+    }
+    return out;
+  };
+
+  it('walking backwards from the start is not 99% done, and never auto-ends there', () => {
+    const p = new LoopProgress(loop);
+    let walked = 0;
+    for (const pos of along(L, L - 300)) p.update(pos, (walked += 1.4));
+    expect(p.state.reversed).toBe(true);
+    expect(p.state.share).toBeLessThan(0.08);
+    // Turn round and go back to the start.
+    for (const pos of along(L - 300, L)) p.update(pos, (walked += 1.4));
+    expect(p.state.nearStart).toBe(true);
+    expect(p.state.autoEnd).toBe(false);
+    expect(p.state.share).toBeLessThan(0.08);
+  });
+
+  it('a few wrong steps then the right way round tracks forwards', () => {
+    const p = new LoopProgress(loop);
+    for (const pos of along(L, L - 60)) p.update(pos);
+    for (const pos of along(L - 60, L)) p.update(pos);
+    for (const pos of along(0, 400)) p.update(pos);
+    expect(p.state.reversed).toBe(false);
+    expect(p.state.alongM).toBeGreaterThan(380);
+    expect(p.state.alongM).toBeLessThan(420);
+  });
+
+  it('the whole loop backwards: reversed progress, auto-end only at the finish', () => {
+    const p = new LoopProgress(loop);
+    let walked = 0;
+    let firedAt: number | undefined;
+    for (const [i, pos] of along(L, 0).entries()) {
+      const s = p.update(pos, (walked += 1.4));
+      if (s.autoEnd && firedAt === undefined) firedAt = i * 1.4;
+    }
+    expect(p.state.reversed).toBe(true);
+    expect(p.state.share).toBeGreaterThan(0.99);
+    expect(firedAt).toBeGreaterThan(L - 40);
+    // The walked line runs the way the walker went.
+    const walkedLine = p.walkedLine();
+    expect(lineLengthMeters(walkedLine)).toBeCloseTo(L, -1);
+  });
+
+  it('starting mid-loop counts from where the walker joined', () => {
+    const p = new LoopProgress(loop);
+    for (const pos of along(1500, 1700)) p.update(pos);
+    // Not 37%: 200 m walked of the loop.
+    expect(p.state.alongM).toBeGreaterThan(180);
+    expect(p.state.alongM).toBeLessThan(205);
+    // Round the whole loop back to where they joined: done, and auto-end there.
+    let walked = 200;
+    for (const pos of along(1700, 1500 + L)) p.update(pos, (walked += 1.4));
+    expect(p.state.share).toBeGreaterThan(0.99);
+    expect(p.state.autoEnd).toBe(true);
+  });
+
+  it('needs the walked distance too: a shortcut home at 60% only auto-ends with 50% walked', () => {
+    const stem = pts([0, 0], [0, 400], [400, 400], [400, 0], [0, 0]);
+    const p = new LoopProgress(stem);
+    const r = prepareRoute(stem);
+    // Walk 60% honestly but report a short filter distance (GPS gap).
+    for (let a = 0; a <= 0.6 * r.lengthM; a += 2) p.update(r.pointAt(a)!, a * 0.5);
+    // Cut straight back to the start.
+    const from = r.pointAt(0.6 * r.lengthM)!;
+    for (let i = 0; i <= 40; i++) {
+      const f = i / 40;
+      p.update([from[0] + (stem[0]![0] - from[0]) * f, from[1] + (stem[0]![1] - from[1]) * f], 500);
+    }
+    expect(p.state.nearStart).toBe(true);
+    expect(p.state.autoEnd).toBe(false);
+    p.update(stem[0]!, 0.5 * r.lengthM + 1);
+    p.update(stem[0]!, 0.5 * r.lengthM + 2);
+    p.update(stem[0]!, 0.5 * r.lengthM + 3);
+    expect(p.state.autoEnd).toBe(true);
+  });
+
+  it('with start: home, auto-end waits until the walker is back home, not at the loop start', () => {
+    const [sx, sy] = toXY(route.pointAt(0)!);
+    const home = at(sx - 46, sy - 46); // 65 m from the loop's first vertex
+    const p = new LoopProgress(loop, { start: home });
+    let walked = 0;
+    const stemOut = Array.from({ length: 47 }, (_, i) => at(sx - 46 + i, sy - 46 + i));
+    for (const pos of stemOut) p.update(pos, (walked += 1.4));
+    for (const pos of along(0, L)) {
+      const s = p.update(pos, (walked += 1.4));
+      expect(s.autoEnd).toBe(false);
+    }
+    let fired = false;
+    for (const pos of [...stemOut].reverse())
+      fired = p.update(pos, (walked += 1.4)).autoEnd || fired;
+    expect(fired).toBe(true);
   });
 });

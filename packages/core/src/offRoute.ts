@@ -7,6 +7,14 @@
 // because Android freezes page timers with the screen off (T5 lesson). After
 // a gap in fixes, the next fix catches the state up at once.
 //
+// Events are what the walker should be told now, not a log. The detector
+// remembers what it last surfaced; pass `nowMs` and fixes older than
+// `freshSec` (5 s), such as a backlog delivered when the screen comes on,
+// still advance the state but surface nothing. The next fresh fix surfaces
+// at most one event that brings the walker up to date (for example
+// `offerWayHome` if that was never shown, or `backOnRoute` if they are back
+// on the loop and were last nudged), so a burst never replays old haptics.
+//
 //   on ──(> offDistanceM)──▶ drifting ──(≥ nudgeAfterSec)──▶ off ──(≥ wayHomeAfterSec)──▶ farOff
 //    ▲                         │ (≤ offDistanceM: a wobble, no event)       │                    │
 //    └──────────── backOnRoute: ≤ backOnDistanceM for ≥ backOnAfterSec ◀────┴────────────────────┘
@@ -32,6 +40,8 @@ export interface OffRouteOptions {
   backOnAfterSec?: number;
   /** Fixes reporting worse accuracy are ignored (m). Default 20. */
   maxAccuracyM?: number;
+  /** Fixes older than this (against `nowMs`) surface no events (s). Default 5. */
+  freshSec?: number;
 }
 
 export const OFF_ROUTE_DEFAULTS: Required<OffRouteOptions> = {
@@ -41,6 +51,7 @@ export const OFF_ROUTE_DEFAULTS: Required<OffRouteOptions> = {
   wayHomeAfterSec: 60,
   backOnAfterSec: 3,
   maxAccuracyM: 20,
+  freshSec: 5,
 };
 
 export type OffRouteStatus = 'on' | 'drifting' | 'off' | 'farOff';
@@ -55,7 +66,7 @@ export type OffRouteFix = ({ lat: number; lng: number } | { position: Position }
 
 export interface OffRouteUpdate {
   status: OffRouteStatus;
-  /** Set on the fix where something happens, otherwise null. */
+  /** What to tell the walker now (fresh fixes only), otherwise null. */
   event: OffRouteEvent | null;
   /** Distance from the walker to the line (m). */
   distanceM: number;
@@ -75,6 +86,8 @@ export class OffRouteDetector {
   private readonly o: Required<OffRouteOptions>;
   private readonly backOnM: number;
   private status: OffRouteStatus = 'on';
+  /** What the walker has last been told. */
+  private shown: 'on' | 'nudged' | 'offered' = 'on';
   private offSince: number | undefined;
   private backSince: number | undefined;
   private lastT = -Infinity;
@@ -103,6 +116,7 @@ export class OffRouteDetector {
   /** Back to `on`, keeping the line. */
   reset(): void {
     this.status = 'on';
+    this.shown = 'on';
     this.offSince = undefined;
     this.backSince = undefined;
   }
@@ -111,7 +125,11 @@ export class OffRouteDetector {
     return this.status;
   }
 
-  update(fix: OffRouteFix): OffRouteUpdate {
+  /**
+   * Feeds one fix. `nowMs` is the current time; without it every fix counts
+   * as fresh.
+   */
+  update(fix: OffRouteFix, nowMs?: number): OffRouteUpdate {
     const position = 'position' in fix ? fix.position : toPosition(fix);
     const { t } = fix;
     if (
@@ -128,7 +146,9 @@ export class OffRouteDetector {
     const hit = this.route.nearestTo(position);
     const distanceM = hit ? hit.distanceM : Infinity;
     const nearest = hit ? this.route.toPosition(hit.x, hit.y) : undefined;
-    const event = this.step(distanceM, t);
+    this.step(distanceM, t);
+    const fresh = nowMs === undefined || nowMs - t <= this.o.freshSec * 1000;
+    const event = fresh ? this.surface() : null;
     this.last = {
       status: this.status,
       event,
@@ -139,6 +159,14 @@ export class OffRouteDetector {
       used: true,
     };
     return this.last;
+  }
+
+  /** The one event that brings what was shown up to date with the state. */
+  private surface(): OffRouteEvent | null {
+    const want = this.status === 'farOff' ? 'offered' : this.status === 'off' ? 'nudged' : 'on';
+    if (want === this.shown) return null;
+    this.shown = want;
+    return want === 'offered' ? 'offerWayHome' : want === 'nudged' ? 'nudge' : 'backOnRoute';
   }
 
   private step(d: number, t: number): OffRouteEvent | null {

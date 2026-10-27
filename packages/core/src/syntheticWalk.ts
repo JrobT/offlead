@@ -34,6 +34,9 @@ export function seeded(seed: number): () => number {
 }
 
 const DRIFT_SMOOTH_SEC = 10;
+const BURST_SEC = 5;
+/** Poor-accuracy fixes are off by about this share of their accuracy. */
+const POOR_NOISE = 0.5;
 
 function gaussian(random: () => number): number {
   const u = Math.max(random(), 1e-12);
@@ -99,8 +102,14 @@ export interface SyntheticWalkOptions {
   driftTauSec?: number;
   /** One spike fix every this many seconds (0 = none). Default 120. */
   spikeEverySec?: number;
-  /** Spike offset (m). Default 150. */
-  spikeOffsetM?: number;
+  /** Spike offset (m), or a [min, max] range. Default 150. */
+  spikeOffsetM?: number | [number, number];
+  /** Share of spikes that report their poor accuracy (100–157 m); the rest claim 5–10 m. Default 0.5. */
+  spikeHonestShare?: number;
+  /** Every this many seconds, 5 s of fixes 0.2 s apart (0 = none). */
+  burstEverySec?: number;
+  /** Stretches of poor accuracy (22–35 m, with matching noise): [at elapsed s, for s]. */
+  poorStretches?: [atSec: number, durationSec: number][];
   /** One fast excursion every this many seconds (0 = none). Default 180. */
   jumpEverySec?: number;
   /** Speed of the excursion's jump out and back (km/h). Default 59. */
@@ -118,7 +127,7 @@ export interface SyntheticWalk {
   /** Distance walked (m) at each fix. */
   walkedM: number[];
   /** Fault applied to each fix. */
-  fault: ('none' | 'spike' | 'excursion')[];
+  fault: ('none' | 'spike' | 'excursion' | 'poor')[];
   /** The path actually walked. */
   path: Line;
   /** Elapsed seconds walking (excluding stops). */
@@ -146,7 +155,10 @@ export function syntheticWalk(path: Line, options: SyntheticWalkOptions = {}): S
     driftSigmaM: 3,
     driftTauSec: 60,
     spikeEverySec: 120,
-    spikeOffsetM: 150,
+    spikeOffsetM: 150 as number | [number, number],
+    spikeHonestShare: 0.5,
+    burstEverySec: 0,
+    poorStretches: [] as [number, number][],
     jumpEverySec: 180,
     jumpKmh: 59,
     stops: [] as [number, number][],
@@ -180,13 +192,15 @@ export function syntheticWalk(path: Line, options: SyntheticWalkOptions = {}): S
   let movingSec = 0;
   let ou: [number, number] = [0, 0];
   let drift: [number, number] = [0, 0];
+  let poorErr: [number, number] = [0, 0];
   let excursion: Excursion | undefined;
   let nextSpike = o.spikeEverySec > 0 ? o.spikeEverySec * (0.5 + random()) : Infinity;
   let nextJump = o.jumpEverySec > 0 ? o.jumpEverySec * (0.5 + random()) : Infinity;
   const stops = [...o.stops].sort((a, b) => a[0] - b[0]);
 
   while (walked < total) {
-    const dt = o.fixIntervalSec * (0.8 + 0.4 * random());
+    const inBurst = o.burstEverySec > 0 && elapsed % o.burstEverySec >= o.burstEverySec - BURST_SEC;
+    const dt = inBurst ? 0.2 : o.fixIntervalSec * (0.8 + 0.4 * random());
     elapsed += dt;
     const stop = stops[0];
     if (stop && movingSec >= stop[0]) {
@@ -212,8 +226,19 @@ export function syntheticWalk(path: Line, options: SyntheticWalkOptions = {}): S
     let y = ty + drift[1] + o.whiteSigmaM * gaussian(random);
     let acc = 3 + 3 * random();
     let kind: SyntheticWalk['fault'][number] = 'none';
+    const poor = o.poorStretches.some(([a, len]) => elapsed >= a && elapsed < a + len);
+    if (poor) {
+      acc = 22 + 13 * random();
+      poorErr = [
+        poorErr[0] * 0.7 + 0.3 * POOR_NOISE * acc * gaussian(random),
+        poorErr[1] * 0.7 + 0.3 * POOR_NOISE * acc * gaussian(random),
+      ];
+      x += poorErr[0];
+      y += poorErr[1];
+      kind = 'poor';
+    }
 
-    if (!excursion && elapsed >= nextJump) {
+    if (!poor && !excursion && elapsed >= nextJump) {
       excursion = {
         start: elapsed,
         hold: 4 + 10 * random(),
@@ -244,12 +269,14 @@ export function syntheticWalk(path: Line, options: SyntheticWalkOptions = {}): S
       }
     }
 
-    if (elapsed >= nextSpike) {
+    if (!poor && elapsed >= nextSpike) {
       const a = random() * 2 * Math.PI;
-      x = tx + o.spikeOffsetM * Math.cos(a);
-      y = ty + o.spikeOffsetM * Math.sin(a);
+      const r = o.spikeOffsetM;
+      const off = typeof r === 'number' ? r : r[0] + (r[1] - r[0]) * random();
+      x = tx + off * Math.cos(a);
+      y = ty + off * Math.sin(a);
       // Some spikes report their bad accuracy (up to 157 m), some lie.
-      acc = random() < 0.5 ? 100 + 57 * random() : 5 + 5 * random();
+      acc = random() < o.spikeHonestShare ? 100 + 57 * random() : 5 + 5 * random();
       nextSpike = elapsed + o.spikeEverySec * (0.5 + random());
       kind = 'spike';
     }

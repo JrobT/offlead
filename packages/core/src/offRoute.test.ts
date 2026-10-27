@@ -130,6 +130,60 @@ describe('OffRouteDetector', () => {
     expect(events).toEqual([]);
   });
 
+  it('a burst of 300 queued fixes surfaces at most one event, for the final state', () => {
+    // Five minutes queued while the WebView was frozen: 50 m off for 20 s,
+    // on the path for 20 s, repeatedly; all delivered at once at the end.
+    const line: Line = [at(0, 0), at(2000, 0)];
+    const now = T0 + 300_000;
+    const run = (offAtEnd: boolean) => {
+      const d = new OffRouteDetector(line);
+      const events: OffRouteEvent[] = [];
+      for (let s = 0; s < 300; s++) {
+        const off = s >= 280 ? offAtEnd : Math.floor(s / 20) % 2 === 1;
+        const u = d.update(
+          { position: at(s * 1.4, off ? 50 : 0), t: T0 + s * 1000, accuracy: 5 },
+          now,
+        );
+        if (u.event) events.push(u.event);
+      }
+      return { events, status: d.state };
+    };
+    // Ends on the path: the walker was never told anything, so nothing to say.
+    expect(run(false).events).toEqual([]);
+    // Ends 20 s off: one nudge, from the last fresh fixes only.
+    const off = run(true);
+    expect(off.events).toEqual(['nudge']);
+    expect(off.status).toBe('off');
+  });
+
+  it('after a burst, offers the way home once if it was never shown live', () => {
+    const d = new OffRouteDetector(loop);
+    const now = T0 + 200_000;
+    const events: OffRouteEvent[] = [];
+    for (let s = 0; s <= 200; s++) {
+      const [lng, lat] = at(100 + s, s < 20 ? 0 : -100);
+      const u = d.update({ lat, lng, t: T0 + s * 1000, accuracy: 5 }, now);
+      if (u.event) events.push(u.event);
+    }
+    expect(events).toEqual(['offerWayHome']);
+    // Live fixes after that don't repeat it.
+    const [lng, lat] = at(400, -100);
+    expect(d.update({ lat, lng, t: T0 + 201_000, accuracy: 5 }, T0 + 201_000).event).toBeNull();
+  });
+
+  it('a stale backlog that ends back on route says backOnRoute once if the walker was nudged', () => {
+    const d = new OffRouteDetector(loop);
+    feed(d, 0, 30, (s) => (s < 5 ? 0 : -50)); // nudged live at 15 s
+    const now = T0 + 120_000;
+    const events: OffRouteEvent[] = [];
+    for (let s = 31; s <= 120; s++) {
+      const [lng, lat] = at(100 + s, s < 60 ? -50 : 0);
+      const u = d.update({ lat, lng, t: T0 + s * 1000, accuracy: 5 }, now);
+      if (u.event) events.push(u.event);
+    }
+    expect(events).toEqual(['backOnRoute']);
+  });
+
   it('respects custom thresholds', () => {
     const d = new OffRouteDetector(loop, {
       offDistanceM: 20,

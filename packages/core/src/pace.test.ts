@@ -11,20 +11,22 @@ import {
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 9, 1, 7);
 
-/** A walk at `kmh` for `minutes` of moving time. */
+/** A walk at an overall `kmh` (stops included) lasting `minutes`. */
 function walkAt(kmh: number, minutes: number, daysAgo: number, stepsCounted?: number): PaceWalk {
   const w: PaceWalk = {
     startedAt: T0 - daysAgo * DAY,
-    movingSec: minutes * 60,
+    durationSec: minutes * 60,
     distanceM: (kmh * 1000 * minutes) / 60,
   };
   if (stepsCounted !== undefined) w.stepsCounted = stepsCounted;
   return w;
 }
 
+const three = (kmh: number, minutes = 40) => [0, 1, 2].map((d) => walkAt(kmh, minutes, d));
+
 describe('calibratePace', () => {
   it("shifts the founder's 40-minute target from about 2.9 km to about 4.5 km", () => {
-    // About 6.8 km/h, with a little day-to-day spread.
+    // About 6.8 km/h overall (stops included), with a little day-to-day spread.
     const walks = [6.6, 6.9, 6.8, 7.0, 6.7, 6.8].map((kmh, i) => walkAt(kmh, 42, i));
     const pace = calibratePace(walks);
     expect(metresPerMinuteToKmh(pace.metresPerMinute)).toBeCloseTo(6.8, 1);
@@ -34,6 +36,23 @@ describe('calibratePace', () => {
     expect(after).toBeGreaterThan(4450);
     expect(after).toBeLessThan(4600);
     expect(pace.paceSamples).toBe(6);
+  });
+
+  it('uses elapsed time, so sniff stops lower the pace', () => {
+    // 4 km in 40 min of walking plus 10 min of stops: 4.8 km/h, not 6 km/h.
+    const walks = [0, 1, 2].map((d) => ({
+      startedAt: T0 - d * DAY,
+      distanceM: 4000,
+      durationSec: 3000,
+    }));
+    expect(metresPerMinuteToKmh(calibratePace(walks).metresPerMinute)).toBeCloseTo(4.8, 5);
+  });
+
+  it('needs 3 usable walks before it changes anything', () => {
+    expect(calibratePace([walkAt(6.8, 40, 0)]).metresPerMinute).toBe(DEFAULT_PACE.metresPerMinute);
+    expect(calibratePace(three(6.8).slice(0, 2)).paceSamples).toBe(0);
+    expect(calibratePace(three(6.8)).metresPerMinute).toBeCloseTo(kmhToMetresPerMinute(6.8), 5);
+    expect(calibratePace([walkAt(6.8, 40, 0)], { minWalks: 1 }).paceSamples).toBe(1);
   });
 
   it('uses only the 10 most recent walks, in any input order', () => {
@@ -50,35 +69,37 @@ describe('calibratePace', () => {
   });
 
   it('clamps to a sane range', () => {
-    expect(calibratePace([walkAt(1, 60, 0)]).metresPerMinute).toBe(40);
-    expect(calibratePace([walkAt(12, 60, 0)]).metresPerMinute).toBe(140);
+    expect(calibratePace(three(1, 60)).metresPerMinute).toBe(40);
+    expect(calibratePace(three(12, 60)).metresPerMinute).toBe(140);
   });
 
   it('ignores very short walks and falls back to the default pace', () => {
     const pace = calibratePace([
       walkAt(7, 3, 0),
-      { startedAt: T0, movingSec: 600, distanceM: 200 },
+      { startedAt: T0, durationSec: 600, distanceM: 200 },
+      walkAt(6, 40, 1),
+      walkAt(6, 40, 2),
     ]);
+    // Only two usable walks: not enough.
     expect(pace).toEqual({ ...DEFAULT_PACE, paceSamples: 0, strideSamples: 0 });
     expect(calibratePace([])).toEqual({ ...DEFAULT_PACE, paceSamples: 0, strideSamples: 0 });
     const manual = { metresPerMinute: 90, metresPerStep: 0.8 };
     expect(calibratePace([], { fallback: manual })).toMatchObject(manual);
   });
 
-  it('honours minWalks', () => {
-    const one = [walkAt(6.8, 40, 0)];
-    expect(calibratePace(one, { minWalks: 3 }).metresPerMinute).toBe(DEFAULT_PACE.metresPerMinute);
-    expect(calibratePace(one).metresPerMinute).toBeCloseTo(kmhToMetresPerMinute(6.8), 5);
-  });
-
   it('derives metres per step from counted steps only', () => {
-    // 4.5 km in 5,600 steps ≈ 0.80 m per step.
-    const withSteps = [walkAt(6.8, 40, 0, 5600), walkAt(6.8, 40, 1, 5700), walkAt(6.8, 40, 2)];
+    // 4.53 km in ~5,650 steps ≈ 0.80 m per step.
+    const withSteps = [
+      walkAt(6.8, 40, 0, 5600),
+      walkAt(6.8, 40, 1, 5700),
+      walkAt(6.8, 40, 2, 5650),
+      walkAt(6.8, 40, 3),
+    ];
     const pace = calibratePace(withSteps);
     expect(pace.metresPerStep).toBeCloseTo(4533 / 5650, 2);
-    expect(pace.strideSamples).toBe(2);
+    expect(pace.strideSamples).toBe(3);
     // No counted steps: keep the fallback stride.
-    expect(calibratePace([walkAt(6.8, 40, 0)]).metresPerStep).toBe(DEFAULT_PACE.metresPerStep);
+    expect(calibratePace(three(6.8)).metresPerStep).toBe(DEFAULT_PACE.metresPerStep);
     // A step goal follows the stride.
     expect(goalToDistance({ kind: 'steps', steps: 5000 }, pace).target).toBeCloseTo(
       5000 * pace.metresPerStep,
@@ -87,8 +108,10 @@ describe('calibratePace', () => {
   });
 
   it('clamps an implausible stride', () => {
-    expect(calibratePace([walkAt(6, 40, 0, 100)]).metresPerStep).toBe(1.1);
-    expect(calibratePace([walkAt(6, 40, 0, 1_000_000)]).metresPerStep).toBe(0.4);
+    const big = [0, 1, 2].map((d) => walkAt(6, 40, d, 100));
+    const small = [0, 1, 2].map((d) => walkAt(6, 40, d, 1_000_000));
+    expect(calibratePace(big).metresPerStep).toBe(1.1);
+    expect(calibratePace(small).metresPerStep).toBe(0.4);
   });
 });
 
