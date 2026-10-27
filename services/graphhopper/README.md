@@ -21,7 +21,7 @@ fails if the two models here drift from the spike's, or if the Worker's
 
 `POST /route` with `profile: foot_green_tuned`, `algorithm: round_trip`,
 `round_trip.points: 4`, `headings: [(seed x 137.5) mod 360]`,
-`round_trip.distance` = target / (1.25 + 0.26 / km), `ch.disable: true`, and
+`round_trip.distance` = target x 0.75 (an overshoot of 4/3, docs/evidence/GH-CAL), `ch.disable: true`, and
 `details: [road_class, road_environment]`. The server therefore needs:
 
 - **no CH or LM** (flexible mode: `round_trip` and custom models need it);
@@ -93,7 +93,7 @@ curl -s localhost:8989/info       # version 11.1, the three profiles, the boundi
   resident after a few requests with `-Xmx3g`: the custom areas are held in
   memory with the graph, so the footprint is more than the 71 MB on disk.
 - **A request** takes 0.4 to 1.2 s on London (one round trip, flexible mode),
-  and the Worker sends 8 per `/loops`.
+  and the Worker sends 8 per `/loops` (12 for targets up to 45 minutes, of which it returns the 8 that suit the window).
 - **Start-up** takes 3 to 4 s on London (the graph is memory-loaded, not
   re-imported).
 

@@ -133,15 +133,27 @@ describe('overshoot calibration, one factor per router', () => {
     expect(orsOvershoot(1400)).toBeCloseTo(1.4107, 3);
   });
 
-  it('GraphHopper: ratio 1.25 + 0.26 / km (round_trip.points 4, tuned profile), not ORS\u2019s', () => {
-    expect(graphHopperOvershoot(1000)).toBeCloseTo(1.51, 3);
-    expect(graphHopperOvershoot(3000)).toBeCloseTo(1.3367, 3);
-    expect(graphHopperOvershoot(5000)).toBeCloseTo(1.302, 3);
-    expect(graphHopperRequestLength(1000)).toBe(662);
-    expect(graphHopperRequestLength(2880)).toBe(2149);
-    expect(graphHopperRequestLength(4320)).toBe(3297);
-    expect(graphHopperRequestLength(3000)).toBe(2244);
-    expect(graphHopperOvershoot(3000)).not.toBeCloseTo(orsOvershoot(3000), 1);
+  it('GraphHopper: a flat 4/3 (round_trip.points 4, tuned profile, measured after spur trimming), not ORS\u2019s', () => {
+    expect(graphHopperOvershoot()).toBeCloseTo(4 / 3, 6);
+    expect(graphHopperRequestLength(1000)).toBe(750);
+    expect(graphHopperRequestLength(1080)).toBe(810);
+    expect(graphHopperRequestLength(1440)).toBe(1080);
+    expect(graphHopperRequestLength(2880)).toBe(2160);
+    expect(graphHopperRequestLength(4320)).toBe(3240);
+    expect(graphHopperRequestLength(3000)).toBe(2250);
+    expect(graphHopperOvershoot()).not.toBeCloseTo(orsOvershoot(3000), 1);
+    // ORS shrinks its factor with length; GraphHopper's does not: the two must not be mixed up.
+    expect(orsOvershoot(1000)).toBeGreaterThan(orsOvershoot(5000));
+  });
+
+  it('GraphHopper: asks for three quarters of the target at every length, so a longer target is a longer request', () => {
+    let previous = 0;
+    for (let target = 500; target <= 12_000; target += 250) {
+      const length = graphHopperRequestLength(target);
+      expect(length / target).toBeCloseTo(0.75, 2);
+      expect(length).toBeGreaterThan(previous);
+      previous = length;
+    }
   });
 });
 
@@ -183,11 +195,10 @@ describe('GraphHopper round-trip request shape', () => {
   });
 
   it('sends the target divided by the router\u2019s own factor, as a whole number', async () => {
-    expect((await loopBody(0, 2880))['round_trip.distance']).toBe(2149);
-    expect((await loopBody(0, 4320))['round_trip.distance']).toBe(3297);
-    expect((await loopBody(0, 1400))['round_trip.distance']).toBe(
-      Math.round(1400 / (1.25 + 0.26 / 1.4)),
-    );
+    expect((await loopBody(0, 2880))['round_trip.distance']).toBe(2160);
+    expect((await loopBody(0, 4320))['round_trip.distance']).toBe(3240);
+    expect((await loopBody(0, 1400))['round_trip.distance']).toBe(1050);
+    expect((await loopBody(0, 1001))['round_trip.distance']).toBe(751); // 750.75, rounded
   });
 
   it('sends no custom model by default, and no ORS-style options', async () => {

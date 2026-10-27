@@ -28,18 +28,34 @@ export const DEFAULT_ROUTE_PROFILE = 'foot';
  */
 export const GRAPHHOPPER_ROUND_TRIP_POINTS = 4;
 
-/**
- * GraphHopper's own overshoot factor (returned loop / requested length) with
- * `round_trip.points` 4 on the tuned profile: 1.25 + 0.26 per km of target,
- * fitted on London (docs/evidence/ROUTER/README.md, "Tuning"). It is not
- * ORS's factor (`orsOvershoot`); each router keeps its own.
- */
-export function graphHopperOvershoot(targetMeters: number): number {
-  return 1.25 + 0.26 / (targetMeters / 1000);
-}
+const GRAPHHOPPER_OVERSHOOT = 4 / 3;
 
+/**
+ * GraphHopper's own overshoot factor: returned loop (after core's spur
+ * trimming, which is what the client judges) over the length asked for, with
+ * `round_trip.points` 4 on the tuned profile. It is 4/3 at every target: ask
+ * for three quarters of the length wanted.
+ *
+ * Why a constant, and why not the median: a round trip is a draw from a wide,
+ * right-skewed spread (docs/evidence/GH-CAL/README.md). Its median overshoot is
+ * 1.6 at 15 to 20 minutes and 1.3 from 50 minutes, but the densest part of the
+ * spread, the mode, sits near 1.3 at every length. Sizing the request by the
+ * median puts the target in the thin left tail and fewer loops land inside the
+ * client's +-10% window (16% against 21% of loops at 15 minutes, and 3 or more
+ * in the window in 41% against 62% of start-and-target cells from 16 loops). Sizing it
+ * by the mode gave the most loops in the window at all of 15, 20, 30, 40, 50
+ * and 60 minutes (and 90 and 120 were as good as before). The old fit
+ * (1.25 + 0.26 / km) came from 40-minute samples and asked for too much at
+ * short lengths, where the start leg and the trimmed spurs are a larger part of
+ * the walk.
+ *
+ * This is not ORS's factor (`orsOvershoot`); each router keeps its own.
+ */
+export function graphHopperOvershoot(): number {
+  return GRAPHHOPPER_OVERSHOOT;
+}
 export function graphHopperRequestLength(targetMeters: number): number {
-  return Math.round(targetMeters / graphHopperOvershoot(targetMeters));
+  return Math.round(targetMeters / graphHopperOvershoot());
 }
 
 /**
@@ -50,6 +66,35 @@ export function graphHopperRequestLength(targetMeters: number): number {
 export function graphHopperHeading(seed: number): number {
   // GraphHopper rejects 360 (its range is [0, 360)), so round first, then wrap.
   return Math.round((seed * 137.5) % 360) % 360;
+}
+
+export interface LoopBodyInput {
+  profile: string;
+  start: LatLng;
+  /** `round_trip.distance`: the length asked of GraphHopper, not the user's target. */
+  requestMeters: number;
+  seed: number;
+  points: number;
+  sendCustomModel?: boolean | undefined;
+}
+
+/** The `/route` body for one round-trip loop. Shared with the calibration spike. */
+export function graphHopperLoopBody(input: LoopBodyInput): Record<string, unknown> {
+  return {
+    profile: input.profile,
+    points: [[input.start.lng, input.start.lat]],
+    algorithm: 'round_trip',
+    'round_trip.distance': input.requestMeters,
+    'round_trip.seed': input.seed,
+    'round_trip.points': input.points,
+    headings: [graphHopperHeading(input.seed)],
+    'ch.disable': true,
+    ...(input.sendCustomModel ? { custom_model: tuningDelta } : {}),
+    details: ['road_class', 'road_environment'],
+    points_encoded: false,
+    instructions: false,
+    elevation: false,
+  };
 }
 
 /**
@@ -183,21 +228,14 @@ export class GraphHopperRouter implements LoopRouter {
       'graphhopper',
       this.endpoint,
       this.headers,
-      {
+      graphHopperLoopBody({
         profile: this.profile,
-        points: [[start.lng, start.lat]],
-        algorithm: 'round_trip',
-        'round_trip.distance': graphHopperRequestLength(targetMeters),
-        'round_trip.seed': seed,
-        'round_trip.points': GRAPHHOPPER_ROUND_TRIP_POINTS,
-        headings: [graphHopperHeading(seed)],
-        'ch.disable': true,
-        ...(this.sendCustomModel ? { custom_model: tuningDelta } : {}),
-        details: ['road_class', 'road_environment'],
-        points_encoded: false,
-        instructions: false,
-        elevation: false,
-      },
+        start,
+        requestMeters: graphHopperRequestLength(targetMeters),
+        seed,
+        points: GRAPHHOPPER_ROUND_TRIP_POINTS,
+        sendCustomModel: this.sendCustomModel,
+      }),
       options.timeoutMs ?? GRAPHHOPPER_TIMEOUT_MS,
       options.signal,
     );
