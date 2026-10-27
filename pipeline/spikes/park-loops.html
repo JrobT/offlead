@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <title>Park loops vs round trip</title>
+    <!-- Serve the pipeline folder: python3 -m http.server 5173 --directory pipeline
+         Open spikes/park-loops.html?file=home-40 -->
+    <link href="https://unpkg.com/maplibre-gl@6.14.0/dist/maplibre-gl.css" rel="stylesheet" />
+    <style>
+      body {
+        margin: 0;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        background: #f4f7f2;
+        color: #122117;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 12px 16px 4px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 12px 16px 6px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        padding: 0 16px;
+      }
+      .panel {
+        background: #fff;
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .map {
+        height: 330px;
+      }
+      .meta {
+        padding: 8px 10px;
+        font-size: 12px;
+      }
+      .meta b {
+        font-size: 13px;
+      }
+      .none {
+        padding: 16px;
+        color: #4d5c52;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="title"></h1>
+    <div id="rows"></div>
+    <script type="module">
+      import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.14.0/dist/maplibre-gl.mjs';
+      const params = new URLSearchParams(location.search);
+      const file = /^[a-z0-9-]+$/.test(params.get('file') ?? '') ? params.get('file') : 'home-40';
+      const pass = (r) => r.ratio >= 0.9 && r.ratio <= 1.1 && r.retraced <= 0.15 && r.touches <= 2;
+      const rank = (r) => r.parkPath + 0.5 * r.green - 2 * r.retraced;
+      fetch(`../out/park-loops/${file}.json`)
+        .then((r) => r.json())
+        .then((data) => {
+          const minutes = Math.round(data.target / 72);
+          document.getElementById('title').textContent =
+            `${minutes} min · target ${(data.target / 1000).toFixed(2)} km · best 3 passing loops per method (±10%, ≤15% retraced, ≤2 self-touches)`;
+          const rows = document.getElementById('rows');
+          let pending = 0;
+          for (const [method, label] of [
+            ['park', 'Park waypoints (new)'],
+            ['round_trip', 'ORS round trip (current)'],
+          ]) {
+            const best = data.results
+              .filter((r) => r.method === method && pass(r))
+              .sort((a, b) => rank(b) - rank(a))
+              .slice(0, 3);
+            const h = document.createElement('h2');
+            const total = data.results.filter((r) => r.method === method).length;
+            h.textContent = `${label}: ${best.length} shown of ${data.results.filter((r) => r.method === method && pass(r)).length} passing / ${total} generated`;
+            rows.append(h);
+            const row = document.createElement('div');
+            row.className = 'row';
+            rows.append(row);
+            if (!best.length) {
+              row.innerHTML = '<div class="none">No loop passes the filter.</div>';
+              continue;
+            }
+            best.forEach((r, i) => {
+              const panel = document.createElement('div');
+              panel.className = 'panel';
+              panel.innerHTML = `<div class="map" id="m-${method}-${i}"></div><div class="meta"><b>${(r.distanceM / 1000).toFixed(2)} km</b> (${Math.round((r.ratio - 1) * 100)}%) · park paths <b>${Math.round(r.parkPath * 100)}%</b> · green ${Math.round(r.green * 100)}% · roads ${Math.round(r.road * 100)}% · retraced ${Math.round(r.retraced * 100)}% · self-touches ${r.touches}</div>`;
+              row.append(panel);
+              pending++;
+              const map = new maplibregl.Map({
+                container: `m-${method}-${i}`,
+                style: 'https://tiles.openfreemap.org/styles/liberty',
+                attributionControl: false,
+                interactive: false,
+              });
+              map.on('load', () => {
+                map.addSource('l', {
+                  type: 'geojson',
+                  data: { type: 'Feature', geometry: { type: 'LineString', coordinates: r.line } },
+                });
+                map.addLayer({
+                  id: 'case',
+                  type: 'line',
+                  source: 'l',
+                  paint: { 'line-color': '#ffffff', 'line-width': 8 },
+                  layout: { 'line-join': 'round', 'line-cap': 'round' },
+                });
+                map.addLayer({
+                  id: 'line',
+                  type: 'line',
+                  source: 'l',
+                  paint: { 'line-color': '#C2185B', 'line-width': 4 },
+                  layout: { 'line-join': 'round', 'line-cap': 'round' },
+                });
+                map.addSource('s', {
+                  type: 'geojson',
+                  data: { type: 'Feature', geometry: { type: 'Point', coordinates: data.start } },
+                });
+                map.addLayer({
+                  id: 's',
+                  type: 'circle',
+                  source: 's',
+                  paint: {
+                    'circle-radius': 6,
+                    'circle-color': '#14532D',
+                    'circle-stroke-color': '#fff',
+                    'circle-stroke-width': 2,
+                  },
+                });
+                const b = r.line.reduce(
+                  (bb, [x, y]) => [
+                    Math.min(bb[0], x),
+                    Math.min(bb[1], y),
+                    Math.max(bb[2], x),
+                    Math.max(bb[3], y),
+                  ],
+                  [180, 90, -180, -90],
+                );
+                map.fitBounds(
+                  [
+                    [b[0], b[1]],
+                    [b[2], b[3]],
+                  ],
+                  { padding: 24, duration: 0 },
+                );
+                map.once('idle', () => {
+                  if (--pending === 0) document.body.dataset.ready = '1';
+                });
+              });
+            });
+          }
+          if (pending === 0) document.body.dataset.ready = '1';
+        });
+    </script>
+  </body>
+</html>
