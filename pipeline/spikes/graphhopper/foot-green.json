@@ -1,0 +1,33 @@
+{
+  "distance_influence": 30,
+  "priority": [
+    { "if": "!foot_access || hike_rating >= 3", "multiply_by": "0" },
+    { "else_if": "foot_road_access == PRIVATE", "multiply_by": "0.1" },
+
+    {
+      "if": "road_class == FOOTWAY || road_class == PATH || road_class == BRIDLEWAY || road_class == TRACK || road_class == PEDESTRIAN || road_class == STEPS",
+      "do": [
+        { "if": "footway == SIDEWALK", "multiply_by": "0.25" },
+        { "else": "", "multiply_by": "0.35" }
+      ]
+    },
+    { "else_if": "road_class == CYCLEWAY", "multiply_by": "0.3" },
+    {
+      "else_if": "road_class == RESIDENTIAL || road_class == LIVING_STREET || road_class == SERVICE || road_class == UNCLASSIFIED || road_class == ROAD",
+      "multiply_by": "0.25"
+    },
+    { "else_if": "road_class == TERTIARY", "multiply_by": "0.1" },
+    {
+      "else_if": "road_class == PRIMARY || road_class == SECONDARY || road_class == TRUNK",
+      "multiply_by": "0.04"
+    },
+    { "else_if": "road_class == MOTORWAY", "multiply_by": "0" },
+    { "else": "", "multiply_by": "0.25" },
+
+    { "if": "in_busy && !in_green", "multiply_by": "0.35" },
+    { "else_if": "in_busy", "multiply_by": "0.7" },
+
+    { "if": "in_green", "multiply_by": "2.8" }
+  ],
+  "speed": [{ "if": "true", "limit_to": "foot_average_speed" }]
+}
