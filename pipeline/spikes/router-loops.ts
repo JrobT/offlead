@@ -72,6 +72,19 @@ const { values: args } = parseArgs({
     'gh-rt-points': { type: 'string', default: '' },
     /** Spread the seeds' first headings evenly round the compass. */
     'gh-rt-headings': { type: 'boolean', default: false },
+    /** Extra custom-model statements (JSON file), merged into the profile per request. */
+    'gh-model': { type: 'string', default: '' },
+    /** Override the round-trip length calibration: "a,b" for a + b/km. */
+    'gh-rt-ratio': { type: 'string', default: '' },
+    /** Label for the gh-rt row. */
+    'gh-label': { type: 'string', default: '' },
+    /** gh-cc: waypoints per corridor loop (start plus N - 1 points). */
+    'cc-points': { type: 'string', default: '4' },
+    /** gh-cc: a GraphHopper custom area file whose edges also count as corridors (e.g. water). */
+    'cc-areas': { type: 'string', default: '' },
+    /** Selection for the shown loops (see router-select.ts). */
+    'min-roundness': { type: 'string', default: '0' },
+    'roundness-weight': { type: 'string', default: '0' },
     brouter: { type: 'string', default: 'http://127.0.0.1:8994' },
     out: { type: 'string', default: join('out', 'router-spike') },
     methods: { type: 'string', default: 'gh-rt,gh-wp,br-wp,br-rt,ors-wp,ors-rt' },
@@ -117,6 +130,62 @@ function loadWalk(file: string): { track: Position[]; times: number[] } {
   return { track, times };
 }
 
+/** Boundary vertices of polygons in a GeoJSON file (e.g. a GraphHopper custom area). */
+function polygonVertices(file: string): Position[] {
+  if (!file) return [];
+  const fc = JSON.parse(readFileSync(file, 'utf8')) as {
+    features: { geometry: { type: string; coordinates: unknown } }[];
+  };
+  const out: Position[] = [];
+  for (const f of fc.features) {
+    const polys = (
+      f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
+    ) as Position[][][];
+    for (const poly of polys) for (const ring of poly) out.push(...ring);
+  }
+  return out;
+}
+
+const M_PER_DEG = 111_320;
+
+/**
+ * gh-cc waypoints: N - 1 points on a circle through the start (so the start
+ * is one corner of the tour), each moved to the nearest corridor point
+ * (a green-area or water-band edge vertex) within 300 m.
+ */
+function corridorWaypoints(
+  start: Position,
+  radius: number,
+  heading: number,
+  n: number,
+  corridor: readonly Position[],
+): Position[] {
+  const kx = M_PER_DEG * Math.cos((start[1] * Math.PI) / 180);
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const cx = start[0] + (radius * Math.sin(rad(heading))) / kx;
+  const cy = start[1] + (radius * Math.cos(rad(heading))) / M_PER_DEG;
+  const out: Position[] = [];
+  for (let k = 1; k < n; k++) {
+    // The start sits at heading + 180° seen from the centre; go round from there.
+    const a = rad(heading + 180 + (360 * k) / n);
+    const p: Position = [cx + (radius * Math.sin(a)) / kx, cy + (radius * Math.cos(a)) / M_PER_DEG];
+    let best = p;
+    let bestD = 300;
+    for (const q of corridor) {
+      const dx = (q[0] - p[0]) * kx;
+      const dy = (q[1] - p[1]) * M_PER_DEG;
+      if (Math.abs(dx) > bestD || Math.abs(dy) > bestD) continue;
+      const d = Math.hypot(dx, dy);
+      if (d < bestD) {
+        bestD = d;
+        best = q;
+      }
+    }
+    out.push(best);
+  }
+  return out;
+}
+
 /** Car-road centrelines from router-setup.sh's `roads` step (GeoJSON lines, one per row). */
 function loadRoads(file: string) {
   const roads: { line: Line; bbox: [number, number, number, number] }[] = [];
@@ -141,8 +210,9 @@ function loadRoads(file: string) {
 // the test share starts. Requests are scaled so the median loop lands on the
 // target.
 
-/** GraphHopper round_trip (foot_green): actual ÷ requested length. */
-const GH_RT_RATIO = (targetKm: number) => 0.92 + 0.47 / targetKm;
+/** GraphHopper round_trip (foot_green, default points): actual ÷ requested length. */
+const [ghA, ghB] = args['gh-rt-ratio'] ? args['gh-rt-ratio'].split(',').map(Number) : [0.92, 0.47];
+const GH_RT_RATIO = (targetKm: number) => ghA! + ghB! / targetKm;
 /** BRouter round trip: actual length ÷ circle radius. */
 const BR_RT_PER_RADIUS = (targetKm: number) => 6.06 + 1.5 / targetKm;
 /** Network length ÷ straight-line waypoint perimeter (ORS: park-loops.ts's 1.6). */
@@ -152,6 +222,11 @@ const CANDIDATES = { ghRt: 20, brRt: 12, wp: 16, orsWp: 6, orsRt: 8 };
 export const METHODS = [
   { id: 'gh-rt', label: 'GraphHopper round trip (path-preferring model)', row: true },
   { id: 'gh-rt-first', label: 'GraphHopper round trip, first attempt only', row: false },
+  {
+    id: 'gh-cc',
+    label: 'GraphHopper corridor loop (our own waypoints on green and water edges)',
+    row: true,
+  },
   { id: 'gh-wp', label: 'GraphHopper park waypoints', row: true },
   { id: 'br-wp', label: 'BRouter park waypoints', row: true },
   { id: 'br-rt', label: 'BRouter round trip', row: true },
@@ -225,6 +300,7 @@ async function main() {
   if (methods.has('gh-rt')) methods.add('gh-rt-first');
   if (methods.has('br-rt')) methods.add('br-rt-first');
   const allRoads = loadRoads(args.roads);
+  const ccAreaVertices = polygonVertices(args['cc-areas']);
   if (!args.calibrate && !allRoads.length) {
     throw new Error('--roads is required (router-setup.sh roads <region>)');
   }
@@ -235,11 +311,20 @@ async function main() {
   });
   const rows: string[] = [];
   const calib: string[] = ['start,target,method,n,requested,actualM,ratio'];
+  const customModel = args['gh-model']
+    ? (JSON.parse(readFileSync(resolve(args['gh-model']), 'utf8')) as object)
+    : undefined;
   const ghOpts = (seed: number) => ({
     profile: args['gh-profile'],
     points: Number(args['gh-rt-points']) || undefined,
+    // Golden-angle steps: any run of seeds covers the compass evenly.
     heading: args['gh-rt-headings'] ? (seed * 137.5) % 360 : undefined,
+    customModel,
   });
+  const select = {
+    minRoundness: Number(args['min-roundness']),
+    roundnessWeight: Number(args['roundness-weight']),
+  };
 
   let walk: { track: Position[]; matched: RoutedLoop; gpsM: number } | undefined;
   if (args.reference) {
@@ -342,6 +427,39 @@ async function main() {
           );
           add('gh-rt-first', seed, first);
           add('gh-rt', seed, kept);
+        }
+      }
+      if (methods.has('gh-cc')) {
+        // Corridor points near the start: green-area edges plus the extra areas' edges.
+        const [cw, cs, ce, cn] = bboxAround({ lat: s.lat, lng: s.lng }, target * 0.5);
+        const inBox = (q: Position) => q[0] >= cw && q[0] <= ce && q[1] >= cs && q[1] <= cn;
+        const corridor = [
+          ...polygons.flatMap((f) =>
+            (f.geometry.type === 'Polygon'
+              ? [f.geometry.coordinates]
+              : f.geometry.coordinates
+            ).flatMap((poly) => poly.flat() as Position[]),
+          ),
+          ...ccAreaVertices,
+        ].filter(inBox);
+        const n = Number(args['cc-points']);
+        // A circle through the start: perimeter 2πR ≈ target ÷ detour (1.3 to start).
+        const radius = target / (2 * Math.PI * 1.3);
+        for (let seed = 0; seed < CANDIDATES.ghRt; seed++) {
+          const heading = (seed * 137.5) % 360;
+          const route = (r: number) =>
+            ghVia(args.gh, [start, ...corridorWaypoints(start, r, heading, n, corridor), start], {
+              passThrough: true,
+              profile: args['gh-profile'],
+              customModel,
+            });
+          const { kept } = await retryLength(target, radius, route);
+          add(
+            'gh-cc',
+            seed,
+            kept,
+            kept ? corridorWaypoints(start, radius, heading, n, corridor) : undefined,
+          );
         }
       }
       if (methods.has('gh-wp')) {
@@ -448,11 +566,11 @@ async function main() {
           }
           return {
             id: m.id,
-            label: m.label,
+            label: m.id === 'gh-rt' && args['gh-label'] ? args['gh-label'] : m.label,
             row: m.row,
             generated: results.length,
-            passing: results.filter((r) => r.pass).length,
-            picks: pickBest(results),
+            passing: results.filter((r) => passes(r.metrics, select)).length,
+            picks: pickBest(results, select),
             results,
           };
         }),

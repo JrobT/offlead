@@ -163,7 +163,7 @@
             : '')
         );
       };
-      if (ref) {
+      const addReference = () => {
         document.getElementById('ref-legend').hidden = false;
         const section = document.createElement('section');
         section.className = 'method';
@@ -184,7 +184,8 @@
         section.append(h, row);
         rows.append(section);
         jobs.push({ mapDiv, r: { line: ref.line, spurTips: ref.spurTips }, colour: '#1E3A8A' });
-      }
+      };
+      if (ref && !data.referenceLast) addReference();
       for (const m of data.methods) {
         if (m.row === false) continue;
         const section = document.createElement('section');
@@ -225,6 +226,8 @@
           jobs.push({ mapDiv, r });
         }
       }
+
+      if (ref && data.referenceLast) addReference();
 
       // One WebGL context at a time: draw each map, keep a still image, free it.
       async function draw({ mapDiv, r, colour = '#C2185B' }) {

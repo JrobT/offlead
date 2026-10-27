@@ -1,4 +1,4 @@
-import { lineLengthMeters, prepareAreas, type Line, type Position } from '@offlead/core';
+import { lineLengthMeters, prepareAreas, trimSpurs, type Line, type Position } from '@offlead/core';
 import type { Polygon } from 'geojson';
 import { describe, expect, it } from 'vitest';
 import { brouterKinds } from './router-clients';
@@ -191,5 +191,48 @@ describe('pickBest', () => {
     expect(pickBest(results).sort()).toEqual([0, 1, 2]);
     expect(pickBest(results, { minRoundness: 0.25 }).sort()).toEqual([0, 2]);
     expect(pickBest(results, { minRoundness: 0.25, maxN: 8 })).toEqual([0]);
+  });
+});
+
+// Proposal for core (not changed here): opposite-pavement tails. A loop goes
+// 100 m down a street on one pavement and back on the other, 13 m away. Core's
+// default 8 m spur radius keeps the tail; 14 m cuts it, and still leaves two
+// genuinely different paths 20 m apart alone.
+describe('opposite-pavement tails (proposed core spur radius)', () => {
+  const tail = path(
+    [0, 0],
+    [500, 0],
+    [500, 250],
+    [600, 250],
+    [600, 263],
+    [500, 263],
+    [500, 500],
+    [0, 500],
+    [0, 0],
+  );
+  const parallel = path(
+    [0, 0],
+    [500, 0],
+    [500, 250],
+    [700, 250],
+    [700, 270],
+    [500, 270],
+    [500, 500],
+    [0, 500],
+    [0, 0],
+  );
+
+  it("core's 8 m default keeps the tail", () => {
+    expect(trimSpurs(tail).spurs).toHaveLength(0);
+  });
+
+  it('a 14 m radius cuts it', () => {
+    const t = trimSpurs(tail, { radiusMeters: 14 });
+    expect(t.spurs).toHaveLength(1);
+    expect(t.trimmedMeters).toBeGreaterThan(150); // ~200 m walked, net of the 13 m join
+  });
+
+  it('a 14 m radius leaves paths 20 m apart alone', () => {
+    expect(trimSpurs(parallel, { radiusMeters: 14 }).spurs).toHaveLength(0);
   });
 });

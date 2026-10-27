@@ -10,6 +10,11 @@ graphhopper:
     # Path-preferring dog-walk profile: foot-green.json (this folder).
     - name: foot_green
       custom_model_files: [foot-green.json]
+    # Tuned for round circuits along water and green corridors and away
+    # from housing estates: foot-green-tuned.json (paths by water x 2.2,
+    # inside residential landuse x 0.45). Use with round_trip.points 4.
+    - name: foot_green_tuned
+      custom_model_files: [foot-green-tuned.json]
     # GraphHopper's stock foot model, for comparison.
     - name: foot
       custom_model_files: [foot.json]
