@@ -1,4 +1,6 @@
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
+import { Link } from 'react-router';
+import { devPagesEnabled } from '../../app/dev/registry';
 import { Screen, useDocumentTitle } from '../../app/Screen';
 import { useGoBack } from '../../app/back';
 import { useTheme, type ThemeChoice } from '../../lib/settings';
@@ -50,6 +52,17 @@ export function SettingsScreen() {
               options={themeOptions}
             />
           </section>
+          {devPagesEnabled && (
+            // Device test builds only (VITE_DEV_PAGES=true); compiled out of production.
+            <section className="mt-space-5">
+              <Link
+                to="/dev"
+                className="font-body text-body font-semibold text-primary underline underline-offset-4"
+              >
+                Developer pages
+              </Link>
+            </section>
+          )}
         </Screen>
       </main>
     </div>
