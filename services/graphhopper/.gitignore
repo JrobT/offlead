@@ -1,0 +1,7 @@
+# Build outputs: rebuilt weekly, never committed.
+graph/
+areas/
+work/
+*.osm.pbf
+*.osm.pbf.md5
+*.jar

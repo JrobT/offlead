@@ -506,7 +506,11 @@ export const SPUR_DEFAULTS: Required<SpurOptions> = {
   // A 15 m stub is ~4 px on the map at street zoom. Shallower reversals are
   // geometry noise or a sharp V where two paths meet, which shouldn't be cut.
   minDepthMeters: 15,
-  radiusMeters: 8,
+  // 14 m, not 8: "down the street and back on the opposite pavement" is a
+  // tail about 13 m wide (kerb to kerb), and is the most common stub in real
+  // routes. Two genuinely different paths are 20 m or more apart, so they
+  // are still left alone.
+  radiusMeters: 14,
   stepMeters: 2,
 };
 
@@ -557,7 +561,8 @@ function headingCos(p: Projected, t: number, look: number): number {
 
 /**
  * Dead-end excursions: the line goes in and comes back out the same way
- * (within ~8 m), for a return trip of at most SPUR_MAX_RETURN_M (600 m),
+ * (within ~14 m, which takes in the opposite pavement of a street), for a
+ * return trip of at most SPUR_MAX_RETURN_M (600 m),
  * including those that end in a turning circle. A spur that runs back to the
  * very start or end of the line is cut there; an out-and-back that is the
  * whole walk isn't a spur. Returned in order along the line, without

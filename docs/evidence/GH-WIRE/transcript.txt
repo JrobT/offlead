@@ -1,0 +1,65 @@
+GraphHopper wiring check: Clapham Common (London)
+Worker http://localhost:8790, GraphHopper http://localhost:8991
+GraphHopper 11.1, profiles: foot_green_tuned, foot_green, foot
+  [PASS] the server has the foot_green_tuned profile
+
+$ curl -X POST http://localhost:8790/loops -H 'Origin: http://localhost:5173' \
+    -H 'Content-Type: application/json' --data '{"start":{"lat":51.4638,"lng":-0.1502},"targetMeters":2880,"count":8}'
+HTTP 200 in 9 ms, content-type application/json
+  [PASS] status 200
+  [PASS] the body matches LoopsResponseSchema
+cached: true, candidates: 8
+
+  seed  heading  length m  ratio  first-leg  path%  road%  other%  ranges
+     0        0      3409  1.18       349°     68     32      0   21
+     1      138      3085  1.07       169°     89     11      0   5
+     2      275      2508  0.87       300°     50     50      0   9
+     3       53      3149  1.09        54°     64     36      0   11
+     4      190      2163  0.75       169°     71     29      0   5
+     5      328      3549  1.23       325°     40     60      0   9
+     6      105      2733  0.95        54°     77     23      0   9
+     7      243      2847  0.99       300°     41     59      0   19
+
+  median length 2966 m = 1.03 x the target; 5 of 8 within +-15%
+  [PASS] >= 3 candidates
+  [PASS] every candidate has wayKinds
+  [PASS] wayKinds carry real path and road ranges (a candidate with both)
+  [PASS] wayKinds ranges run from the first to the last point
+  [PASS] median length within +-15% of the target
+  [PASS] >= 3 candidates within +-15% of the target
+  [PASS] lengths and durations are positive
+
+$ curl -X POST http://localhost:8790/loops -H 'Origin: http://localhost:5173' \
+    -H 'Content-Type: application/json' --data '{"start":{"lat":51.4638,"lng":-0.1502},"targetMeters":4320,"count":8}'
+HTTP 200 in 8 ms, content-type application/json
+  [PASS] status 200
+  [PASS] the body matches LoopsResponseSchema
+cached: true, candidates: 8
+
+  seed  heading  length m  ratio  first-leg  path%  road%  other%  ranges
+     0        0      4417  1.02       325°     54     46      0   21
+     1      138      3637  0.84       169°     86     14      0   9
+     2      275      4337  1.00       300°     35     65      0   19
+     3       53      4369  1.01        54°     74     26      0   19
+     4      190      4365  1.01       169°     56     44      0   9
+     5      328      4333  1.00       325°     58     42      0   21
+     6      105      4035  0.93        54°     87     13      0   11
+     7      243      3489  0.81       169°     44     56      0   9
+
+  median length 4335 m = 1.00 x the target; 6 of 8 within +-15%
+  [PASS] >= 3 candidates
+  [PASS] every candidate has wayKinds
+  [PASS] wayKinds carry real path and road ranges (a candidate with both)
+  [PASS] wayKinds ranges run from the first to the last point
+  [PASS] median length within +-15% of the target
+  [PASS] >= 3 candidates within +-15% of the target
+  [PASS] lengths and durations are positive
+
+Direct GraphHopper check: one seed, four first headings (north, east, south, west)
+  heading   0: 3262 m, first leg 349° after 150 m
+  heading  90: 3273 m, first leg 169° after 150 m
+  heading 180: 3601 m, first leg 169° after 150 m
+  heading 270: 3195 m, first leg 169° after 150 m
+  [PASS] headings change the first leg (the start street limits it to its own two directions)
+
+ALL CHECKS PASSED

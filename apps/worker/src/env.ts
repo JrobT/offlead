@@ -15,11 +15,11 @@ export interface Env {
   GRAPHHOPPER_URL?: string;
   /** Optional shared secret, sent to GraphHopper as `Authorization: Bearer`. */
   GRAPHHOPPER_TOKEN?: string;
-  /** GraphHopper profile for loops (default `foot_green`, the approved path-preferring profile). */
+  /** GraphHopper profile for loops (default `foot_green_tuned`, the tuned server profile). */
   GRAPHHOPPER_PROFILE?: string;
   /** GraphHopper profile for walking home (default `foot`). */
   GRAPHHOPPER_ROUTE_PROFILE?: string;
-  /** `true` sends the custom model in `router/graphhopper-model.json` with every loop request. Off by default. */
+  /** `true` sends only the tuning delta in `router/graphhopper-delta.json` with every loop request (for a server without the tuned profile). Off by default. */
   GRAPHHOPPER_CUSTOM_MODEL?: string;
   /** Overrides the postcodes.io base URL (local fakes only; ignored in production, https or localhost only). */
   POSTCODES_URL?: string;

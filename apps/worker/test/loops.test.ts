@@ -6,7 +6,13 @@ import { candidateKey, snapStart, targetBucket } from '../src/cache';
 import { LIMITS } from '../src/limits';
 import { ORS_FALLBACK_MAX_CALLS, REQUEST_DEADLINE_MS, callTimeout } from '../src/loops';
 import { orsRequestLength } from '../src/router/ors';
-import customModel from '../src/router/graphhopper-model.json';
+import { graphHopperRequestLength } from '../src/router/graphhopper';
+import tuningDelta from '../src/router/graphhopper-delta.json';
+import tunedProfile from '../../../pipeline/spikes/graphhopper/foot-green-tuned.json';
+import spikeDelta from '../../../pipeline/spikes/graphhopper/tuning-water-estates.json';
+import spikeGreen from '../../../pipeline/spikes/graphhopper/foot-green.json';
+import serviceGreen from '../../../services/graphhopper/models/foot-green.json';
+import serviceTuned from '../../../services/graphhopper/models/foot-green-tuned.json';
 import {
   emptyRoute,
   graphHopperEmpty,
@@ -236,16 +242,17 @@ describe('POST /loops with GraphHopper', () => {
     expect(line).toMatchObject({ router: 'graphhopper', fallback: false, status: 200 });
   });
 
-  it('sends /route with algorithm=round_trip, the foot_green profile, no custom model, and only the details the graph has', async () => {
+  it('sends /route with algorithm=round_trip, the tuned profile, four points, a heading, no custom model, and only the details the graph has', async () => {
     await post({ ...body, count: 2 }, ghEnv());
     const call = h.callsOf('graphhopper')[0]!;
     expect(call.url).toBe(`${GH_URL}/route`);
     expect(call.headers.get('Authorization')).toBe(`Bearer ${GH_TOKEN}`);
     expect(call.body).toMatchObject({
-      profile: 'foot_green',
+      profile: 'foot_green_tuned',
       algorithm: 'round_trip',
-      // GraphHopper has no overshoot correction yet: the bucketed target as asked.
-      'round_trip.distance': 3000,
+      // 3000 / (1.25 + 0.26 / 3) = 2244.4: the target, corrected for the overshoot.
+      'round_trip.distance': 2244,
+      'round_trip.points': 4,
       'ch.disable': true,
       points_encoded: false,
       instructions: false,
@@ -254,15 +261,38 @@ describe('POST /loops with GraphHopper', () => {
       // [lng, lat], snapped to ~100 m.
       points: [[-0.139, 51.462]],
     });
-    expect(call.body['round_trip.seed']).toBeTypeOf('number');
-    // The tuned model has not landed: the profile carries its own.
+    expect(graphHopperRequestLength(3000)).toBe(2244);
+    const seed = call.body['round_trip.seed'] as number;
+    expect(seed).toBeTypeOf('number');
+    // The first heading is the golden angle times the seed, in whole degrees.
+    expect(call.body.headings).toEqual([Math.round((seed * 137.5) % 360)]);
+    // The tuned profile carries its own model: nothing is sent with the request.
     expect(call.body).not.toHaveProperty('custom_model');
     expect(call.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('sends the custom model file only when GRAPHHOPPER_CUSTOM_MODEL is "true"', async () => {
+  it('spreads the headings over the seeds and corrects each target by its own factor', async () => {
+    await post({ ...body, count: 4 }, ghEnv());
+    const calls = h.callsOf('graphhopper');
+    const bySeed = new Map(calls.map((c) => [c.body['round_trip.seed'] as number, c.body]));
+    expect(bySeed.size).toBe(4);
+    for (const [seed, request] of bySeed) {
+      expect(request.headings).toEqual([Math.round((seed * 137.5) % 360)]);
+    }
+    expect(new Set([...bySeed.values()].map((r) => r.headings[0])).size).toBe(4);
+    h.calls.length = 0;
+    await post({ ...body, count: 1, targetMeters: 5000 }, ghEnv());
+    // 5000 / (1.25 + 0.26 / 5) = 3840: a longer target is corrected less.
+    expect(h.callsOf('graphhopper')[0]!.body['round_trip.distance']).toBe(3840);
+  });
+
+  it('sends only the tuning delta, as the custom model, when GRAPHHOPPER_CUSTOM_MODEL is "true"', async () => {
     await post({ ...body, count: 1 }, ghEnv({ GRAPHHOPPER_CUSTOM_MODEL: 'true' }));
-    expect(h.callsOf('graphhopper')[0]!.body.custom_model).toEqual(customModel);
+    const sent = h.callsOf('graphhopper')[0]!.body.custom_model;
+    expect(sent).toEqual(tuningDelta);
+    // Not the whole model: no base rules, no distance_influence (the profile has them).
+    expect(sent).not.toHaveProperty('distance_influence');
+    expect(sent.priority).toHaveLength(2);
     h.calls.length = 0;
     await post(
       { ...body, count: 1, targetMeters: 5000 },
@@ -559,32 +589,40 @@ describe('POST /loops with GraphHopper', () => {
   });
 });
 
-describe('GraphHopper custom model file', () => {
-  type Rule = { if?: string; else_if?: string; multiply_by: number };
-  const priority = (customModel as { priority: Rule[] }).priority;
-  const multiplierFor = (roadClass: string) =>
-    priority.find((r) =>
-      (r.if ?? r.else_if)?.split(/\s*\|\|\s*/).some((t) => t === `road_class == ${roadClass}`),
-    )?.multiply_by;
+describe('GraphHopper tuning delta', () => {
+  // GraphHopper reads a multiplier as a number or a numeric string ("2.2").
+  type Rule = { if?: string; else_if?: string; multiply_by: number | string };
+  const priority = (tuningDelta as { priority: Rule[] }).priority;
+  const factor = (rule: Rule) => Number(rule.multiply_by);
 
-  it('penalises primary, secondary and trunk roads, harder than residential streets', () => {
-    for (const cls of ['TRUNK', 'PRIMARY', 'SECONDARY']) {
-      expect(multiplierFor(cls), cls).toBeLessThan(0.5);
-    }
-    expect(multiplierFor('PRIMARY')!).toBeLessThan(multiplierFor('RESIDENTIAL')!);
-    expect(multiplierFor('TRUNK')!).toBeLessThanOrEqual(multiplierFor('PRIMARY')!);
-    expect(multiplierFor('MOTORWAY')).toBe(0);
+  it('is the spike delta, and is exactly the tuned profile\u2019s last two rules', () => {
+    expect(tuningDelta).toEqual(spikeDelta);
+    const tuned = (tunedProfile as { priority: Rule[] }).priority;
+    expect(tuned.slice(-priority.length)).toEqual(priority);
   });
 
-  it('leaves footway, path and track unpenalised (the preferred classes)', () => {
-    for (const cls of ['FOOTWAY', 'PATH', 'TRACK']) expect(multiplierFor(cls), cls).toBeUndefined();
+  it('the service folder keeps the same models as the spike', () => {
+    expect(serviceTuned).toEqual(tunedProfile);
+    expect(serviceGreen).toEqual(spikeGreen);
   });
 
-  it('only uses multipliers GraphHopper accepts (0 to 1)', () => {
+  it('only adjusts paths by water and housing estates', () => {
+    expect(priority.map((r) => r.if)).toEqual([
+      expect.stringContaining('in_water'),
+      expect.stringContaining('in_residential'),
+    ]);
+  });
+
+  it('uses positive numbers as multipliers; GraphHopper allows more than 1 (boosts)', () => {
     for (const rule of priority) {
-      expect(rule.multiply_by).toBeGreaterThanOrEqual(0);
-      expect(rule.multiply_by).toBeLessThanOrEqual(1);
+      expect(['number', 'string']).toContain(typeof rule.multiply_by);
+      expect(String(rule.multiply_by).trim()).not.toBe('');
+      expect(Number.isFinite(factor(rule))).toBe(true);
+      expect(factor(rule)).toBeGreaterThan(0);
     }
+    // A boost for paths by water, a penalty for estates.
+    expect(factor(priority[0]!)).toBeGreaterThan(1);
+    expect(factor(priority[1]!)).toBeLessThan(1);
   });
 });
 

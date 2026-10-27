@@ -1,0 +1,2 @@
+18:27:23.624 INFO  c.g.h.MultiExceptionMapper - bad request: [com.graphhopper.util.exceptions.PointOutOfBoundsException: Point 0 is out of bounds: 55.9533,-3.1883, the bounds are: -0.5177851,0.3691845,51.2832276,51.6984808]
+18:27:24.390 INFO  c.g.r.RouteResource - 127.0.0.1 en_GB curl/8.7.1 1, took: 750.6 ms, algo: round_trip, profile: foot_green_tuned, custom_model: null, alternatives: 1, distance0: 2757.989884429808, weight0: 15640.848627448491, time0: 33min, points0: 107, debugInfo: idLookup:0.3524718s; 

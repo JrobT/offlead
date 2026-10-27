@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRouters } from '../src/router';
 import {
   GraphHopperRouter,
+  graphHopperHeading,
   graphHopperOvershoot,
   graphHopperRequestLength,
   graphHopperWayKind,
@@ -86,13 +87,13 @@ describe('createRouters: upstream URLs', () => {
 });
 
 describe('GraphHopper profiles and custom model', () => {
-  it('loops use foot_green, walking home uses foot, both configurable', async () => {
+  it('loops use foot_green_tuned, walking home uses foot, both configurable', async () => {
     const router = new GraphHopperRouter({ url: GH_URL });
     h.mock({ graphhopper: () => Response.json(graphHopperLoop(0)) });
     await router.loop(LONDON, 3000, 0);
     await router.route(LONDON, { lat: 51.47, lng: -0.15 });
     const [loop, route] = h.callsOf('graphhopper');
-    expect(loop!.body.profile).toBe('foot_green');
+    expect(loop!.body.profile).toBe('foot_green_tuned');
     expect(route!.body.profile).toBe('foot');
     h.calls.length = 0;
     const custom = new GraphHopperRouter({ url: GH_URL, profile: 'a', routeProfile: 'b' });
@@ -109,7 +110,8 @@ describe('GraphHopper profiles and custom model', () => {
     expect(plain!.body.details).toEqual(['road_class', 'road_environment']);
     h.calls.length = 0;
     await new GraphHopperRouter({ url: GH_URL, sendCustomModel: true }).loop(LONDON, 3000, 0);
-    expect(h.callsOf('graphhopper')[0]!.body.custom_model).toBeTypeOf('object');
+    // Only the delta: the profile on the server has the rest.
+    expect(h.callsOf('graphhopper')[0]!.body.custom_model.priority).toHaveLength(2);
   });
 
   it('reads a full GraphHopper 11.1 response (bbox, snapped_waypoints, legs, ...)', async () => {
@@ -131,9 +133,77 @@ describe('overshoot calibration, one factor per router', () => {
     expect(orsOvershoot(1400)).toBeCloseTo(1.4107, 3);
   });
 
-  it('GraphHopper has its own factor, unmeasured so far: none', () => {
-    expect(graphHopperOvershoot(3000)).toBe(1);
-    expect(graphHopperRequestLength(3000)).toBe(3000);
+  it('GraphHopper: ratio 1.25 + 0.26 / km (round_trip.points 4, tuned profile), not ORS\u2019s', () => {
+    expect(graphHopperOvershoot(1000)).toBeCloseTo(1.51, 3);
+    expect(graphHopperOvershoot(3000)).toBeCloseTo(1.3367, 3);
+    expect(graphHopperOvershoot(5000)).toBeCloseTo(1.302, 3);
+    expect(graphHopperRequestLength(1000)).toBe(662);
+    expect(graphHopperRequestLength(2880)).toBe(2149);
+    expect(graphHopperRequestLength(4320)).toBe(3297);
+    expect(graphHopperRequestLength(3000)).toBe(2244);
+    expect(graphHopperOvershoot(3000)).not.toBeCloseTo(orsOvershoot(3000), 1);
+  });
+});
+
+describe('GraphHopper round-trip request shape', () => {
+  const loopBody = async (seed: number, target = 3000, config = {}) => {
+    h.calls.length = 0;
+    h.mock({ graphhopper: () => Response.json(graphHopperLoop(0)) });
+    await new GraphHopperRouter({ url: GH_URL, ...config }).loop(LONDON, target, seed);
+    return h.callsOf('graphhopper')[0]!.body;
+  };
+
+  it('asks for four points, the seed, and a heading of seed x 137.5 degrees mod 360', async () => {
+    for (const [seed, heading] of [
+      [0, 0],
+      [1, 138], // 137.5 rounds up
+      [2, 275],
+      [3, 53], // 412.5 mod 360 = 52.5
+      [8, 20], // 1100 mod 360 = 20
+    ] as const) {
+      const body = await loopBody(seed);
+      expect(body['round_trip.points'], `seed ${seed}`).toBe(4);
+      expect(body['round_trip.seed']).toBe(seed);
+      expect(body.headings, `seed ${seed}`).toEqual([heading]);
+    }
+  });
+
+  it('keeps every heading in GraphHopper\u2019s range [0, 360), whole degrees', () => {
+    const seen = new Set<number>();
+    for (let seed = 0; seed < 2000; seed++) {
+      const heading = graphHopperHeading(seed);
+      expect(Number.isInteger(heading)).toBe(true);
+      expect(heading).toBeGreaterThanOrEqual(0);
+      expect(heading).toBeLessThan(360);
+      seen.add(heading);
+    }
+    // The first eight seeds (a normal request) all start in different directions.
+    expect(new Set([0, 1, 2, 3, 4, 5, 6, 7].map(graphHopperHeading)).size).toBe(8);
+    expect(seen.size).toBeGreaterThan(100);
+  });
+
+  it('sends the target divided by the router\u2019s own factor, as a whole number', async () => {
+    expect((await loopBody(0, 2880))['round_trip.distance']).toBe(2149);
+    expect((await loopBody(0, 4320))['round_trip.distance']).toBe(3297);
+    expect((await loopBody(0, 1400))['round_trip.distance']).toBe(
+      Math.round(1400 / (1.25 + 0.26 / 1.4)),
+    );
+  });
+
+  it('sends no custom model by default, and no ORS-style options', async () => {
+    const body = await loopBody(0);
+    expect(body).not.toHaveProperty('custom_model');
+    expect(body).not.toHaveProperty('options');
+    expect(body).not.toHaveProperty('heading');
+  });
+
+  it('with sendCustomModel, sends the two-rule delta and nothing else of the model', async () => {
+    const body = await loopBody(0, 3000, { sendCustomModel: true });
+    expect(Object.keys(body.custom_model)).toEqual(['priority']);
+    expect(body.custom_model.priority).toHaveLength(2);
+    // Same request otherwise.
+    expect(body.profile).toBe('foot_green_tuned');
+    expect(body['round_trip.points']).toBe(4);
   });
 });
 
