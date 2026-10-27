@@ -34,4 +34,22 @@ describe('synthetic loops from a real tile', () => {
     expect(syntheticCandidates(graph, start, 1440, 6)).toEqual(loops);
     expect(new Set(loops.map((l) => l.seed)).size).toBe(loops.length);
   });
+
+  it('reports way kinds covering every segment, like ORS extra_info', () => {
+    const loops = syntheticCandidates(graph, start, 1440, 6);
+    const kinds = new Set<string>();
+    for (const loop of loops) {
+      const wayKinds = loop.wayKinds ?? [];
+      // Contiguous runs from the first vertex to the last.
+      expect(wayKinds[0]?.[0]).toBe(0);
+      expect(wayKinds[wayKinds.length - 1]?.[1]).toBe(loop.coordinates.length - 1);
+      for (let i = 1; i < wayKinds.length; i++) {
+        expect(wayKinds[i]![0]).toBe(wayKinds[i - 1]![1]);
+        expect(wayKinds[i]![2]).not.toBe(wayKinds[i - 1]![2]);
+      }
+      for (const [, , kind] of wayKinds) kinds.add(kind);
+    }
+    // Clapham has both streets and paths across the common.
+    expect([...kinds].sort()).toEqual(['path', 'road']);
+  });
 });

@@ -43,7 +43,7 @@
         position: absolute;
         top: 12px;
         left: 12px;
-        width: 340px;
+        width: 430px;
         max-height: calc(100% - 24px);
         overflow: auto;
         box-sizing: border-box;
@@ -151,6 +151,8 @@
       const dir = /^[a-z0-9-]+$/.test(params.get('dir') ?? '') ? params.get('dir') : 'spike';
       const panel = document.getElementById('panel');
       const pct = (v) => `${Math.round(v * 100)}%`;
+      // Way-kind shares are null when the router sent no way kinds; older runs lack the fields.
+      const pctOr = (v) => (v === null || v === undefined ? '–' : pct(v));
       const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
       async function getJson(url) {
@@ -196,10 +198,14 @@
             const p = f.properties;
             const off = ((p.distanceMeters - p.targetMeters) / p.targetMeters) * 100;
             const label = p.status === 'pick' ? `#${p.rank}` : '–';
-            const why = p.dropReason ? `<span class="why">${esc(p.dropDetail)}</span>` : '';
+            const cut = p.spursTrimmed
+              ? `<span class="why">${p.spursTrimmed} spur${p.spursTrimmed > 1 ? 's' : ''} cut (${p.spurMeters} m)</span>`
+              : '';
+            const why = (p.dropReason ? `<span class="why">${esc(p.dropDetail)}</span>` : '') + cut;
             return `<tr class="${p.status}"><td>${label} <small>seed ${p.seed}</small>${why}</td>
               <td>${(p.distanceMeters / 1000).toFixed(2)} km<span class="why">${off >= 0 ? '+' : ''}${off.toFixed(0)}%</span></td>
-              <td>${pct(p.greenShare)}</td><td>${pct(p.outAndBack)}</td><td>${p.score.toFixed(2)}</td></tr>`;
+              <td>${pct(p.greenShare)}</td><td>${pctOr(p.parkPathShare)}</td><td>${pctOr(p.roadShare)}</td>
+              <td>${pct(p.retraced ?? p.outAndBack)}</td><td>${p.selfTouches ?? '–'}</td><td>${p.score.toFixed(2)}</td></tr>`;
           })
           .join('');
         const w = meta.weights;
@@ -210,18 +216,24 @@
           }</div>
           <select id="sets" aria-label="Loop set">${options}</select>
           <table>
-            <thead><tr><th>Loop</th><th>Length</th><th>Green</th><th>Back</th><th>Score</th></tr></thead>
+            <thead><tr><th>Loop</th><th>Length</th><th>Green</th><th>Park</th><th>Road</th><th>Back</th><th>Touch</th><th>Score</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
           <div class="legend">
             <span><span class="swatch" style="background:var(--route);box-shadow:0 0 0 2px #fff, 0 0 0 3px #ccc"></span>pick</span>
             <span><span class="swatch" style="background:var(--rejected)"></span>rejected</span>
+            ${data.features.some((f) => f.properties.kind === 'original') ? '<span><span class="swatch" style="background:#e65100"></span>spur cut</span>' : ''}
             <span><span class="swatch" style="width:10px;height:10px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 2px #fff, 0 0 0 3px #ccc"></span>start</span>
             ${showGreen ? '<span><span class="swatch" style="background:#a9dcb0;box-shadow:0 0 0 1px #3f8f52"></span>scored as green</span>' : ''}
           </div>
-          <div class="sub" style="margin-top:6px">Weights: green ${w.green}, out-and-back −${w.outAndBack}${
-            w.outAndBackExcess ? ` (−${w.outAndBack + w.outAndBackExcess} above 15%)` : ''
-          }, variety −${w.variety}, closeness ${w.closeness}. “Back” is the share of the walk retracing itself.</div>`;
+          ${
+            w.retraced === undefined
+              ? `<div class="sub" style="margin-top:6px">Weights: green ${w.green}, out-and-back −${w.outAndBack}${
+                  w.outAndBackExcess ? ` (−${w.outAndBack + w.outAndBackExcess} above 15%)` : ''
+                }, variety −${w.variety}, closeness ${w.closeness}. “Back” is the share of the walk retracing itself the opposite way.</div>`
+              : `<div class="sub" style="margin-top:6px">Weights: green ${w.green}, park path +${w.parkPath}, road −${w.road}, retraced −${w.retraced} (−${w.retraced + w.retracedExcess} above 15%), −${w.selfTouch} per touch after the first, variety −${w.variety}, closeness ${w.closeness}${meta.strictShape ? '; strict shape bar on' : ''}${meta.wayKinds === false ? '; way kinds off' : ''}.
+                 “Park” and “Road” are shares on park paths and roads (– without way kinds); “Back” is the share retracing any earlier part, any direction; “Touch” counts the places the loop comes back onto itself.</div>`
+          }`;
         document.getElementById('sets').addEventListener('change', (e) => {
           params.set('set', e.target.value);
           location.search = params.toString();
@@ -251,7 +263,7 @@
           bounds,
           fitBoundsOptions: {
             padding: wide
-              ? { top: 40, bottom: 40, left: 380, right: 40 }
+              ? { top: 40, bottom: 40, left: 470, right: 40 }
               : { top: 40, bottom: window.innerHeight * 0.5, left: 24, right: 24 },
           },
           attributionControl: { compact: true },
@@ -284,7 +296,11 @@
             id: 'rejected',
             type: 'line',
             source: 'loops',
-            filter: ['==', ['get', 'status'], 'dropped'],
+            filter: [
+              'all',
+              ['==', ['get', 'kind'], 'candidate'],
+              ['==', ['get', 'status'], 'dropped'],
+            ],
             layout: lineLayout,
             paint: {
               'line-color': '#69766e',
@@ -294,10 +310,22 @@
             },
           });
           map.addLayer({
+            id: 'spur-cut',
+            type: 'line',
+            source: 'loops',
+            filter: ['all', ['==', ['get', 'kind'], 'original'], ['==', ['get', 'status'], 'pick']],
+            layout: lineLayout,
+            paint: { 'line-color': '#e65100', 'line-width': 4 },
+          });
+          map.addLayer({
             id: 'pick-casing',
             type: 'line',
             source: 'loops',
-            filter: ['==', ['get', 'status'], 'pick'],
+            filter: [
+              'all',
+              ['==', ['get', 'kind'], 'candidate'],
+              ['==', ['get', 'status'], 'pick'],
+            ],
             layout: lineLayout,
             paint: { 'line-color': '#ffffff', 'line-width': 9 },
           });
@@ -305,7 +333,11 @@
             id: 'pick',
             type: 'line',
             source: 'loops',
-            filter: ['==', ['get', 'status'], 'pick'],
+            filter: [
+              'all',
+              ['==', ['get', 'kind'], 'candidate'],
+              ['==', ['get', 'status'], 'pick'],
+            ],
             layout: lineLayout,
             paint: { 'line-color': '#c2185b', 'line-width': 5 },
           });
