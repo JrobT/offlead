@@ -90,7 +90,9 @@ export async function blockOpenFreeMap(page: Page): Promise<void> {
 // -- colour maths --------------------------------------------------------------
 
 export function hexToRgb(hex: string): RGB {
-  const n = parseInt(hex.trim().replace('#', ''), 16);
+  // A minifier may write #ffffff as #fff.
+  const digits = hex.trim().replace('#', '');
+  const n = parseInt(digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
@@ -182,7 +184,13 @@ export async function snapshot(page: Page, at: SamplePoint[]): Promise<Snapshot>
   }, at);
 }
 
-/** Resolves when every tile is loaded and the map has stopped moving. */
+/**
+ * Resolves when every tile is loaded and the map has stopped moving, judged on a
+ * frame rendered after this call. It forces one repaint and then checks at the end
+ * of each frame, so it needs no "let it start loading first" pause: a source that
+ * was just changed (`setData`, a new style) reports `loaded() === false` straight
+ * away, however slow the renderer is.
+ */
 export async function waitForIdle(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -192,6 +200,8 @@ export async function waitForIdle(page: Page): Promise<void> {
             __walkMap?: {
               map: {
                 loaded(): boolean;
+                areTilesLoaded(): boolean;
+                isMoving(): boolean;
                 once(e: string, f: () => void): void;
                 triggerRepaint(): void;
               };
@@ -199,11 +209,51 @@ export async function waitForIdle(page: Page): Promise<void> {
           }
         ).__walkMap?.map;
         if (!map) throw new Error('No map on the page');
-        if (map.loaded()) return resolve();
-        map.once('idle', () => resolve());
+        const check = () => {
+          if (map.loaded() && map.areTilesLoaded() && !map.isMoving()) resolve();
+          else map.once('render', check);
+        };
+        map.once('render', check);
         map.triggerRepaint();
       }),
   );
+}
+
+// -- a fake clock for the animation tests -----------------------------------------
+//
+// The route draw and the fly are timed by the page's own clock (performance.now and
+// requestAnimationFrame). On a slow renderer a wall-clock window around them misses:
+// the draw is over before Playwright's round trip arrives, a fly "takes" 3 s because
+// frames are slow. So those tests install Playwright's fake clock before the page
+// loads, pause it once the map is up, and move it themselves: the animation then lasts
+// exactly as long as the app says, however slowly the frames are painted.
+//
+// Moves are `fastForward` jumps, not `runFor`: a jump gives the page one animation frame
+// at the new time, where `runFor` would paint every 16 ms frame in between (a software-
+// rendered map takes seconds over that, and the test would be slow for no gain).
+
+/**
+ * Call after `page.clock.install()` and once the page has loaded: time stops here. The
+ * clock keeps running until then, so the stop time must still be ahead when the call
+ * arrives, however long a loaded machine takes to deliver it: hence five minutes of margin
+ * (jumping ahead fires the page's due timers once; nothing here waits on them).
+ */
+export async function pauseClock(page: Page): Promise<void> {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 5 * 60_000);
+}
+
+/** How far `snapshotOnClock` moves the clock, so a test can account for it. */
+export const SNAPSHOT_STEP_MS = 20;
+
+/**
+ * `snapshot` on a paused clock: the map renders in an animation frame, and a paused clock
+ * gives it none, so the clock moves on by `SNAPSHOT_STEP_MS` (one frame) for it.
+ */
+export async function snapshotOnClock(page: Page, at: SamplePoint[]): Promise<Snapshot> {
+  const taken = snapshot(page, at);
+  await page.clock.fastForward(SNAPSHOT_STEP_MS);
+  return taken;
 }
 
 /** The most common colour in a histogram within `tolerance` of `target`, or null. */
