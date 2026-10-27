@@ -6,20 +6,49 @@
 // What a card may contain, and nothing else:
 //   - the "offlead" wordmark and the walk date
 //   - the walk time, distance, steps and % green
-//   - the route as an abstract line fitted to its own bounding box
+//   - the route as an abstract line fitted to its own bounding box, with the
+//     first and last 200 m trimmed off and no start marker (privacy)
 //   - a placeholder slot labelled "Teemo" (the founder's art arrives in T25;
 //     never draw mascot art here)
 //   - the user's own photo, full-bleed, in the photo style
 // Never map tiles, coordinates or place names. This file makes no network
 // requests, imports no map code and draws no images except the user's photo.
 import type { Line } from '@offlead/core';
-import { shareStrings } from './shareStrings';
+import { cardText, type CardText, type StatText } from './cardText';
+import { DEFAULT_PRIVACY_TRIM_METERS, routePolyline, type Pt, type Rect } from './routeGeometry';
 import type { CardLayout, CardStyle, ShareCardData, Units } from './shareTypes';
+
+export {
+  allowedCardStrings,
+  cardText,
+  describeCard,
+  formatDate,
+  formatDistance,
+  formatTimeParts,
+  localDateStamp,
+  type CardText,
+  type StatText,
+  type TimePart,
+} from './cardText';
+export {
+  DEFAULT_PRIVACY_TRIM_METERS,
+  fitLine,
+  lineLengthM,
+  routePolyline,
+  simplify,
+  trimLine,
+  type Pt,
+  type Rect,
+} from './routeGeometry';
 
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1920;
 export const STICKER_WIDTH = 1080;
-export const STICKER_HEIGHT = 1240;
+export const STICKER_HEIGHT = 960;
+
+/** Instagram covers about the top 250 px and the bottom 300 px with its own UI. */
+export const SAFE_TOP = 250;
+export const SAFE_BOTTOM = 1620;
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type CardCanvas = HTMLCanvasElement | OffscreenCanvas;
@@ -33,29 +62,36 @@ export interface CardTokens {
   ink: string;
   scrim: string;
   outline: string;
+  scrimTop: string;
+  /** Strongest opacity of the top scrim on photo cards. */
+  scrimTopAlpha: number;
   fontDisplay: string;
   fontBody: string;
 }
 
-export interface RenderOptions {
-  layout: CardLayout;
-  style: CardStyle;
+interface CommonOptions {
   units?: Units;
-  /** Used by the photo style; without one the photo style falls back to the graphic background. */
-  photo?: CardPhoto | null;
   /** Render into this canvas (for a live preview) instead of creating one. */
   canvas?: CardCanvas;
   tokens?: CardTokens;
   /** Time zone for the date; defaults to the device's. */
   timeZone?: string;
+  /**
+   * Metres cut off the start and the end of the route before it is drawn, so
+   * the shape of the walk's first and last stretch (home) is not shared.
+   * Default 200; 0 draws the whole route.
+   */
+  privacyTrimMeters?: number;
 }
 
-export interface StickerOptions {
-  units?: Units;
-  canvas?: CardCanvas;
-  tokens?: CardTokens;
-  timeZone?: string;
+export interface RenderOptions extends CommonOptions {
+  layout: CardLayout;
+  style: CardStyle;
+  /** Used by the photo style; without one the photo style falls back to the graphic background. */
+  photo?: CardPhoto | null;
 }
+
+export type StickerOptions = CommonOptions;
 
 // ---------------------------------------------------------------------------
 // Tokens and fonts
@@ -91,12 +127,15 @@ export function readCardTokens(el: Element = document.documentElement): CardToke
     if (!v) throw new Error(`Missing design token ${name}`);
     return v;
   };
+  const alpha = Number.parseFloat(get('--ol-share-scrim-top-alpha'));
   return {
     bg: toHex(get('--ol-share-bg')),
     lip: toHex(get('--ol-share-lip')),
     ink: toHex(get('--ol-share-ink')),
     scrim: toHex(get('--ol-share-scrim')),
     outline: toHex(get('--ol-share-outline')),
+    scrimTop: toHex(get('--ol-share-scrim-top')),
+    scrimTopAlpha: Number.isFinite(alpha) ? alpha : 0.65,
     fontDisplay: get('--ol-font-display'),
     fontBody: get('--ol-font-body'),
   };
@@ -110,178 +149,48 @@ function withAlpha(hex: string, alpha: number): string {
 
 /** Characters the card draws, so the right font subsets are loaded. */
 const FONT_SAMPLE = '0123456789 .,:%·minhkstepsgrenoffleadTm';
-
-/** Waits for the display and body fonts (SPEC F7: render after fonts load). */
-export async function loadCardFonts(tokens: CardTokens): Promise<void> {
-  if (typeof document === 'undefined' || !document.fonts) return;
-  await Promise.all([
-    document.fonts.load(`900 200px ${tokens.fontDisplay}`, FONT_SAMPLE),
-    document.fonts.load(`800 60px ${tokens.fontDisplay}`, FONT_SAMPLE),
-    document.fonts.load(`600 48px ${tokens.fontBody}`, FONT_SAMPLE),
-  ]);
-  await document.fonts.ready;
-}
-
-// ---------------------------------------------------------------------------
-// Text content (exported so tests can state exactly what may be drawn)
-// ---------------------------------------------------------------------------
-
-export interface TimePart {
-  value: string;
-  unit: string;
-}
-
-export interface StatText {
-  value: string;
-  unit: string;
-}
-
-export interface CardText {
-  wordmark: string;
-  date: string;
-  time: TimePart[];
-  distance: StatText;
-  steps: StatText;
-  green: StatText;
-  teemo: string;
-}
-
-export function formatTimeParts(durationSec: number): TimePart[] {
-  const minutes = Math.max(0, Math.round(durationSec / 60));
-  const { unitHours, unitMinutes } = shareStrings.card;
-  if (minutes < 60) return [{ value: String(minutes), unit: unitMinutes }];
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  const parts: TimePart[] = [{ value: String(hours), unit: unitHours }];
-  if (rest > 0) parts.push({ value: String(rest), unit: unitMinutes });
-  return parts;
-}
-
-export function formatDistance(distanceM: number, units: Units): StatText {
-  const amount = units === 'mi' ? distanceM / 1609.344 : distanceM / 1000;
-  return { value: amount >= 100 ? amount.toFixed(0) : amount.toFixed(1), unit: units };
-}
-
-export function formatDate(startedAt: number, timeZone?: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    ...(timeZone ? { timeZone } : {}),
-  }).format(startedAt);
-}
-
-export function cardText(data: ShareCardData, units: Units = 'km', timeZone?: string): CardText {
-  const { unitSteps, unitGreen, wordmark, teemo } = shareStrings.card;
-  const green = Math.round(Math.min(1, Math.max(0, data.greenShare)) * 100);
-  return {
-    wordmark,
-    date: formatDate(data.startedAt, timeZone),
-    time: formatTimeParts(data.durationSec),
-    distance: formatDistance(data.distanceM, units),
-    steps: {
-      value: new Intl.NumberFormat('en-GB').format(Math.round(data.stepsEst)),
-      unit: unitSteps,
-    },
-    green: { value: `${green}%`, unit: unitGreen },
-    teemo,
-  };
-}
-
-/** Every string the renderer may pass to fillText for this data. */
-export function allowedCardStrings(text: CardText): Set<string> {
-  const stats = [text.distance, text.steps, text.green];
-  return new Set([
-    text.wordmark,
-    text.date,
-    text.teemo,
-    ...text.time.flatMap((p) => [p.value, p.unit]),
-    ...stats.flatMap((s) => [s.value, s.unit, `${s.value} ${s.unit}`]),
-  ]);
-}
-
-// ---------------------------------------------------------------------------
-// Route geometry (abstract line, fitted to its own bounding box)
-// ---------------------------------------------------------------------------
-
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-export type Pt = [x: number, y: number];
-
-/** Perpendicular distance from p to the segment a-b. */
-function segmentDistance(p: Pt, a: Pt, b: Pt): number {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const len2 = dx * dx + dy * dy;
-  if (len2 === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
-  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
-}
-
-/** Ramer-Douglas-Peucker, iterative so long tracks cannot overflow the stack. */
-export function simplify(points: Pt[], epsilon: number): Pt[] {
-  if (points.length < 3) return points;
-  const keep = new Uint8Array(points.length);
-  keep[0] = 1;
-  keep[points.length - 1] = 1;
-  const stack: Array<[number, number]> = [[0, points.length - 1]];
-  while (stack.length) {
-    const [lo, hi] = stack.pop() as [number, number];
-    let worst = 0;
-    let index = -1;
-    for (let i = lo + 1; i < hi; i++) {
-      const d = segmentDistance(points[i] as Pt, points[lo] as Pt, points[hi] as Pt);
-      if (d > worst) {
-        worst = d;
-        index = i;
-      }
-    }
-    if (index > -1 && worst > epsilon) {
-      keep[index] = 1;
-      stack.push([lo, index], [index, hi]);
-    }
-  }
-  return points.filter((_, i) => keep[i] === 1);
-}
+export const FONT_TIMEOUT_MS = 2000;
 
 /**
- * Projects the line to flat x/y (longitude scaled by cos(latitude) so the
- * shape is not stretched), scales it to fit `rect` with `inset` clear on every
- * side, and centres it. Only the line's own bounding box is used: where on
- * Earth it is never matters, and no coordinates survive in the output.
+ * Waits for the display and body fonts (SPEC F7: render after fonts load), but
+ * never for long: after `timeoutMs`, or if loading throws, the card is drawn
+ * in the fallback stacks (`ui-rounded` / `system-ui`) rather than not at all.
+ * Resolves true when all three faces are really available.
  */
-export function fitLine(line: Line, rect: Rect, inset = 0): Pt[] {
-  if (line.length === 0) return [];
-  let minLng = Infinity;
-  let maxLng = -Infinity;
-  let minLat = Infinity;
-  let maxLat = -Infinity;
-  for (const [lng, lat] of line) {
-    minLng = Math.min(minLng, lng);
-    maxLng = Math.max(maxLng, lng);
-    minLat = Math.min(minLat, lat);
-    maxLat = Math.max(maxLat, lat);
+export async function loadCardFonts(
+  tokens: CardTokens,
+  timeoutMs = FONT_TIMEOUT_MS,
+): Promise<boolean> {
+  if (typeof document === 'undefined' || !document.fonts) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      (async () => {
+        await Promise.all([
+          document.fonts.load(`900 200px ${tokens.fontDisplay}`, FONT_SAMPLE),
+          document.fonts.load(`800 60px ${tokens.fontDisplay}`, FONT_SAMPLE),
+          document.fonts.load(`600 48px ${tokens.fontBody}`, FONT_SAMPLE),
+        ]);
+        await document.fonts.ready;
+      })(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } catch {
+    // Fall through to the check: a failed load means the fallback stack is used.
+  } finally {
+    clearTimeout(timer);
   }
-  const kx = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
-  const bw = (maxLng - minLng) * kx;
-  const bh = maxLat - minLat;
-  const availW = Math.max(1, rect.w - 2 * inset);
-  const availH = Math.max(1, rect.h - 2 * inset);
-  const scale = Math.min(bw > 0 ? availW / bw : Infinity, bh > 0 ? availH / bh : Infinity);
-  const centreX = rect.x + rect.w / 2;
-  const centreY = rect.y + rect.h / 2;
-  if (!Number.isFinite(scale)) return [[centreX, centreY]];
-  const offsetX = centreX - (bw * scale) / 2;
-  const offsetY = centreY - (bh * scale) / 2;
-  const pts: Pt[] = line.map(([lng, lat]) => [
-    offsetX + (lng - minLng) * kx * scale,
-    offsetY + (maxLat - lat) * scale,
-  ]);
-  return simplify(pts, 0.6);
+  try {
+    return (
+      document.fonts.check(`900 20px ${tokens.fontDisplay}`, '41') &&
+      document.fonts.check(`800 20px ${tokens.fontDisplay}`, 'min') &&
+      document.fonts.check(`600 20px ${tokens.fontBody}`, '2.9 km')
+    );
+  } catch {
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -292,9 +201,12 @@ interface Scene {
   ctx: Ctx;
   t: CardTokens;
   text: CardText;
-  photoStyle: boolean;
+  /** Drawn over a photo (the photo style or the sticker): translucent tiles and shadowed text. */
+  overlay: boolean;
+  /** The sticker lands on any photo, so it gets the strongest shadow. */
+  sticker: boolean;
+  trimM: number;
   width: number;
-  height: number;
 }
 
 type Align = 'left' | 'center' | 'right';
@@ -318,13 +230,18 @@ function drawText(
   ctx.fillStyle = s.t.ink;
   ctx.globalAlpha = o.alpha ?? 1;
   setLetterSpacing(ctx, o.track ?? 0);
-  if (s.photoStyle) {
-    // A soft shadow keeps white text legible over any part of a photo.
-    ctx.shadowColor = withAlpha(s.t.scrim, 0.7);
-    ctx.shadowBlur = Math.max(10, o.size * 0.16);
-    ctx.shadowOffsetY = 2;
+  const passes = s.sticker ? 2 : 1;
+  for (let i = 0; i < passes; i++) {
+    if (s.overlay) {
+      // A soft shadow keeps white text legible over any part of a photo.
+      ctx.shadowColor = withAlpha(s.t.scrim, s.sticker ? 0.9 : 0.7);
+      ctx.shadowBlur = s.sticker
+        ? Math.min(20, Math.max(10, o.size * 0.12))
+        : Math.max(10, o.size * 0.16);
+      ctx.shadowOffsetY = 2;
+    }
+    ctx.fillText(value, x, y);
   }
-  ctx.fillText(value, x, y);
   ctx.shadowColor = withAlpha(s.t.scrim, 0);
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
@@ -360,17 +277,29 @@ function roundedRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r
 }
 
 const MARGIN = 90;
+const STICKER_MARGIN = 60;
+/** The stats line: Figtree 600, never below this on the layouts that use it at full width. */
+const STATS_LINE_SIZE = 56;
 
-/** "offlead" wordmark and, on cards, the date. */
-function drawHeader(s: Scene, baseline: number, withDate: boolean) {
-  drawText(s, s.text.wordmark, MARGIN, baseline, { font: 'display', size: 64, weight: 900 });
-  if (withDate) {
-    drawText(s, s.text.date, s.width - MARGIN, baseline, {
+/** "offlead" wordmark and, on cards, the walk date in solid white. */
+function drawHeader(
+  s: Scene,
+  baseline: number,
+  margin: number,
+  wordmarkSize: number,
+  date: boolean,
+) {
+  drawText(s, s.text.wordmark, margin, baseline, {
+    font: 'display',
+    size: wordmarkSize,
+    weight: 900,
+  });
+  if (date) {
+    drawText(s, s.text.date, s.width - margin, baseline, {
       font: 'body',
       size: 40,
       weight: 600,
       align: 'right',
-      alpha: 0.85,
     });
   }
 }
@@ -438,8 +367,8 @@ function drawStatsLine(
   const items = [s.text.distance, s.text.steps, s.text.green].map((st) => `${st.value} ${st.unit}`);
   const widthAt = (px: number) => {
     const text = items.reduce((sum, item) => sum + measure(s, item, 'body', 600, px), 0);
-    const gap = px * 0.6;
-    return { text, gap, total: text + 2 * (2 * gap + px * 0.14) };
+    const gap = px * 0.5;
+    return { gap, total: text + 2 * (2 * gap + px * 0.14) };
   };
   let px = size;
   let w = widthAt(px);
@@ -454,7 +383,7 @@ function drawStatsLine(
     if (i < items.length - 1) {
       const r = px * 0.07;
       s.ctx.fillStyle = s.t.ink;
-      s.ctx.globalAlpha = 0.7;
+      s.ctx.globalAlpha = 0.8;
       s.ctx.beginPath();
       s.ctx.arc(cursor + w.gap + r, baseline - px * 0.3, r, 0, Math.PI * 2);
       s.ctx.fill();
@@ -464,39 +393,38 @@ function drawStatsLine(
   });
 }
 
-/** The route: white line on a primary-lip casing, round caps and joins, and a start dot. */
+/**
+ * The route: white line on a primary-lip casing, round caps and joins. The
+ * first and last stretch are trimmed (privacy) and there is no start marker.
+ */
 function drawRoute(s: Scene, line: Line, rect: Rect, widthScale = 1) {
   const lineWidth = 18 * widthScale;
   const casing = 11 * widthScale;
-  const pts = fitLine(line, rect, lineWidth / 2 + casing + 4);
+  const pts: Pt[] = routePolyline(line, rect, lineWidth / 2 + casing + 4, s.trimM);
   const first = pts[0];
-  if (!first) return;
+  if (!first || pts.length < 2) return;
   const { ctx } = s;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  if (pts.length > 1) {
-    const path = () => {
-      ctx.beginPath();
-      ctx.moveTo(first[0], first[1]);
-      for (let i = 1; i < pts.length; i++) ctx.lineTo((pts[i] as Pt)[0], (pts[i] as Pt)[1]);
-    };
-    path();
-    ctx.strokeStyle = s.t.lip;
-    ctx.lineWidth = lineWidth + casing * 2;
-    ctx.stroke();
-    path();
-    ctx.strokeStyle = s.t.ink;
-    ctx.lineWidth = lineWidth;
-    ctx.stroke();
-  }
-  // Start marker: DESIGN.md map style, a dot with a casing.
-  const radius = lineWidth * 0.95;
-  ctx.beginPath();
-  ctx.arc(first[0], first[1], radius, 0, Math.PI * 2);
-  ctx.fillStyle = s.t.ink;
-  ctx.fill();
-  ctx.lineWidth = casing * 0.8;
+  const path = () => {
+    ctx.beginPath();
+    ctx.moveTo(first[0], first[1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo((pts[i] as Pt)[0], (pts[i] as Pt)[1]);
+  };
+  path();
   ctx.strokeStyle = s.t.lip;
+  ctx.lineWidth = lineWidth + casing * 2;
+  if (s.sticker) {
+    // A glow so the route reads on any photo.
+    ctx.shadowColor = withAlpha(s.t.scrim, 0.7);
+    ctx.shadowBlur = 18;
+  }
+  ctx.stroke();
+  ctx.shadowColor = withAlpha(s.t.scrim, 0);
+  ctx.shadowBlur = 0;
+  path();
+  ctx.strokeStyle = s.t.ink;
+  ctx.lineWidth = lineWidth;
   ctx.stroke();
 }
 
@@ -505,7 +433,7 @@ function drawTeemoSlot(s: Scene, rect: Rect) {
   const { ctx } = s;
   const radius = Math.min(rect.w, rect.h) * 0.2;
   roundedRectPath(ctx, rect.x, rect.y, rect.w, rect.h, radius);
-  ctx.fillStyle = s.photoStyle ? withAlpha(s.t.scrim, 0.55) : s.t.lip;
+  ctx.fillStyle = s.overlay ? withAlpha(s.t.scrim, s.sticker ? 0.7 : 0.55) : s.t.lip;
   ctx.fill();
   ctx.setLineDash([16, 14]);
   ctx.lineWidth = 4;
@@ -522,67 +450,96 @@ function drawTeemoSlot(s: Scene, rect: Rect) {
 }
 
 // ---------------------------------------------------------------------------
-// Layouts (1080x1920). Instagram covers about the top 250px and the bottom
-// 340px with its own UI, so the content sits between them.
+// Layouts. Each is drawn in its own coordinates (y = 0 at the top of the
+// block) and `height` is the block's height, so it can be centred in the
+// safe area. Teemo's small slot sits bottom-right on Route and Stats alike.
 // ---------------------------------------------------------------------------
 
-function layoutRoute(s: Scene, line: Line) {
-  drawHeader(s, 300, true);
-  drawRoute(s, line, { x: MARGIN, y: 380, w: 900, h: 800 });
-  drawTime(s, MARGIN, 1420, 200, 610, 'left');
-  drawTeemoSlot(s, { x: 790, y: 1250, w: 200, h: 200 });
-  drawStatsLine(s, MARGIN, 1540, 48, 900, 'left');
+interface LayoutDef {
+  height: number;
+  draw: (s: Scene, line: Line) => void;
 }
 
-function layoutStats(s: Scene, line: Line) {
-  drawHeader(s, 300, true);
-  // Route and Teemo up top; the heavy text sits low, where a photo's bottom gradient helps it.
-  drawRoute(s, line, { x: MARGIN, y: 380, w: 620, h: 420 }, 0.8);
-  drawTeemoSlot(s, { x: 790, y: 480, w: 200, h: 200 });
-  drawTime(s, s.width / 2, 1130, 340, 900, 'center');
-  const columns: Array<[StatText, number]> = [
-    [s.text.distance, 240],
-    [s.text.steps, 540],
-    [s.text.green, 840],
-  ];
-  for (const [stat, cx] of columns) {
-    let px = 92;
-    const w = measure(s, stat.value, 'display', 900, px);
-    if (w > 280) px = (px * 280) / w;
-    drawText(s, stat.value, cx, 1360, { font: 'display', size: px, weight: 900, align: 'center' });
-    drawText(s, stat.unit, cx, 1426, {
-      font: 'body',
-      size: 44,
-      weight: 600,
-      align: 'center',
-      alpha: 0.9,
-    });
+const SMALL_SLOT = 200;
+const slotAt = (y: number): Rect => ({
+  x: CARD_WIDTH - MARGIN - SMALL_SLOT,
+  y,
+  w: SMALL_SLOT,
+  h: SMALL_SLOT,
+});
+
+const layoutRoute: LayoutDef = {
+  height: 1330,
+  draw(s, line) {
+    drawHeader(s, 56, MARGIN, 64, true);
+    drawRoute(s, line, { x: MARGIN, y: 130, w: 900, h: 820 });
+    drawTime(s, MARGIN, 1200, 200, 610, 'left');
+    drawTeemoSlot(s, slotAt(1020));
+    drawStatsLine(s, MARGIN, 1310, STATS_LINE_SIZE, 900, 'left');
+  },
+};
+
+const layoutStats: LayoutDef = {
+  height: 1215,
+  draw(s, line) {
+    drawHeader(s, 56, MARGIN, 64, true);
+    drawRoute(s, line, { x: MARGIN, y: 130, w: 900, h: 400 }, 0.85);
+    drawTime(s, MARGIN, 900, 340, 640, 'left');
+    drawTeemoSlot(s, slotAt(740));
+    const columns: Array<[StatText, number]> = [
+      [s.text.distance, 240],
+      [s.text.steps, 540],
+      [s.text.green, 840],
+    ];
+    for (const [stat, cx] of columns) {
+      let px = 100;
+      const w = measure(s, stat.value, 'display', 900, px);
+      if (w > 280) px = (px * 280) / w;
+      drawText(s, stat.value, cx, 1130, {
+        font: 'display',
+        size: px,
+        weight: 900,
+        align: 'center',
+      });
+      drawText(s, stat.unit, cx, 1200, { font: 'body', size: 52, weight: 600, align: 'center' });
+    }
+  },
+};
+
+const layoutTeemo: LayoutDef = {
+  height: 1155,
+  draw(s, line) {
+    drawHeader(s, 56, MARGIN, 64, true);
+    drawTeemoSlot(s, { x: MARGIN, y: 130, w: 540, h: 640 });
+    // The route sits in a round badge beside the tile, clear of it.
+    const { ctx } = s;
+    const centre = { x: 820, y: 450 };
+    ctx.beginPath();
+    ctx.arc(centre.x, centre.y, 170, 0, Math.PI * 2);
+    ctx.fillStyle = s.overlay ? withAlpha(s.t.scrim, 0.9) : s.t.lip;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = s.t.outline;
+    ctx.stroke();
+    drawRoute(s, line, { x: centre.x - 120, y: centre.y - 120, w: 240, h: 240 }, 0.5);
+    drawTime(s, s.width / 2, 1030, 200, 900, 'center');
+    drawStatsLine(s, s.width / 2, 1140, STATS_LINE_SIZE, 900, 'center');
+  },
+};
+
+const layouts: Record<CardLayout, LayoutDef> = {
+  route: layoutRoute,
+  stats: layoutStats,
+  teemo: layoutTeemo,
+};
+
+/** Where the block starts. Graphic cards and the stats-hero centre in the safe area. */
+function blockTop(layout: CardLayout, style: CardStyle, height: number): number {
+  if (style === 'graphic' || layout === 'stats') {
+    return SAFE_TOP + (SAFE_BOTTOM - SAFE_TOP - height) / 2;
   }
-}
-
-function layoutTeemo(s: Scene, line: Line) {
-  drawHeader(s, 300, true);
-  drawTeemoSlot(s, { x: 150, y: 390, w: 660, h: 660 });
-  // The route sits in a round badge over the slot's lower-right corner.
-  const { ctx } = s;
-  ctx.beginPath();
-  ctx.arc(810, 1010, 190, 0, Math.PI * 2);
-  ctx.fillStyle = s.photoStyle ? withAlpha(s.t.scrim, 0.9) : s.t.lip;
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = s.t.outline;
-  ctx.stroke();
-  drawRoute(s, line, { x: 810 - 145, y: 1010 - 145, w: 290, h: 290 }, 0.55);
-  drawTime(s, s.width / 2, 1380, 200, 900, 'center');
-  drawStatsLine(s, s.width / 2, 1470, 48, 900, 'center');
-}
-
-function layoutSticker(s: Scene, line: Line) {
-  drawHeader(s, 150, false);
-  drawRoute(s, line, { x: MARGIN, y: 200, w: 900, h: 560 });
-  drawTime(s, MARGIN, 990, 200, 610, 'left');
-  drawTeemoSlot(s, { x: 790, y: 820, w: 200, h: 200 });
-  drawStatsLine(s, MARGIN, 1110, 48, 900, 'left');
+  // Photo cards keep the wordmark near the top and the text low, on the gradient.
+  return 264;
 }
 
 // ---------------------------------------------------------------------------
@@ -605,9 +562,8 @@ function sourceSize(img: CanvasImageSource): { w: number; h: number } {
   };
 }
 
-/** The photo, cropped to fill the whole card (object-fit: cover). */
-function drawPhoto(s: Scene, photo: CardPhoto) {
-  const { ctx, width, height } = s;
+/** The photo, cropped to fill the whole card (object-fit: cover), with the scrims. */
+function drawPhoto(ctx: Ctx, t: CardTokens, photo: CardPhoto, width: number, height: number) {
   const { w, h } = sourceSize(photo);
   const scale = Math.max(width / w, height / h);
   const sw = width / scale;
@@ -617,16 +573,17 @@ function drawPhoto(s: Scene, photo: CardPhoto) {
   ctx.drawImage(photo, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, width, height);
   // DESIGN.md section 8 bottom gradient: rgba(12,20,16,0) -> rgba(12,20,16,.7).
   const bottom = ctx.createLinearGradient(0, height * 0.3, 0, height);
-  bottom.addColorStop(0, withAlpha(s.t.scrim, 0));
-  bottom.addColorStop(1, withAlpha(s.t.scrim, 0.7));
+  bottom.addColorStop(0, withAlpha(t.scrim, 0));
+  bottom.addColorStop(1, withAlpha(t.scrim, 0.7));
   ctx.fillStyle = bottom;
   ctx.fillRect(0, height * 0.3, width, height * 0.7);
-  // A softer scrim at the top keeps the wordmark and date legible on bright skies.
-  const top = ctx.createLinearGradient(0, 0, 0, 440);
-  top.addColorStop(0, withAlpha(s.t.scrim, 0.3));
-  top.addColorStop(1, withAlpha(s.t.scrim, 0));
+  // A stronger top scrim keeps the wordmark and date legible on a bright sky.
+  const top = ctx.createLinearGradient(0, 0, 0, 450);
+  top.addColorStop(0, withAlpha(t.scrimTop, t.scrimTopAlpha));
+  top.addColorStop(0.6, withAlpha(t.scrimTop, t.scrimTopAlpha * 0.7));
+  top.addColorStop(1, withAlpha(t.scrimTop, 0));
   ctx.fillStyle = top;
-  ctx.fillRect(0, 0, width, 440);
+  ctx.fillRect(0, 0, width, 450);
 }
 
 // ---------------------------------------------------------------------------
@@ -650,37 +607,41 @@ function context(canvas: CardCanvas): Ctx {
   return ctx;
 }
 
-/** Renders one 1080x1920 card. Waits for the fonts first. */
+/** Renders one 1080x1920 card. Waits for the fonts first (at most two seconds). */
 export async function renderCard(data: ShareCardData, opts: RenderOptions): Promise<CardCanvas> {
   const tokens = opts.tokens ?? readCardTokens();
   await loadCardFonts(tokens);
   const canvas = makeCanvas(CARD_WIDTH, CARD_HEIGHT, opts.canvas);
   const ctx = context(canvas);
   ctx.clearRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
-  const photoStyle = opts.style === 'photo' && !!opts.photo;
-  const scene: Scene = {
-    ctx,
-    t: tokens,
-    text: cardText(data, opts.units ?? 'km', opts.timeZone),
-    photoStyle,
-    width: CARD_WIDTH,
-    height: CARD_HEIGHT,
-  };
-  if (photoStyle && opts.photo) {
-    drawPhoto(scene, opts.photo);
+  const usePhoto = opts.style === 'photo' && !!opts.photo;
+  if (usePhoto && opts.photo) {
+    drawPhoto(ctx, tokens, opts.photo, CARD_WIDTH, CARD_HEIGHT);
   } else {
     ctx.fillStyle = tokens.bg;
     ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
   }
-  const layouts = { route: layoutRoute, stats: layoutStats, teemo: layoutTeemo };
-  layouts[opts.layout](scene, data.line);
+  const scene: Scene = {
+    ctx,
+    t: tokens,
+    text: cardText(data, opts.units ?? 'km', opts.timeZone),
+    overlay: usePhoto,
+    sticker: false,
+    trimM: opts.privacyTrimMeters ?? DEFAULT_PRIVACY_TRIM_METERS,
+    width: CARD_WIDTH,
+  };
+  const layout = layouts[opts.layout];
+  ctx.save();
+  ctx.translate(0, blockTop(opts.layout, usePhoto ? 'photo' : 'graphic', layout.height));
+  layout.draw(scene, data.line);
+  ctx.restore();
   return canvas;
 }
 
 /**
- * The Instagram sticker: a transparent PNG (rounded pine panel, transparent
- * corners) with the wordmark, route, stats and the small Teemo slot, which
- * people place over any photo in Instagram.
+ * The Instagram sticker: a transparent PNG to place over any photo in
+ * Instagram. White route and stats with a dark casing and shadow, and the
+ * small Teemo slot. No panel, no background, no date.
  */
 export async function renderSticker(
   data: ShareCardData,
@@ -691,18 +652,25 @@ export async function renderSticker(
   const canvas = makeCanvas(STICKER_WIDTH, STICKER_HEIGHT, opts.canvas);
   const ctx = context(canvas);
   ctx.clearRect(0, 0, STICKER_WIDTH, STICKER_HEIGHT);
-  const scene: Scene = {
+  const s: Scene = {
     ctx,
     t: tokens,
     text: cardText(data, opts.units ?? 'km', opts.timeZone),
-    photoStyle: false,
+    overlay: true,
+    sticker: true,
+    trimM: opts.privacyTrimMeters ?? DEFAULT_PRIVACY_TRIM_METERS,
     width: STICKER_WIDTH,
-    height: STICKER_HEIGHT,
   };
-  roundedRectPath(ctx, 0, 0, STICKER_WIDTH, STICKER_HEIGHT, 110);
-  ctx.fillStyle = tokens.bg;
-  ctx.fill();
-  layoutSticker(scene, data.line);
+  drawHeader(s, 84, STICKER_MARGIN, 48, false);
+  drawRoute(s, data.line, { x: STICKER_MARGIN, y: 130, w: 960, h: 440 });
+  drawTime(s, STICKER_MARGIN, 800, 200, 700, 'left');
+  drawTeemoSlot(s, {
+    x: STICKER_WIDTH - STICKER_MARGIN - SMALL_SLOT,
+    y: 640,
+    w: SMALL_SLOT,
+    h: SMALL_SLOT,
+  });
+  drawStatsLine(s, STICKER_MARGIN, 920, STATS_LINE_SIZE, 960, 'left');
   return canvas;
 }
 

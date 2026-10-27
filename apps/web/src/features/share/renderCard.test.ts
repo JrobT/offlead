@@ -12,9 +12,14 @@ import {
   formatDate,
   formatDistance,
   formatTimeParts,
+  lineLengthM,
+  loadCardFonts,
+  localDateStamp,
   renderCard,
   renderSticker,
+  routePolyline,
   simplify,
+  trimLine,
   type CardCanvas,
   type CardTokens,
   type Pt,
@@ -27,11 +32,13 @@ const tokens: CardTokens = {
   ink: '#ffffff',
   scrim: '#0c1410',
   outline: '#cbd7cf',
+  scrimTop: '#0c1410',
+  scrimTopAlpha: 0.65,
   fontDisplay: "'Nunito Variable', sans-serif",
   fontBody: "'Figtree Variable', sans-serif",
 };
 
-type Call = { name: string; args: unknown[] };
+type Call = { name: string; args: unknown[]; font?: string };
 
 /** A canvas whose 2D context records every call; text is measured at half its size per character. */
 function recordingCanvas() {
@@ -53,7 +60,7 @@ function recordingCanvas() {
       }
       if (name in target) return target[name];
       return (...args: unknown[]) => {
-        calls.push({ name, args });
+        calls.push({ name, args, font: String(target.font) });
       };
     },
     set(target, name: string, value) {
@@ -187,7 +194,167 @@ describe('fitLine (the route is an abstract line fitted to its own box)', () => 
   });
 });
 
+describe('privacy trim (the first and last 200 m of the route are never drawn)', () => {
+  const total = lineLengthM(londonWalk.line);
+
+  it('the test walk is long enough to trim (about 3 km)', () => {
+    expect(total).toBeGreaterThan(2000);
+  });
+
+  it('cuts 200 m off each end', () => {
+    const trimmed = trimLine(londonWalk.line, 200);
+    expect(lineLengthM(trimmed)).toBeGreaterThan(total - 401);
+    expect(lineLengthM(trimmed)).toBeLessThan(total - 399);
+    expect(trimmed[0]).not.toEqual(londonWalk.line[0]);
+    expect(trimmed.at(-1)).not.toEqual(londonWalk.line.at(-1));
+    // Exactly 200 m from the start, measured along the original line.
+    const first = trimmed[0] as [number, number];
+    const before = londonWalk.line.filter((_, i, all) => lineLengthM(all.slice(0, i + 1)) < 200);
+    expect(lineLengthM([...before, first])).toBeGreaterThan(199.9);
+    expect(lineLengthM([...before, first])).toBeLessThan(200.1);
+  });
+
+  it('keeps no point within 200 m (along the walk) of either end', () => {
+    const trimmed = trimLine(londonWalk.line, 200);
+    const original = londonWalk.line;
+    // Every kept original vertex is more than 200 m from both ends along the path.
+    for (const point of trimmed.slice(1, -1)) {
+      const at = original.findIndex((p) => p[0] === point[0] && p[1] === point[1]);
+      expect(at).toBeGreaterThan(0);
+      expect(lineLengthM(original.slice(0, at + 1))).toBeGreaterThan(200);
+      expect(lineLengthM(original.slice(at))).toBeGreaterThan(200);
+    }
+  });
+
+  it('is off when asked (0 m) and leaves a straight stub alone', () => {
+    expect(trimLine(londonWalk.line, 0)).toBe(londonWalk.line);
+    expect(trimLine([], 200)).toEqual([]);
+    expect(trimLine([[0, 51]], 200)).toEqual([[0, 51]]);
+  });
+
+  it('trims a short walk by a quarter at each end, so its middle half remains', () => {
+    // About 400 m due north.
+    const short: ShareCardData['line'] = Array.from({ length: 41 }, (_, i) => [
+      0,
+      51 + i * 0.0000905,
+    ]);
+    const trimmed = trimLine(short, 200);
+    expect(lineLengthM(trimmed)).toBeGreaterThan(lineLengthM(short) * 0.49);
+    expect(lineLengthM(trimmed)).toBeLessThan(lineLengthM(short) * 0.51);
+  });
+
+  it('fits the trimmed line, so the drawn polyline starts and ends away from the real ends', () => {
+    const rect = { x: 0, y: 0, w: 800, h: 600 };
+    const fitted = routePolyline(londonWalk.line, rect, 20, 200);
+    const untrimmed = routePolyline(londonWalk.line, rect, 20, 0);
+    expect(fitted[0]).not.toEqual(untrimmed[0]);
+    expect(fitted.at(-1)).not.toEqual(untrimmed.at(-1));
+  });
+});
+
 describe('what a card draws', () => {
+  it('draws the trimmed route and no start marker', async () => {
+    const { canvas, calls } = recordingCanvas();
+    await renderCard(londonWalk, { layout: 'route', style: 'graphic', canvas, tokens });
+    // The only arcs are the two dots between the stats, never a start dot.
+    expect(calls.filter((c) => c.name === 'arc')).toHaveLength(2);
+    const drawnPath = calls
+      .filter((c) => c.name === 'moveTo' || c.name === 'lineTo')
+      .map((c) => c.args as number[]);
+    // The first polyline starts at the trimmed route's first point, not the real start.
+    const rect = { x: 90, y: 130, w: 900, h: 820 };
+    const inset = 18 / 2 + 11 + 4;
+    const expected = routePolyline(londonWalk.line, rect, inset, 200);
+    const asDrawn = drawnPath.filter((p, i) => i > 0 && i <= expected.length);
+    const first = drawnPath[0] as number[];
+    expect(first[0]).toBeCloseTo((expected[0] as Pt)[0], 3);
+    expect(first[1]).toBeCloseTo((expected[0] as Pt)[1], 3);
+    expect(asDrawn.length).toBeGreaterThan(10);
+    // With no trim the line starts somewhere else.
+    const whole = recordingCanvas();
+    await renderCard(londonWalk, {
+      layout: 'route',
+      style: 'graphic',
+      canvas: whole.canvas,
+      tokens,
+      privacyTrimMeters: 0,
+    });
+    const wholeFirst = whole.calls
+      .filter((c) => c.name === 'moveTo' || c.name === 'lineTo')
+      .map((c) => c.args as number[])[0] as number[];
+    expect(wholeFirst).not.toEqual(first);
+  });
+
+  it('trims the sticker route too', async () => {
+    const trimmed = recordingCanvas();
+    await renderSticker(londonWalk, { canvas: trimmed.canvas, tokens });
+    const whole = recordingCanvas();
+    await renderSticker(londonWalk, { canvas: whole.canvas, tokens, privacyTrimMeters: 0 });
+    const firstOf = (r: ReturnType<typeof recordingCanvas>) =>
+      r.calls.filter((c) => c.name === 'moveTo').map((c) => c.args as number[])[0];
+    expect(firstOf(trimmed)).not.toEqual(firstOf(whole));
+    expect(trimmed.calls.filter((c) => c.name === 'arc')).toHaveLength(2);
+  });
+
+  it('draws the stats line at 56 px or more, the date solid white at 40 px / 600', async () => {
+    for (const layout of ['route', 'teemo'] as const) {
+      const { canvas, calls } = recordingCanvas();
+      await renderCard(londonWalk, { layout, style: 'photo', photo: fakePhoto, canvas, tokens });
+      const stats = calls.find((c) => c.name === 'fillText' && String(c.args[0]).includes('km'));
+      expect(Number(/(\d+(?:\.\d+)?)px/.exec(stats?.font ?? '')?.[1])).toBeGreaterThanOrEqual(56);
+      const date = calls.find((c) => c.name === 'fillText' && c.args[0] === '27 Oct 2026');
+      expect(date?.font).toMatch(/^600 40px/);
+    }
+  });
+
+  it('puts the small Teemo slot bottom-right on Route and Stats alike (Teemo-hero differs)', async () => {
+    const slotRect = async (layout: 'route' | 'stats' | 'teemo') => {
+      const { canvas, calls } = recordingCanvas();
+      await renderCard(londonWalk, { layout, style: 'photo', photo: fakePhoto, canvas, tokens });
+      // The slot is the first rounded rectangle: moveTo(x + r, y) then arcTo(x + w, y, ...).
+      const arc = calls.find((c) => c.name === 'arcTo');
+      return arc?.args as number[];
+    };
+    const route = await slotRect('route');
+    const stats = await slotRect('stats');
+    const teemo = await slotRect('teemo');
+    // Right edge x = 990 on both small layouts.
+    expect(route[0]).toBe(990);
+    expect(stats[0]).toBe(990);
+    expect(teemo[0]).not.toBe(990);
+  });
+
+  it('centres the graphic cards and the stats-hero in the safe area (250 to 1620)', async () => {
+    const wordmarkY = async (layout: 'route' | 'stats' | 'teemo', style: 'graphic' | 'photo') => {
+      const { canvas, calls } = recordingCanvas();
+      await renderCard(londonWalk, { layout, style, photo: fakePhoto, canvas, tokens });
+      const translate = calls.find((c) => c.name === 'translate');
+      return (translate?.args as number[])[1] as number;
+    };
+    // Block heights: route 1330, stats 1215, teemo 1155; safe height 1370.
+    expect(await wordmarkY('route', 'graphic')).toBeCloseTo(250 + (1370 - 1330) / 2);
+    expect(await wordmarkY('teemo', 'graphic')).toBeCloseTo(250 + (1370 - 1155) / 2);
+    expect(await wordmarkY('stats', 'graphic')).toBeCloseTo(250 + (1370 - 1215) / 2);
+    expect(await wordmarkY('stats', 'photo')).toBeCloseTo(250 + (1370 - 1215) / 2);
+    // Photo route and Teemo layouts stay near the top, text low on the gradient.
+    expect(await wordmarkY('route', 'photo')).toBe(264);
+  });
+
+  it('the photo cards get a top scrim from the tokens', async () => {
+    const { canvas, calls } = recordingCanvas();
+    await renderCard(londonWalk, {
+      layout: 'route',
+      style: 'photo',
+      photo: fakePhoto,
+      canvas,
+      tokens,
+    });
+    const top = calls
+      .filter((c) => c.name === 'createLinearGradient')
+      .find((c) => c.args[3] === 450);
+    expect(top).toBeTruthy();
+  });
+
   const combos = CARD_STYLES.flatMap((style) => CARD_LAYOUTS.map((layout) => ({ layout, style })));
 
   it.each(combos)(
@@ -248,7 +415,7 @@ describe('what a card draws', () => {
     expect(calls.some((c) => c.name === 'drawImage')).toBe(false);
   });
 
-  it('renders at 1080 x 1920, the sticker at 1080 x 1240', async () => {
+  it('renders at 1080 x 1920, the sticker at 1080 x 960', async () => {
     const card = recordingCanvas();
     await renderCard(londonWalk, {
       layout: 'stats',
@@ -259,7 +426,7 @@ describe('what a card draws', () => {
     expect([card.canvas.width, card.canvas.height]).toEqual([1080, 1920]);
     const sticker = recordingCanvas();
     await renderSticker(londonWalk, { canvas: sticker.canvas, tokens });
-    expect([sticker.canvas.width, sticker.canvas.height]).toEqual([1080, 1240]);
+    expect([sticker.canvas.width, sticker.canvas.height]).toEqual([1080, 960]);
   });
 
   it('the sticker has no photo and no date, only the wordmark, stats and Teemo slot', async () => {
@@ -315,6 +482,63 @@ describe('what a card draws', () => {
     } finally {
       Reflect.deleteProperty(document, 'fonts');
     }
+  });
+});
+
+describe('font loading', () => {
+  const withFonts = async (fonts: unknown, run: () => Promise<void>) => {
+    Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+    try {
+      await run();
+    } finally {
+      Reflect.deleteProperty(document, 'fonts');
+    }
+  };
+
+  it('gives up after the timeout and draws in the fallback fonts', async () => {
+    const never = new Promise<never>(() => undefined);
+    const fonts = { load: () => never, ready: never, check: () => false };
+    await withFonts(fonts, async () => {
+      const started = Date.now();
+      expect(await loadCardFonts(tokens, 30)).toBe(false);
+      expect(Date.now() - started).toBeLessThan(1000);
+      // The card still draws.
+      const { canvas, texts } = recordingCanvas();
+      await renderCard(londonWalk, {
+        layout: 'route',
+        style: 'graphic',
+        canvas,
+        tokens: { ...tokens },
+      });
+      expect(texts()).toContain('offlead');
+    });
+  });
+
+  it('survives a font load that throws', async () => {
+    const fonts = {
+      load: () => Promise.reject(new Error('network')),
+      ready: Promise.resolve(),
+      check: () => {
+        throw new Error('bad font string');
+      },
+    };
+    await withFonts(fonts, async () => {
+      expect(await loadCardFonts(tokens, 30)).toBe(false);
+    });
+  });
+
+  it('reports true once the three faces are available', async () => {
+    const fonts = { load: async () => [], ready: Promise.resolve(), check: () => true };
+    await withFonts(fonts, async () => {
+      expect(await loadCardFonts(tokens)).toBe(true);
+    });
+  });
+});
+
+describe('file names', () => {
+  it('uses the local date of the walk', () => {
+    expect(localDateStamp(Date.UTC(2026, 9, 27, 23, 30), 'Europe/London')).toBe('2026-10-27');
+    expect(localDateStamp(Date.UTC(2026, 9, 27, 23, 30), 'Asia/Tokyo')).toBe('2026-10-28');
   });
 });
 

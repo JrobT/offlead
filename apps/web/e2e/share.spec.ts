@@ -2,7 +2,6 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { evidence } from './evidence';
 
 const photoPath = path.resolve(
   import.meta.dirname,
@@ -12,15 +11,25 @@ const photoPath = path.resolve(
 const composer = (page: Page) => page.getByRole('region', { name: 'Share your walk', exact: true });
 const refusedComposer = (page: Page) =>
   page.getByRole('region', { name: 'Share your walk, photos refused' });
-const preview = (page: Page) => composer(page).getByRole('slider', { name: 'Card layouts' });
+const preview = (page: Page) => composer(page).getByRole('slider', { name: 'Card preview' });
 
-async function closeUp(target: Locator, testInfo: TestInfo, name: string) {
+/**
+ * Evidence screenshots, as JPEG (q80) to keep the repo small. The reduced-motion
+ * project looks the same as mobile-light, so it adds no files.
+ */
+async function shot(target: Locator | Page, testInfo: TestInfo, name: string) {
   const task = process.env.EVIDENCE_TASK;
-  if (!task) return;
+  if (!task || testInfo.project.name === 'mobile-reduced-motion') return;
   const dir = path.resolve(import.meta.dirname, '../../../docs/evidence', task);
   await mkdir(dir, { recursive: true });
-  await target.page().waitForTimeout(300); // let chip and toggle transitions finish
-  await target.screenshot({ path: path.join(dir, `${name}--${testInfo.project.name}.png`) });
+  const page = 'page' in target ? target.page() : target;
+  await page.waitForTimeout(300); // let chip and toggle transitions finish
+  await target.screenshot({
+    path: path.join(dir, `${name}--${testInfo.project.name}.jpg`),
+    type: 'jpeg',
+    quality: 80,
+    ...('goto' in target ? { fullPage: true } : {}),
+  });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -28,7 +37,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Share cards', level: 1 })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect(preview(page)).toHaveAttribute('data-drawing', 'false');
-  await page.waitForSelector('canvas[data-rendered="true"][data-testid="output-sticker"]');
+  await page.waitForSelector('canvas[data-rendered="true"][data-testid="output-sticker-dark"]');
 });
 
 test('the share dev page has no axe violations', async ({ page }, testInfo) => {
@@ -36,7 +45,7 @@ test('the share dev page has no axe violations', async ({ page }, testInfo) => {
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
-  await evidence(page, testInfo, 'share-dev');
+  await shot(page, testInfo, 'share-dev');
 });
 
 test('arrow keys and swipes move between the three layouts', async ({ page }, testInfo) => {
@@ -53,7 +62,7 @@ test('arrow keys and swipes move between the three layouts', async ({ page }, te
   await page.keyboard.press('ArrowLeft');
   await expect(slider).toHaveAttribute('data-layout', 'stats');
   await expect(slider).toHaveAttribute('data-drawing', 'false');
-  await closeUp(composer(page), testInfo, 'composer-stats');
+  await shot(composer(page), testInfo, 'composer-stats');
 
   // Swipe left to go forward, right to go back.
   const box = await slider.boundingBox();
@@ -106,7 +115,7 @@ test("the photo style takes the user's photo from the picker", async ({ page }, 
       ...(el.getContext('2d')?.getImageData(4, 4, 1, 1).data ?? []),
     ]);
   expect(px.slice(0, 3)).not.toEqual([0x14, 0x53, 0x2d]);
-  await closeUp(c, testInfo, 'composer-photo');
+  await shot(c, testInfo, 'composer-photo');
 });
 
 test('a file that is not a picture is reported, and the graphic card still works', async ({
@@ -133,7 +142,7 @@ test('when photo access is refused only the graphic style is offered', async ({
   await expect(c.getByRole('radio', { name: 'Graphic' })).toHaveCount(0);
   await expect(c.getByTestId('photo-input')).toHaveCount(0);
   await expect(c.getByRole('button', { name: /photo/i })).toHaveCount(0);
-  const slider = c.getByRole('slider', { name: 'Card layouts' });
+  const slider = c.getByRole('slider', { name: 'Card preview' });
   await expect(slider).toHaveAttribute('data-style', 'graphic');
   await expect(slider).toHaveAttribute('data-layout', 'teemo');
   // Layouts and saving still work.
@@ -141,7 +150,7 @@ test('when photo access is refused only the graphic style is offered', async ({
   await page.keyboard.press('ArrowLeft');
   await expect(slider).toHaveAttribute('data-layout', 'stats');
   await expect(slider).toHaveAttribute('data-style', 'graphic');
-  await closeUp(c, testInfo, 'composer-photo-refused');
+  await shot(c, testInfo, 'composer-photo-refused');
 });
 
 test('Save image downloads a 1080 x 1920 PNG named for the walk date', async ({ page }) => {
@@ -156,6 +165,43 @@ test('Save image downloads a 1080 x 1920 PNG named for the walk date', async ({ 
   expect(bytes.readUInt32BE(16)).toBe(1080);
   expect(bytes.readUInt32BE(20)).toBe(1920);
   await expect(c.getByText('Image saved.')).toBeVisible();
+});
+
+test('the preview is described for screen readers and named apart from the chips', async ({
+  page,
+}) => {
+  const c = composer(page);
+  const slider = preview(page);
+  const describedBy = await slider.getAttribute('aria-describedby');
+  expect(describedBy).toBeTruthy();
+  await expect(page.locator(`[id="${describedBy}"]`).first()).toHaveText(
+    'Your route share card: 41 min, 2.9 km, 4,512 steps, 62% green.',
+  );
+  await expect(c.getByRole('radiogroup', { name: 'Card layouts' })).toBeVisible();
+  await expect(c.getByRole('slider', { name: 'Card preview' })).toBeVisible();
+});
+
+test('Save image waits for a photo when the photo style is chosen', async ({ page }) => {
+  const c = composer(page);
+  const save = c.getByRole('button', { name: 'Save image' });
+  await expect(save).toBeEnabled();
+  await c.locator('label', { hasText: /^Photo$/ }).click();
+  await expect(save).toBeDisabled();
+  await c.getByTestId('photo-input').setInputFiles(photoPath);
+  await expect(save).toBeEnabled();
+});
+
+test('closing the picker without a photo turns the composer to the graphic-only path', async ({
+  page,
+}) => {
+  const c = composer(page);
+  await c.locator('label', { hasText: /^Photo$/ }).click();
+  // What the browser fires when the file dialog is closed with nothing chosen.
+  await c.getByTestId('photo-input').dispatchEvent('cancel');
+  await expect(c.getByText('No photo access. The graphic card works without one.')).toBeVisible();
+  await expect(c.getByRole('radio', { name: 'Photo' })).toHaveCount(0);
+  await expect(preview(page)).toHaveAttribute('data-style', 'graphic');
+  await expect(c.getByRole('button', { name: 'Save image' })).toBeEnabled();
 });
 
 test('the page does not scroll sideways', async ({ page }) => {

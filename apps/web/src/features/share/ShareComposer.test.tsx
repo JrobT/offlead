@@ -4,14 +4,18 @@ import { londonWalk } from './fixtures/londonWalk';
 
 // The renderer is a lazy chunk and needs a real canvas; the composer is tested
 // against a stand-in that records how it is called.
-const renderCard = vi.fn<(data: unknown, opts: unknown) => Promise<unknown>>(async () => ({}));
-const canvasToBlob = vi.fn(async () => new Blob(['png'], { type: 'image/png' }));
+const { renderCard, canvasToBlob } = vi.hoisted(() => ({
+  renderCard: vi.fn<(data: unknown, opts: unknown) => Promise<unknown>>(async () => ({})),
+  canvasToBlob: vi.fn<(canvas: unknown) => Promise<Blob>>(
+    async () => new Blob(['png'], { type: 'image/png' }),
+  ),
+}));
 vi.mock('./renderCard', () => ({ renderCard, canvasToBlob }));
 
 const { ShareComposer } = await import('./ShareComposer');
 
 const lastOptions = () => renderCard.mock.calls.at(-1)?.[1] as Record<string, unknown>;
-const slider = () => screen.getByRole('slider', { name: 'Card layouts' });
+const slider = () => screen.getByRole('slider', { name: 'Card preview' });
 const photoFile = () => new File(['x'], 'walk.jpg', { type: 'image/jpeg' });
 
 beforeEach(() => {
@@ -95,7 +99,8 @@ describe('ShareComposer', () => {
 
   it('draws the chosen photo full-bleed in the photo style', async () => {
     const bitmap = { width: 1600, height: 1200, close: vi.fn() };
-    globalThis.createImageBitmap = vi.fn(async () => bitmap) as unknown as typeof createImageBitmap;
+    const decode = vi.fn(async () => bitmap);
+    globalThis.createImageBitmap = decode as unknown as typeof createImageBitmap;
     render(<ShareComposer data={londonWalk} />);
     await settled();
     fireEvent.click(screen.getByRole('radio', { name: 'Photo' }));
@@ -103,6 +108,12 @@ describe('ShareComposer', () => {
       fireEvent.change(screen.getByTestId('photo-input'), { target: { files: [photoFile()] } });
     });
     await waitFor(() => expect(lastOptions()).toMatchObject({ style: 'photo', photo: bitmap }));
+    // Decoded at card height, upright, aspect ratio kept (no resizeWidth).
+    expect(decode).toHaveBeenCalledWith(expect.any(File), {
+      imageOrientation: 'from-image',
+      resizeHeight: 1920,
+      resizeQuality: 'high',
+    });
     expect(screen.getByRole('button', { name: 'Change photo' })).toBeTruthy();
   });
 
@@ -146,6 +157,83 @@ describe('ShareComposer', () => {
     expect(blob.type).toBe('image/png');
     expect(name).toBe('offlead-walk-2026-10-27.png');
     expect((await screen.findByText('Image saved.')).textContent).toBe('Image saved.');
+  });
+
+  it('names the file with the local date, not the UTC date', async () => {
+    const onSave = vi.fn();
+    // 23:30 UTC on the 27th is already the 28th in Tokyo.
+    const lateWalk = { ...londonWalk, startedAt: Date.UTC(2026, 9, 27, 23, 30) };
+    render(<ShareComposer data={lateWalk} onSave={onSave} timeZone="Asia/Tokyo" />);
+    await settled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save image' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect((onSave.mock.calls[0] as [Blob, string])[1]).toBe('offlead-walk-2026-10-28.png');
+  });
+
+  it('exports the preview canvas as it is, without drawing a second card', async () => {
+    render(<ShareComposer data={londonWalk} onSave={vi.fn()} />);
+    await settled();
+    const draws = renderCard.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Save image' }));
+    await waitFor(() => expect(canvasToBlob).toHaveBeenCalledTimes(1));
+    expect(renderCard.mock.calls.length).toBe(draws);
+    expect(canvasToBlob.mock.calls[0]?.[0]).toBe(
+      screen.getByTestId('share-preview').querySelector('canvas'),
+    );
+  });
+
+  it('does not let Save run while the photo style has no photo', async () => {
+    render(<ShareComposer data={londonWalk} />);
+    await settled();
+    const save = screen.getByRole('button', { name: 'Save image' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: 'Photo' }));
+    await waitFor(() => expect(save.disabled).toBe(true));
+  });
+
+  it('turns to the graphic-only path when the picker is closed with no photo', async () => {
+    const onChange = vi.fn();
+    render(<ShareComposer data={londonWalk} onPhotoAccessChange={onChange} />);
+    await settled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Photo' }));
+    fireEvent(screen.getByTestId('photo-input'), new Event('cancel'));
+    await waitFor(() => expect(screen.queryByRole('radio', { name: 'Photo' })).toBeNull());
+    expect(onChange).toHaveBeenCalledWith('refused');
+    expect(screen.getByText('No photo access. The graphic card works without one.')).toBeTruthy();
+    await waitFor(() => expect(lastOptions()).toMatchObject({ style: 'graphic' }));
+  });
+
+  it('keeps the photo styles when the picker is closed while changing a photo', async () => {
+    const bitmap = { width: 100, height: 200, close: vi.fn() };
+    globalThis.createImageBitmap = vi.fn(async () => bitmap) as unknown as typeof createImageBitmap;
+    render(<ShareComposer data={londonWalk} />);
+    await settled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Photo' }));
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('photo-input'), { target: { files: [photoFile()] } });
+    });
+    await screen.findByRole('button', { name: 'Change photo' });
+    fireEvent(screen.getByTestId('photo-input'), new Event('cancel'));
+    expect(screen.getByRole('radio', { name: 'Photo' })).toBeTruthy();
+  });
+
+  it('describes the preview for screen readers and names the slider apart from the chips', async () => {
+    render(<ShareComposer data={londonWalk} timeZone="Europe/London" />);
+    await settled();
+    const slider = screen.getByRole('slider', { name: 'Card preview' });
+    const description = document.getElementById(slider.getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent).toBe(
+      'Your route share card: 41 min, 2.9 km, 4,512 steps, 62% green.',
+    );
+    expect(screen.getByRole('radiogroup', { name: 'Card layouts' })).toBeTruthy();
+  });
+
+  it('says the card could not be drawn, apart from a failed save', async () => {
+    renderCard.mockRejectedValueOnce(new Error('no canvas'));
+    render(<ShareComposer data={londonWalk} />);
+    expect(
+      (await screen.findByText("Couldn't draw the card. Try again.")).textContent,
+    ).toBeTruthy();
   });
 
   it('reports a failed save in plain words', async () => {
