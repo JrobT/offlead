@@ -977,7 +977,7 @@ between layouts and pick a photo.
 
 **Verification:**
 
-- [ ] `pnpm test -- share-render` (golden PNG comparison)
+- [ ] `pnpm test:e2e share-render` (golden PNG comparison, desktop-light project; the unit tests are `pnpm test`)
 - [ ] Manual: open each output at full size and check legibility
 
 **Dependencies:** T15

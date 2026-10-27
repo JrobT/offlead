@@ -112,6 +112,22 @@
   color-scheme: light;
 }
 
+/*
+ * Share cards (DESIGN.md section 8) are always drawn in the same palette, in
+ * light and dark, because the image leaves the app. These theme-independent
+ * tokens are read by features/share/renderCard.ts through getComputedStyle.
+ * (Added by T17; the Orchestrator folds this block into the main token list.)
+ */
+:root {
+  --ol-share-bg: #14532d; /* = primary (light) */
+  --ol-share-lip: #0b3a1e; /* = primary-lip (light), route casing */
+  --ol-share-ink: #ffffff; /* route, text */
+  --ol-share-scrim: #0c1410; /* = bg (dark), photo gradients */
+  --ol-share-outline: #cbd7cf; /* Teemo outline on dark cards (DESIGN.md section 7) */
+  --ol-share-scrim-top: #0c1410; /* photo cards: top scrim under the wordmark and date */
+  --ol-share-scrim-top-alpha: 0.65; /* its strongest opacity, fading out over ~450px */
+}
+
 /* Non-colour tokens are theme independent. */
 :root {
   --ol-radius-sm: 8px;
