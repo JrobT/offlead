@@ -1,0 +1,231 @@
+/*
+ * Offlead design tokens: every value comes from DESIGN.md. This is the only
+ * place raw hex values may live (src/ui and src/features are checked by
+ * src/ui/no-raw-hex.test.ts).
+ *
+ * Light values are on :root; dark values apply when the system is dark
+ * (unless the user forced light) or when data-theme="dark" is set.
+ */
+
+:root {
+  color-scheme: light;
+  --ol-bg: #ffffff;
+  --ol-surface: #f4f7f2;
+  --ol-text: #122117;
+  --ol-text-muted: #4d5c52;
+  --ol-text-disabled: #8a978f;
+  --ol-border-subtle: #dce5dd;
+  --ol-border-strong: #768a7d;
+  --ol-primary: #14532d;
+  --ol-primary-hover: #1b6b3b;
+  --ol-primary-lip: #0b3a1e;
+  --ol-on-primary: #ffffff;
+  --ol-primary-soft: #e3f0e6;
+  --ol-accent: #b0245f;
+  --ol-route: #c2185b;
+  --ol-route-casing: #ffffff;
+  --ol-success: #16794a;
+  --ol-warning: #9a5b00;
+  --ol-error: #b42318;
+  --ol-map-land: #f1f3ee;
+  --ol-map-park: #c9e4cf;
+  --ol-map-wood: #b3d5bc;
+  --ol-map-water: #cde2f0;
+  --ol-map-road: #ffffff;
+  --ol-map-road-casing: #e2e6e0;
+  --ol-map-label: #4d5c52;
+  --ol-segment-thumb: #ffffff;
+  --ol-surface-hover: color-mix(in srgb, var(--ol-surface), var(--ol-text) 4%);
+  --ol-primary-soft-hover: color-mix(in srgb, var(--ol-primary-soft), var(--ol-text) 6%);
+  --ol-shadow-sheet: 0 -8px 24px rgba(12, 20, 16, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --ol-bg: #0c1410;
+    --ol-surface: #142019;
+    --ol-text: #eaf1ec;
+    --ol-text-muted: #a2b3a8;
+    --ol-text-disabled: #6b7a71;
+    --ol-border-subtle: #283930;
+    --ol-border-strong: #5f7a69;
+    --ol-primary: #86dca8;
+    --ol-primary-hover: #a3e7bd;
+    --ol-primary-lip: #4fa877;
+    --ol-on-primary: #08200f;
+    --ol-primary-soft: #173524;
+    --ol-accent: #ff7fb0;
+    --ol-route: #ff5c9a;
+    --ol-route-casing: #0c1410;
+    --ol-success: #74d39c;
+    --ol-warning: #f2b84b;
+    --ol-error: #ff8f85;
+    --ol-map-land: #121916;
+    --ol-map-park: #1a2c25;
+    --ol-map-wood: #21362b;
+    --ol-map-water: #1c2b35;
+    --ol-map-road: #2a342e;
+    --ol-map-road-casing: #1e2722;
+    --ol-map-label: #a2b3a8;
+    --ol-segment-thumb: #1f2d25;
+    --ol-surface-hover: color-mix(in srgb, var(--ol-surface), var(--ol-text) 8%);
+    --ol-primary-soft-hover: color-mix(in srgb, var(--ol-primary-soft), var(--ol-text) 8%);
+    --ol-shadow-sheet: 0 -1px 0 var(--ol-border-subtle);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ol-bg: #0c1410;
+  --ol-surface: #142019;
+  --ol-text: #eaf1ec;
+  --ol-text-muted: #a2b3a8;
+  --ol-text-disabled: #6b7a71;
+  --ol-border-subtle: #283930;
+  --ol-border-strong: #5f7a69;
+  --ol-primary: #86dca8;
+  --ol-primary-hover: #a3e7bd;
+  --ol-primary-lip: #4fa877;
+  --ol-on-primary: #08200f;
+  --ol-primary-soft: #173524;
+  --ol-accent: #ff7fb0;
+  --ol-route: #ff5c9a;
+  --ol-route-casing: #0c1410;
+  --ol-success: #74d39c;
+  --ol-warning: #f2b84b;
+  --ol-error: #ff8f85;
+  --ol-map-land: #121916;
+  --ol-map-park: #1a2c25;
+  --ol-map-wood: #21362b;
+  --ol-map-water: #1c2b35;
+  --ol-map-road: #2a342e;
+  --ol-map-road-casing: #1e2722;
+  --ol-map-label: #a2b3a8;
+  --ol-segment-thumb: #1f2d25;
+  --ol-surface-hover: color-mix(in srgb, var(--ol-surface), var(--ol-text) 8%);
+  --ol-primary-soft-hover: color-mix(in srgb, var(--ol-primary-soft), var(--ol-text) 8%);
+  --ol-shadow-sheet: 0 -1px 0 var(--ol-border-subtle);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+/* Non-colour tokens are theme independent. */
+:root {
+  --ol-radius-sm: 8px;
+  --ol-radius-md: 16px;
+  --ol-radius-lg: 22px;
+  --ol-radius-pill: 999px;
+
+  --ol-space-1: 4px;
+  --ol-space-2: 8px;
+  --ol-space-3: 16px;
+  --ol-space-4: 24px;
+  --ol-space-5: 32px;
+  --ol-space-6: 48px;
+  --ol-space-7: 64px;
+
+  --ol-control: 52px;
+  --ol-touch: 48px;
+  --ol-chip: 40px;
+  --ol-segment: 44px;
+
+  --ol-shadow-lip-lg: 0 4px 0 var(--ol-primary-lip);
+  --ol-shadow-lip-sm: 0 3px 0 var(--ol-primary-lip);
+
+  --ol-font-display: 'Nunito Variable', ui-rounded, system-ui, sans-serif;
+  --ol-font-body: 'Figtree Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --ol-dur-instant: 100ms;
+  --ol-dur-quick: 200ms;
+  --ol-dur-base: 250ms;
+  --ol-dur-screen: 300ms;
+  --ol-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ol-ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
+}
+
+/*
+ * Tailwind 4 exposure. "inline" keeps utilities pointing at the live
+ * variables above, so the theme switch is just a variable swap.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--ol-bg);
+  --color-surface: var(--ol-surface);
+  --color-text: var(--ol-text);
+  --color-text-muted: var(--ol-text-muted);
+  --color-text-disabled: var(--ol-text-disabled);
+  --color-border-subtle: var(--ol-border-subtle);
+  --color-border-strong: var(--ol-border-strong);
+  --color-primary: var(--ol-primary);
+  --color-primary-hover: var(--ol-primary-hover);
+  --color-primary-lip: var(--ol-primary-lip);
+  --color-on-primary: var(--ol-on-primary);
+  --color-primary-soft: var(--ol-primary-soft);
+  --color-accent: var(--ol-accent);
+  --color-route: var(--ol-route);
+  --color-route-casing: var(--ol-route-casing);
+  --color-success: var(--ol-success);
+  --color-warning: var(--ol-warning);
+  --color-error: var(--ol-error);
+  --color-primary-soft-hover: var(--ol-primary-soft-hover);
+  --color-surface-hover: var(--ol-surface-hover);
+  --color-segment-thumb: var(--ol-segment-thumb);
+  --color-map-land: var(--ol-map-land);
+  --color-map-park: var(--ol-map-park);
+  --color-map-wood: var(--ol-map-wood);
+  --color-map-water: var(--ol-map-water);
+  --color-map-road: var(--ol-map-road);
+  --color-map-road-casing: var(--ol-map-road-casing);
+  --color-map-label: var(--ol-map-label);
+
+  --radius-*: initial;
+  --radius-sm: var(--ol-radius-sm);
+  --radius-md: var(--ol-radius-md);
+  --radius-lg: var(--ol-radius-lg);
+  --radius-pill: var(--ol-radius-pill);
+
+  --spacing-space-1: var(--ol-space-1);
+  --spacing-space-2: var(--ol-space-2);
+  --spacing-space-3: var(--ol-space-3);
+  --spacing-space-4: var(--ol-space-4);
+  --spacing-space-5: var(--ol-space-5);
+  --spacing-space-6: var(--ol-space-6);
+  --spacing-space-7: var(--ol-space-7);
+
+  --spacing-control: var(--ol-control);
+  --spacing-touch: var(--ol-touch);
+  --spacing-chip: var(--ol-chip);
+  --spacing-segment: var(--ol-segment);
+
+  --shadow-*: initial;
+  --shadow-lip-lg: var(--ol-shadow-lip-lg);
+  --shadow-lip-sm: var(--ol-shadow-lip-sm);
+  --shadow-sheet: var(--ol-shadow-sheet);
+
+  --font-display: var(--ol-font-display);
+  --font-body: var(--ol-font-body);
+
+  --ease-out: var(--ol-ease-out);
+  --ease-in-out: var(--ol-ease-in-out);
+
+  --text-*: initial;
+  --text-display-xl: 2.75rem;
+  --text-display-xl--line-height: 3rem;
+  --text-display-xl--letter-spacing: -0.01em;
+  --text-display-l: 2rem;
+  --text-display-l--line-height: 2.375rem;
+  --text-title: 1.5rem;
+  --text-title--line-height: 1.875rem;
+  --text-subtitle: 1.25rem;
+  --text-subtitle--line-height: 1.625rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-small: 0.875rem;
+  --text-small--line-height: 1.25rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-caption--letter-spacing: 0.02em;
+}

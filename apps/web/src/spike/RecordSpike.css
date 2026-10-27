@@ -1,38 +1,5 @@
-/* Spike-only colours. They mirror DESIGN.md §1 until T6's tokens.css exists. */
+/* Spike page padding: clear the system bars (Capacitor sets --safe-area-inset-*). Colours come from tokens.css. */
 .spike {
-  --bg: #ffffff;
-  --surface: #f4f7f2;
-  --text: #122117;
-  --muted: #4d5c52;
-  --border: #dce5dd;
-  --primary: #14532d;
-  --primary-lip: #0b3a1e;
-  --on-primary: #ffffff;
-  --primary-soft: #e3f0e6;
-  --accent: #b0245f;
-  --success: #16794a;
-  --warning: #9a5b00;
-  --error: #b42318;
-  color-scheme: light;
   padding-top: calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 16px);
   padding-bottom: calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 24px);
-}
-
-@media (prefers-color-scheme: dark) {
-  .spike {
-    --bg: #0c1410;
-    --surface: #142019;
-    --text: #eaf1ec;
-    --muted: #a2b3a8;
-    --border: #283930;
-    --primary: #86dca8;
-    --primary-lip: #4fa877;
-    --on-primary: #08200f;
-    --primary-soft: #173524;
-    --accent: #ff7fb0;
-    --success: #74d39c;
-    --warning: #f2b84b;
-    --error: #ff8f85;
-    color-scheme: dark;
-  }
 }

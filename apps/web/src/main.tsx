@@ -1,5 +1,6 @@
 import { StrictMode, lazy, Suspense, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MotionConfig } from 'motion/react';
 import { App } from './App';
 import './styles/global.css';
 
@@ -14,8 +15,10 @@ const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
 createRoot(root).render(
   <StrictMode>
-    <Suspense fallback={null}>
-      <Screen />
-    </Suspense>
+    <MotionConfig reducedMotion="user">
+      <Suspense fallback={null}>
+        <Screen />
+      </Suspense>
+    </MotionConfig>
   </StrictMode>,
 );

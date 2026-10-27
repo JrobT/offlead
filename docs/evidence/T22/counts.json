@@ -1,0 +1,21 @@
+{
+  "country": "gb",
+  "region": "greater-london",
+  "builtAt": "2026-10-27T11:43:07.975Z",
+  "osmTimestamp": "2026-10-25T21:21:21Z",
+  "osGreenspaceVersion": "2026-04",
+  "attribution": [
+    "© OpenStreetMap contributors",
+    "Contains OS data © Crown copyright and database right"
+  ],
+  "counts": {
+    "water": 559,
+    "dog_bin": 1059,
+    "dog_park": 84,
+    "dog_pub": 66,
+    "bin": 8940,
+    "green_osm": 43511,
+    "green_os": 5938,
+    "green_os_aliased": 3343
+  }
+}

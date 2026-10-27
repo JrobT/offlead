@@ -1,0 +1,105 @@
+# T03 curl transcript: wrangler dev on :8790, no ORS key (no .dev.vars in this worktree)
+# 2026-10-27T11:32Z
+# Local rate limit: 6 requests / 60 s (wrangler.toml [[ratelimits]]).
+
+## 0. Health
+$ curl -si http://localhost:8790/health
+HTTP/1.1 200 OK
+Content-Length: 11
+Content-Type: application/json
+Vary: Origin
+
+{"ok":true}
+
+## 1a. text/plain body (a CORS 'simple' request needs no preflight) -> 415 invalid_request
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: text/plain -H Origin: http://localhost:5173 -d {"start":{"lat":51.4617,"lng":-0.1385},"targetMeters":3000}
+HTTP/1.1 415 Unsupported Media Type
+Content-Length: 78
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+
+{"error":"invalid_request","message":"Content-Type must be application/json."}
+
+## 1b. The same from a foreign site: the Origin check answers first -> 403
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: text/plain -H Origin: https://evil.example -d {"start":{"lat":51.4617,"lng":-0.1385},"targetMeters":3000}
+HTTP/1.1 403 Forbidden
+Content-Length: 53
+Content-Type: application/json
+Vary: Origin
+
+{"error":"forbidden","message":"Origin not allowed."}
+
+## 2. Origin present but not allowlisted -> 403 forbidden (no CORS header)
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: application/json -H Origin: https://evil.example -d {"start":{"lat":51.4617,"lng":-0.1385},"targetMeters":3000}
+HTTP/1.1 403 Forbidden
+Content-Length: 53
+Content-Type: application/json
+Vary: Origin
+
+{"error":"forbidden","message":"Origin not allowed."}
+
+## 3. Bad body (latitude out of range, target too small) -> 400 invalid_request
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: application/json -d {"start":{"lat":95,"lng":0},"targetMeters":100}
+HTTP/1.1 400 Bad Request
+Content-Length: 140
+Content-Type: application/json
+Vary: Origin
+
+{"error":"invalid_request","message":"start.lat: Too big: expected number to be <=90; targetMeters: Too small: expected number to be >=500"}
+
+## 4. Body over 2048 bytes (2164-byte file) -> 413
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: application/json --data-binary @/private/tmp/claude-501/-Users-truteordare-code/f4d5bc3d-960c-4386-b304-72e8bc55a1ce/scratchpad/big.json
+HTTP/1.1 413 Payload Too Large
+Content-Length: 63
+Content-Type: application/json
+Vary: Origin
+
+{"error":"invalid_request","message":"Request body too large."}
+
+## 5. CORS preflight from an allowed origin
+$ curl -si -X OPTIONS http://localhost:8790/loops -H Origin: http://localhost:5173 -H Access-Control-Request-Method: POST -H Access-Control-Request-Headers: content-type
+HTTP/1.1 204 No Content
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin, Access-Control-Request-Headers
+Access-Control-Allow-Headers: content-type
+Access-Control-Allow-Methods: GET,HEAD,PUT,POST,DELETE,PATCH,QUERY
+
+
+
+## 6. Valid body, allowed Origin, no ORS_API_KEY -> generic 500 internal (cause only in the log)
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: application/json -H Origin: http://localhost:5173 -d {"start":{"lat":51.4617,"lng":-0.1385},"targetMeters":3000}
+HTTP/1.1 500 Internal Server Error
+Content-Length: 54
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+
+{"error":"internal","message":"Something went wrong."}
+
+## 7. No Origin header (curl / native app) is allowed -> reaches the handler (500, no key)
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: application/json -d {"start":{"lat":51.4617,"lng":-0.1385},"targetMeters":3000}
+HTTP/1.1 500 Internal Server Error
+Content-Length: 54
+Content-Type: application/json
+Vary: Origin
+
+{"error":"internal","message":"Something went wrong."}
+
+## 8. Rate limit: cases 6 and 7 were the 1st and 2nd valid requests this minute; send 6 more
+valid request #3 this minute -> 500
+valid request #4 this minute -> 500
+valid request #5 this minute -> 500
+valid request #6 this minute -> 500
+valid request #7 this minute -> 429
+valid request #8 this minute -> 429
+
+## 9. The next one, with headers -> 429 rate_limited + Retry-After
+$ curl -si -X POST http://localhost:8790/loops -H Content-Type: application/json -d {"start":{"lat":51.4617,"lng":-0.1385},"targetMeters":3000}
+HTTP/1.1 429 Too Many Requests
+Content-Length: 78
+Content-Type: application/json
+Retry-After: 60
+Vary: Origin
+
+{"error":"rate_limited","message":"Too many requests. Try again in a minute."}

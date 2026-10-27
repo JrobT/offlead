@@ -1,0 +1,223 @@
+name: dog-data
+
+# Weekly rebuild of the dog pins and green polygons (SPEC F13, T22).
+# Own file, own concurrency group: independent of ci.yml.
+#
+# Two jobs, so the Cloudflare token never reaches the build:
+#   build    builds the PMTiles (no secrets), uploads them and counts.json as artifacts.
+#   publish  main only, in the `data-prod` environment: drop check against the
+#            baseline kept in R2, upload the tiles, then write the new baseline.
+on:
+  schedule:
+    - cron: '17 4 * * 1' # Mondays 04:17 UTC
+  workflow_dispatch:
+    inputs:
+      region:
+        description: 'Optional smaller region from pipeline/regions.json (e.g. greater-london) for a dry run. Never published.'
+        required: false
+        default: ''
+      allow_no_baseline:
+        description: 'Publish even though R2 has no counts-gb.json baseline (first run only)'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: dog-data
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TIPPECANOE_VERSION: '2.79.0'
+  PMTILES_VERSION: '1.31.2'
+  # go-pmtiles publishes no checksum file, so this is the sha256 of the release tarball
+  # as downloaded on 2026-10-27 (pinned trust-on-first-use).
+  PMTILES_SHA256: '3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f'
+  R2_BUCKET: offlead-data
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install osmium-tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends osmium-tool unzip
+          osmium --version
+
+      - name: Restore tippecanoe
+        id: tippecanoe-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/tippecanoe
+          key: tippecanoe-${{ runner.os }}-${{ env.TIPPECANOE_VERSION }}
+
+      - name: Build tippecanoe from source
+        if: steps.tippecanoe-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y --no-install-recommends build-essential libsqlite3-dev zlib1g-dev
+          git clone --depth 1 --branch "$TIPPECANOE_VERSION" https://github.com/felt/tippecanoe.git /tmp/tippecanoe
+          make -C /tmp/tippecanoe -j"$(nproc)"
+          make -C /tmp/tippecanoe install PREFIX="$HOME/.local/tippecanoe"
+
+      - name: Install pmtiles (go-pmtiles release binary)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/pmtiles.tar.gz" \
+            "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz"
+          echo "${PMTILES_SHA256}  $RUNNER_TEMP/pmtiles.tar.gz" | sha256sum --check
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$RUNNER_TEMP/pmtiles.tar.gz" -C "$HOME/.local/bin" pmtiles
+
+      - name: Put tools on PATH
+        run: |
+          echo "$HOME/.local/tippecanoe/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Tool versions
+        run: |
+          osmium --version | head -1
+          tippecanoe --version
+          pmtiles version
+
+      # --skip-check: the baseline lives in R2 and is checked in the publish job.
+      - name: Build (GB, or the region chosen for a dry run)
+        env:
+          REGION: ${{ inputs.region }}
+        run: |
+          if [ -n "$REGION" ]; then
+            pnpm pipeline:build -- --country gb --region "$REGION" --skip-check
+          else
+            pnpm pipeline:build -- --country gb --skip-check
+          fi
+
+      - name: Upload counts.json
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: counts
+          path: |
+            pipeline/out/counts.json
+            pipeline/out/counts-*.table.txt
+          if-no-files-found: warn
+
+      - name: Upload tiles for the publish job
+        uses: actions/upload-artifact@v7
+        with:
+          name: tiles
+          path: pipeline/out/*.pmtiles
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    # Scheduled runs and manual runs on main only. A dry-run region is never published:
+    # it would overwrite the national files with a city.
+    if: github.ref == 'refs/heads/main' && inputs.region == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The founder adds branch / reviewer rules to this environment (see pipeline/README.md).
+    environment: data-prod
+    permissions:
+      contents: read
+    steps:
+      - name: Check for Cloudflare credentials
+        id: cf
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=R2 publish skipped::CLOUDFLARE_API_TOKEN is not set, so the PMTiles were built but not checked or uploaded."
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.cf.outputs.enabled == 'true'
+      - uses: pnpm/action-setup@v6
+        if: steps.cf.outputs.enabled == 'true'
+      - uses: actions/setup-node@v7
+        if: steps.cf.outputs.enabled == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      # wrangler comes from the workspace (apps/worker), pinned by pnpm-lock.yaml.
+      - name: Install workspace dependencies
+        if: steps.cf.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@v8
+        if: steps.cf.outputs.enabled == 'true'
+        with:
+          name: tiles
+          path: pipeline/out
+      - uses: actions/download-artifact@v8
+        if: steps.cf.outputs.enabled == 'true'
+        with:
+          name: counts
+          path: pipeline/out
+
+      - name: Fetch the baseline from R2
+        if: steps.cf.outputs.enabled == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/baseline"
+          if pnpm --filter @offlead/worker exec wrangler r2 object get "$R2_BUCKET/counts-gb.json" \
+              --file "$RUNNER_TEMP/baseline/counts-gb.json" --remote; then
+            echo "Fetched baseline counts-gb.json"
+          else
+            echo "::warning title=No baseline::could not fetch counts-gb.json from R2"
+            rm -f "$RUNNER_TEMP/baseline/counts-gb.json"
+          fi
+
+      - name: Drop check (fails on a more than 20% drop, or on a missing baseline)
+        if: steps.cf.outputs.enabled == 'true'
+        env:
+          ALLOW_NO_BASELINE: ${{ inputs.allow_no_baseline }}
+        run: |
+          flag=""
+          if [ "$ALLOW_NO_BASELINE" = "true" ]; then flag="--allow-no-baseline"; fi
+          pnpm --filter @offlead/pipeline exec tsx check.ts \
+            --counts "$GITHUB_WORKSPACE/pipeline/out/counts.json" \
+            --baseline "$RUNNER_TEMP/baseline/counts-gb.json" $flag
+
+      - name: Upload tiles to R2
+        if: steps.cf.outputs.enabled == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          for layer in pins green; do
+            pnpm --filter @offlead/worker exec wrangler r2 object put "$R2_BUCKET/$layer-gb.pmtiles" \
+              --file "$GITHUB_WORKSPACE/pipeline/out/$layer-gb.pmtiles" \
+              --content-type application/octet-stream \
+              --cache-control "public, max-age=3600" \
+              --remote
+          done
+
+      # Last on purpose: the baseline only moves once both tiles are safely uploaded.
+      - name: Write the new baseline to R2
+        if: steps.cf.outputs.enabled == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm --filter @offlead/worker exec wrangler r2 object put "$R2_BUCKET/counts-gb.json" \
+            --file "$GITHUB_WORKSPACE/pipeline/out/counts.json" \
+            --content-type application/json \
+            --remote

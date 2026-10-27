@@ -1,0 +1,99 @@
+
+ RUN  v4.1.12 /Users/truteordare/code/offlead/.claude/worktrees/agent-ad999bd1c7d46b32e/packages/core
+
+ ✓ src/goal.test.ts > goalToDistance > turns 40 minutes into a 2.88 km target 1ms
+ ✓ src/goal.test.ts > goalToDistance > turns 5,000 steps into a 3.5 km target 0ms
+ ✓ src/goal.test.ts > goalToDistance > accepts ±10% around the target 0ms
+ ✓ src/scoring.test.ts > withinWindow > accepts ±10% of the target, inclusive 1ms
+ ✓ src/scoring.test.ts > withinWindow > agrees with goalToDistance at the window edges 0ms
+ ✓ src/scoring.test.ts > closenessToTarget > is 1 on target, 0.5 at 5% off and 0 at or past the window edge 0ms
+ ✓ src/scoring.test.ts > scoreLoop > ranks greener loops higher 0ms
+ ✓ src/scoring.test.ts > scoreLoop > lets green dominate: 10 points of green beat a perfect hit on the target 0ms
+ ✓ src/scoring.test.ts > scoreLoop > penalises out-and-back sections, high values much more than low ones 0ms
+ ✓ src/scoring.test.ts > scoreLoop > penalises overlap with recent walks, except for favourites 0ms
+ ✓ src/scoring.test.ts > scoreLoop > keeps the off-lead and pin placeholders at 0 until they are supplied 0ms
+ ✓ src/scoring.test.ts > scoreLoop > sums its parts and reports the window 0ms
+ ✓ src/scoring.test.ts > scoreLoop > clamps out-of-range inputs 0ms
+ ✓ src/scoring.test.ts > scoreLoop > takes custom weights 0ms
+ ✓ src/scoring.test.ts > scoreCandidates > measures green share, out-and-back and variety for real geometry 2ms
+ ✓ src/scoring.test.ts > scoreCandidates > ranks a loop walked in the last 7 days below an equal fresh loop 2ms
+ ✓ src/scoring.test.ts > scoreCandidates > waives the variety penalty for favourites 1ms
+ ✓ src/scoring.test.ts > scoreCandidates > feeds the off-lead and pin hooks through 0ms
+ ✓ src/scoring.test.ts > pickBest > returns the best three by score 1ms
+ ✓ src/scoring.test.ts > pickBest > drops loops outside the ±10% window and says why 1ms
+ ✓ src/scoring.test.ts > pickBest > skips near-duplicates that share more than 60% of their length 1ms
+ ✓ src/scoring.test.ts > pickBest > blames duplicates, not the window, when a duplicate is what came up short 1ms
+ ✓ src/scoring.test.ts > pickBest > counts mostly out-and-back loops without changing what is picked 1ms
+ ✓ src/scoring.test.ts > pickBest > keeps loops that share less than 60% 1ms
+ ✓ src/scoring.test.ts > pickBest > reports why it came up short, with counts 0ms
+ ✓ src/scoring.test.ts > pickBest > honours n and breaks ties deterministically 0ms
+ ✓ src/geometry.test.ts > lineLengthMeters > measures a line in metres 1ms
+ ✓ src/geometry.test.ts > lineLengthMeters > is 0 for fewer than two points 0ms
+ ✓ src/geometry.test.ts > greenShare > is 0.5 for a line half inside a square park, even with no vertex inside 1ms
+ ✓ src/geometry.test.ts > greenShare > is ≈ 0.5 for a loop half inside a park 0ms
+ ✓ src/geometry.test.ts > greenShare > is 1 inside, 0 outside, and 0 with no polygons or no length 0ms
+ ✓ src/geometry.test.ts > greenShare > does not count the part of a line that passes through a hole 0ms
+ ✓ src/geometry.test.ts > greenShare > handles MultiPolygons 0ms
+ ✓ src/geometry.test.ts > greenShare > does not double count overlapping polygons 0ms
+ ✓ src/geometry.test.ts > greenShare > accepts Features and prepared polygons with the same result 0ms
+ ✓ src/geometry.test.ts > greenShare > splits a long segment that crosses many polygons 0ms
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > counts a path exactly on a diagonal park edge as green 0ms
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > counts a path 3 m outside the edge, not one 6 m outside 0ms
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > adds at most the tolerance where a line leaves a park 2ms
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > applies only to parks, not to small verges beside the road 0ms
+ ✓ src/geometry.test.ts > greenShare > matches brute-force sampling on random lines over a concave park with holes 50ms
+ ✓ src/geometry.test.ts > outAndBackRatio > is ≈ 0 for a proper loop 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > is just under 0.5 for a pure out-and-back 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > measures the stick of a lollipop 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > counts a return within 10 m (the same way, give or take noise) 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > does not count a loop round a narrow strip park or along opposite pavements 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > ignores repeats in the same direction (two laps) 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > is not fooled by the start and finish meeting 0ms
+ ✓ src/geometry.test.ts > outAndBackRatio > is 0 for degenerate lines 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > is 1 for the same loop and 0 with no recent walks 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > is direction-agnostic 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > counts walks within 20 m, not 30 m 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > measures a recent walk that covers half the loop 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > adds up several walks without double counting 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > ignores walks far away, and degenerate tracks 0ms
+ ✓ src/geometry.test.ts > overlapWithRecent > nearShare takes a custom radius 0ms
+ ✓ src/geometry.test.ts > sharedShare > uses the larger one-way share, so a loop inside another counts as shared 1ms
+ ✓ src/tiles.test.ts > tile maths > finds the z14 tile for Clapham Common, Hampstead Heath and Greenwich 1ms
+ ✓ src/tiles.test.ts > tile maths > lists every tile intersecting a box 0ms
+ ✓ src/tiles.test.ts > tile maths > builds a box around lines with a margin 0ms
+ ✓ src/tiles.test.ts > tile maths > fills a tile URL template 0ms
+ ✓ src/tiles.test.ts > what counts as green > is pinned to an allowlist 0ms
+ ✓ src/tiles.test.ts > what counts as green > keeps public green and drops designations, private and restricted land 0ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > decodes Clapham Common from a saved z14 tile 7ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > decodes park-layer polygons (nature reserves) as well as landcover 2ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > decodes other layers on request (roads and paths for the spike) 2ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > refuses gzip-compressed data in the sync decoder with a clear error 0ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > scores a real walk across Clapham Common as mostly green, and a street walk as not 6ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > matches brute force to 3 decimals on a routed loop in and out of Clapham Common 21ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > measures a line across two overlapping tiles without double counting 25ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > Greenwich: a World Heritage Site is not a park > the park layer has a Maritime Greenwich polygon that covers town streets 1ms
+ ✓ src/tiles.test.ts > decoding real OpenFreeMap tiles > Greenwich: a World Heritage Site is not a park > scores a street-only loop inside the World Heritage Site as ≈ 0 green 3ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > reads the URL template from TileJSON and decodes the covering tiles 3ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > caches the TileJSON for the session and decoded tiles in an LRU 4ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > decompresses gzip tiles itself (DecompressionStream) 193ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > returns per-tile failures with partial coverage instead of throwing 1ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > times out a slow tile and keeps the rest 54ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > throws TileLoadError when TileJSON is unavailable, and retries next time 1ms
+ ✓ src/tiles.test.ts > loadGreenPolygons > rejects a TileJSON with no template 0ms
+
+ Test Files  4 passed (4)
+      Tests  79 passed (79)
+   Start at  12:19:05
+   Duration  477ms (transform 142ms, setup 0ms, import 195ms, tests 402ms, environment 0ms)
+
+
+ RUN  v4.1.12 /Users/truteordare/code/offlead/.claude/worktrees/agent-ad999bd1c7d46b32e/pipeline
+
+ ✓ spikes/synthetic-loops.test.ts > synthetic loops from a real tile > builds a mostly connected walking graph (T-junctions repaired) 1ms
+ ✓ spikes/synthetic-loops.test.ts > synthetic loops from a real tile > makes closed loops near the target, deterministically 10ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  12:19:06
+   Duration  197ms (transform 41ms, setup 0ms, import 102ms, tests 11ms, environment 0ms)
+

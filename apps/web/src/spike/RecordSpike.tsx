@@ -541,32 +541,32 @@ export default function RecordSpike() {
     : [['Location', checks.location ?? '…', checks.location === 'granted']];
 
   return (
-    <main className="spike mx-auto min-h-dvh max-w-[560px] bg-(--bg) px-4 font-sans text-(--text)">
+    <main className="spike mx-auto min-h-dvh max-w-[560px] bg-bg px-4 text-text">
       <header className="mb-4">
-        <p className="text-sm font-semibold text-(--muted)">Spike T5 · not the real app</p>
+        <p className="text-sm font-semibold text-text-muted">Spike T5 · not the real app</p>
         <h1 className="text-2xl leading-tight font-black">Screen-off recording</h1>
       </header>
 
       <p
         role="status"
         aria-live="polite"
-        className="mb-4 inline-flex items-center gap-2 rounded-full bg-(--surface) px-3 py-1 text-sm font-bold"
+        className="mb-4 inline-flex items-center gap-2 rounded-pill bg-surface px-3 py-1 text-sm font-bold"
       >
         <span
           aria-hidden="true"
-          className={`inline-block size-2.5 rounded-full ${recording ? 'bg-(--accent)' : status === 'stopped' ? 'bg-(--success)' : 'bg-(--muted)'}`}
+          className={`inline-block size-2.5 rounded-pill ${recording ? 'bg-accent' : status === 'stopped' ? 'bg-success' : 'bg-text-muted'}`}
         />
         {STATUS_LABEL[status]}
       </p>
 
       <dl className="mb-5 grid grid-cols-2 gap-3">
         {stats.map((stat) => (
-          <div key={stat.label} className="rounded-2xl bg-(--surface) px-4 py-3">
-            <dt className="text-xs font-semibold tracking-wide text-(--muted) uppercase">
+          <div key={stat.label} className="rounded-md bg-surface px-4 py-3">
+            <dt className="text-xs font-semibold tracking-wide text-text-muted uppercase">
               {stat.label}
             </dt>
             <dd className="text-2xl font-black tabular-nums">{stat.value}</dd>
-            {stat.sub && <dd className="text-xs text-(--muted) tabular-nums">{stat.sub}</dd>}
+            {stat.sub && <dd className="text-xs text-text-muted tabular-nums">{stat.sub}</dd>}
           </div>
         ))}
       </dl>
@@ -576,7 +576,7 @@ export default function RecordSpike() {
           type="button"
           onClick={() => void start()}
           disabled={status === 'starting' || recording || status === 'stopping'}
-          className="min-h-12 rounded-xl bg-(--primary) text-lg font-bold text-(--on-primary) shadow-[0_4px_0_var(--primary-lip)] disabled:opacity-40 disabled:shadow-none"
+          className="min-h-touch rounded-md bg-primary text-lg font-bold text-on-primary shadow-lip-lg disabled:opacity-40 disabled:shadow-none"
         >
           Start
         </button>
@@ -584,7 +584,7 @@ export default function RecordSpike() {
           type="button"
           onClick={() => void stop()}
           disabled={!recording}
-          className="min-h-12 rounded-xl border-2 border-(--error) bg-(--bg) text-lg font-bold text-(--error) disabled:opacity-40"
+          className="min-h-touch rounded-md border-2 border-error bg-bg text-lg font-bold text-error disabled:opacity-40"
         >
           Stop
         </button>
@@ -593,11 +593,11 @@ export default function RecordSpike() {
         type="button"
         onClick={() => void exportWalk()}
         disabled={recording || (!lastWalk && view.points === 0)}
-        className="mb-2 min-h-12 w-full rounded-xl bg-(--primary-soft) text-lg font-bold text-(--primary) disabled:opacity-40"
+        className="mb-2 min-h-touch w-full rounded-md bg-primary-soft text-lg font-bold text-primary disabled:opacity-40"
       >
         Export GeoJSON
       </button>
-      <p className="mb-5 text-sm break-all text-(--muted)">
+      <p className="mb-5 text-sm break-all text-text-muted">
         {exportPath
           ? `Saved to ${exportPath}`
           : lastWalk
@@ -608,7 +608,7 @@ export default function RecordSpike() {
 
       <section
         aria-labelledby="checks"
-        className="mb-5 rounded-2xl border border-(--border) px-4 py-3"
+        className="mb-5 rounded-md border border-border-subtle px-4 py-3"
       >
         <h2 id="checks" className="mb-2 text-sm font-bold">
           {isNative ? 'Phone checks' : 'Browser checks'}
@@ -617,14 +617,14 @@ export default function RecordSpike() {
           {checkRows.map(([label, value, ok]) => (
             <li key={label} className="flex justify-between gap-3">
               <span>{label}</span>
-              <span className={`font-semibold ${ok ? 'text-(--success)' : 'text-(--warning)'}`}>
+              <span className={`font-semibold ${ok ? 'text-success' : 'text-warning'}`}>
                 {value}
               </span>
             </li>
           ))}
         </ul>
         {!isNative && (
-          <p className="mt-2 text-xs text-(--muted)">On the web, recording needs the screen on.</p>
+          <p className="mt-2 text-xs text-text-muted">On the web, recording needs the screen on.</p>
         )}
       </section>
 
@@ -632,7 +632,7 @@ export default function RecordSpike() {
         <h2 id="log" className="mb-1 text-sm font-bold">
           Log
         </h2>
-        <ol className="space-y-0.5 font-mono text-xs break-all text-(--muted)">
+        <ol className="space-y-0.5 font-mono text-xs break-all text-text-muted">
           {log.length ? (
             log.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)
           ) : (
