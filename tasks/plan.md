@@ -577,14 +577,24 @@ buttons; it writes points to Dexie and shows the point count and distance.
 5. computes the off-lead estimate from park size and distance from roads;
 6. auto-names each loop from the parks it passes.
 
-It exposes the states loading / ready / partial (< 3) / offline / busy (429)
-/ error. Shuffle re-requests with new seeds and excludes loops already
-shown. The chosen loops are saved to Dexie.
+It exposes the states loading / ready / partial (< 3) / none / offline /
+busy (429) / error. Shuffle re-requests with new seeds and excludes loops
+already shown. The chosen loops are saved to Dexie.
+
+**Quality bar (decision 42, already in `pickBest`):**
+
+- Mostly out-and-back or barely green loops are never shown.
+- When fewer than 3 pass, the hook makes **one top-up request** with
+  `excludeSeeds` set to every seed already received, then shows what passed.
+- `shortfall.reason` (`below_quality_bar`, `too_similar`, `too_few_in_window`,
+  `none_in_window`) maps to the DESIGN.md copy.
+- Zero loops is a first-class "none" state.
 
 **Acceptance criteria:**
 
-- [ ] It returns up to 3 loops within ±10%; the partial state includes the
-      reason and the "Try 30 or 50 minutes" suggestion.
+- [ ] It returns up to 3 loops within ±10% that pass the quality bar. A
+      shortfall triggers exactly one top-up request; the partial and none
+      states carry the reason and the matching DESIGN.md copy.
 - [ ] Every state maps to the right DESIGN.md copy; a Worker 429 becomes
       "Busy morning".
 - [ ] A loop walked in the last 7 days is ranked below an equal fresh loop
@@ -705,8 +715,18 @@ shown. The chosen loops are saved to Dexie.
 
 **Description:** Make the full walking flow production-ready on Android:
 
-- The Android `geo` implementation uses the background-geolocation plugin
-  from T5, with a persistent notification showing time and distance.
+- **The journal lives inside the native location service (decision 43).**
+  - Fork `@capacitor-community/background-geolocation` 1.3.1 into the app
+    (or write a minimal foreground location service) so that **every fix is
+    appended to the walk journal on a native thread** as it arrives.
+  - The page only reads the journal on resume and listens to live fixes
+    while visible.
+  - Drop `useLegacyBridge`.
+  - Recover _all_ journals on launch, clear each one after the Dexie commit,
+    and delete orphans.
+  - fsync the directory when a journal file is created.
+  - See the "T14 design notes" in `docs/evidence/T05/README.md`.
+- A persistent notification shows time and distance.
 - Map tiles for the loop's bounding box are prefetched at start.
 - After the app is killed, it recovers on relaunch ("Resume or save your
   walk?").

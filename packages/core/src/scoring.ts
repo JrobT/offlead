@@ -192,7 +192,7 @@ export function scoreCandidates(
 // ---------------------------------------------------------------------------
 // Picking the best n
 
-export type DropReason = 'out_of_window' | 'near_duplicate' | 'outranked';
+export type DropReason = 'out_of_window' | 'below_quality_bar' | 'near_duplicate' | 'outranked';
 
 export interface DroppedLoop {
   loop: ScoredLoop;
@@ -206,24 +206,37 @@ export interface DroppedLoop {
 
 /**
  * A loop retracing at least this share (half the walk is the same path out
- * and back) is "mostly out-and-back". `pickBest` still ranks these by score
- * and shows them when nothing better fits; it counts them so the UI can
- * filter or explain them (a pending product decision).
+ * and back) is "mostly out-and-back".
  */
 export const MOSTLY_OUT_AND_BACK = 0.25;
+
+/** Loops with less green than this are "barely green". */
+export const MIN_GREEN_SHARE = 0.15;
 
 export function isMostlyOutAndBack(loop: ScoredLoop): boolean {
   return loop.metrics.outAndBack >= MOSTLY_OUT_AND_BACK;
 }
 
 /**
+ * The quality bar (founder decision, Checkpoint A): a loop that is mostly
+ * out-and-back or barely green is never shown, even if that means fewer than
+ * three loops. "Considered loops, never 'walk to the park and back'."
+ */
+export function belowQualityBar(loop: ScoredLoop): boolean {
+  return isMostlyOutAndBack(loop) || loop.metrics.greenShare < MIN_GREEN_SHARE;
+}
+
+/**
  * Why fewer than n loops came back:
  * - `none_in_window`: no candidate was within ±10% of the target;
- * - `too_similar`: at least one loop in the window repeated a pick, and
- *   that is what took the count below n;
+ * - `below_quality_bar`: loops fitted the window but were mostly
+ *   out-and-back or barely green, and hiding them took the count below n;
+ * - `too_similar`: loops in the window repeated a pick (when both this and
+ *   the quality bar hid loops, the one that hid more is named);
  * - `too_few_in_window`: fewer than n were in the window and none repeated.
  */
-export type ShortfallReason = 'none_in_window' | 'too_few_in_window' | 'too_similar';
+export type ShortfallReason =
+  'none_in_window' | 'below_quality_bar' | 'too_few_in_window' | 'too_similar';
 
 export interface PickCounts {
   candidates: number;
@@ -233,6 +246,8 @@ export interface PickCounts {
   duplicates: number;
   /** In-window candidates that are mostly out-and-back. */
   outAndBack: number;
+  /** In-window candidates hidden by the quality bar. */
+  belowBar: number;
   /** Picks that are mostly out-and-back. */
   outAndBackPicks: number;
 }
@@ -254,6 +269,8 @@ export interface PickOptions {
   duplicateShare?: number;
   /** Distance within which two loops count as sharing a stretch (default 20 m). */
   duplicateRadiusMeters?: number;
+  /** Apply the quality bar (default true). Off only for spike comparisons. */
+  qualityBar?: boolean;
 }
 
 function byScore(a: ScoredLoop, b: ScoredLoop): number {
@@ -276,6 +293,7 @@ export function pickBest(
 ): PickResult {
   const duplicateShare = options.duplicateShare ?? DUPLICATE_SHARE;
   const radiusMeters = options.duplicateRadiusMeters ?? 20;
+  const qualityBar = options.qualityBar ?? true;
   const picks: ScoredLoop[] = [];
   const dropped: DroppedLoop[] = [];
 
@@ -293,6 +311,15 @@ export function pickBest(
       continue;
     }
     inWindowCount++;
+    if (qualityBar && belowQualityBar(loop)) {
+      const { greenShare, outAndBack } = loop.metrics;
+      dropped.push({
+        loop,
+        reason: 'below_quality_bar',
+        detail: `${Math.round(greenShare * 100)}% green, ${Math.round(outAndBack * 100)}% retraced`,
+      });
+      continue;
+    }
     if (picks.length >= n) {
       dropped.push({ loop, reason: 'outranked', detail: `ranked below the top ${n}` });
       continue;
@@ -324,6 +351,7 @@ export function pickBest(
     inWindow: inWindowCount,
     duplicates: dropped.filter((d) => d.reason === 'near_duplicate').length,
     outAndBack: ordered.filter((l) => l.score.inWindow && isMostlyOutAndBack(l)).length,
+    belowBar: dropped.filter((d) => d.reason === 'below_quality_bar').length,
     outAndBackPicks: picks.filter(isMostlyOutAndBack).length,
   };
   let shortfall: Shortfall | null = null;
@@ -331,9 +359,12 @@ export function pickBest(
     const reason: ShortfallReason =
       counts.inWindow === 0
         ? 'none_in_window'
-        : counts.duplicates > 0
-          ? 'too_similar'
-          : 'too_few_in_window';
+        : counts.belowBar === 0 && counts.duplicates === 0
+          ? 'too_few_in_window'
+          : // Blame whichever hid more loops; quality wins a tie.
+            counts.belowBar >= counts.duplicates
+            ? 'below_quality_bar'
+            : 'too_similar';
     shortfall = { reason, ...counts };
   }
   return { picks, dropped, counts, shortfall };

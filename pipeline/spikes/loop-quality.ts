@@ -256,6 +256,7 @@ interface SetRow {
   duplicates: number;
   outAndBackInWindow: number;
   outAndBackPicks: number;
+  belowBar: number;
   greenPolygons: number;
   failedTiles: number;
   tileCoverage: number;
@@ -282,6 +283,7 @@ function toCsv(rows: SetRow[]): string {
     'duplicates',
     'outAndBackInWindow',
     'outAndBackPicks',
+    'belowBar',
     'greenPolygons',
     'failedTiles',
     'tileCoverage',
@@ -345,6 +347,7 @@ async function main() {
           duplicates: 0,
           outAndBackInWindow: 0,
           outAndBackPicks: 0,
+          belowBar: 0,
           greenPolygons: 0,
           failedTiles: 0,
           tileCoverage: 0,
@@ -410,6 +413,7 @@ async function main() {
         duplicates: result.counts.duplicates,
         outAndBackInWindow: result.counts.outAndBack,
         outAndBackPicks: result.counts.outAndBackPicks,
+        belowBar: result.counts.belowBar,
         greenPolygons: polygons.length,
         failedTiles: failed.length,
         tileCoverage: round(coverage, 2),

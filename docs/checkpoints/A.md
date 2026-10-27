@@ -48,20 +48,23 @@ save). A small native file journal fixed it.
 ⏳ **Still needed:** your real 40-minute walk with the A15 in your pocket,
 plus a battery reading. Steps: `docs/evidence/T05/real-walk-checklist.md`.
 
-## Decisions for you
+## Decisions (approved by the founder, 2026-10-27)
 
 1. **Quality bar for loops.** When the only loops that fit the time are
    mostly out-and-back, or barely green (under 15%), should we hide them and
    show fewer loops with a short explanation, or always fill 3 slots?
-   **Recommendation: hide them and show fewer.** "Considered loops, never
-   'walk to the park and back'" is the product promise.
+   ✅ **Approved: hide them and show fewer.** Implemented in `pickBest`.
+   Fixtures re-run: the median pick is 37% green (was 29%), but 4 of 20
+   sets showed no loops and 8 showed only 1–2. So T10 now requires one top-up
+   request and a designed "no good loops" state. Evidence:
+   `docs/evidence/CPA-quality-bar/`.
 2. **Recording design for T14.** Move the journal _inside_ the native location
    service, so a frozen or dead web page can never lose points. That means
    forking the small background-geolocation plugin (v1.3.1) into the app.
-   **Recommendation: yes.**
+   ✅ **Approved.** Written into T14.
 3. **`proj4`** (converts Ordnance Survey coordinates in the weekly data
    build; never shipped in the app). The reviewer confirmed it's
-   justified. **Recommendation: approve.**
+   justified. ✅ **Approved.**
 
 ## Follow-ups already scheduled (no action from you)
 

@@ -313,6 +313,8 @@ never removed.
 | Loading loops        | "Teemo's sniffing out loops near you…"                                                                                               |
 | Loops ready          | "Three loops ready. The middle one passes a pond, so expect a wet dog."                                                              |
 | Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                      |
+| Weak loops hidden    | "Only one loop here is worth walking. Try 30 or 50 minutes for more."                                                                |
+| No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                |
 | Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.") |
 | Start                | "Start walk"                                                                                                                         |
 | Off route            | "Back this way"                                                                                                                      |

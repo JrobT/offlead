@@ -5,6 +5,7 @@ import { goalToDistance, type Goal } from './goal';
 import {
   closenessToTarget,
   isMostlyOutAndBack,
+  MIN_GREEN_SHARE,
   MOSTLY_OUT_AND_BACK,
   OUT_AND_BACK_SOFT_LIMIT,
   outAndBackPenalty,
@@ -291,6 +292,7 @@ describe('pickBest', () => {
       inWindow: 2,
       duplicates: 1,
       outAndBack: 0,
+      belowBar: 0,
       outAndBackPicks: 0,
     });
     expect(counts).toEqual({
@@ -298,11 +300,12 @@ describe('pickBest', () => {
       inWindow: 2,
       duplicates: 1,
       outAndBack: 0,
+      belowBar: 0,
       outAndBackPicks: 0,
     });
   });
 
-  it('counts mostly out-and-back loops without changing what is picked', () => {
+  it('hides mostly out-and-back loops and shows fewer (quality bar)', () => {
     const loops = [
       scored(1, 0.9, { outAndBack: MOSTLY_OUT_AND_BACK }),
       scored(2, 0.5, { outAndBack: 0.3 }),
@@ -310,10 +313,68 @@ describe('pickBest', () => {
       scored(4, 0.3, { outAndBack: 0.4, distanceMeters: 5000 }), // out of window: not counted
     ];
     const result = pickBest(loops);
-    expect(result.picks.map((p) => p.candidate.seed)).toEqual([1, 2, 3]);
-    expect(result.counts).toMatchObject({ inWindow: 3, outAndBack: 2, outAndBackPicks: 2 });
-    expect(result.picks.filter(isMostlyOutAndBack).map((p) => p.candidate.seed)).toEqual([1, 2]);
-    expect(result.shortfall).toBeNull();
+    expect(result.picks.map((p) => p.candidate.seed)).toEqual([3]);
+    expect(result.counts).toMatchObject({
+      inWindow: 3,
+      outAndBack: 2,
+      belowBar: 2,
+      outAndBackPicks: 0,
+    });
+    expect(result.shortfall?.reason).toBe('below_quality_bar');
+    const hidden = result.dropped.filter((d) => d.reason === 'below_quality_bar');
+    expect(hidden.map((d) => d.loop.candidate.seed)).toEqual([1, 2]);
+    expect(hidden[0]?.detail).toBe(
+      `${Math.round(metrics().greenShare * 100)}% green, 25% retraced`,
+    );
+  });
+
+  it('hides barely green loops (under 15%)', () => {
+    const loops = [
+      scored(1, 0.9, { greenShare: 0.14 }),
+      scored(2, 0.5, { greenShare: MIN_GREEN_SHARE }),
+      scored(3, 0.4, { greenShare: 0.6 }),
+    ];
+    const result = pickBest(loops);
+    expect(result.picks.map((p) => p.candidate.seed)).toEqual([2, 3]);
+    expect(result.dropped[0]).toMatchObject({ reason: 'below_quality_bar' });
+    expect(result.shortfall?.reason).toBe('below_quality_bar');
+  });
+
+  it('returns no loops, with the reason, when every fitting loop is weak', () => {
+    const loops = [scored(1, 0.9, { greenShare: 0.02 }), scored(2, 0.5, { outAndBack: 0.35 })];
+    const result = pickBest(loops);
+    expect(result.picks).toEqual([]);
+    expect(result.shortfall).toMatchObject({
+      reason: 'below_quality_bar',
+      inWindow: 2,
+      belowBar: 2,
+    });
+  });
+
+  it('names the quality bar when it hid more loops than duplicates did', () => {
+    const best = rectLoop(1, 0, 0, 600, 840);
+    const nearCopy: LoopCandidate = {
+      ...rectLoop(2, 0, 0, 600, 840),
+      coordinates: lineM([0, 0], [600, 0], [600, 600], [400, 840], [0, 840], [0, 0]),
+    };
+    const good = metrics({ distanceMeters: 2880 });
+    const loops: ScoredLoop[] = [
+      { candidate: best, metrics: good, score: { ...scoreLoop(good), total: 1 } },
+      { candidate: nearCopy, metrics: good, score: { ...scoreLoop(good), total: 0.9 } },
+      scored(3, 0.5, { greenShare: 0.03 }),
+      scored(4, 0.4, { greenShare: 0.0 }),
+    ];
+    const { picks, shortfall } = pickBest(loops);
+    expect(picks).toHaveLength(1);
+    expect(shortfall).toMatchObject({ reason: 'below_quality_bar', belowBar: 2, duplicates: 1 });
+  });
+
+  it('can turn the quality bar off for spike comparisons', () => {
+    const loops = [scored(1, 0.9, { outAndBack: 0.3 }), scored(2, 0.5, { greenShare: 0.05 })];
+    const result = pickBest(loops, 3, { qualityBar: false });
+    expect(result.picks.map((p) => p.candidate.seed)).toEqual([1, 2]);
+    expect(result.counts.belowBar).toBe(0);
+    expect(result.picks.filter(isMostlyOutAndBack).map((p) => p.candidate.seed)).toEqual([1]);
   });
 
   it('keeps loops that share less than 60%', () => {
