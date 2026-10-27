@@ -83,6 +83,111 @@ web and on the Android emulator, and on the A15 from Checkpoint C onward.
 The checkpoint summary to the founder includes the key screenshots or
 video.
 
+## Agent orchestration (parallel build)
+
+Founder requirement: build with **many parallel subagents, each on the
+right model and effort level**, making full use of an M5 Max with lots of
+RAM. This section is the operating model.
+
+### Roles
+| Role | Model · effort | Agent type | Responsibilities | Isolation |
+| --- | --- | --- | --- | --- |
+| **Orchestrator** (the main session) | Opus 5.5 · high | main | Plans the waves; writes the shared contracts (`packages/core/src/api.ts`, the Dexie schema, the platform interfaces); owns the shared files; merges branches; runs checkpoints; keeps `lessons.md`; talks to the founder and asks for keys when they're needed | `main` checkout |
+| **Hard-logic builder** | Opus 5.5 · high (**xhigh** for T4, T5, T14) | `general-purpose` | Geometry and scoring, native Android (Gradle, Kotlin, foreground service), off-route and progress algorithms, the Instagram plugin | Own git worktree |
+| **Feature builder** | Sonnet 5.5 · medium (**high** for T3, T8, T11, T12, T17, T23, T25) | `general-purpose` | Vertical UI and API slices built to DESIGN.md | Own git worktree |
+| **Test engineer** | Sonnet 5.5 · medium | `agent-protocols:test-engineer` | Writes Playwright and Vitest specs straight from the acceptance criteria, in parallel with the builder (test-first) | Builder's worktree, tests only |
+| **Evidence runner** | Haiku 5.5 · low | `general-purpose` | Runs the e2e tests with video and trace; takes screenshots in the 4 variants (light, dark, 375 px, reduced motion); runs `adb screencap` and `screenrecord`; compresses clips with ffmpeg; writes `docs/evidence/T<nn>/README.md` | Read and run only |
+| **Visual reviewer** | Sonnet 5.5 · medium | `general-purpose` (vision) | Compares the screenshots against DESIGN.md (tokens, spacing, states, copy, contrast) and returns a numbered list of deviations | Read only |
+| **Code reviewer** | Opus 5.5 · high | `agent-protocols:code-reviewer` | Reviews every branch before merge on five axes: correctness, readability, architecture, security, performance | Read only |
+| **Security auditor** | Opus 5.5 · high | `agent-protocols:security-auditor` | Every Worker task (T3, T9, T13, T16, T24, T27): validation, rate limits, CORS, no coordinates in logs, secrets | Read only |
+| **Accessibility specialist** | Sonnet 5.5 · high | `agent-protocols:accessibility-specialist` | Checkpoints C, E, F and G; TalkBack and keyboard walkthroughs | Read only |
+| **Performance engineer** | Sonnet 5.5 · high | `agent-protocols:performance-engineer` | T26 and Checkpoint G: bundle size, cold start and fps on the emulators and A15 | Read only |
+| **Chore agent** | Haiku 5.5 · low | `general-purpose` | Version lookups, lint and format fixes, ticking `todo.md`, docs updates | Own worktree |
+| **Explorer** | Haiku 5.5 | `Explore` | Finding code and conventions across worktrees | Read only |
+
+### The loop for each task (runs in parallel across tasks)
+```
+Builder (worktree, branch task/T<nn>-slug)  ║  Test engineer writes specs from the acceptance criteria
+        └─▶ lint + typecheck + unit tests green
+              └─▶ Evidence runner (Haiku): e2e video + 4-variant screenshots (+ adb for Android)
+                    └─▶ Visual reviewer (Sonnet) + Code reviewer (Opus) [+ Security auditor for Worker tasks]
+                          └─▶ Builder fixes → evidence again (until no deviations)
+                                └─▶ Orchestrator: rebase onto main, full suite, merge, push, lessons.md
+```
+
+### Waves (independent tasks run at the same time)
+Pure `packages/core` logic and Worker endpoints are pulled forward into
+early waves, because they depend only on the contracts. The UI tasks later
+reuse them.
+
+| Wave | Runs in parallel | Assignments | Gate |
+| --- | --- | --- | --- |
+| **W0** | T1, then T2 alongside the contracts | Orchestrator (Opus · high) does T1 and the contracts; Chore agent (Haiku · low) does T2 | Clean install, lint, tests |
+| **W1** (5 builders) | T3, T4, T5, T6, T22 | T3 Sonnet · high · T4 **Opus · xhigh** · T5 **Opus · xhigh** · T6 Sonnet · medium · T22 Sonnet · medium | **Checkpoint A** |
+| **W2** (5 builders) | T7, T8, T17, the **core batch**, the **Worker batch** | T7 Sonnet · medium · T8 Sonnet · high · T17 Sonnet · high (against a fixture walk). **Core batch:** Opus · high, pure logic and tests for progress (T12), off-route (T13), summary and new parks (T15), stats (T20), pace and units (T21). **Worker batch:** Sonnet · medium, for `/geocode`, `/route-home`, `/reports` + migration, `/events` + migration | **Checkpoint B** |
+| **W3** (4 builders) | T9, T10, T19, T21-UI, then T11 | T9 Sonnet · medium · T10 Opus · high · T19 Sonnet · medium (seeded walks) · T21-UI Sonnet · medium. T11 Sonnet · high starts when T9 and T10 merge | **Checkpoint C** |
+| **W4** (4 builders) | T12, T18, T20-UI, T23 | T12 Sonnet · high · T18 Opus · high (Kotlin plugin) · T20-UI Sonnet · medium · T23 Sonnet · high | — |
+| **W5** (3 builders) | T13-UI, T14, T15 | T13-UI Sonnet · medium · T14 **Opus · xhigh** · T15 Sonnet · medium | **Checkpoint D** |
+| **W6** (3 builders) | T16-client, T24-client and Sentry, T25 | Sonnet · medium · Sonnet · medium · Sonnet · high | **Checkpoints E and F** |
+| **W7** | T26 | Performance engineer + accessibility specialist (Sonnet · high) audit; fixes split across 2–3 Sonnet · medium builders, one per feature area | **Checkpoint G** |
+| **W8** | T27, T28 | T27 Sonnet · medium + `agent-protocols:release-engineer` (Sonnet · high) · T28 Orchestrator + founder; Haiku for docs | **Checkpoint H** |
+
+Each wave also runs Evidence runners (Haiku), Visual reviewers (Sonnet) and
+Code reviewers (Opus) for each task as it finishes, so a busy wave has about
+**8–10 agents** live.
+
+### Using the machine (M5 Max, high RAM)
+- **Concurrency:** up to **6 builders** at once, each in its own git worktree
+  (`../offlead-wt/T<nn>`). All worktrees share the pnpm store, so installs
+  take seconds.
+- **Ports per builder:** each worktree gets a slot N (1–6) from
+  `tasks/agents.md`:
+  - Vite on `5173+N`;
+  - `wrangler dev` on `8787+N`;
+  - the Playwright base URL follows the slot.
+- **Tests:** Vitest uses its default threads. Playwright uses `--workers=4`
+  per agent, with video and trace on.
+- **Android:**
+  - Two emulators can run at once: `Medium_Phone_API_37.0` and
+    `A15_like_API35` (4 GB RAM, the closest match to the A15).
+  - The A15 over USB is reserved for real-world tests, one agent at a time,
+    with a lock file.
+  - `gradle.properties` sets `org.gradle.jvmargs=-Xmx6g`,
+    `org.gradle.parallel=true` and `org.gradle.caching=true`, with a shared
+    build cache. At most 2 Gradle builds run at once.
+- **Data pipeline:** T22 runs `osmium` and `tippecanoe` on the GB extract
+  locally (2.3 GB) as well as in CI.
+
+### Rules that keep parallel work safe
+- **Contracts first.** The Orchestrator writes `api.ts` (Worker request and
+  response types), the Dexie schema and the `geo`/`share` platform
+  interfaces before W1 and W2. Builders code against them and don't change
+  them; a change request goes to the Orchestrator.
+- **File ownership.** A task only edits the files listed under "Files likely
+  touched", plus its tests.
+  - Shared files belong to the Orchestrator, who merges small additions to
+    them: root `package.json`, `pnpm-lock.yaml`, `routes.tsx`, `strings.ts`,
+    `tokens.css`, `schema.ts`, `wrangler.toml`.
+  - Two builders never own the same file in the same wave.
+- **Dependencies.** Packages named in SPEC §12 are pre-approved. Anything
+  else is batched by the Orchestrator and sent to the founder for approval.
+- **Merging.** Merges happen one at a time, in dependency order, each after
+  a full-suite run on rebased `main`. CI must stay green on `main`.
+- **Cost.** Token use grows with the number of agents, and reviewers add on
+  top. The waves above are the default; the Orchestrator reduces them if a
+  wave's tasks turn out to be blocked on each other.
+
+### When the founder is asked for things
+| Before | Ask for |
+| --- | --- |
+| W1 (T3 live calls, T4 spike) | openrouteservice API key in `apps/worker/.dev.vars`; the 5 London start points |
+| T5 real walk | A15 plugged in with USB debugging |
+| T22 upload to R2 | `pnpm exec wrangler login`; R2 enabled |
+| T18 | Meta App ID |
+| T24 | Sentry DSN |
+| T27 | Trademark check done; openrouteservice terms confirmed; domain decision |
+| T28 | Closed testers' emails; Play listing assets |
+
 ## Dependency graph
 
 ```
