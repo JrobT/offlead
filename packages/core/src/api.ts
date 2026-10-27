@@ -16,6 +16,8 @@ export const ApiErrorCode = z.enum([
   'upstream_error',
   'not_found',
   'conflict',
+  'forbidden',
+  'internal',
 ]);
 export const ApiErrorSchema = z.object({ error: ApiErrorCode, message: z.string() });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
@@ -24,8 +26,19 @@ export type ApiError = z.infer<typeof ApiErrorSchema>;
 export const LoopsRequestSchema = z.object({
   start: LatLngSchema,
   targetMeters: z.number().int().min(500).max(20_000),
-  /** Seeds to skip (already shown); the Worker picks fresh ones. */
+  /**
+   * Every seed the client has already received for this start and target
+   * (shown or not); the Worker picks fresh ones.
+   */
   excludeSeeds: z.array(z.number().int().nonnegative()).max(64).optional(),
+  /**
+   * Weekly-salted SHA-256 of the install id, used for rate limiting.
+   * Optional until the client sends it (T9/T10); then required.
+   */
+  installHash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   /** Number of candidates to generate (default 6). */
   count: z.number().int().min(1).max(8).optional(),
 });
