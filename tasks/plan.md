@@ -11,6 +11,7 @@ Release 1 of Offlead is a React + Vite single-page app, wrapped for Android
 with Capacitor, with a free Cloudflare Worker behind it.
 
 **What a user can do:**
+
 1. Enter a time or step goal and get 3 green dog-walk loops from their door.
 2. Follow and record the walk. On Android this works with the screen off.
 3. Answer an optional off-lead question and share the walk to Instagram
@@ -18,6 +19,7 @@ with Capacitor, with a free Cloudflare Worker behind it.
 4. See their history and stats, stored on the device.
 
 **How the work is sliced:**
+
 - Each task in Phases 2–5 delivers one usable piece of a journey (J1–J4 in
   the spec).
 - The two riskiest assumptions are tested first: loop quality and
@@ -56,21 +58,24 @@ every workflow is tested, not just unit-tested.** A task isn't done until
 its evidence is captured, reviewed and logged.
 
 **What to capture:**
-| Surface | Evidence | How |
-| --- | --- | --- |
-| **Web UI** | Screenshots in light and dark, at 375 px and desktop, plus reduced motion | Browser pane screenshots, and Playwright `screenshot` in the e2e specs |
-| **Web workflows** | A video of each journey (J1–J4) as the e2e test runs | Playwright `video: 'on'` and `trace: 'on'`; the webm files are kept |
-| **Android flows** | Screenshots and screen recordings | The emulator (`Medium_Phone_API_37.0`) for the UI flow; `adb shell screencap` and `adb shell screenrecord` |
-| **Android real-world** | A screen recording plus the recorded track exported as GeoJSON and battery stats | The Samsung A15 over USB (`adb shell dumpsys batterystats`) |
-| **Worker / API** | Request and response transcripts | `curl` against `wrangler dev`, saved |
-| **Data / spikes** | Map renders of the generated GeoJSON, plus a CSV summary | A screenshot of the GeoJSON rendered on our own map page |
+
+| Surface                | Evidence                                                                         | How                                                                                                        |
+| ---------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Web UI**             | Screenshots in light and dark, at 375 px and desktop, plus reduced motion        | Browser pane screenshots, and Playwright `screenshot` in the e2e specs                                     |
+| **Web workflows**      | A video of each journey (J1–J4) as the e2e test runs                             | Playwright `video: 'on'` and `trace: 'on'`; the webm files are kept                                        |
+| **Android flows**      | Screenshots and screen recordings                                                | The emulator (`Medium_Phone_API_37.0`) for the UI flow; `adb shell screencap` and `adb shell screenrecord` |
+| **Android real-world** | A screen recording plus the recorded track exported as GeoJSON and battery stats | The Samsung A15 over USB (`adb shell dumpsys batterystats`)                                                |
+| **Worker / API**       | Request and response transcripts                                                 | `curl` against `wrangler dev`, saved                                                                       |
+| **Data / spikes**      | Map renders of the generated GeoJSON, plus a CSV summary                         | A screenshot of the GeoJSON rendered on our own map page                                                   |
 
 **Where evidence goes:**
+
 - Files go in `docs/evidence/T<nn>/`.
 - Large videos stay out of git. They're kept locally and uploaded as CI
   artifacts; `docs/evidence/T<nn>/README.md` lists them.
 
 **The self-review loop for every task:**
+
 1. Capture the evidence.
 2. Compare it against the acceptance criteria and DESIGN.md (tokens,
    spacing, states, copy, contrast).
@@ -90,22 +95,24 @@ right model and effort level**, making full use of an M5 Max with lots of
 RAM. This section is the operating model.
 
 ### Roles
-| Role | Model · effort | Agent type | Responsibilities | Isolation |
-| --- | --- | --- | --- | --- |
-| **Orchestrator** (the main session) | Opus 5.5 · high | main | Plans the waves; writes the shared contracts (`packages/core/src/api.ts`, the Dexie schema, the platform interfaces); owns the shared files; merges branches; runs checkpoints; keeps `lessons.md`; talks to the founder and asks for keys when they're needed | `main` checkout |
-| **Hard-logic builder** | Opus 5.5 · high (**xhigh** for T4, T5, T14) | `general-purpose` | Geometry and scoring, native Android (Gradle, Kotlin, foreground service), off-route and progress algorithms, the Instagram plugin | Own git worktree |
-| **Feature builder** | Sonnet 5.5 · medium (**high** for T3, T8, T11, T12, T17, T23, T25) | `general-purpose` | Vertical UI and API slices built to DESIGN.md | Own git worktree |
-| **Test engineer** | Sonnet 5.5 · medium | `agent-protocols:test-engineer` | Writes Playwright and Vitest specs straight from the acceptance criteria, in parallel with the builder (test-first) | Builder's worktree, tests only |
-| **Evidence runner** | Haiku 5.5 · low | `general-purpose` | Runs the e2e tests with video and trace; takes screenshots in the 4 variants (light, dark, 375 px, reduced motion); runs `adb screencap` and `screenrecord`; compresses clips with ffmpeg; writes `docs/evidence/T<nn>/README.md` | Read and run only |
-| **Visual reviewer** | Sonnet 5.5 · medium | `general-purpose` (vision) | Compares the screenshots against DESIGN.md (tokens, spacing, states, copy, contrast) and returns a numbered list of deviations | Read only |
-| **Code reviewer** | Opus 5.5 · high | `agent-protocols:code-reviewer` | Reviews every branch before merge on five axes: correctness, readability, architecture, security, performance | Read only |
-| **Security auditor** | Opus 5.5 · high | `agent-protocols:security-auditor` | Every Worker task (T3, T9, T13, T16, T24, T27): validation, rate limits, CORS, no coordinates in logs, secrets | Read only |
-| **Accessibility specialist** | Sonnet 5.5 · high | `agent-protocols:accessibility-specialist` | Checkpoints C, E, F and G; TalkBack and keyboard walkthroughs | Read only |
-| **Performance engineer** | Sonnet 5.5 · high | `agent-protocols:performance-engineer` | T26 and Checkpoint G: bundle size, cold start and fps on the emulators and A15 | Read only |
-| **Chore agent** | Haiku 5.5 · low | `general-purpose` | Version lookups, lint and format fixes, ticking `todo.md`, docs updates | Own worktree |
-| **Explorer** | Haiku 5.5 | `Explore` | Finding code and conventions across worktrees | Read only |
+
+| Role                                | Model · effort                                                     | Agent type                                 | Responsibilities                                                                                                                                                                                                                                               | Isolation                      |
+| ----------------------------------- | ------------------------------------------------------------------ | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| **Orchestrator** (the main session) | Opus 5.5 · high                                                    | main                                       | Plans the waves; writes the shared contracts (`packages/core/src/api.ts`, the Dexie schema, the platform interfaces); owns the shared files; merges branches; runs checkpoints; keeps `lessons.md`; talks to the founder and asks for keys when they're needed | `main` checkout                |
+| **Hard-logic builder**              | Opus 5.5 · high (**xhigh** for T4, T5, T14)                        | `general-purpose`                          | Geometry and scoring, native Android (Gradle, Kotlin, foreground service), off-route and progress algorithms, the Instagram plugin                                                                                                                             | Own git worktree               |
+| **Feature builder**                 | Sonnet 5.5 · medium (**high** for T3, T8, T11, T12, T17, T23, T25) | `general-purpose`                          | Vertical UI and API slices built to DESIGN.md                                                                                                                                                                                                                  | Own git worktree               |
+| **Test engineer**                   | Sonnet 5.5 · medium                                                | `agent-protocols:test-engineer`            | Writes Playwright and Vitest specs straight from the acceptance criteria, in parallel with the builder (test-first)                                                                                                                                            | Builder's worktree, tests only |
+| **Evidence runner**                 | Haiku 5.5 · low                                                    | `general-purpose`                          | Runs the e2e tests with video and trace; takes screenshots in the 4 variants (light, dark, 375 px, reduced motion); runs `adb screencap` and `screenrecord`; compresses clips with ffmpeg; writes `docs/evidence/T<nn>/README.md`                              | Read and run only              |
+| **Visual reviewer**                 | Sonnet 5.5 · medium                                                | `general-purpose` (vision)                 | Compares the screenshots against DESIGN.md (tokens, spacing, states, copy, contrast) and returns a numbered list of deviations                                                                                                                                 | Read only                      |
+| **Code reviewer**                   | Opus 5.5 · high                                                    | `agent-protocols:code-reviewer`            | Reviews every branch before merge on five axes: correctness, readability, architecture, security, performance                                                                                                                                                  | Read only                      |
+| **Security auditor**                | Opus 5.5 · high                                                    | `agent-protocols:security-auditor`         | Every Worker task (T3, T9, T13, T16, T24, T27): validation, rate limits, CORS, no coordinates in logs, secrets                                                                                                                                                 | Read only                      |
+| **Accessibility specialist**        | Sonnet 5.5 · high                                                  | `agent-protocols:accessibility-specialist` | Checkpoints C, E, F and G; TalkBack and keyboard walkthroughs                                                                                                                                                                                                  | Read only                      |
+| **Performance engineer**            | Sonnet 5.5 · high                                                  | `agent-protocols:performance-engineer`     | T26 and Checkpoint G: bundle size, cold start and fps on the emulators and A15                                                                                                                                                                                 | Read only                      |
+| **Chore agent**                     | Haiku 5.5 · low                                                    | `general-purpose`                          | Version lookups, lint and format fixes, ticking `todo.md`, docs updates                                                                                                                                                                                        | Own worktree                   |
+| **Explorer**                        | Haiku 5.5                                                          | `Explore`                                  | Finding code and conventions across worktrees                                                                                                                                                                                                                  | Read only                      |
 
 ### The loop for each task (runs in parallel across tasks)
+
 ```
 Builder (worktree, branch task/T<nn>-slug)  ║  Test engineer writes specs from the acceptance criteria
         └─▶ lint + typecheck + unit tests green
@@ -116,27 +123,29 @@ Builder (worktree, branch task/T<nn>-slug)  ║  Test engineer writes specs from
 ```
 
 ### Waves (independent tasks run at the same time)
+
 Pure `packages/core` logic and Worker endpoints are pulled forward into
 early waves, because they depend only on the contracts. The UI tasks later
 reuse them.
 
-| Wave | Runs in parallel | Assignments | Gate |
-| --- | --- | --- | --- |
-| **W0** | T1, then T2 alongside the contracts | Orchestrator (Opus · high) does T1 and the contracts; Chore agent (Haiku · low) does T2 | Clean install, lint, tests |
-| **W1** (5 builders) | T3, T4, T5, T6, T22 | T3 Sonnet · high · T4 **Opus · xhigh** · T5 **Opus · xhigh** · T6 Sonnet · medium · T22 Sonnet · medium | **Checkpoint A** |
-| **W2** (5 builders) | T7, T8, T17, the **core batch**, the **Worker batch** | T7 Sonnet · medium · T8 Sonnet · high · T17 Sonnet · high (against a fixture walk). **Core batch:** Opus · high, pure logic and tests for progress (T12), off-route (T13), summary and new parks (T15), stats (T20), pace and units (T21). **Worker batch:** Sonnet · medium, for `/geocode`, `/route-home`, `/reports` + migration, `/events` + migration | **Checkpoint B** |
-| **W3** (4 builders) | T9, T10, T19, T21-UI, then T11 | T9 Sonnet · medium · T10 Opus · high · T19 Sonnet · medium (seeded walks) · T21-UI Sonnet · medium. T11 Sonnet · high starts when T9 and T10 merge | **Checkpoint C** |
-| **W4** (4 builders) | T12, T18, T20-UI, T23 | T12 Sonnet · high · T18 Opus · high (Kotlin plugin) · T20-UI Sonnet · medium · T23 Sonnet · high | — |
-| **W5** (3 builders) | T13-UI, T14, T15 | T13-UI Sonnet · medium · T14 **Opus · xhigh** · T15 Sonnet · medium | **Checkpoint D** |
-| **W6** (3 builders) | T16-client, T24-client and Sentry, T25 | Sonnet · medium · Sonnet · medium · Sonnet · high | **Checkpoints E and F** |
-| **W7** | T26 | Performance engineer + accessibility specialist (Sonnet · high) audit; fixes split across 2–3 Sonnet · medium builders, one per feature area | **Checkpoint G** |
-| **W8** | T27, T28 | T27 Sonnet · medium + `agent-protocols:release-engineer` (Sonnet · high) · T28 Orchestrator + founder; Haiku for docs | **Checkpoint H** |
+| Wave                | Runs in parallel                                      | Assignments                                                                                                                                                                                                                                                                                                                                                | Gate                       |
+| ------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| **W0**              | T1, then T2 alongside the contracts                   | Orchestrator (Opus · high) does T1 and the contracts; Chore agent (Haiku · low) does T2                                                                                                                                                                                                                                                                    | Clean install, lint, tests |
+| **W1** (5 builders) | T3, T4, T5, T6, T22                                   | T3 Sonnet · high · T4 **Opus · xhigh** · T5 **Opus · xhigh** · T6 Sonnet · medium · T22 Sonnet · medium                                                                                                                                                                                                                                                    | **Checkpoint A**           |
+| **W2** (5 builders) | T7, T8, T17, the **core batch**, the **Worker batch** | T7 Sonnet · medium · T8 Sonnet · high · T17 Sonnet · high (against a fixture walk). **Core batch:** Opus · high, pure logic and tests for progress (T12), off-route (T13), summary and new parks (T15), stats (T20), pace and units (T21). **Worker batch:** Sonnet · medium, for `/geocode`, `/route-home`, `/reports` + migration, `/events` + migration | **Checkpoint B**           |
+| **W3** (4 builders) | T9, T10, T19, T21-UI, then T11                        | T9 Sonnet · medium · T10 Opus · high · T19 Sonnet · medium (seeded walks) · T21-UI Sonnet · medium. T11 Sonnet · high starts when T9 and T10 merge                                                                                                                                                                                                         | **Checkpoint C**           |
+| **W4** (4 builders) | T12, T18, T20-UI, T23                                 | T12 Sonnet · high · T18 Opus · high (Kotlin plugin) · T20-UI Sonnet · medium · T23 Sonnet · high                                                                                                                                                                                                                                                           | —                          |
+| **W5** (3 builders) | T13-UI, T14, T15                                      | T13-UI Sonnet · medium · T14 **Opus · xhigh** · T15 Sonnet · medium                                                                                                                                                                                                                                                                                        | **Checkpoint D**           |
+| **W6** (3 builders) | T16-client, T24-client and Sentry, T25                | Sonnet · medium · Sonnet · medium · Sonnet · high                                                                                                                                                                                                                                                                                                          | **Checkpoints E and F**    |
+| **W7**              | T26                                                   | Performance engineer + accessibility specialist (Sonnet · high) audit; fixes split across 2–3 Sonnet · medium builders, one per feature area                                                                                                                                                                                                               | **Checkpoint G**           |
+| **W8**              | T27, T28                                              | T27 Sonnet · medium + `agent-protocols:release-engineer` (Sonnet · high) · T28 Orchestrator + founder; Haiku for docs                                                                                                                                                                                                                                      | **Checkpoint H**           |
 
 Each wave also runs Evidence runners (Haiku), Visual reviewers (Sonnet) and
 Code reviewers (Opus) for each task as it finishes, so a busy wave has about
 **8–10 agents** live.
 
 ### Using the machine (M5 Max, high RAM)
+
 - **Concurrency:** up to **6 builders** at once, each in its own git worktree
   (`../offlead-wt/T<nn>`). All worktrees share the pnpm store, so installs
   take seconds.
@@ -159,6 +168,7 @@ Code reviewers (Opus) for each task as it finishes, so a busy wave has about
   locally (2.3 GB) as well as in CI.
 
 ### Rules that keep parallel work safe
+
 - **Contracts first.** The Orchestrator writes `api.ts` (Worker request and
   response types), the Dexie schema and the `geo`/`share` platform
   interfaces before W1 and W2. Builders code against them and don't change
@@ -178,6 +188,7 @@ Code reviewers (Opus) for each task as it finishes, so a busy wave has about
   wave's tasks turn out to be blocked on each other.
 
 ### Local environment (set up 2026-10-27)
+
 - **Node and pnpm:** Node 22.23 and pnpm 12.15 (corepack).
 - **Java:** OpenJDK 21 from Homebrew. Always build Android with
   `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`,
@@ -198,15 +209,16 @@ Code reviewers (Opus) for each task as it finishes, so a busy wave has about
   more.
 
 ### When the founder is asked for things
-| Before | Ask for |
-| --- | --- |
+
+| Before                       | Ask for                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------ |
 | W1 (T3 live calls, T4 spike) | openrouteservice API key in `apps/worker/.dev.vars`; the 5 London start points |
-| T5 real walk | A15 plugged in with USB debugging |
-| T22 upload to R2 | `pnpm exec wrangler login`; R2 enabled |
-| T18 | Meta App ID |
-| T24 | Sentry DSN |
-| T27 | Trademark check done; openrouteservice terms confirmed; domain decision |
-| T28 | Closed testers' emails; Play listing assets |
+| T5 real walk                 | A15 plugged in with USB debugging                                              |
+| T22 upload to R2             | `pnpm exec wrangler login`; R2 enabled                                         |
+| T18                          | Meta App ID                                                                    |
+| T24                          | Sentry DSN                                                                     |
+| T27                          | Trademark check done; openrouteservice terms confirmed; domain decision        |
+| T28                          | Closed testers' emails; Play listing assets                                    |
 
 ## Dependency graph
 
@@ -238,22 +250,24 @@ T1 Workspace & tooling ── T2 CI
 
 ## Founder tasks (outside the code; they gate specific tasks)
 
-| When | Task | Gates |
-| --- | --- | --- |
-| Before T3 | Create the openrouteservice account and API key; create the Cloudflare account; create the GitHub repo | T2, T3 |
-| Before T5 | Enable developer mode and USB debugging on the Samsung A15 | T5, T14 |
-| From Checkpoint B | Draw Teemo (AI concept art → clean vectors → Rive file with the agreed states) | T25 |
-| By Checkpoint D | Recruit **12+ closed testers** (Google accounts) so the 14-day test can start as soon as T28 begins | T28 |
-| Before T18 | Create a Meta developer app and note its Facebook App ID | T18 |
-| Before T27 | **UK IPO trademark search** for "Offlead"; **confirm openrouteservice's commercial-use terms** | T27, T28 |
-| Before T28 | Decide on a domain, or stay on `*.pages.dev`; set up the Play listing assets | T28 |
+| When              | Task                                                                                                   | Gates    |
+| ----------------- | ------------------------------------------------------------------------------------------------------ | -------- |
+| Before T3         | Create the openrouteservice account and API key; create the Cloudflare account; create the GitHub repo | T2, T3   |
+| Before T5         | Enable developer mode and USB debugging on the Samsung A15                                             | T5, T14  |
+| From Checkpoint B | Draw Teemo (AI concept art → clean vectors → Rive file with the agreed states)                         | T25      |
+| By Checkpoint D   | Recruit **12+ closed testers** (Google accounts) so the 14-day test can start as soon as T28 begins    | T28      |
+| Before T18        | Create a Meta developer app and note its Facebook App ID                                               | T18      |
+| Before T27        | **UK IPO trademark search** for "Offlead"; **confirm openrouteservice's commercial-use terms**         | T27, T28 |
+| Before T28        | Decide on a domain, or stay on `*.pages.dev`; set up the Play listing assets                           | T28      |
 
 ---
 
 ## Phase 0: Setup and spikes (fail fast)
 
 ### Task 1: Workspace and tooling
+
 **Description:** Create the pnpm monorepo:
+
 - `apps/web`, `apps/worker`, `packages/core` and `pipeline`, each with a
   placeholder entry point.
 - TypeScript strict (TS 7; pin 6.x if a tool breaks).
@@ -265,6 +279,7 @@ T1 Workspace & tooling ── T2 CI
   convention (`docs/evidence/`), and `docs/evidence/lessons.md`.
 
 **Acceptance criteria:**
+
 - [ ] `pnpm install`, `pnpm lint`, `pnpm typecheck` and `pnpm test` all
       succeed from a clean clone.
 - [ ] `goalToDistance({kind:'time',minutes:40}).target === 2880` passes.
@@ -272,6 +287,7 @@ T1 Workspace & tooling ── T2 CI
       `GET /health`.
 
 **Verification:**
+
 - [ ] `pnpm install && pnpm lint && pnpm typecheck && pnpm test`
 - [ ] `pnpm dev` and `pnpm dev:worker` both start without errors
 
@@ -281,16 +297,19 @@ T1 Workspace & tooling ── T2 CI
 **Estimated scope:** M (plus one-time config files)
 
 ### Task 2: CI on pull requests
+
 **Description:** Add a GitHub Actions workflow that runs, on every PR:
 `pnpm install --frozen-lockfile`, lint, `format:check`, typecheck, unit tests,
 a secret scan and a dependency audit.
 
 **Acceptance criteria:**
+
 - [ ] A PR with a lint error fails CI; a clean PR passes.
 - [ ] A committed fake secret (e.g. `ORS_KEY=...`) is flagged by the secret
       scan.
 
 **Verification:**
+
 - [ ] Open a test PR and confirm the checks are green.
 - [ ] Push a deliberate lint error and confirm CI goes red.
 
@@ -299,7 +318,9 @@ a secret scan and a dependency audit.
 **Estimated scope:** S
 
 ### Task 3: Worker `POST /loops` proxy
+
 **Description:** Build the Hono Worker endpoint `POST /loops`.
+
 - Validate `{start: {lat, lng}, targetMeters}` with Zod.
 - Fan out N (default 6, max 8) openrouteservice `round_trip` foot-walking
   requests with distinct seeds.
@@ -310,12 +331,14 @@ a secret scan and a dependency audit.
 - CORS allows only the configured origins.
 
 **Acceptance criteria:**
+
 - [ ] A valid request returns ≥ 5 candidate loops for a London start.
 - [ ] A repeat request within 24 h is served from cache (no upstream call).
 - [ ] An invalid body returns 400. The ORS key never appears in responses
       or logs.
 
 **Verification:**
+
 - [ ] `pnpm --filter worker test` (vitest-pool-workers; ORS mocked from
       recorded fixtures)
 - [ ] Manual: `curl` against `wrangler dev` with a real key returns loops
@@ -326,7 +349,9 @@ a secret scan and a dependency audit.
 **Estimated scope:** M
 
 ### Task 4: Loop scoring in core, plus the quality spike
+
 **Description:** Implement the pure scoring in `packages/core`:
+
 - green share (the length of the line inside green polygons);
 - an out-and-back penalty;
 - a recent-walk overlap penalty;
@@ -336,12 +361,14 @@ a secret scan and a dependency audit.
 Polygons come from OpenFreeMap z14 vector tiles (`park` and `landcover`
 layers), decoded by a small loader. Add `pipeline/spikes/loop-quality.ts`,
 which:
+
 - generates loops from 5 London addresses × 4 targets through the local
   Worker;
 - scores them;
 - writes GeoJSON plus a CSV summary.
 
 **Acceptance criteria:**
+
 - [ ] Unit tests cover the green share on fixture polygons, the out-and-back
       detection and the window filter.
 - [ ] The spike produces 20 scored loop sets. At least 15 contain ≥ 3 loops
@@ -350,6 +377,7 @@ which:
       this?").
 
 **Verification:**
+
 - [ ] `pnpm --filter core test`
 - [ ] Run `pnpm tsx pipeline/spikes/loop-quality.ts`, then review the
       GeoJSON on geojson.io
@@ -360,13 +388,16 @@ which:
 **Estimated scope:** M
 
 ### Task 5: Android screen-off recording spike
+
 **Description:** Make a minimal Capacitor 8 Android build of `apps/web` with
 `@capacitor-community/background-geolocation`. The page has Start and Stop
 buttons; it writes points to Dexie and shows the point count and distance.
+
 - `foregroundServiceType="location"`, target API 36.
 - Check that the merged manifest contains no `ACCESS_BACKGROUND_LOCATION`.
 
 **Acceptance criteria:**
+
 - [ ] A 40-minute walk on the A15 with the screen off produces a continuous
       track (no gap > 30 s), with distance within ±5% of the walked route.
 - [ ] Battery use during the walk is ≤ 8%.
@@ -374,6 +405,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
       `ACCESS_BACKGROUND_LOCATION`.
 
 **Verification:**
+
 - [ ] `pnpm android:sync && pnpm android:run`; do the real walk; export the
       track and compare it on a map
 - [ ] Inspect `android/app/build/intermediates/merged_manifests/`
@@ -385,6 +417,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
 **Estimated scope:** M
 
 ### ✅ Checkpoint A: go / no-go
+
 - [ ] All tests pass and CI is green.
 - [ ] **Loop quality is acceptable** (T4 criteria met, and the founder would
       choose 2 of the 3 walked loops). If not, try a GraphHopper self-host
@@ -399,7 +432,9 @@ buttons; it writes points to Dexie and shows the point count and distance.
 ## Phase 1: App foundation
 
 ### Task 6: Design tokens, fonts and base UI components
+
 **Description:**
+
 - Write the DESIGN.md tokens into `styles/tokens.css` (Tailwind `@theme`,
   light and dark), self-hosted Nunito and Figtree WOFF2 files, and
   `MotionConfig reducedMotion="user"`.
@@ -409,6 +444,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
   themes.
 
 **Acceptance criteria:**
+
 - [ ] Every DESIGN.md §6 state shows on `/dev/ui` (hover, focus,
       pressed, disabled, loading, selected) in light and dark.
 - [ ] No raw hex colours in components (an ESLint rule or a grep check in
@@ -417,6 +453,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
       animation is off with reduced motion.
 
 **Verification:**
+
 - [ ] `pnpm test:e2e -- dev-ui.spec.ts` (axe, both colour schemes, reduced
       motion)
 - [ ] Manual check at 375 px and at 200% text
@@ -427,7 +464,9 @@ buttons; it writes points to Dexie and shows the point count and distance.
 **Estimated scope:** M
 
 ### Task 7: App shell, navigation and local database
+
 **Description:**
+
 - React Router routes and the Walk / Walks / Stats tab bar (DESIGN.md tab
   states).
 - A Settings icon, the `strings.ts` module and theme switching (system /
@@ -437,6 +476,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
 - A random `installId` generated on first run.
 
 **Acceptance criteria:**
+
 - [ ] The three tabs and Settings work, with the active tab styled per
       DESIGN.md; the back button behaves on Android.
 - [ ] The Dexie schema matches SPEC §11 exactly; a unit test writes and
@@ -445,6 +485,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
       across reloads.
 
 **Verification:**
+
 - [ ] `pnpm test` (Dexie with fake-indexeddb)
 - [ ] `pnpm test:e2e -- shell.spec.ts`
 
@@ -454,7 +495,9 @@ buttons; it writes points to Dexie and shows the point count and distance.
 **Estimated scope:** M
 
 ### Task 8: Map component
+
 **Description:** Build a lazy-loaded `<WalkMap>` component:
+
 - MapLibre with forked OpenFreeMap light and dark styles using the DESIGN.md
   map tokens, with quiet labels and no POI icons.
 - Always-visible attribution.
@@ -464,6 +507,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
 - A fallback basemap URL setting (Protomaps on R2) for outages.
 
 **Acceptance criteria:**
+
 - [ ] The map renders in both themes, and the route contrast matches
       DESIGN.md (berry over park green).
 - [ ] The route draws itself in about 1.6 s, or appears instantly with
@@ -472,6 +516,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
       gzip.
 
 **Verification:**
+
 - [ ] `pnpm build` and check the bundle report (shell size)
 - [ ] `pnpm test:e2e -- map.spec.ts` (screenshots in light and dark)
 - [ ] Manual: pan on the A15 feels smooth (≥ 50 fps in Chrome DevTools
@@ -483,6 +528,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
 **Estimated scope:** M
 
 ### ✅ Checkpoint B: foundation
+
 - [ ] Tests pass, the build is clean, and the shell bundle is within budget.
 - [ ] `/dev/ui` and the map look right in both themes on the A15.
 - [ ] Founder reviews the look against the moodboard. **Teemo art can start
@@ -493,7 +539,9 @@ buttons; it writes points to Dexie and shows the point count and distance.
 ## Phase 2: Find a loop (J1)
 
 ### Task 9: Goal screen and start point
+
 **Description:** Build the Walk home screen:
+
 - A Teemo placeholder greeting; time chips (20 / 40 / 60 / custom); a
   Time / Steps toggle with step chips; the last goal preselected.
 - The location explainer, then the system prompt.
@@ -501,6 +549,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
   (openrouteservice geocoder, UK postcode validation).
 
 **Acceptance criteria:**
+
 - [ ] No form appears before choosing a goal. Choosing a chip with location
       granted moves on to loading loops (T10).
 - [ ] Refusing location shows the postcode field, with DESIGN.md copy. An
@@ -508,6 +557,7 @@ buttons; it writes points to Dexie and shows the point count and distance.
 - [ ] The last goal persists across launches.
 
 **Verification:**
+
 - [ ] `pnpm test:e2e -- goal.spec.ts` (granted and denied geolocation)
 - [ ] `pnpm --filter worker test -- geocode`
 
@@ -517,7 +567,9 @@ buttons; it writes points to Dexie and shows the point count and distance.
 **Estimated scope:** M
 
 ### Task 10: Loop fetching and scoring
+
 **Description:** Write a `useLoops(goal, start)` hook that:
+
 1. calls `/loops`;
 2. loads the green polygons for the area;
 3. scores the candidates with `packages/core`;
@@ -530,6 +582,7 @@ It exposes the states loading / ready / partial (< 3) / offline / busy (429)
 shown. The chosen loops are saved to Dexie.
 
 **Acceptance criteria:**
+
 - [ ] It returns up to 3 loops within ±10%; the partial state includes the
       reason and the "Try 30 or 50 minutes" suggestion.
 - [ ] Every state maps to the right DESIGN.md copy; a Worker 429 becomes
@@ -538,6 +591,7 @@ shown. The chosen loops are saved to Dexie.
       (unit test).
 
 **Verification:**
+
 - [ ] `pnpm test` (core variety and estimate tests; hook tests with MSW)
 - [ ] Manual: real loops from home in < 10 s on the A15
 
@@ -547,7 +601,9 @@ shown. The chosen loops are saved to Dexie.
 **Estimated scope:** M
 
 ### Task 11: Loop cards and map sync
+
 **Description:** Build the route options screen:
+
 - A bottom sheet with 3 swipeable loop cards (Embla), styled per DESIGN.md:
   stats, % green badge, off-lead badge with the "Estimate" label, and a pins
   summary (empty until T23).
@@ -556,6 +612,7 @@ shown. The chosen loops are saved to Dexie.
 - Loading: Teemo sniffing. Empty, error and partial states.
 
 **Acceptance criteria:**
+
 - [ ] It takes 3 taps from opening the app to "Start walk" (chip, choose a
       card, start).
 - [ ] Swiping a card flies the map in 600 ms and draws the route; with
@@ -563,6 +620,7 @@ shown. The chosen loops are saved to Dexie.
 - [ ] Every state from T10 is reachable and passes axe.
 
 **Verification:**
+
 - [ ] `pnpm test:e2e -- j1-find-loop.spec.ts` (fixture loops, both themes,
       reduced motion, axe)
 - [ ] Manual on the A15: p90 time to cards < 10 s over 10 tries
@@ -573,6 +631,7 @@ shown. The chosen loops are saved to Dexie.
 **Estimated scope:** M
 
 ### ✅ Checkpoint C: J1 works end to end
+
 - [ ] A real goal on the A15 gives real loops, swiping works, and "Start
       walk" is reachable in 3 taps.
 - [ ] The J1 e2e test, unit tests, lint and typecheck pass.
@@ -583,7 +642,9 @@ shown. The chosen loops are saved to Dexie.
 ## Phase 3: Walk it (J2)
 
 ### Task 12: Walking screen (web recording)
+
 **Description:** Build the walking screen:
+
 - The map follows the user; the walked part of the loop fills; a progress
   bar; elapsed time and distance (Nunito tabular numbers); pause and end.
 - Uses `navigator.geolocation.watchPosition` on the web, behind a platform
@@ -594,12 +655,14 @@ shown. The chosen loops are saved to Dexie.
   if under 50% is done.
 
 **Acceptance criteria:**
+
 - [ ] A simulated 40-minute walk (fixture GPS stream) records the expected
       distance within ±2%.
 - [ ] Reloading mid-walk offers to resume, and loses ≤ 10 s of track.
 - [ ] The weak GPS banner shows when accuracy > 50 m for 15 s.
 
 **Verification:**
+
 - [ ] `pnpm test` (core progress and distance tests)
 - [ ] `pnpm test:e2e -- j2-walking.spec.ts` (mocked geolocation stream)
 
@@ -609,7 +672,9 @@ shown. The chosen loops are saved to Dexie.
 **Estimated scope:** M
 
 ### Task 13: Off-route nudge and "Find a way home"
+
 **Description:**
+
 - Core `offRoute(track, loop)` detection: more than 40 m off for 10 s
   triggers a haptic (`@capacitor/haptics`, `navigator.vibrate` on the web)
   and a "Back this way" arrow.
@@ -618,6 +683,7 @@ shown. The chosen loops are saved to Dexie.
   and swaps the target line, while recording continues.
 
 **Acceptance criteria:**
+
 - [ ] Unit tests cover the on-route, brief-wobble (no nudge) and sustained
       off-route cases.
 - [ ] The way-home route replaces the remaining loop on the map; the walk
@@ -625,6 +691,7 @@ shown. The chosen loops are saved to Dexie.
 - [ ] `/route-home` is validated, rate-limited and never logs coordinates.
 
 **Verification:**
+
 - [ ] `pnpm --filter core test -- offRoute`
 - [ ] `pnpm --filter worker test -- route-home`
 - [ ] `pnpm test:e2e -- j2-off-route.spec.ts`
@@ -635,7 +702,9 @@ shown. The chosen loops are saved to Dexie.
 **Estimated scope:** M
 
 ### Task 14: Android walking integration
+
 **Description:** Make the full walking flow production-ready on Android:
+
 - The Android `geo` implementation uses the background-geolocation plugin
   from T5, with a persistent notification showing time and distance.
 - Map tiles for the loop's bounding box are prefetched at start.
@@ -645,6 +714,7 @@ shown. The chosen loops are saved to Dexie.
 - Guidance for excluding the app from Samsung sleeping apps.
 
 **Acceptance criteria:**
+
 - [ ] A real 40-minute screen-off walk through the UI on the A15 meets the
       T5 thresholds (±5% distance, ≤ 8% battery).
 - [ ] Airplane mode mid-walk keeps recording, and the map shows cached tiles.
@@ -652,6 +722,7 @@ shown. The chosen loops are saved to Dexie.
       of track lost.
 
 **Verification:**
+
 - [ ] The Android manual checklist (SPEC §15) on the A15
 - [ ] `pnpm test` still green; the merged manifest has no
       `ACCESS_BACKGROUND_LOCATION`
@@ -662,6 +733,7 @@ shown. The chosen loops are saved to Dexie.
 **Estimated scope:** M
 
 ### ✅ Checkpoint D: J2 on a real walk
+
 - [ ] Founder and Teemo walk a generated loop with the phone in a pocket;
       the track is complete.
 - [ ] All tests pass.
@@ -673,7 +745,9 @@ shown. The chosen loops are saved to Dexie.
 ## Phase 4: Summary and share (J3)
 
 ### Task 15: Walk summary and favourites
+
 **Description:** Build the summary screen:
+
 - Stats count up over 600 ms: time, distance, estimated steps, % green,
   parks passed, new parks.
 - `parksSeen` updates; the Teemo placeholder celebrates; canvas-confetti
@@ -682,12 +756,14 @@ shown. The chosen loops are saved to Dexie.
 - Reduced motion: static values, no confetti.
 
 **Acceptance criteria:**
+
 - [ ] The summary values match the recorded walk (unit-tested stats).
 - [ ] A park that has never been visited appears as "new" exactly once
       across walks.
 - [ ] Saving adds the loop to favourites; the under-5-minute prompt works.
 
 **Verification:**
+
 - [ ] `pnpm test` (core summary and new-park tests)
 - [ ] `pnpm test:e2e -- j3-summary.spec.ts` (both themes, reduced motion,
       axe)
@@ -698,7 +774,9 @@ shown. The chosen loops are saved to Dexie.
 **Estimated scope:** M
 
 ### Task 16: Off-lead reports end to end
+
 **Description:**
+
 - D1 migration for `offlead_reports` and `park_scores`.
 - Worker endpoints `POST /reports` (one per park per install per day; 20 a
   day per install hash + IP) and `GET /park-scores?bbox=`.
@@ -708,6 +786,7 @@ shown. The chosen loops are saved to Dexie.
   that it keeps the estimate.
 
 **Acceptance criteria:**
+
 - [ ] A second report for the same park on the same day is rejected (409),
       and the client handles it silently.
 - [ ] A park with 2 reports still shows "Estimate"; with 3 or more it shows
@@ -715,6 +794,7 @@ shown. The chosen loops are saved to Dexie.
 - [ ] Stored rows contain no coordinates or raw install IDs.
 
 **Verification:**
+
 - [ ] `pnpm db:migrate` locally, then `pnpm --filter worker test -- reports`
 - [ ] `pnpm test:e2e -- j3-report.spec.ts`
 
@@ -724,8 +804,10 @@ shown. The chosen loops are saved to Dexie.
 **Estimated scope:** M
 
 ### Task 17: Share card renderer
+
 **Description:** A Canvas 2D renderer at 1080×1920 for 3 layouts
 (route-hero, stats-hero, Teemo-hero) × 2 styles:
+
 - **Graphic:** pine background.
 - **Photo:** the user's photo with a bottom gradient.
 - A **sticker** variant: a transparent PNG.
@@ -735,12 +817,14 @@ street map), per DESIGN.md §8. The share composer screen lets the user swipe
 between layouts and pick a photo.
 
 **Acceptance criteria:**
+
 - [ ] The renderer output matches golden images for all 6 combinations
       (with tolerance).
 - [ ] The card never contains map tiles or coordinates.
 - [ ] If photo access is refused, only the graphic style is offered.
 
 **Verification:**
+
 - [ ] `pnpm test -- share-render` (golden PNG comparison)
 - [ ] Manual: open each output at full size and check legibility
 
@@ -750,7 +834,9 @@ between layouts and pick a photo.
 **Estimated scope:** M
 
 ### Task 18: Share delivery
+
 **Description:**
+
 - **Android:** a small Capacitor plugin (`InstagramStories`) that fires
   `com.instagram.share.ADD_TO_STORY` with the sticker PNG, the background
   (photo or colour) and the Meta App ID. Try both documented App ID extra
@@ -759,6 +845,7 @@ between layouts and pick a photo.
 - "Save image" on both platforms.
 
 **Acceptance criteria:**
+
 - [ ] On the A15, "Share to Stories" opens Instagram's story editor with a
       movable sticker over the chosen background.
 - [ ] With Instagram uninstalled, the system share sheet opens with the PNG.
@@ -766,6 +853,7 @@ between layouts and pick a photo.
       Share sheet opens.
 
 **Verification:**
+
 - [ ] Android manual checklist items (Instagram installed and not installed)
 - [ ] `pnpm test:e2e -- j3-share.spec.ts` (web download path)
 
@@ -775,6 +863,7 @@ between layouts and pick a photo.
 **Estimated scope:** M
 
 ### ✅ Checkpoint E: J3 works end to end
+
 - [ ] A real walk goes to the summary, then a report, then an Instagram
       Story with the sticker on the A15.
 - [ ] All tests pass; the golden images have been reviewed by the founder.
@@ -784,7 +873,9 @@ between layouts and pick a photo.
 ## Phase 5: History, stats and settings (J4)
 
 ### Task 19: Walks tab and walk detail
+
 **Description:**
+
 - **Walks tab:** favourites pinned at the top, then history grouped by month
   in a virtualised list.
 - **Empty state:** Teemo placeholder + "Your walks will live here." + "Find
@@ -794,11 +885,13 @@ between layouts and pick a photo.
   new generation.
 
 **Acceptance criteria:**
+
 - [ ] 500 seeded walks scroll at 60 fps on the A15.
 - [ ] "Walk this loop again" starts a walk without calling `/loops`.
 - [ ] Deleting a walk removes it from Dexie and from the stats.
 
 **Verification:**
+
 - [ ] `pnpm test:e2e -- j4-history.spec.ts` (with a seed script, axe)
 - [ ] Manual scroll check on the A15
 
@@ -808,8 +901,10 @@ between layouts and pick a photo.
 **Estimated scope:** M
 
 ### Task 20: Stats tab
+
 **Description:** Core aggregations by week, month and year (steps, distance,
 time; totals and averages), with a neutral streak. The Stats screen has:
+
 - a period switcher and stat tiles;
 - an all-walks map (recorded tracks in `primary`);
 - favourite spots (the top 5 parks);
@@ -817,6 +912,7 @@ time; totals and averages), with a neutral streak. The Stats screen has:
 - an empty state until the first walk.
 
 **Acceptance criteria:**
+
 - [ ] Unit tests cover the aggregations across month and year boundaries and
       British Summer Time changes.
 - [ ] The streak copy is neutral ("12 days in a row"), with no warning about
@@ -824,6 +920,7 @@ time; totals and averages), with a neutral streak. The Stats screen has:
 - [ ] The tiles use tabular figures and pass axe at 200% text.
 
 **Verification:**
+
 - [ ] `pnpm --filter core test -- stats`
 - [ ] `pnpm test:e2e -- j4-stats.spec.ts`
 
@@ -833,7 +930,9 @@ time; totals and averages), with a neutral streak. The Stats screen has:
 **Estimated scope:** M
 
 ### Task 21: Settings and data controls
+
 **Description:**
+
 - Settings for units (km / mi, applied everywhere through one formatter),
   theme, and pace calibration (core: median pace of the last 10 walks, or
   manual).
@@ -842,6 +941,7 @@ time; totals and averages), with a neutral streak. The Stats screen has:
   themselves come in T27).
 
 **Acceptance criteria:**
+
 - [ ] Switching to miles updates every distance in the app, including the
       share cards.
 - [ ] Calibration changes the target distance for the same time goal
@@ -850,6 +950,7 @@ time; totals and averages), with a neutral streak. The Stats screen has:
       state.
 
 **Verification:**
+
 - [ ] `pnpm test` (core pace and units tests)
 - [ ] `pnpm test:e2e -- settings.spec.ts`
 
@@ -859,6 +960,7 @@ time; totals and averages), with a neutral streak. The Stats screen has:
 **Estimated scope:** M
 
 ### ✅ Checkpoint F: all four journeys work
+
 - [ ] J1–J4 e2e tests pass in both themes and with reduced motion.
 - [ ] The founder has used the app on real walks for at least 3 days and
       noted issues.
@@ -868,8 +970,10 @@ time; totals and averages), with a neutral streak. The Stats screen has:
 ## Phase 6: Data, telemetry and polish
 
 ### Task 22: Dog-data pipeline (GB)
+
 **Description:** A weekly GitHub Action (and `pnpm pipeline:build -- --country
 gb`) that:
+
 1. downloads the Geofabrik PBF for each country in `countries.json`;
 2. runs an osmium tag filter (water, dog bins, dog parks, `dog=*`,
    dog-friendly pubs, bins);
@@ -881,12 +985,14 @@ It fails if the feature count drops by more than 20% compared with the
 previous build.
 
 **Acceptance criteria:**
+
 - [ ] The run produces both PMTiles files on R2, readable by range request.
 - [ ] Feature counts for Greater London are in line with taginfo (e.g. about
       900 dog bins, about 560 water points).
 - [ ] A simulated 30% drop fails the job.
 
 **Verification:**
+
 - [ ] `pnpm pipeline:build -- --country gb` locally, then `pmtiles show`
 - [ ] Trigger the workflow manually and check the R2 objects
 
@@ -896,7 +1002,9 @@ previous build.
 **Estimated scope:** M
 
 ### Task 23: Dog pins and off-lead estimate in the app
+
 **Description:**
+
 - Load the R2 PMTiles in the map: pins styled per DESIGN.md §7.
 - Include pins within 50 m in scoring and on the cards.
 - Add "dog park inside" to the off-lead estimate.
@@ -906,11 +1014,13 @@ previous build.
   still work."
 
 **Acceptance criteria:**
+
 - [ ] London loop cards show pin summaries, and pins render in both themes.
 - [ ] For a start point in Paris, loops still render and the notice shows.
 - [ ] Unit test: a dog park inside a park raises the off-lead estimate.
 
 **Verification:**
+
 - [ ] `pnpm test` (core estimate tests)
 - [ ] `pnpm test:e2e -- pins.spec.ts`
 
@@ -920,7 +1030,9 @@ previous build.
 **Estimated scope:** M
 
 ### Task 24: Anonymous counters and Sentry
+
 **Description:**
+
 - The Worker gets `POST /events` and a D1 `events_daily` table with
   approximate distinct installs.
 - The client emitter covers the SPEC F15 events, with a weekly-salted
@@ -931,12 +1043,14 @@ previous build.
   SPEC §3.
 
 **Acceptance criteria:**
+
 - [ ] Every F15 event is recorded; stored rows contain no coordinates or raw
       IDs (test).
 - [ ] A thrown test error reaches Sentry with lat/lng fields redacted.
 - [ ] The metrics queries return values on seeded data.
 
 **Verification:**
+
 - [ ] `pnpm --filter worker test -- events`
 - [ ] A manual Sentry test event from the A15
 
@@ -946,8 +1060,10 @@ previous build.
 **Estimated scope:** M
 
 ### Task 25: Teemo in Rive
+
 **Description:** A `<Teemo state="..."/>` component wrapping
 `@rive-app/react-canvas-lite`, lazy-loaded.
+
 - **States:** idle, blink, wag, sniff, point, celebrate, sleepy, oops.
 - Idle stops after 5 s.
 - Static WebP poses for reduced motion, load failure or < 45 fps.
@@ -956,12 +1072,14 @@ previous build.
 - Placement per DESIGN.md §7: never on the walking screen.
 
 **Acceptance criteria:**
+
 - [ ] Every Teemo moment in J1–J4 uses the component with the right state.
 - [ ] Reduced motion shows static poses; a failed Rive load falls back
       silently.
 - [ ] The Rive chunk loads after first paint; the shell budget is unchanged.
 
 **Verification:**
+
 - [ ] `pnpm test:e2e -- teemo.spec.ts` (reduced motion, blocked Rive request)
 - [ ] `pnpm build` bundle report
 
@@ -971,7 +1089,9 @@ previous build.
 **Estimated scope:** S–M
 
 ### Task 26: Accessibility and performance pass
+
 **Description:**
+
 - Run axe on every screen.
 - Check TalkBack on the A15, keyboard use on the web, and 200% text.
 - Measure the SPEC §13 budgets on the A15 (cold start, loops p90, pan fps,
@@ -980,12 +1100,14 @@ previous build.
 - Fix what fails.
 
 **Acceptance criteria:**
+
 - [ ] axe is clean on all screens in both themes.
 - [ ] Cold start < 2.5 s and loops p90 < 10 s on the A15, recorded in
       `docs/perf.md`.
 - [ ] The CI bundle check fails a PR that pushes the shell over budget.
 
 **Verification:**
+
 - [ ] `pnpm test:e2e` (full suite)
 - [ ] The measurements logged in `docs/perf.md`
 
@@ -994,6 +1116,7 @@ previous build.
 **Estimated scope:** M
 
 ### ✅ Checkpoint G: feature-complete
+
 - [ ] Every SPEC §8 acceptance criterion is met (go through them one by one).
 - [ ] All tests pass; budgets are met; Sentry is quiet across a week of the
       founder's walks.
@@ -1003,7 +1126,9 @@ previous build.
 ## Phase 7: Launch
 
 ### Task 27: Production deploys, landing and legal pages
+
 **Description:**
+
 - CI deploys the Pages app and Worker to production on merge to `main`, with
   D1 migrations applied remotely.
 - A preview environment for each PR.
@@ -1014,6 +1139,7 @@ previous build.
   `noindex`.
 
 **Acceptance criteria:**
+
 - [ ] Merging to `main` deploys both; a PR gets a working preview URL.
 - [ ] `wrangler rollback` and a Pages rollback have been tried once and are
       documented.
@@ -1021,6 +1147,7 @@ previous build.
       counters, and Sentry scrubbing.
 
 **Verification:**
+
 - [ ] Open a PR and check the preview; merge it and check production
 - [ ] A Lighthouse SEO check on the landing page
 
@@ -1030,7 +1157,9 @@ previous build.
 **Estimated scope:** M
 
 ### Task 28: Play release and closed test
+
 **Description:**
+
 - Release signing, target API 36, version 1.0.0.
 - Play Console: data safety form, Health apps declaration, foreground-service
   (location) declaration with a demo video under 30 s, and the
@@ -1039,12 +1168,14 @@ previous build.
   days, then apply for production with a 20% staged rollout.
 
 **Acceptance criteria:**
+
 - [ ] The build is accepted on the internal track, with no policy warnings.
 - [ ] The closed test runs 14 consecutive days with ≥ 12 opted-in testers,
       and their feedback is logged.
 - [ ] Production access is granted, and the staged rollout starts at 20%.
 
 **Verification:**
+
 - [ ] Play Console status screens
 - [ ] Testers complete J1–J3 on their own phones (feedback form)
 
@@ -1053,6 +1184,7 @@ previous build.
 **Estimated scope:** M (mostly Play Console work)
 
 ### ✅ Checkpoint H: launch
+
 - [ ] Web is live in production; Android production rollout has started.
 - [ ] The success-metric queries work; the founder starts the 4-week habit
       measurement.
@@ -1070,17 +1202,18 @@ previous build.
 
 ## Risks and mitigations
 
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| Loop quality too low (openrouteservice loops overshoot or go out and back) | High | Tested first in T4. If it fails, spike a self-hosted GraphHopper before building the UI. |
-| Samsung kills screen-off recording | High | Tested first in T5. Fallbacks: sleeping-apps guidance, then a paid or native plugin. |
-| openrouteservice 40/min limit at the morning peak; commercial terms unconfirmed | Medium | Cache in T3; "Busy" state in T10; founder confirms terms before T27. |
-| Name and trademark conflict | Medium | Founder checks the UK IPO register before T27. |
-| Teemo art late | Low | Placeholder from T9 onwards; T25 swaps the asset only. |
-| Play closed test delays launch by 14+ days | Medium | Recruit testers by Checkpoint D; the web launches independently. |
-| Instagram intent quirks (App ID extra key) | Low | T18 tries both keys; share-sheet fallback. |
+| Risk                                                                            | Impact | Mitigation                                                                               |
+| ------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------------- |
+| Loop quality too low (openrouteservice loops overshoot or go out and back)      | High   | Tested first in T4. If it fails, spike a self-hosted GraphHopper before building the UI. |
+| Samsung kills screen-off recording                                              | High   | Tested first in T5. Fallbacks: sleeping-apps guidance, then a paid or native plugin.     |
+| openrouteservice 40/min limit at the morning peak; commercial terms unconfirmed | Medium | Cache in T3; "Busy" state in T10; founder confirms terms before T27.                     |
+| Name and trademark conflict                                                     | Medium | Founder checks the UK IPO register before T27.                                           |
+| Teemo art late                                                                  | Low    | Placeholder from T9 onwards; T25 swaps the asset only.                                   |
+| Play closed test delays launch by 14+ days                                      | Medium | Recruit testers by Checkpoint D; the web launches independently.                         |
+| Instagram intent quirks (App ID extra key)                                      | Low    | T18 tries both keys; share-sheet fallback.                                               |
 
 ## Open questions (from SPEC §16)
+
 1. One-year success goal: still to be set by the founder.
 2. Should release 1 include a JSON/GPX walk export? It would be about an
    S-sized addition to T21.

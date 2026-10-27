@@ -1,0 +1,86 @@
+// Domain records stored on the device (SPEC §11). Schema v1, designed to
+// upload unchanged when accounts arrive in release 2.
+import type { Goal } from './goal';
+import type { LatLng } from './geo';
+
+export const SCHEMA_VERSION = 1;
+
+export interface TrackPoint {
+  lat: number;
+  lng: number;
+  /** Epoch milliseconds. */
+  t: number;
+  /** Horizontal accuracy in metres. */
+  accuracy: number;
+}
+
+export interface Walk {
+  id: string; // UUIDv7
+  startedAt: number;
+  endedAt: number;
+  durationSec: number;
+  movingSec: number;
+  distanceM: number;
+  stepsEst: number;
+  goal: Goal;
+  track: TrackPoint[];
+  greenShare: number; // 0..1
+  parksPassed: string[];
+  newParks: string[];
+  loopId?: string;
+  photoRef?: string;
+  schemaVersion: number;
+  syncState: 'local' | 'uploaded';
+}
+
+export interface OffLeadScore {
+  score: number; // 0..1, higher = more likely off-lead OK
+  confidence: number; // 0..1
+  source: 'estimate' | 'reports';
+}
+
+export type PinType = 'water' | 'dog_bin' | 'dog_park' | 'dog_pub' | 'bin';
+
+export interface Pin {
+  id: string;
+  type: PinType;
+  lat: number;
+  lng: number;
+  name?: string;
+}
+
+export interface Loop {
+  id: string; // hash of geometry
+  geometry: string; // encoded polyline
+  distanceM: number;
+  estDurationSec: number;
+  greenShare: number;
+  offLead: OffLeadScore;
+  pins: Pin[];
+  parksPassed: string[];
+  autoName: string;
+  seed: number;
+  start: LatLng;
+  createdAt: number;
+}
+
+export interface Favourite {
+  loopId: string;
+  savedAt: number;
+}
+
+export interface ParkSeen {
+  parkId: string;
+  firstSeenAt: number;
+  visits: number;
+}
+
+export interface Settings {
+  key: 'app';
+  metresPerMinute: number;
+  metresPerStep: number;
+  units: 'km' | 'mi';
+  theme: 'system' | 'light' | 'dark';
+  lastGoal?: Goal;
+  installId: string;
+}

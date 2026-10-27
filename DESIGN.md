@@ -20,59 +20,62 @@ All ratios are WCAG 2.x, computed 2026-10-27. Text needs ≥ 4.5:1;
 large text, icons, borders and the route line need ≥ 3:1.
 
 ### Light
-| Token | Hex | Role | Contrast |
-| --- | --- | --- | --- |
-| `bg` | `#FFFFFF` | App background | — |
-| `surface` | `#F4F7F2` | Cards, chips, sheets on the map | — |
-| `text` | `#122117` | Primary text, icons | 16.7 on bg · 15.5 on surface |
-| `text-muted` | `#4D5C52` | Secondary text, captions | 7.1 on bg · 6.6 on surface |
-| `text-disabled` | `#8A978F` | Disabled labels only | 3.0 on bg (exempt) |
-| `border-subtle` | `#DCE5DD` | Decorative dividers only (rare) | decorative |
-| `border-strong` | `#768A7D` | Inputs, selected outlines | 3.7 on bg · 3.4 on surface |
-| `primary` | `#14532D` | Primary buttons, links, active tab, selected chip | 9.1 on bg |
-| `primary-hover` | `#1B6B3B` | Primary hover (web) | white on it 6.5 |
-| `primary-lip` | `#0B3A1E` | 4px pressable lip under primary controls | decorative |
-| `on-primary` | `#FFFFFF` | Text and icons on primary | 9.1 on primary |
-| `primary-soft` | `#E3F0E6` | Secondary button fill, selected rows | primary on it 7.8 · text 14.2 |
-| `accent` | `#B0245F` | Berry: off-lead estimate, "new park", focus ring | 6.4 on bg · 6.0 on surface |
-| `route` | `#C2185B` | Route line on the map | 4.3 on park · 3.7 on wood · 5.3 on land |
-| `route-casing` | `#FFFFFF` | 2px casing either side of the route | — |
-| `success` | `#16794A` | Walk saved, report sent | 5.4 on bg · 5.0 on surface |
-| `warning` | `#9A5B00` | Weak GPS, battery saver | 5.4 on bg · 5.0 on surface |
-| `error` | `#B42318` | Failures, destructive actions | 6.6 on bg · 6.1 on surface |
+
+| Token           | Hex       | Role                                              | Contrast                                |
+| --------------- | --------- | ------------------------------------------------- | --------------------------------------- |
+| `bg`            | `#FFFFFF` | App background                                    | —                                       |
+| `surface`       | `#F4F7F2` | Cards, chips, sheets on the map                   | —                                       |
+| `text`          | `#122117` | Primary text, icons                               | 16.7 on bg · 15.5 on surface            |
+| `text-muted`    | `#4D5C52` | Secondary text, captions                          | 7.1 on bg · 6.6 on surface              |
+| `text-disabled` | `#8A978F` | Disabled labels only                              | 3.0 on bg (exempt)                      |
+| `border-subtle` | `#DCE5DD` | Decorative dividers only (rare)                   | decorative                              |
+| `border-strong` | `#768A7D` | Inputs, selected outlines                         | 3.7 on bg · 3.4 on surface              |
+| `primary`       | `#14532D` | Primary buttons, links, active tab, selected chip | 9.1 on bg                               |
+| `primary-hover` | `#1B6B3B` | Primary hover (web)                               | white on it 6.5                         |
+| `primary-lip`   | `#0B3A1E` | 4px pressable lip under primary controls          | decorative                              |
+| `on-primary`    | `#FFFFFF` | Text and icons on primary                         | 9.1 on primary                          |
+| `primary-soft`  | `#E3F0E6` | Secondary button fill, selected rows              | primary on it 7.8 · text 14.2           |
+| `accent`        | `#B0245F` | Berry: off-lead estimate, "new park", focus ring  | 6.4 on bg · 6.0 on surface              |
+| `route`         | `#C2185B` | Route line on the map                             | 4.3 on park · 3.7 on wood · 5.3 on land |
+| `route-casing`  | `#FFFFFF` | 2px casing either side of the route               | —                                       |
+| `success`       | `#16794A` | Walk saved, report sent                           | 5.4 on bg · 5.0 on surface              |
+| `warning`       | `#9A5B00` | Weak GPS, battery saver                           | 5.4 on bg · 5.0 on surface              |
+| `error`         | `#B42318` | Failures, destructive actions                     | 6.6 on bg · 6.1 on surface              |
 
 ### Dark (follows the system setting from day one)
-| Token | Hex | Contrast |
-| --- | --- | --- |
-| `bg` | `#0C1410` | — |
-| `surface` | `#142019` | — |
-| `text` | `#EAF1EC` | 16.3 on bg · 14.6 on surface |
-| `text-muted` | `#A2B3A8` | 8.5 on bg · 7.6 on surface |
-| `text-disabled` | `#6B7A71` | 4.1 on bg (exempt) |
-| `border-subtle` | `#283930` | decorative |
-| `border-strong` | `#5F7A69` | 4.0 on bg · 3.6 on surface |
-| `primary` | `#86DCA8` | 11.4 on bg |
-| `primary-hover` | `#A3E7BD` | on-primary on it 12.0 |
-| `primary-lip` | `#4FA877` | decorative |
-| `on-primary` | `#08200F` | 10.5 on primary |
-| `primary-soft` | `#173524` | primary on it 8.2 · text 11.6 |
-| `accent` | `#FF7FB0` | 7.9 on bg · 7.1 on surface |
-| `route` | `#FF5C9A` | 5.1 on park · 4.5 on wood · 6.2 on land |
-| `route-casing` | `#0C1410` (= bg) | — |
-| `success` | `#74D39C` | 10.3 on bg |
-| `warning` | `#F2B84B` | 10.5 on bg |
-| `error` | `#FF8F85` | 8.5 on bg |
+
+| Token           | Hex              | Contrast                                |
+| --------------- | ---------------- | --------------------------------------- |
+| `bg`            | `#0C1410`        | —                                       |
+| `surface`       | `#142019`        | —                                       |
+| `text`          | `#EAF1EC`        | 16.3 on bg · 14.6 on surface            |
+| `text-muted`    | `#A2B3A8`        | 8.5 on bg · 7.6 on surface              |
+| `text-disabled` | `#6B7A71`        | 4.1 on bg (exempt)                      |
+| `border-subtle` | `#283930`        | decorative                              |
+| `border-strong` | `#5F7A69`        | 4.0 on bg · 3.6 on surface              |
+| `primary`       | `#86DCA8`        | 11.4 on bg                              |
+| `primary-hover` | `#A3E7BD`        | on-primary on it 12.0                   |
+| `primary-lip`   | `#4FA877`        | decorative                              |
+| `on-primary`    | `#08200F`        | 10.5 on primary                         |
+| `primary-soft`  | `#173524`        | primary on it 8.2 · text 11.6           |
+| `accent`        | `#FF7FB0`        | 7.9 on bg · 7.1 on surface              |
+| `route`         | `#FF5C9A`        | 5.1 on park · 4.5 on wood · 6.2 on land |
+| `route-casing`  | `#0C1410` (= bg) | —                                       |
+| `success`       | `#74D39C`        | 10.3 on bg                              |
+| `warning`       | `#F2B84B`        | 10.5 on bg                              |
+| `error`         | `#FF8F85`        | 8.5 on bg                               |
 
 ### Map style (forked from an OpenFreeMap style, both themes)
-| Token | Light | Dark |
-| --- | --- | --- |
-| `map-land` | `#F1F3EE` | `#121916` |
-| `map-park` | `#C9E4CF` | `#1A2C25` |
-| `map-wood` | `#B3D5BC` | `#21362B` |
-| `map-water` | `#CDE2F0` | `#1C2B35` |
-| `map-road` | `#FFFFFF` | `#2A342E` |
+
+| Token             | Light     | Dark      |
+| ----------------- | --------- | --------- |
+| `map-land`        | `#F1F3EE` | `#121916` |
+| `map-park`        | `#C9E4CF` | `#1A2C25` |
+| `map-wood`        | `#B3D5BC` | `#21362B` |
+| `map-water`       | `#CDE2F0` | `#1C2B35` |
+| `map-road`        | `#FFFFFF` | `#2A342E` |
 | `map-road-casing` | `#E2E6E0` | `#1E2722` |
-| `map-label` | `#4D5C52` | `#A2B3A8` |
+| `map-label`       | `#4D5C52` | `#A2B3A8` |
 
 - **Route:** 5px line in `route`, drawn on a 9px `route-casing`, with round
   caps and joins. Start/end marker: a 12px `primary` dot with a 2.5px casing.
@@ -81,6 +84,7 @@ large text, icons, borders and the route line need ≥ 3:1.
 - Keep the map quiet: labels in `map-label`, no POI icons except our dog pins.
 
 ### Rules
+
 - **One primary** (pine) for actions, links and selection. **One accent**
   (berry) for "this is special" (estimates, new parks, focus) and the route.
 - Never put green text on a green map, and never use the accent for large
@@ -91,10 +95,10 @@ large text, icons, borders and the route line need ≥ 3:1.
 
 ## 2. Typography
 
-| Role | Family | Weights | Licence |
-| --- | --- | --- | --- |
-| Display: headings, stat numbers, Teemo speech | **Nunito** (variable) | 800, 900 | SIL OFL 1.1 |
-| Body: UI text, labels, paragraphs | **Figtree** (variable) | 400, 500, 600 | SIL OFL 1.1 |
+| Role                                          | Family                 | Weights       | Licence     |
+| --------------------------------------------- | ---------------------- | ------------- | ----------- |
+| Display: headings, stat numbers, Teemo speech | **Nunito** (variable)  | 800, 900      | SIL OFL 1.1 |
+| Body: UI text, labels, paragraphs             | **Figtree** (variable) | 400, 500, 600 | SIL OFL 1.1 |
 
 Self-host both as WOFF2 subsets (Latin, Latin-ext); no Google Fonts CDN in
 the app. Fallbacks: `ui-rounded, system-ui, sans-serif` (display) and
@@ -102,15 +106,16 @@ the app. Fallbacks: `ui-rounded, system-ui, sans-serif` (display) and
 digits are equal width, so use it for live counters (time, distance).
 
 ### Scale (rem-based so system text size scales it; tested at 200%)
-| Token | Size / line height | Font | Use |
-| --- | --- | --- | --- |
-| `display-xl` | 44 / 48 | Nunito 900, −1% tracking | Hero stats (walk time on the summary and share card) |
-| `display-l` | 32 / 38 | Nunito 900 | Screen titles ("How long have you got?") |
-| `title` | 24 / 30 | Nunito 800 | Section titles, loop names on large cards |
-| `subtitle` | 20 / 26 | Nunito 800 | Card titles, sheet titles |
-| `body` | 16 / 24 | Figtree 400 (500 for emphasis) | All running text; the minimum for paragraphs |
-| `small` | 14 / 20 | Figtree 500 | Secondary info, stat labels, buttons in dense rows |
-| `caption` | 12 / 16 | Figtree 600, +2% tracking | Badges, tab labels, map credits; never paragraphs |
+
+| Token        | Size / line height | Font                           | Use                                                  |
+| ------------ | ------------------ | ------------------------------ | ---------------------------------------------------- |
+| `display-xl` | 44 / 48            | Nunito 900, −1% tracking       | Hero stats (walk time on the summary and share card) |
+| `display-l`  | 32 / 38            | Nunito 900                     | Screen titles ("How long have you got?")             |
+| `title`      | 24 / 30            | Nunito 800                     | Section titles, loop names on large cards            |
+| `subtitle`   | 20 / 26            | Nunito 800                     | Card titles, sheet titles                            |
+| `body`       | 16 / 24            | Figtree 400 (500 for emphasis) | All running text; the minimum for paragraphs         |
+| `small`      | 14 / 20            | Figtree 500                    | Secondary info, stat labels, buttons in dense rows   |
+| `caption`    | 12 / 16            | Figtree 600, +2% tracking      | Badges, tab labels, map credits; never paragraphs    |
 
 - Text blocks are at most 65 characters wide (landing and legal pages).
 - Headings use `text-wrap: balance`.
@@ -143,18 +148,18 @@ digits are equal width, so use it for live counters (time, distance).
 
 ## 4. Radius and shadows
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `radius-sm` | 8px | Map thumbnails inside cards, small icons |
-| `radius-md` | 16px | Buttons, inputs, toasts |
-| `radius-lg` | 22px | Cards, the top corners of bottom sheets, the share card |
-| `radius-pill` | 999px | Chips, badges, the tab-bar active pill |
+| Token         | Value | Use                                                     |
+| ------------- | ----- | ------------------------------------------------------- |
+| `radius-sm`   | 8px   | Map thumbnails inside cards, small icons                |
+| `radius-md`   | 16px  | Buttons, inputs, toasts                                 |
+| `radius-lg`   | 22px  | Cards, the top corners of bottom sheets, the share card |
+| `radius-pill` | 999px | Chips, badges, the tab-bar active pill                  |
 
-| Token | Light | Dark | Use |
-| --- | --- | --- | --- |
-| `lip-lg` | `0 4px 0 primary-lip` | `0 4px 0 primary-lip` | Primary button |
-| `lip-sm` | `0 3px 0 primary-lip` | `0 3px 0 primary-lip` | Selected chip |
-| `sheet` | `0 -8px 24px rgba(12,20,16,.12)` | `0 -1px 0 border-subtle` (a line, not a shadow) | Bottom sheet over the map |
+| Token    | Light                            | Dark                                            | Use                       |
+| -------- | -------------------------------- | ----------------------------------------------- | ------------------------- |
+| `lip-lg` | `0 4px 0 primary-lip`            | `0 4px 0 primary-lip`                           | Primary button            |
+| `lip-sm` | `0 3px 0 primary-lip`            | `0 3px 0 primary-lip`                           | Selected chip             |
+| `sheet`  | `0 -8px 24px rgba(12,20,16,.12)` | `0 -1px 0 border-subtle` (a line, not a shadow) | Bottom sheet over the map |
 
 Nothing else gets a shadow.
 
@@ -162,19 +167,20 @@ Nothing else gets a shadow.
 
 ## 5. Motion
 
-| Token | Value | Use |
-| --- | --- | --- |
-| `dur-instant` | 100ms | Press feedback, toggles |
-| `dur-quick` | 200ms | Exits, small fades |
-| `dur-base` | 250ms | Enters, sheet snaps, card swipes |
-| `dur-screen` | 300ms | Screen transitions |
-| `dur-route` | 1.2–2.0s (scaled by loop length; 1.6s for 3 km) | Route drawing itself |
-| `dur-celebrate` | 0.8–1.5s | Teemo's one-shot reactions |
-| `ease-out` | `cubic-bezier(0.2, 0, 0, 1)` | Default for everything that enters or moves |
-| `ease-in-out` | `cubic-bezier(0.45, 0, 0.2, 1)` | Route draw, progress fill |
-| `spring-teemo` | Motion spring `{ stiffness: 400, damping: 22 }` | Teemo hops, celebration overshoot |
+| Token           | Value                                           | Use                                         |
+| --------------- | ----------------------------------------------- | ------------------------------------------- |
+| `dur-instant`   | 100ms                                           | Press feedback, toggles                     |
+| `dur-quick`     | 200ms                                           | Exits, small fades                          |
+| `dur-base`      | 250ms                                           | Enters, sheet snaps, card swipes            |
+| `dur-screen`    | 300ms                                           | Screen transitions                          |
+| `dur-route`     | 1.2–2.0s (scaled by loop length; 1.6s for 3 km) | Route drawing itself                        |
+| `dur-celebrate` | 0.8–1.5s                                        | Teemo's one-shot reactions                  |
+| `ease-out`      | `cubic-bezier(0.2, 0, 0, 1)`                    | Default for everything that enters or moves |
+| `ease-in-out`   | `cubic-bezier(0.45, 0, 0.2, 1)`                 | Route draw, progress fill                   |
+| `spring-teemo`  | Motion spring `{ stiffness: 400, damping: 22 }` | Teemo hops, celebration overshoot           |
 
 **What animates:**
+
 - **Screens:** slide 24px + fade. Uses View Transitions where supported, with
   Motion as the fallback.
 - **Primary button press:** moves down 4px as the lip disappears, over 100ms.
@@ -193,6 +199,7 @@ Nothing else gets a shadow.
 
 **Reduced motion (`prefers-reduced-motion: reduce`, set via
 `<MotionConfig reducedMotion="user">`):**
+
 - Transitions become 150ms opacity crossfades only.
 - The route appears instantly; the map jumps instead of flying.
 - Teemo shows static WebP poses, with no idle loop.
@@ -214,24 +221,24 @@ Every interactive component defines **hover** (web only), **focus-visible**,
 **Focus ring (all components):** 2px `accent` outline with a 2px offset;
 never removed.
 
-| Component | Default | Hover | Active / pressed | Disabled | Other |
-| --- | --- | --- | --- | --- | --- |
-| **Button, primary** | `primary` fill, `on-primary` label (Figtree 600, 16px), `radius-md`, 52px high, `lip-lg` | `primary-hover` | moves down 4px, lip removed | `surface` fill, `text-disabled` label, no lip | Loading: label replaced by 3 bouncing dots (reduced motion: static "…"), keeps its width |
-| **Button, secondary** | `primary-soft` fill, `primary` label, no lip | fill 6% darker | scale 0.98 | as primary disabled | — |
-| **Button, quiet** | `primary` label, no fill | underline | `primary-soft` fill | `text-disabled` | For "Not now", "Skip" |
-| **Link** | `primary`, underline at 2px offset | underline 2px thick | `primary-hover` | — | External links get an arrow icon |
-| **Chip** (time options) | `surface` fill, `text`, pill, 40px high | fill 4% darker | scale 0.97 | `text-disabled` | **Selected:** `primary` fill, `on-primary` text, `lip-sm` |
-| **Segmented toggle** (Time / Steps) | `surface` track; selected segment `bg` with `text` | — | — | — | Thumb slides over 200ms |
-| **Input** (postcode) | `bg` fill, 1.5px `border-strong`, `radius-md`, 52px high | border `text-muted` | — | `surface` fill, `text-disabled` | **Focus:** border `primary` + focus ring. **Error:** border `error` + message below in `error` |
-| **Loop card** | `surface`, `radius-lg`, 16px padding, map thumbnail (`radius-sm`), title, stats, badges, primary button | — | scale 0.99 | — | **Selected** (in the carousel): map highlights its route |
-| **Badge** | Pill, `caption`, `bg` fill on `surface` | — | — | — | Variants: green share (`success` text), off-lead estimate (`accent` text + "estimate" label), pins (`text`) |
-| **Bottom sheet** | `bg`, top corners `radius-lg`, grab handle 36×4 `border-subtle`, `sheet` shadow | — | Dragging follows the finger | — | Snap points: peek / half / full |
-| **Tab bar** | `bg`, 64px + safe area, 3 items (icon + `caption` label) | — | — | — | **Active:** filled icon + `primary` label on a `primary-soft` pill. **Inactive:** regular icon + `text-muted` |
-| **Banner** | Full-width strip under the header, icon + text + action | — | — | — | Variants: warning (weak GPS), error (no signal), info |
-| **Toast** | `text` fill, `bg` text, `radius-md`, bottom above the tab bar | — | — | — | Auto-dismisses after 4s, or stays until tapped if it has an action |
-| **Stat tile** | Number in `display-l` Nunito, label in `small` `text-muted` | — | — | — | Uses tabular figures |
-| **Map control** (recentre, layers) | 48px circle, `bg`, `text` icon | `surface` | scale 0.95 | — | Placed above the sheet, safe-area aware |
-| **Empty state** | Teemo pose (120px), `subtitle` line, `body` line, optional one button | — | — | — | Always says what will appear and how to get it |
+| Component                           | Default                                                                                                 | Hover               | Active / pressed            | Disabled                                      | Other                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------- | --------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **Button, primary**                 | `primary` fill, `on-primary` label (Figtree 600, 16px), `radius-md`, 52px high, `lip-lg`                | `primary-hover`     | moves down 4px, lip removed | `surface` fill, `text-disabled` label, no lip | Loading: label replaced by 3 bouncing dots (reduced motion: static "…"), keeps its width                      |
+| **Button, secondary**               | `primary-soft` fill, `primary` label, no lip                                                            | fill 6% darker      | scale 0.98                  | as primary disabled                           | —                                                                                                             |
+| **Button, quiet**                   | `primary` label, no fill                                                                                | underline           | `primary-soft` fill         | `text-disabled`                               | For "Not now", "Skip"                                                                                         |
+| **Link**                            | `primary`, underline at 2px offset                                                                      | underline 2px thick | `primary-hover`             | —                                             | External links get an arrow icon                                                                              |
+| **Chip** (time options)             | `surface` fill, `text`, pill, 40px high                                                                 | fill 4% darker      | scale 0.97                  | `text-disabled`                               | **Selected:** `primary` fill, `on-primary` text, `lip-sm`                                                     |
+| **Segmented toggle** (Time / Steps) | `surface` track; selected segment `bg` with `text`                                                      | —                   | —                           | —                                             | Thumb slides over 200ms                                                                                       |
+| **Input** (postcode)                | `bg` fill, 1.5px `border-strong`, `radius-md`, 52px high                                                | border `text-muted` | —                           | `surface` fill, `text-disabled`               | **Focus:** border `primary` + focus ring. **Error:** border `error` + message below in `error`                |
+| **Loop card**                       | `surface`, `radius-lg`, 16px padding, map thumbnail (`radius-sm`), title, stats, badges, primary button | —                   | scale 0.99                  | —                                             | **Selected** (in the carousel): map highlights its route                                                      |
+| **Badge**                           | Pill, `caption`, `bg` fill on `surface`                                                                 | —                   | —                           | —                                             | Variants: green share (`success` text), off-lead estimate (`accent` text + "estimate" label), pins (`text`)   |
+| **Bottom sheet**                    | `bg`, top corners `radius-lg`, grab handle 36×4 `border-subtle`, `sheet` shadow                         | —                   | Dragging follows the finger | —                                             | Snap points: peek / half / full                                                                               |
+| **Tab bar**                         | `bg`, 64px + safe area, 3 items (icon + `caption` label)                                                | —                   | —                           | —                                             | **Active:** filled icon + `primary` label on a `primary-soft` pill. **Inactive:** regular icon + `text-muted` |
+| **Banner**                          | Full-width strip under the header, icon + text + action                                                 | —                   | —                           | —                                             | Variants: warning (weak GPS), error (no signal), info                                                         |
+| **Toast**                           | `text` fill, `bg` text, `radius-md`, bottom above the tab bar                                           | —                   | —                           | —                                             | Auto-dismisses after 4s, or stays until tapped if it has an action                                            |
+| **Stat tile**                       | Number in `display-l` Nunito, label in `small` `text-muted`                                             | —                   | —                           | —                                             | Uses tabular figures                                                                                          |
+| **Map control** (recentre, layers)  | 48px circle, `bg`, `text` icon                                                                          | `surface`           | scale 0.95                  | —                                             | Placed above the sheet, safe-area aware                                                                       |
+| **Empty state**                     | Teemo pose (120px), `subtitle` line, `body` line, optional one button                                   | —                   | —                           | —                                             | Always says what will appear and how to get it                                                                |
 
 ---
 
@@ -284,32 +291,33 @@ never removed.
 ## 9. Voice and tone
 
 **Warm and brief.** UK English, second person, plain words.
+
 - At most one light dog joke per screen.
 - Never guilt, never exclamation-mark spam, never "Oops!" on serious errors.
 - Teemo can be referred to ("Teemo's sniffing out loops"); he doesn't speak
   in the first person.
 
-| Moment | Copy |
-| --- | --- |
-| Home greeting | "Morning! How long have you got?" |
-| Loading loops | "Teemo's sniffing out loops near you…" |
-| Loops ready | "Three loops ready. The middle one passes a pond, so expect a wet dog." |
-| Only 2 loops found | "Only two good loops from here. Try 30 or 50 minutes for more." |
-| Off-lead badge | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.") |
-| Start | "Start walk" |
-| Off route | "Back this way" |
-| Way home | "Find a way home from here" |
-| Walk done | "Walk done. 41 minutes, 2.9 km, and one very happy dog." |
-| Off-lead question | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure |
-| Report thanks | "Thanks, that helps the next walker." |
-| Share | "Share to Stories" · "Save image" |
-| Location refused | "No problem. Type a postcode and we'll start from there." |
-| No signal | "No signal. Teemo can't sniff out loops offline. Try again when you're connected." |
-| Routing busy | "Busy morning. Try again in a minute." |
-| GPS weak | "GPS is weak here. We'll keep recording." |
-| Empty history | "Your walks will live here." with the button "Find a walk" |
-| Dog spots not mapped | "Dog spots aren't mapped here yet. Loops still work." |
-| Delete all data | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks" |
+| Moment               | Copy                                                                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Home greeting        | "Morning! How long have you got?"                                                                                                    |
+| Loading loops        | "Teemo's sniffing out loops near you…"                                                                                               |
+| Loops ready          | "Three loops ready. The middle one passes a pond, so expect a wet dog."                                                              |
+| Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                      |
+| Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.") |
+| Start                | "Start walk"                                                                                                                         |
+| Off route            | "Back this way"                                                                                                                      |
+| Way home             | "Find a way home from here"                                                                                                          |
+| Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                             |
+| Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                        |
+| Report thanks        | "Thanks, that helps the next walker."                                                                                                |
+| Share                | "Share to Stories" · "Save image"                                                                                                    |
+| Location refused     | "No problem. Type a postcode and we'll start from there."                                                                            |
+| No signal            | "No signal. Teemo can't sniff out loops offline. Try again when you're connected."                                                   |
+| Routing busy         | "Busy morning. Try again in a minute."                                                                                               |
+| GPS weak             | "GPS is weak here. We'll keep recording."                                                                                            |
+| Empty history        | "Your walks will live here." with the button "Find a walk"                                                                           |
+| Dog spots not mapped | "Dog spots aren't mapped here yet. Loops still work."                                                                                |
+| Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                 |
 
 **Do:** use verbs on buttons ("Start walk", "Save image"); give numbers with
 units; say what happens next.

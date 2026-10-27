@@ -1,0 +1,11 @@
+name = "offlead-worker"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Comma-separated origins allowed by CORS (web app + Capacitor Android).
+ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177,http://localhost:5178,http://localhost:5179,https://localhost,capacitor://localhost"
+
+# Secrets (set with `wrangler secret put`, locally in .dev.vars):
+#   ORS_API_KEY

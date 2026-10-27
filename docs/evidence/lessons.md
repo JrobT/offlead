@@ -9,3 +9,6 @@ evidence capture turns up something wrong.
 | 2026-10-27 | T00 | Android Studio's bundled JBR is Java 25, which is too new for safe Gradle builds. | Always build Android with Java 21 (above), never the Studio JBR. |
 | 2026-10-27 | T00 | `adb` isn't on PATH. | Use `~/Library/Android/sdk/platform-tools/adb`, or add it to PATH in the scripts. |
 | 2026-10-27 | Spec | The first Teemo sketch (code-drawn SVG) was rejected as low quality. | Character art is drawn by the founder and animated in Rive; never ship code-drawn mascot art. |
+| 2026-10-27 | T01 | typescript-eslint 8.72 supports TS < 6.1 only; `@cloudflare/vitest-pool-workers` 0.23 needs Vitest 4.1; `eslint-plugin-jsx-a11y` supports ESLint ≤ 9. | Pinned TS 6.0.3, Vitest 4.1.12, ESLint 9.39.5. Check peer dependencies (`npm view <pkg> peerDependencies`) before pinning any tool. |
+| 2026-10-27 | T01 | pnpm 12 blocks install scripts by default (`ERR_PNPM_IGNORED_BUILDS`). | Add a package to `allowBuilds` in `pnpm-workspace.yaml` only when it truly needs a build step (esbuild, workerd so far). |
+| 2026-10-27 | T01 | The "mobile-dark" screenshot was white because there are no tokens yet; a dark project proves nothing without dark styles. | From T6 on, review every dark screenshot as genuinely dark. A white dark-mode screenshot is a failure. |
