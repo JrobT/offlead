@@ -1,0 +1,12 @@
+{
+  "counts": {
+    "water": 559,
+    "dog_bin": 1059,
+    "dog_park": 84,
+    "dog_pub": 66,
+    "bin": 8940,
+    "green_osm": 43511,
+    "green_os": 5684,
+    "green_os_aliased": 3597
+  }
+}

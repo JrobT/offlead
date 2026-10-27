@@ -1,0 +1,10 @@
+category            baseline     current    change  status
+--------------------------------------------------------
+bin                     8940        8940      0.0%  ok
+dog_bin                 1059        1059      0.0%  ok
+dog_park                  84          84      0.0%  ok
+dog_pub                   66          66      0.0%  ok
+green_os                5684        5684      0.0%  ok
+green_os_aliased        3597        3597      0.0%  ok
+green_osm              43511       43511      0.0%  ok
+water                    559         559      0.0%  ok
