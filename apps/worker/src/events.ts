@@ -1,0 +1,135 @@
+import type { Context } from 'hono';
+import { EventsRequestSchema, type EventsResponse } from '@offlead/core';
+import type { Env } from './env';
+import { apiError, clientIp, internalError, logLine, readBody, tooManyRequests } from './guards';
+import { LIMITS, consumeSubjects, utcDay } from './limits';
+import { allowRequest } from './ratelimit';
+
+/** Largest numeric value accepted (a latency in ms, a count): keeps the stored sum finite. */
+export const MAX_EVENT_VALUE = 1e9;
+
+/**
+ * The contract's schema (names, and dimensions as short bucket labels via
+ * `isAllowedDim` in core), plus a cap on `value` that the Worker adds.
+ */
+export const EventsBodySchema = EventsRequestSchema.superRefine((body, ctx) => {
+  body.events.forEach((event, i) => {
+    if (event.value !== undefined && event.value > MAX_EVENT_VALUE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['events', i, 'value'],
+        message: `must be at most ${MAX_EVENT_VALUE}`,
+      });
+    }
+  });
+});
+
+export const INSTALL_BUCKETS = 4096;
+
+/** The install hash's first 12 bits: its bucket in the linear-counting bitmap (see migration 0002). */
+export function installBucket(installHash: string): number {
+  return Number.parseInt(installHash.slice(0, 3), 16) % INSTALL_BUCKETS;
+}
+
+/**
+ * POST /events {installHash, events[]}: up to 50 counters per call, written to
+ * events_daily (one row per UTC day, event and dimension). The install hash is
+ * used only to estimate distinct installs; it is not stored. Limits: 200
+ * events a day per install hash (1,000 per IP).
+ *
+ * The batch is grouped by (event, dim) in the Worker and written with three
+ * statements, however many groups there are: each is
+ * `INSERT ... SELECT ... FROM json_each(?)` or an UPDATE over the same JSON.
+ * That keeps the query count (and bound parameters) constant.
+ */
+export async function handleEvents(c: Context<{ Bindings: Env }>): Promise<Response> {
+  const startedAt = Date.now();
+  const log = (status: number, events = 0) =>
+    logLine('POST /events', { status, events, latencyMs: Date.now() - startedAt });
+
+  const body = await readBody(c, EventsBodySchema);
+  if ('response' in body) return body.response;
+  const { installHash, events } = body.data;
+
+  const ip = clientIp(c);
+  if (!(await allowRequest(c.env.API_LIMITER, ip, installHash))) {
+    log(429);
+    return tooManyRequests(c, 60);
+  }
+  const db = c.env.DB;
+  if (!db) {
+    console.error(JSON.stringify({ route: 'POST /events', cause: 'missing_db' }));
+    log(500);
+    return internalError(c);
+  }
+  const limit = await consumeSubjects(
+    c.env,
+    'events',
+    'day',
+    { ip, installHash },
+    { ip: LIMITS.eventsPerDayIp, install: LIMITS.eventsPerDayInstall },
+    events.length,
+  );
+  if (!limit.allowed) {
+    log(429);
+    return tooManyRequests(c, limit.retryAfter);
+  }
+
+  // One entry per (event, dim) in the batch.
+  const groups = new Map<string, { e: string; d: string; c: number; v: number }>();
+  for (const e of events) {
+    const dim = e.dim ?? '';
+    const key = `${e.name}\u0000${dim}`;
+    const group = groups.get(key) ?? { e: e.name, d: dim, c: 0, v: 0 };
+    group.c += 1;
+    group.v += e.value ?? 0;
+    groups.set(key, group);
+  }
+  const json = JSON.stringify([...groups.values()]);
+
+  const day = utcDay();
+  const bucket = installBucket(installHash);
+  try {
+    await db.batch([
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO events_seen (day, event, dim, bucket)
+           SELECT ?1, json_extract(value, '$.e'), json_extract(value, '$.d'), ?3
+           FROM json_each(?2)`,
+        )
+        .bind(day, json, bucket),
+      db
+        .prepare(
+          `INSERT INTO events_daily (day, event, dim, count, value_sum)
+           SELECT ?1, json_extract(value, '$.e'), json_extract(value, '$.d'),
+                  json_extract(value, '$.c'), json_extract(value, '$.v')
+           FROM json_each(?2) WHERE true
+           ON CONFLICT(day, event, dim) DO UPDATE SET
+             count = count + excluded.count,
+             value_sum = value_sum + excluded.value_sum`,
+        )
+        .bind(day, json),
+      db
+        .prepare(
+          `UPDATE events_daily SET installs_buckets =
+             (SELECT COUNT(*) FROM events_seen s
+              WHERE s.day = events_daily.day AND s.event = events_daily.event AND s.dim = events_daily.dim)
+           WHERE day = ?1 AND (event, dim) IN
+             (SELECT json_extract(value, '$.e'), json_extract(value, '$.d') FROM json_each(?2))`,
+        )
+        .bind(day, json),
+    ]);
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        route: 'POST /events',
+        cause: 'db_error',
+        error: err instanceof Error ? err.name : '?',
+      }),
+    );
+    log(500);
+    return apiError(c, 500, { error: 'internal', message: 'Something went wrong.' });
+  }
+  log(202, events.length);
+  return c.json({ accepted: events.length } satisfies EventsResponse, 202);
+}

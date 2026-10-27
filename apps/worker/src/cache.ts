@@ -1,4 +1,5 @@
 import type { LatLng, LoopCandidate } from '@offlead/core';
+import type { RouterId } from './router/types';
 
 export const CACHE_TTL_SECONDS = 24 * 60 * 60;
 const MIN_BUCKET_STEP_METERS = 50;
@@ -29,17 +30,24 @@ export function snapStart(start: LatLng): LatLng {
 }
 
 /**
- * Synthetic per-candidate cache key. The Cache API needs a GET request URL;
- * this host is never fetched. Coordinates exist only here, never in logs.
+ * Synthetic per-candidate cache key, per router (a GraphHopper loop and an
+ * ORS loop for the same seed are different routes). The Cache API needs a GET
+ * request URL; this host is never fetched. Coordinates exist only here, never
+ * in logs.
  */
-export function candidateKey(start: LatLng, bucket: number, seed: number): Request {
+export function candidateKey(
+  router: RouterId,
+  start: LatLng,
+  bucket: number,
+  seed: number,
+): Request {
   const { lat, lng } = snapStart(start);
   return new Request(
-    `https://cache.offlead.invalid/loops/v2?lat=${lat.toFixed(3)}&lng=${lng.toFixed(3)}&d=${bucket}&seed=${seed}`,
+    `https://cache.offlead.invalid/loops/v3?r=${router}&lat=${lat.toFixed(3)}&lng=${lng.toFixed(3)}&d=${bucket}&seed=${seed}`,
   );
 }
 
-function defaultCache(): Cache | null {
+export function defaultCache(): Cache | null {
   // `caches` is undefined outside the Workers runtime (e.g. plain Node tests).
   const store = (globalThis as { caches?: { default?: Cache } }).caches;
   return store?.default ?? null;

@@ -1,0 +1,49 @@
+fake upstreams on :18793
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+GET /postcodes/SW40AA
+GET /postcodes/SW40AB
+GET /postcodes/SW99ZZ
+POST /gh/route
+  gh request: profile=foot algorithm=none details= custom_model=false
+POST /_mode
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /ors
+POST /ors
+POST /ors
+POST /ors
+POST /ors
+POST /ors
+POST /ors
+POST /_mode
+POST /_mode
+POST /_mode
+POST /_mode
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /gh/route
+  gh request: profile=foot_green algorithm=round_trip details=road_class+road_environment custom_model=false
+POST /_mode

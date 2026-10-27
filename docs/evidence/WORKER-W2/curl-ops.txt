@@ -1,0 +1,40 @@
+
+
+######## The budget fails closed
+GraphHopper goes down, and the limit counters become unreadable (the table is dropped: every D1 query on it errors).
+
+--- a request for loops that are already cached (count 1, the start the transcript used): served, the per-subject limits fail open
+HTTP 200
+{"cached":true,"seeds":[0]}
+
+--- a request that needs ORS (GraphHopper is down): nothing is allowed, ORS is not called
+HTTP/1.1 503 Service Unavailable
+Retry-After: 60
+{"error":"upstream_busy","message":"The routing service is busy. Try again in a minute."}
+ORS requests received by the fake during this check: 0
+
+restoring the table (migration 0003) and GraphHopper
+
+
+######## The daily cron deletes reports older than 90 days (wrangler dev --test-scheduled)
+Three reports are inserted straight into the local D1: 200 days old, 100 days old and 1 day old.
+
+--- before: reports by age (the earlier transcript reports are from today)
+{"age_days":200,"reports":1}
+{"age_days":100,"reports":1}
+{"age_days":1,"reports":1}
+{"age_days":0,"reports":24}
+
+--- trigger the cron
+ok
+HTTP 200
+
+--- what the Worker logged for the run (counts only)
+{"route":"cron daily-cleanup","reportsDeleted":2}
+
+--- after
+{"age_days":1,"reports":1}
+{"age_days":0,"reports":24}
+
+park_scores keep their totals (aggregates, nothing personal):
+{"park_id":"osm:r1290065","yes":1,"no":1,"unsure":1}

@@ -1,0 +1,277 @@
+import { describe, expect, it } from 'vitest';
+import { createRouters } from '../src/router';
+import {
+  GraphHopperRouter,
+  graphHopperOvershoot,
+  graphHopperRequestLength,
+  graphHopperWayKind,
+  mapGraphHopperWayKinds,
+} from '../src/router/graphhopper';
+import { OrsRouter, mapOrsWayKinds, orsOvershoot, orsWayKind } from '../src/router/ors';
+import { mergeWayKinds } from '../src/router/types';
+import { GH_URL, LONDON, SECRET, ghEnv, testEnv, useHarness } from './helpers';
+import { graphHopperLoop } from './fixtures';
+
+const h = useHarness();
+
+describe('createRouters', () => {
+  it('puts GraphHopper first when configured, ORS second', () => {
+    expect(createRouters(ghEnv()).map((r) => r.id)).toEqual(['graphhopper', 'ors']);
+  });
+
+  it('is ORS only without GRAPHHOPPER_URL, GraphHopper only without a key, empty with neither', () => {
+    expect(createRouters(testEnv()).map((r) => r.id)).toEqual(['ors']);
+    expect(createRouters(ghEnv({ ORS_API_KEY: undefined })).map((r) => r.id)).toEqual([
+      'graphhopper',
+    ]);
+    expect(createRouters(testEnv({ ORS_API_KEY: undefined }))).toEqual([]);
+  });
+});
+
+describe('createRouters: upstream URLs', () => {
+  it('refuses a GRAPHHOPPER_URL that is plain http to a real host, or not http(s) at all', () => {
+    for (const url of [
+      'http://gh.example.com',
+      'ftp://gh.example.com',
+      'gh.example.com',
+      'javascript:1',
+    ]) {
+      expect(
+        createRouters(ghEnv({ GRAPHHOPPER_URL: url })).map((r) => r.id),
+        url,
+      ).toEqual(['ors']);
+    }
+    expect(h.logs.filter((l) => l.includes('graphhopper_url_refused'))).toHaveLength(4);
+    expect(h.logs.join('\n')).not.toContain('example.com');
+  });
+
+  it('accepts https, and http on localhost', () => {
+    for (const url of [
+      'https://gh.example.com',
+      'http://localhost:8990',
+      'http://127.0.0.1:8990',
+      'http://[::1]:8990',
+    ]) {
+      expect(
+        createRouters(ghEnv({ GRAPHHOPPER_URL: url })).map((r) => r.id),
+        url,
+      ).toEqual(['graphhopper', 'ors']);
+    }
+  });
+
+  it('uses ORS_URL only outside production, and only when it is https or localhost', async () => {
+    const hit = async (env: Parameters<typeof createRouters>[0]) => {
+      h.calls.length = 0;
+      const router = createRouters(env)[0]!;
+      h.mock({ ors: () => Response.json({ features: [] }) });
+      await router.loop(LONDON, 3000, 0);
+      // The mock classifies by host: heigit is ORS, anything else would show as "graphhopper".
+      return h.calls[0]!.url;
+    };
+    expect(await hit(testEnv())).toContain('api.heigit.org');
+    expect(await hit(testEnv({ ORS_URL: 'http://127.0.0.1:18793/ors' }))).toBe(
+      'http://127.0.0.1:18793/ors',
+    );
+    expect(await hit(testEnv({ ORS_URL: 'https://ors.example.com/v2' }))).toBe(
+      'https://ors.example.com/v2',
+    );
+    expect(await hit(testEnv({ ORS_URL: 'http://ors.example.com/v2' }))).toContain(
+      'api.heigit.org',
+    );
+    // Production ignores overrides, whatever they are.
+    expect(
+      await hit(testEnv({ ORS_URL: 'https://ors.example.com/v2', ENVIRONMENT: 'production' })),
+    ).toContain('api.heigit.org');
+  });
+});
+
+describe('GraphHopper profiles and custom model', () => {
+  it('loops use foot_green, walking home uses foot, both configurable', async () => {
+    const router = new GraphHopperRouter({ url: GH_URL });
+    h.mock({ graphhopper: () => Response.json(graphHopperLoop(0)) });
+    await router.loop(LONDON, 3000, 0);
+    await router.route(LONDON, { lat: 51.47, lng: -0.15 });
+    const [loop, route] = h.callsOf('graphhopper');
+    expect(loop!.body.profile).toBe('foot_green');
+    expect(route!.body.profile).toBe('foot');
+    h.calls.length = 0;
+    const custom = new GraphHopperRouter({ url: GH_URL, profile: 'a', routeProfile: 'b' });
+    await custom.loop(LONDON, 3000, 0);
+    await custom.route(LONDON, { lat: 51.47, lng: -0.15 });
+    expect(h.callsOf('graphhopper').map((c) => c.body.profile)).toEqual(['a', 'b']);
+  });
+
+  it('sends no custom model unless asked, and only road_class and road_environment as details', async () => {
+    h.mock({ graphhopper: () => Response.json(graphHopperLoop(0)) });
+    await new GraphHopperRouter({ url: GH_URL }).loop(LONDON, 3000, 0);
+    const [plain] = h.callsOf('graphhopper');
+    expect(plain!.body).not.toHaveProperty('custom_model');
+    expect(plain!.body.details).toEqual(['road_class', 'road_environment']);
+    h.calls.length = 0;
+    await new GraphHopperRouter({ url: GH_URL, sendCustomModel: true }).loop(LONDON, 3000, 0);
+    expect(h.callsOf('graphhopper')[0]!.body.custom_model).toBeTypeOf('object');
+  });
+
+  it('reads a full GraphHopper 11.1 response (bbox, snapped_waypoints, legs, ...)', async () => {
+    h.mock({ graphhopper: () => Response.json(graphHopperLoop(3)) });
+    const loop = await new GraphHopperRouter({ url: GH_URL }).loop(LONDON, 3000, 3);
+    expect(loop!.seed).toBe(3);
+    expect(loop!.wayKinds).toEqual([
+      [0, 20, 'path'],
+      [20, 44, 'road'],
+      [44, 48, 'other'],
+    ]);
+  });
+});
+
+describe('overshoot calibration, one factor per router', () => {
+  it('ORS: ratio 1.025 + 0.54 / km', () => {
+    expect(orsOvershoot(1000)).toBeCloseTo(1.565, 3);
+    expect(orsOvershoot(5000)).toBeCloseTo(1.133, 3);
+    expect(orsOvershoot(1400)).toBeCloseTo(1.4107, 3);
+  });
+
+  it('GraphHopper has its own factor, unmeasured so far: none', () => {
+    expect(graphHopperOvershoot(3000)).toBe(1);
+    expect(graphHopperRequestLength(3000)).toBe(3000);
+  });
+});
+
+describe('way kinds', () => {
+  it('ORS waytype: 1-3 road, 4-8 path, others other', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(orsWayKind)).toEqual([
+      'other',
+      'road',
+      'road',
+      'road',
+      'path',
+      'path',
+      'path',
+      'path',
+      'path',
+      'other',
+      'other',
+      'other',
+    ]);
+  });
+
+  it('merges neighbouring ranges of one kind, sorts, and drops empty ranges', () => {
+    expect(
+      mergeWayKinds([
+        [10, 20, 'road'],
+        [0, 5, 'path'],
+        [5, 10, 'path'],
+        [20, 20, 'other'],
+        [20, 30, 'road'],
+      ]),
+    ).toEqual([
+      [0, 10, 'path'],
+      [10, 30, 'road'],
+    ]);
+    // A gap is kept: not-covered stretches are not invented.
+    expect(
+      mergeWayKinds([
+        [0, 5, 'path'],
+        [6, 9, 'path'],
+      ]),
+    ).toEqual([
+      [0, 5, 'path'],
+      [6, 9, 'path'],
+    ]);
+  });
+
+  it('ORS: ignores malformed value rows', () => {
+    expect(mapOrsWayKinds([[0, 4, 7], [4], [4, 8, 2]])).toEqual([
+      [0, 4, 'path'],
+      [4, 8, 'road'],
+    ]);
+  });
+
+  it.each([
+    ['footway', 'path'],
+    ['path', 'path'],
+    ['track', 'path'],
+    ['bridleway', 'path'],
+    ['cycleway', 'path'],
+    ['pedestrian', 'path'],
+    ['steps', 'path'],
+    ['motorway', 'road'],
+    ['trunk', 'road'],
+    ['primary', 'road'],
+    ['secondary', 'road'],
+    ['tertiary', 'road'],
+    ['residential', 'road'],
+    ['unclassified', 'road'],
+    ['service', 'road'],
+    ['living_street', 'road'],
+    ['platform', 'other'],
+    ['corridor', 'other'],
+    ['other', 'other'],
+    ['something_new', 'other'],
+    [null, 'other'],
+    [7, 'other'],
+    // GraphHopper writes lower case; upper case and mixed case (older versions, other tools) work too.
+    ['FOOTWAY', 'path'],
+    ['Residential', 'road'],
+    ['PRIMARY', 'road'],
+    ['primary_link', 'road'],
+    ['TRACK', 'path'],
+    ['PLATFORM', 'other'],
+  ])('GraphHopper road_class %s -> %s', (roadClass, kind) => {
+    expect(graphHopperWayKind(roadClass)).toBe(kind);
+  });
+
+  it('GraphHopper: maps details and ignores malformed rows', () => {
+    expect(
+      mapGraphHopperWayKinds([
+        [0, 3, 'footway'],
+        [3, 6, 'track'],
+        [6, 9, 'primary'],
+        ['x', 2, 'path'],
+        [9, 12, null],
+      ]),
+    ).toEqual([
+      [0, 6, 'path'],
+      [6, 9, 'road'],
+      [9, 12, 'other'],
+    ]);
+  });
+});
+
+describe('router adapters', () => {
+  it('GraphHopper: accepts a bare coordinate array as well as GeoJSON points, and drops elevation', async () => {
+    const response = graphHopperLoop(2) as {
+      paths: { points: { coordinates: number[][] } | number[][] }[];
+    };
+    const geo = response.paths[0]!.points as { coordinates: number[][] };
+    response.paths[0]!.points = geo.coordinates.map(([lng, lat]) => [lng!, lat!, 11.2]);
+    h.mock({ graphhopper: () => Response.json(response) });
+    const router = new GraphHopperRouter({ url: `${GH_URL}/` });
+    const loop = await router.loop(LONDON, 3000, 2);
+    expect(loop!.coordinates[0]).toHaveLength(2);
+    expect(loop!.coordinates).toHaveLength(49);
+    // A trailing slash on the configured URL does not double up.
+    expect(h.callsOf('graphhopper')[0]!.url).toBe(`${GH_URL}/route`);
+  });
+
+  it('GraphHopper: a result without road_class details has no wayKinds', async () => {
+    const response = graphHopperLoop(2) as { paths: { details?: unknown }[] };
+    delete response.paths[0]!.details;
+    h.mock({ graphhopper: () => Response.json(response) });
+    const loop = await new GraphHopperRouter({ url: GH_URL }).loop(LONDON, 3000, 2);
+    expect(loop).not.toBeNull();
+    expect(loop).not.toHaveProperty('wayKinds');
+  });
+
+  it('GraphHopper: an unusable body is an empty result, not an error', async () => {
+    h.mock({ graphhopper: () => Response.json({ message: 'Cannot find point 0' }) });
+    expect(await new GraphHopperRouter({ url: GH_URL }).loop(LONDON, 3000, 0)).toBeNull();
+  });
+
+  it('ORS: the same router class serves loops and directions with the key', async () => {
+    const router = new OrsRouter(SECRET);
+    const loop = await router.loop(LONDON, 3000, 0);
+    expect(loop!.seed).toBe(0);
+    expect(h.callsOf('ors')[0]!.headers.get('Authorization')).toBe(SECRET);
+  });
+});

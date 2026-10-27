@@ -7,7 +7,8 @@
     "dev": "wrangler dev --port ${WORKER_PORT:-8787}",
     "build": "wrangler deploy --dry-run --outdir dist",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "db:migrate:local": "wrangler d1 migrations apply offlead --local"
   },
   "dependencies": {
     "@offlead/core": "workspace:*",
@@ -15,6 +16,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.4.7",
     "@cloudflare/workers-types": "5.20261024.1",
     "typescript": "6.0.3",
     "vitest": "4.1.12",

@@ -9,7 +9,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "preview": "tsx preview-server.ts",
     "screenshot": "tsx screenshot.ts",
-    "check": "tsx check.ts"
+    "check": "tsx check.ts",
+    "parks:export": "tsx parks-export.ts"
   },
   "dependencies": {
     "@offlead/core": "workspace:*",
