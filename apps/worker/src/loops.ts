@@ -8,6 +8,7 @@ import {
 import type { Env } from './env';
 import { BUSY_STATUSES, breakerFor } from './breaker';
 import { candidateKey, readCandidate, snapStart, targetBucket, writeCandidate } from './cache';
+import { NOT_IN_UK_MESSAGE, inUk } from './geo';
 import {
   apiError,
   clientIp,
@@ -26,8 +27,19 @@ import {
 } from './limits';
 import { allowRequest } from './ratelimit';
 import { RouterError, createRouters, type LoopRouter, type RouterId } from './router';
+import { GRAPHHOPPER_TIMEOUT_MS } from './router/graphhopper';
 
 export const DEFAULT_COUNT = 8;
+/** One deadline for the whole request: GraphHopper gets its share, ORS what is left. */
+export const REQUEST_DEADLINE_MS = 8_000;
+/** The least upstream time worth starting a call with. */
+const MIN_CALL_MS = 1_000;
+/** Fewer loops than this (or than `count`, if smaller) from one router and the next one tops up. */
+export const MIN_CANDIDATES = 3;
+/** The most ORS calls one request makes when ORS is only the fallback behind GraphHopper. */
+export const ORS_FALLBACK_MAX_CALLS = 4;
+/** Trip the GraphHopper breaker when this share of a fan-out failed (5xx, network, timeout). */
+export const GRAPHHOPPER_TRIP_SHARE = 0.5;
 
 /**
  * The first `count` non-negative seeds that are not in `exclude`. Starting at
@@ -47,35 +59,46 @@ function bySeed(a: LoopCandidate, b: LoopCandidate): number {
   return a.seed - b.seed;
 }
 
+/** The time one call may take: GraphHopper its share while a fallback follows, otherwise what is left. */
+export function callTimeout(router: RouterId, hasFallback: boolean, deadline: number): number {
+  const remaining = Math.max(MIN_CALL_MS, deadline - Date.now());
+  return router === 'graphhopper' && hasFallback
+    ? Math.min(GRAPHHOPPER_TIMEOUT_MS, remaining)
+    : remaining;
+}
+
 interface FanOut {
   fresh: LoopCandidate[];
   statuses: number[];
   busy: boolean;
 }
 
-/** One request per missing seed, in parallel, through one router. */
+/** One request per seed, in parallel, through one router. */
 async function fanOut(
   router: LoopRouter,
   start: LatLng,
   bucket: number,
   seeds: readonly number[],
+  timeoutMs: number,
 ): Promise<FanOut> {
   const abort = new AbortController();
   const breaker = breakerFor(router.id);
   const results = await Promise.allSettled(
     seeds.map((seed) =>
-      router.loop(start, bucket, seed, abort.signal).catch((err: unknown) => {
-        // ORS: a 429 or 403 means "slow down" or "quota gone": stop the siblings too.
-        if (
-          router.id === 'ors' &&
-          err instanceof RouterError &&
-          BUSY_STATUSES.includes(err.upstreamStatus)
-        ) {
-          breaker.trip();
-          abort.abort();
-        }
-        throw err;
-      }),
+      router
+        .loop(start, bucket, seed, { signal: abort.signal, timeoutMs })
+        .catch((err: unknown) => {
+          // ORS: a 429 or 403 means "slow down" or "quota gone": stop the siblings too.
+          if (
+            router.id === 'ors' &&
+            err instanceof RouterError &&
+            BUSY_STATUSES.includes(err.upstreamStatus)
+          ) {
+            breaker.trip();
+            abort.abort();
+          }
+          throw err;
+        }),
     ),
   );
   const out: FanOut = { fresh: [], statuses: [], busy: false };
@@ -89,14 +112,19 @@ async function fanOut(
       if (router.id === 'ors' && BUSY_STATUSES.includes(status)) out.busy = true;
     }
   }
-  // GraphHopper: every call failed (down, timing out, erroring) -> skip it for a while,
-  // so each request does not wait for the timeout before the fallback.
-  if (router.id === 'graphhopper' && out.statuses.every((s) => s !== 200)) breaker.trip();
+  // GraphHopper: when half the calls or more failed for a server-side reason (5xx, network
+  // error, timeout; never a 4xx such as "point out of the graph") skip it for a while, so
+  // each request does not wait for the timeout before the fallback.
+  if (router.id === 'graphhopper' && out.statuses.length > 0) {
+    const failed = out.statuses.filter((s) => s === 0 || s >= 500).length;
+    if (failed / out.statuses.length >= GRAPHHOPPER_TRIP_SHARE) breaker.trip();
+  }
   return out;
 }
 
 export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Response> {
   const startedAt = Date.now();
+  const deadline = startedAt + REQUEST_DEADLINE_MS;
 
   const body = await readBody(c, LoopsRequestSchema);
   if ('response' in body) return body.response;
@@ -106,7 +134,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
   const cacheBypass = excludeSeeds.length > 0;
 
   const state = {
-    router: 'none' as RouterId | 'cache' | 'none',
+    router: 'none' as RouterId | 'mixed' | 'cache' | 'none',
     fallback: false,
     budgetExhausted: false,
   };
@@ -128,13 +156,18 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       latencyMs: Date.now() - startedAt,
     });
 
+  if (!inUk(start)) {
+    log({ candidates: 0, cached: false, upstreamStatuses: [], status: 400 });
+    return apiError(c, 400, { error: 'invalid_request', message: NOT_IN_UK_MESSAGE });
+  }
+
   const ip = clientIp(c);
   if (!(await allowRequest(c.env.LOOPS_LIMITER, ip, installHash))) {
     log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
     return tooManyRequests(c, 60);
   }
   const hourly = await consumeSubjects(
-    c.env.DB,
+    c.env,
     'loops',
     'hour',
     { ip, installHash },
@@ -155,19 +188,24 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
 
   // Cache per candidate (router + snapped cell + distance bucket + seed), so
   // shuffles, overlapping requests and retries after a partial failure reuse
-  // earlier work. Routers are tried in order; a later one only fills the seeds
-  // the earlier ones could not.
+  // earlier work. Routers are tried in order; a later one only tops up when the
+  // earlier ones left fewer than MIN_CANDIDATES loops, for the seeds still missing.
   const snapped = snapStart(start);
   const found = new Map<number, LoopCandidate>();
   let missing = pickSeeds(count, excludeSeeds);
+  const wanted = Math.min(MIN_CANDIDATES, count);
   const upstreamStatuses: number[] = [];
   const fetchedBy = new Set<RouterId>();
   const freshBy = new Set<RouterId>();
   let busy = false;
+  let ipShareRetryAfter: number | null = null;
 
   for (const [index, router] of routers.entries()) {
     if (missing.length === 0) break;
-    if (index > 0) state.fallback = true;
+    if (index > 0) {
+      if (found.size >= wanted) break; // enough from the first router: no top-up
+      state.fallback = true;
+    }
 
     const hits = await Promise.all(
       missing.map((seed) => readCandidate(candidateKey(router.id, snapped, bucket, seed))),
@@ -177,21 +215,36 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     });
     missing = missing.filter((_, i) => hits[i] === null);
     if (missing.length === 0) break;
+    if (index > 0 && found.size >= wanted) break; // the fallback's own cache was enough
 
     if (breakerFor(router.id).isBusy()) {
       busy ||= router.id === 'ors';
       continue;
     }
+
+    // ORS behind GraphHopper only tops up: a few calls, not a full fan-out.
+    const hasGraphHopper = routers.some((r) => r.id === 'graphhopper');
+    const seeds =
+      router.id === 'ors' && hasGraphHopper ? missing.slice(0, ORS_FALLBACK_MAX_CALLS) : missing;
+
     if (router.id === 'ors') {
-      const budget = await reserveOrsCalls(c.env, missing.length);
+      const budget = await reserveOrsCalls(c.env, seeds.length, ip);
       if (!budget.allowed) {
         state.budgetExhausted = true;
-        busy = true;
+        if (budget.refusedBy === 'ip') ipShareRetryAfter = budget.retryAfter;
+        else busy = true;
         continue;
       }
     }
 
-    const result = await fanOut(router, snapped, bucket, missing);
+    const hasFallback = index < routers.length - 1;
+    const result = await fanOut(
+      router,
+      snapped,
+      bucket,
+      seeds,
+      callTimeout(router.id, hasFallback, deadline),
+    );
     fetchedBy.add(router.id);
     upstreamStatuses.push(...result.statuses);
     busy ||= result.busy;
@@ -209,14 +262,23 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     );
     result.fresh.forEach((cand) => found.set(cand.seed, cand));
     missing = missing.filter((seed) => !found.has(seed));
-    break; // some loops came back: no mixing in a second router's answers
   }
 
-  const [freshRouter] = [...freshBy];
-  state.router = freshRouter ?? (found.size > 0 ? 'cache' : 'none');
+  state.router =
+    freshBy.size === 0
+      ? found.size > 0
+        ? 'cache'
+        : 'none'
+      : freshBy.size === 1
+        ? [...freshBy][0]!
+        : 'mixed';
 
   const candidates = [...found.values()].sort(bySeed);
   if (candidates.length === 0) {
+    if (ipShareRetryAfter !== null) {
+      log({ candidates: 0, cached: false, upstreamStatuses, status: 429 });
+      return tooManyRequests(c, ipShareRetryAfter);
+    }
     const status = busy ? 503 : 502;
     log({ candidates: 0, cached: false, upstreamStatuses, status });
     return busy

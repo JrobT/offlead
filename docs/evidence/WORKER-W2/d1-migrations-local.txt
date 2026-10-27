@@ -15,13 +15,15 @@ Migrations to be applied:
 │ 0002_events.sql  │
 ├──────────────────┤
 │ 0003_limits.sql  │
+├──────────────────┤
+│ 0004_parks.sql   │
 └──────────────────┘
-? About to apply 3 migration(s)
+? About to apply 4 migration(s)
 Your database may not be available to serve requests during the migration, continue?
 🤖 Using fallback value in non-interactive context: yes
 🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
 🌀 To execute on your remote database, add a --remote flag to your wrangler command.
-🚣 5 commands executed successfully.
+🚣 6 commands executed successfully.
 ┌──────────────────┬────────┐
 │ name             │ status │
 ├──────────────────┼────────┤
@@ -30,6 +32,8 @@ Your database may not be available to serve requests during the migration, conti
 │ 0002_events.sql  │ 🕒️    │
 ├──────────────────┼────────┤
 │ 0003_limits.sql  │ 🕒️    │
+├──────────────────┼────────┤
+│ 0004_parks.sql   │ 🕒️    │
 └──────────────────┴────────┘
 🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
 🌀 To execute on your remote database, add a --remote flag to your wrangler command.
@@ -42,6 +46,8 @@ Your database may not be available to serve requests during the migration, conti
 │ 0002_events.sql  │ ✅     │
 ├──────────────────┼────────┤
 │ 0003_limits.sql  │ 🕒️    │
+├──────────────────┼────────┤
+│ 0004_parks.sql   │ 🕒️    │
 └──────────────────┴────────┘
 🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
 🌀 To execute on your remote database, add a --remote flag to your wrangler command.
@@ -54,4 +60,20 @@ Your database may not be available to serve requests during the migration, conti
 │ 0002_events.sql  │ ✅     │
 ├──────────────────┼────────┤
 │ 0003_limits.sql  │ ✅     │
+├──────────────────┼────────┤
+│ 0004_parks.sql   │ 🕒️    │
+└──────────────────┴────────┘
+🌀 Executing on local database offlead (00000000-0000-0000-0000-000000000000) from .wrangler/state/v3/d1:
+🌀 To execute on your remote database, add a --remote flag to your wrangler command.
+🚣 3 commands executed successfully.
+┌──────────────────┬────────┐
+│ name             │ status │
+├──────────────────┼────────┤
+│ 0001_reports.sql │ ✅     │
+├──────────────────┼────────┤
+│ 0002_events.sql  │ ✅     │
+├──────────────────┼────────┤
+│ 0003_limits.sql  │ ✅     │
+├──────────────────┼────────┤
+│ 0004_parks.sql   │ ✅     │
 └──────────────────┴────────┘

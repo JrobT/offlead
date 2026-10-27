@@ -1,4 +1,5 @@
 import type { Env } from './env';
+import { hmacHex } from './hmac';
 
 /** The persistent limits (SPEC F14), in D1. The per-minute binding limit lives in `ratelimit.ts`. */
 export const LIMITS = {
@@ -20,6 +21,8 @@ export const LIMITS = {
   eventsPerDayIp: 1000,
   /** ORS calls per UTC day, all callers: the key allows 2,000, this leaves a margin. */
   orsDailyBudget: 1800,
+  /** ORS calls per UTC day from one IP: a share of the budget, so one address cannot drain it. */
+  orsDailyIpShare: 100,
 } as const;
 
 export type WindowKind = 'hour' | 'day';
@@ -44,30 +47,22 @@ export function utcDay(now = Date.now()): string {
   return new Date(now).toISOString().slice(0, 10);
 }
 
-/** SHA-256, hex, truncated: used so counters never hold a raw IP address. */
-async function subjectHash(subject: string, salt: string): Promise<string> {
-  const data = new TextEncoder().encode(`${salt}:${subject}`);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return [...new Uint8Array(digest)]
-    .slice(0, 16)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
 export interface ConsumeResult {
   allowed: boolean;
   /** Seconds until the window ends; only meaningful when not allowed. */
   retryAfter: number;
+  /** The counter could not be read (no database, D1 error): the answer is the fail-open or fail-closed default. */
+  unavailable?: boolean;
 }
 
 /**
  * Adds `amount` to the counter `key` unless that would pass `limit`, in one
  * atomic statement. A refused request does not move the counter.
  *
- * Fails open: a missing database or a D1 error allows the request (and logs
- * only the error name), so an outage of the counters cannot take the app down.
- * The upstream quotas, the per-minute binding and the ORS circuit breaker are
- * still in front of the expensive calls.
+ * When D1 is missing or errors, the answer is `!failClosed`: counters for
+ * fairness fail open (an outage of the counters cannot take the app down),
+ * but the ORS budget fails closed (it is what protects a metered key).
+ * Only the error name is logged.
  */
 export async function consume(
   db: D1Database | undefined,
@@ -75,10 +70,11 @@ export async function consume(
   amount: number,
   limit: number,
   window: WindowInfo,
+  failClosed = false,
 ): Promise<ConsumeResult> {
   const retryAfter = Math.max(1, window.endsAt - Math.floor(Date.now() / 1000));
   if (amount > limit) return { allowed: false, retryAfter };
-  if (!db) return { allowed: true, retryAfter };
+  if (!db) return { allowed: !failClosed, retryAfter, unavailable: true };
   try {
     const { results } = await db
       .prepare(
@@ -93,24 +89,35 @@ export async function consume(
     console.error(
       JSON.stringify({ cause: 'limits_unavailable', error: err instanceof Error ? err.name : '?' }),
     );
-    return { allowed: true, retryAfter };
+    return { allowed: !failClosed, retryAfter, unavailable: true };
   }
 }
 
 /**
  * Per-install and per-IP counters for one scope (e.g. `reports`), over the
- * same window. The install hash is optional (POST /loops sends it only from
- * T9). Stops at the first refusal; the IP is checked first, so a request the
- * install counter then refuses has still been charged to its IP.
+ * same window, checked in parallel (one round trip, not two). The subject is
+ * stored only as HMAC(LIMITS_SECRET, scope + window + subject): no address or
+ * install hash is kept, and the hash changes with every window. The install
+ * hash is optional (POST /loops sends it only from T9).
+ *
+ * Both counters are charged even when one of them refuses, so a request that
+ * the install counter turns away still costs its IP.
+ *
+ * Without LIMITS_SECRET these counters are skipped (open) and an error logged.
  */
 export async function consumeSubjects(
-  db: D1Database | undefined,
+  env: Env,
   scope: string,
   kind: WindowKind,
   subjects: { ip: string | undefined; installHash?: string | undefined },
   limits: { ip: number; install: number },
   amount = 1,
 ): Promise<ConsumeResult> {
+  const secret = env.LIMITS_SECRET;
+  if (!secret) {
+    console.error(JSON.stringify({ cause: 'missing_limits_secret' }));
+    return { allowed: true, retryAfter: 0 };
+  }
   const window = windowOf(kind);
   const checks: { name: string; subject: string; limit: number }[] = [
     { name: 'ip', subject: subjects.ip ?? 'unknown', limit: limits.ip },
@@ -118,34 +125,77 @@ export async function consumeSubjects(
   if (subjects.installHash) {
     checks.push({ name: 'install', subject: subjects.installHash, limit: limits.install });
   }
-  let last: ConsumeResult = { allowed: true, retryAfter: 0 };
-  for (const check of checks) {
-    const hashed = await subjectHash(check.subject, `${scope}:${window.id}`);
-    last = await consume(
-      db,
-      `${scope}-${check.name}:${window.id}:${hashed}`,
-      amount,
-      check.limit,
-      window,
-    );
-    if (!last.allowed) return last;
-  }
-  return last;
+  const results = await Promise.all(
+    checks.map(async (check) => {
+      const hashed = await hmacHex(secret, `${scope}:${window.id}:${check.subject}`, 32);
+      return consume(
+        env.DB,
+        `${scope}-${check.name}:${window.id}:${hashed}`,
+        amount,
+        check.limit,
+        window,
+      );
+    }),
+  );
+  const refused = results.filter((r) => !r.allowed);
+  return refused.length === 0
+    ? { allowed: true, retryAfter: 0 }
+    : { allowed: false, retryAfter: Math.max(...refused.map((r) => r.retryAfter)) };
+}
+
+function intSetting(raw: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(raw ?? '', 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
 export function orsBudget(env: Env): number {
-  const parsed = Number.parseInt(env.ORS_DAILY_BUDGET ?? '', 10);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : LIMITS.orsDailyBudget;
+  return intSetting(env.ORS_DAILY_BUDGET, LIMITS.orsDailyBudget);
+}
+
+export function orsIpShare(env: Env): number {
+  return intSetting(env.ORS_DAILY_IP_SHARE, LIMITS.orsDailyIpShare);
+}
+
+export interface OrsReservation extends ConsumeResult {
+  /** Which limit refused: this address's daily share, or the global budget. */
+  refusedBy?: 'ip' | 'global';
 }
 
 /**
- * Reserves `calls` ORS requests from today's global budget (UTC day, as the
- * ORS quota resets). All or nothing: when fewer than `calls` remain the
- * request is refused and the caller answers `upstream_busy`.
+ * Reserves `calls` ORS requests: first from this IP's daily share, then from
+ * the global budget of the UTC day (the ORS quota resets then). All or
+ * nothing at each step. **Fails closed**: with no database, no LIMITS_SECRET
+ * or a D1 error nothing is allowed, because this is what protects a metered
+ * key from being drained.
  */
-export function reserveOrsCalls(env: Env, calls: number): Promise<ConsumeResult> {
+export async function reserveOrsCalls(
+  env: Env,
+  calls: number,
+  ip: string | undefined,
+): Promise<OrsReservation> {
   const window = windowOf('day');
-  return consume(env.DB, `ors:${window.id}`, calls, orsBudget(env), window);
+  const secret = env.LIMITS_SECRET;
+  if (!secret) {
+    console.error(JSON.stringify({ cause: 'missing_limits_secret' }));
+    return {
+      allowed: false,
+      retryAfter: Math.max(1, window.endsAt - Math.floor(Date.now() / 1000)),
+      refusedBy: 'global',
+    };
+  }
+  const hashed = await hmacHex(secret, `ors-ip:${window.id}:${ip ?? 'unknown'}`, 32);
+  const share = await consume(
+    env.DB,
+    `ors-ip:${window.id}:${hashed}`,
+    calls,
+    orsIpShare(env),
+    window,
+    true,
+  );
+  // A counter that could not be read is "the service is busy" (503), not "you used your share" (429).
+  if (!share.allowed) return { ...share, refusedBy: share.unavailable ? 'global' : 'ip' };
+  const global = await consume(env.DB, `ors:${window.id}`, calls, orsBudget(env), window, true);
+  return global.allowed ? global : { ...global, refusedBy: 'global' };
 }
 
 /** Deletes counter rows whose window ended more than a day ago. */

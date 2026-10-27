@@ -62,6 +62,22 @@ Access-Control-Allow-Origin: http://localhost:5173
 {"error":"invalid_request","message":"count: Too big: expected number to be <=8"}
 
 
+--- 400: start outside the UK (Paris)
+$ curl -s -X POST http://localhost:8793/loops -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.12' -d '{"start":{"lat":48.8566,"lng":2.3522},"targetMeters":3000}'
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+{"error":"invalid_request","message":"Offlead only plans walks in the United Kingdom for now."}
+
+
+--- 400: start outside the UK (New York)
+$ curl -s -X POST http://localhost:8793/loops -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.12' -d '{"start":{"lat":40.7128,"lng":-74.006},"targetMeters":3000}'
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+{"error":"invalid_request","message":"Offlead only plans walks in the United Kingdom for now."}
+
+
 --- 413: body over 2 KB
 $ curl -s -X POST http://localhost:8793/loops -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.12' --data-binary @/tmp/w2-big.json
 HTTP/1.1 413 Payload Too Large
@@ -181,6 +197,14 @@ Access-Control-Allow-Origin: http://localhost:5173
 {"error":"invalid_request","message":"from and to must be within 50 km of each other."}
 
 
+--- 400: from outside the UK (Paris)
+$ curl -s -X POST http://localhost:8793/route-home -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.15' -d '{"from":{"lat":48.8566,"lng":2.3522},"to":{"lat":51.461734,"lng":-0.138529}}'
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+{"error":"invalid_request","message":"Offlead only plans walks in the United Kingdom for now."}
+
+
 --- 415: text/plain
 $ curl -s -X POST http://localhost:8793/route-home -H 'Content-Type: text/plain' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.15' -d '{"from":{"lat":51.47,"lng":-0.15},"to":{"lat":51.46,"lng":-0.13}}'
 HTTP/1.1 415 Unsupported Media Type
@@ -197,42 +221,82 @@ Content-Type: application/json
 
 
 
-######## POST /reports
+######## POST /reports (only parks from the pipeline; the Worker never sees a park position from the client)
 
---- 201: first report
-$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.16' -d '{"parkId":"park-clapham-common","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","center":{"lat":51.4617,"lng":-0.1385}}'
+--- 201: first report, for Clapham Common
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.16' -d '{"parkId":"osm:r1290065","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
 HTTP/1.1 201 Created
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
-{"parkId":"park-clapham-common","yes":1,"no":0,"unsure":0}
+{"parkId":"osm:r1290065","yes":1,"no":0,"unsure":0}
 
 
 --- 409: same park, same install, same day
-$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.16' -d '{"parkId":"park-clapham-common","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","center":{"lat":51.4617,"lng":-0.1385}}'
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.99' -d '{"parkId":"osm:r1290065","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
 HTTP/1.1 409 Conflict
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
-{"error":"conflict","message":"You already answered for this park today."}
+{"error":"conflict","message":"A report for this park has already been sent today."}
 
 
---- 201: another install, same park (no)
-$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.17' -d '{"parkId":"park-clapham-common","answer":"no","installHash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'
+--- 409: ballot stuffing, a fresh install hash from the same IP address
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.16' -d '{"parkId":"osm:r1290065","answer":"no","installHash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'
+HTTP/1.1 409 Conflict
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+{"error":"conflict","message":"A report for this park has already been sent today."}
+
+
+--- 201: the same address on another park (an OS Greenspace site)
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.16' -d '{"parkId":"os:49E9C6F4-BD09-A491-E063-8CCAA00A0EF3","answer":"yes","installHash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'
 HTTP/1.1 201 Created
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
-{"parkId":"park-clapham-common","yes":1,"no":1,"unsure":0}
+{"parkId":"os:49E9C6F4-BD09-A491-E063-8CCAA00A0EF3","yes":1,"no":0,"unsure":0}
+
+
+--- 201: another install from another address, same park (no)
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.17' -d '{"parkId":"osm:r1290065","answer":"no","installHash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'
+HTTP/1.1 201 Created
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+{"parkId":"osm:r1290065","yes":1,"no":1,"unsure":0}
 
 
 --- 201: a third install (unsure): the park now has 3 reports
-$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.18' -d '{"parkId":"park-clapham-common","answer":"unsure","installHash":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}'
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.18' -d '{"parkId":"osm:r1290065","answer":"unsure","installHash":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}'
 HTTP/1.1 201 Created
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
-{"parkId":"park-clapham-common","yes":1,"no":1,"unsure":1}
+{"parkId":"osm:r1290065","yes":1,"no":1,"unsure":1}
+
+
+--- 404: a well-formed park id that is not in the parks table
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.19' -d '{"parkId":"osm:w999999999","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+{"error":"not_found","message":"Unknown park."}
+
+
+--- 400: a free-form park id
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.19' -d '{"parkId":"park-clapham-common","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+{"error":"invalid_request","message":"parkId: Invalid string: must match pattern /^(osm:[nwr]\\d{1,12}|os:[A-Za-z0-9{}-]{1,48})$/"}
+
+
+--- 400: SQL in the park id
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.19' -d '{"parkId":"osm:w1'); DROP TABLE parks; --","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+{"error":"invalid_request","message":"parkId: Invalid string: must match pattern /^(osm:[nwr]\\d{1,12}|os:[A-Za-z0-9{}-]{1,48})$/"}
 
 
 --- 400: unknown answer
-$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.16' -d '{"parkId":"p","answer":"maybe","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.19' -d '{"parkId":"osm:r1290065","answer":"maybe","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
 HTTP/1.1 400 Bad Request
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
@@ -240,7 +304,7 @@ Access-Control-Allow-Origin: http://localhost:5173
 
 
 --- 400: malformed installHash
-$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.16' -d '{"parkId":"p","answer":"yes","installHash":"abc"}'
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.19' -d '{"parkId":"osm:r1290065","answer":"yes","installHash":"abc"}'
 HTTP/1.1 400 Bad Request
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
@@ -248,7 +312,7 @@ Access-Control-Allow-Origin: http://localhost:5173
 
 
 --- 415: text/plain
-$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: text/plain' -H 'Origin: http://localhost:5173' -d '{"parkId":"park-clapham-common","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","center":{"lat":51.4617,"lng":-0.1385}}'
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: text/plain' -H 'Origin: http://localhost:5173' -d '{"parkId":"osm:r1290065","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
 HTTP/1.1 415 Unsupported Media Type
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
@@ -256,7 +320,7 @@ Access-Control-Allow-Origin: http://localhost:5173
 
 
 --- 403: foreign Origin
-$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: https://evil.example' -d '{"parkId":"park-clapham-common","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","center":{"lat":51.4617,"lng":-0.1385}}'
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: https://evil.example' -d '{"parkId":"osm:r1290065","answer":"yes","installHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'
 HTTP/1.1 403 Forbidden
 Content-Type: application/json
 {"error":"forbidden","message":"Origin not allowed."}
@@ -266,7 +330,7 @@ Content-Type: application/json
 201 201 201 201 201 201 201 201 201 201 201 201 201 201 201 201 201 201 201 201 
 
 --- the 21st, in full: the per-minute binding (20 a minute per install hash) answers first, Retry-After 60
-$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 192.0.2.98' -d '{"parkId":"limit-park-22","answer":"yes","installHash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}'
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 192.0.2.98' -d '{"parkId":"osm:w3430579","answer":"yes","installHash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}'
 HTTP/1.1 429 Too Many Requests
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
@@ -276,33 +340,33 @@ Retry-After: 60
 (waiting 61 s for the per-minute window; the daily D1 limit is what answers next)
 
 --- the 22nd, a minute later: the D1 daily limit (Retry-After is seconds to the end of the UTC day)
-$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 192.0.2.99' -d '{"parkId":"limit-park-23","answer":"yes","installHash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}'
+$ curl -s -X POST http://localhost:8793/reports -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 192.0.2.99' -d '{"parkId":"osm:w3431138","answer":"yes","installHash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}'
 HTTP/1.1 429 Too Many Requests
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
-Retry-After: 24407
+Retry-After: 22156
 {"error":"rate_limited","message":"Too many requests. Try again later."}
 
 
 
-######## GET /park-scores
+######## GET /park-scores (joined to the parks table)
 
---- bbox around Clapham
+--- bbox around Clapham: Clapham Common has 3 reports, the OS site 1
 $ curl -s http://localhost:8793/park-scores?bbox=-0.2,51.4,-0.1,51.5 -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.19'
 HTTP/1.1 200 OK
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
 Cache-Control: public, max-age=300
-{"scores":[{"parkId":"park-clapham-common","yes":1,"no":1,"unsure":1},{"parkId":"limit-park-1","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-10","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-11","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-12","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-13","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-14","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-15","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-16","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-17","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-18","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-19","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-2","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-20","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-3","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-4","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-5","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-6","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-7","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-8","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-9","yes":1,"no":0,"unsure":0}]}
+{"scores":[{"parkId":"osm:r1290065","yes":1,"no":1,"unsure":1},{"parkId":"os:49E9C6F4-BD09-A491-E063-8CCAA00A0EF3","yes":1,"no":0,"unsure":0}]}
 
 
---- bbox elsewhere (nothing there; parks without a position yet are still listed)
+--- bbox over Manchester: nothing
 $ curl -s http://localhost:8793/park-scores?bbox=-2.3,53.4,-2.2,53.5 -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.19'
 HTTP/1.1 200 OK
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
 Cache-Control: public, max-age=300
-{"scores":[{"parkId":"limit-park-1","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-10","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-11","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-12","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-13","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-14","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-15","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-16","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-17","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-18","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-19","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-2","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-20","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-3","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-4","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-5","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-6","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-7","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-8","yes":1,"no":0,"unsure":0},{"parkId":"limit-park-9","yes":1,"no":0,"unsure":0}]}
+{"scores":[]}
 
 
 --- 400: bbox min above max
@@ -360,7 +424,7 @@ $ curl -s -X POST http://localhost:8793/events -H 'Content-Type: application/jso
 HTTP/1.1 400 Bad Request
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
-{"error":"invalid_request","message":"events.0.dim: must be a short bucket label (letters, digits, \"-\", \"_\", \"+\", \"<\", \">\")"}
+{"error":"invalid_request","message":"events.0.dim: dim must be a short bucket label, never coordinates"}
 
 
 --- 400: unknown event name
@@ -402,19 +466,19 @@ $ curl -s -X POST http://localhost:8793/events -H 'Content-Type: application/jso
 HTTP/1.1 429 Too Many Requests
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
-Retry-After: 24407
+Retry-After: 22156
 {"error":"rate_limited","message":"Too many requests. Try again later."}
 
 
 
 ######## Fallback: GraphHopper goes down (the fake now answers 503), a different area so nothing is cached
 
---- POST /loops falls back to ORS, with ORS wayKinds
-$ curl -s -X POST http://localhost:8793/loops -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.30' -d '{"start":{"lat":51.5014,"lng":-0.1419},"targetMeters":3000,"count":3}'
+--- POST /loops (count 8) falls back to ORS: at most 4 candidates, with ORS wayKinds
+$ curl -s -X POST http://localhost:8793/loops -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.30' -d '{"start":{"lat":51.5014,"lng":-0.1419},"targetMeters":3000,"count":8}'
 HTTP/1.1 200 OK
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173
-{"cached":false,"candidates":[{"seed":0,"distanceMeters":2900,"durationSeconds":2088,"points":49,"wayKinds":[[0,20,"path"],[20,44,"road"],[44,48,"other"]]},{"seed":1,"distanceMeters":2995,"durationSeconds":2156.4,"points":49,"wayKinds":[[0,20,"path"],[20,44,"road"],[44,48,"other"]]},{"seed":2,"distanceMeters":3090,"durationSeconds":2224.8,"points":49,"wayKinds":[[0,20,"path"],[20,44,"road"],[44,48,"other"]]}]}
+{"cached":false,"candidates":[{"seed":0,"distanceMeters":2900,"durationSeconds":2088,"points":49,"wayKinds":[[0,20,"path"],[20,44,"road"],[44,48,"other"]]},{"seed":1,"distanceMeters":2995,"durationSeconds":2156.4,"points":49,"wayKinds":[[0,20,"path"],[20,44,"road"],[44,48,"other"]]},{"seed":2,"distanceMeters":3090,"durationSeconds":2224.8,"points":49,"wayKinds":[[0,20,"path"],[20,44,"road"],[44,48,"other"]]},{"more":"..."}]}
 
 
 --- POST /route-home falls back to ORS
@@ -426,9 +490,9 @@ Access-Control-Allow-Origin: http://localhost:5173
 
 
 
-######## Daily ORS budget: the counter is set to 1,799 of 1,800, then ORS is asked for 3 loops
+######## Daily ORS budget: the counter is set to 1,798 of 1,800 (4 left)
 
---- 503 upstream_busy: ORS is not called (GraphHopper is down, its breaker is open)
+--- 503 upstream_busy: 3 ORS calls are needed and 2 are left (GraphHopper is down, its breaker is open)
 $ curl -s -X POST http://localhost:8793/loops -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.32' -d '{"start":{"lat":51.5154,"lng":-0.1419},"targetMeters":3000,"count":3}'
 HTTP/1.1 503 Service Unavailable
 Content-Type: application/json
@@ -437,7 +501,7 @@ Retry-After: 60
 {"error":"upstream_busy","message":"The routing service is busy. Try again in a minute."}
 
 
---- 200: /route-home takes the last call in the budget (GraphHopper is skipped, its breaker is open)
+--- 200: /route-home takes one of the last 2 calls (GraphHopper is skipped, its breaker is open)
 $ curl -s -X POST http://localhost:8793/route-home -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.33' -d '{"from":{"lat":51.470912,"lng":-0.151377},"to":{"lat":51.461734,"lng":-0.138529}}'
 HTTP/1.1 200 OK
 Content-Type: application/json
@@ -445,8 +509,16 @@ Access-Control-Allow-Origin: http://localhost:5173
 {"distanceMeters":2900}
 
 
---- 503 upstream_busy: the budget is gone
+--- 200: and the other
 $ curl -s -X POST http://localhost:8793/route-home -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.34' -d '{"from":{"lat":51.470912,"lng":-0.151377},"to":{"lat":51.461734,"lng":-0.138529}}'
+HTTP/1.1 200 OK
+Content-Type: application/json
+Access-Control-Allow-Origin: http://localhost:5173
+{"distanceMeters":2900}
+
+
+--- 503 upstream_busy: the budget is gone
+$ curl -s -X POST http://localhost:8793/route-home -H 'Content-Type: application/json' -H 'Origin: http://localhost:5173' -H 'cf-connecting-ip: 203.0.113.35' -d '{"from":{"lat":51.470912,"lng":-0.151377},"to":{"lat":51.461734,"lng":-0.138529}}'
 HTTP/1.1 503 Service Unavailable
 Content-Type: application/json
 Access-Control-Allow-Origin: http://localhost:5173

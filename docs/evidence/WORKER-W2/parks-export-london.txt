@@ -1,0 +1,1 @@
+1412822 features read, 68428 parks written to /Users/truteordare/code/offlead/.claude/worktrees/agent-aca980986474dcb25/pipeline/out/parks-gb-greater-london.sql

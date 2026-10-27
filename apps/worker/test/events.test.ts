@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
-import { ApiErrorSchema, EventName } from '@offlead/core';
-import { INSTALL_BUCKETS, installBucket, isAllowedDim } from '../src/events';
+import { ApiErrorSchema, EventName, isAllowedDim } from '@offlead/core';
+import { INSTALL_BUCKETS, installBucket } from '../src/events';
 import { LIMITS } from '../src/limits';
 import {
   COORD_NEEDLES,
@@ -149,6 +149,46 @@ describe('POST /events', () => {
         'value_sum',
       ]);
       expect(JSON.stringify(row)).not.toContain('51.46');
+    });
+  });
+
+  describe('few statements, however many groups', () => {
+    it('writes a batch of 50 different (event, dim) groups with exactly 3 statements, using json_each', async () => {
+      const seen: string[] = [];
+      const real = workerEnv.DB;
+      const counting = new Proxy(real, {
+        get(target, prop) {
+          const value = Reflect.get(target, prop, target) as unknown;
+          if (prop === 'prepare') {
+            return (sql: string) => {
+              seen.push(sql);
+              return target.prepare(sql);
+            };
+          }
+          return typeof value === 'function'
+            ? (value as (...a: unknown[]) => unknown).bind(target)
+            : value;
+        },
+      });
+      const events = Array.from({ length: 50 }, (_, i) =>
+        ev('loops_shown', { dim: `d${i}`, value: i }),
+      );
+      const res = await post(batch(events), testEnv({ DB: counting }));
+      expect(res.status).toBe(202);
+      const eventStatements = seen.filter((sql) => /events_(daily|seen)/.test(sql));
+      expect(eventStatements).toHaveLength(3);
+      for (const sql of eventStatements) expect(sql).toContain('json_each');
+      const out = await daily();
+      expect(out).toHaveLength(50);
+      expect(out.every((r) => r.count === 1 && r.installs_buckets === 1)).toBe(true);
+      expect(out.reduce((sum, r) => sum + r.value_sum, 0)).toBe((49 * 50) / 2);
+    });
+
+    it('aggregates repeated groups in one batch before writing', async () => {
+      await post(
+        batch(Array.from({ length: 30 }, () => ev('loops_shown', { dim: '3', value: 10 }))),
+      );
+      expect((await daily())[0]).toMatchObject({ count: 30, value_sum: 300, installs_buckets: 1 });
     });
   });
 

@@ -7,6 +7,7 @@ import { handleGeocode } from './geocode';
 import { apiError, originGuard, parseOrigins, requireJson } from './guards';
 import { handleLoops } from './loops';
 import { handleParkScores, handleReport } from './reports';
+import { runDailyCleanup } from './retention';
 import { handleRouteHome } from './routehome';
 
 export const app = new Hono<{ Bindings: Env }>();
@@ -45,4 +46,10 @@ app.post('/events', ...postGuards(16_384), handleEvents);
 app.get('/geocode', originGuard, handleGeocode);
 app.get('/park-scores', originGuard, handleParkScores);
 
-export default app;
+export default {
+  fetch: (request: Request, env: Env, ctx: ExecutionContext) => app.fetch(request, env, ctx),
+  /** The daily cron (see `[triggers]` in wrangler.toml): purge old reports and expired counters. */
+  scheduled: (_controller: ScheduledController, env: Env, ctx: ExecutionContext) => {
+    ctx.waitUntil(runDailyCleanup(env));
+  },
+} satisfies ExportedHandler<Env>;

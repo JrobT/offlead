@@ -5,15 +5,21 @@ import {
   consume,
   consumeSubjects,
   orsBudget,
+  orsIpShare,
   pruneExpired,
   reserveOrsCalls,
   utcDay,
   windowOf,
 } from '../src/limits';
-import { rows, testEnv, useHarness } from './helpers';
+import { LIMITS_SECRET, rows, testEnv, useHarness } from './helpers';
 
 const h = useHarness();
 const db = () => workerEnv.DB;
+const broken = {
+  prepare: () => {
+    throw new TypeError('secret 51.4617');
+  },
+} as unknown as D1Database;
 
 describe('windows', () => {
   it('an hour window ends on the hour, a day window at UTC midnight', () => {
@@ -81,120 +87,226 @@ describe('consume', () => {
     ]);
   });
 
-  it('allows everything, quietly, without a database; and when D1 errors (logging only the error name)', async () => {
-    expect((await consume(undefined, 'k', 1, 1, window())).allowed).toBe(true);
-    const broken = {
-      prepare: () => {
-        throw new TypeError('secret 51.4617');
-      },
-    } as unknown as D1Database;
-    expect((await consume(broken, 'k', 1, 1, window())).allowed).toBe(true);
-    const all = h.logs.join('\n');
-    expect(all).toContain('limits_unavailable');
-    expect(all).toContain('TypeError');
-    expect(all).not.toContain('secret');
+  describe('when the counter cannot be read', () => {
+    it('fails open by default: no database, or a D1 error (logging only the error name)', async () => {
+      const noDb = await consume(undefined, 'k', 1, 1, window());
+      expect(noDb).toMatchObject({ allowed: true, unavailable: true });
+      const err = await consume(broken, 'k', 1, 1, window());
+      expect(err).toMatchObject({ allowed: true, unavailable: true });
+      const all = h.logs.join('\n');
+      expect(all).toContain('limits_unavailable');
+      expect(all).toContain('TypeError');
+      expect(all).not.toContain('secret');
+    });
+
+    it('fails closed when asked to: nothing is allowed', async () => {
+      expect(await consume(undefined, 'k', 1, 1, window(), true)).toMatchObject({
+        allowed: false,
+        unavailable: true,
+      });
+      expect(await consume(broken, 'k', 1, 1, window(), true)).toMatchObject({
+        allowed: false,
+        unavailable: true,
+      });
+    });
+
+    it('a real refusal is not "unavailable"', async () => {
+      await consume(db(), 'k', 1, 1, window());
+      const refused = await consume(db(), 'k', 1, 1, window(), true);
+      expect(refused.allowed).toBe(false);
+      expect(refused.unavailable).toBeUndefined();
+    });
   });
 });
 
 describe('consumeSubjects', () => {
   const limits = { ip: 3, install: 2 };
   const subjects = (ip: string, installHash?: string) => ({ ip, installHash });
+  const env = () => testEnv();
 
   it('limits install hashes and IPs separately', async () => {
     const lim = { ip: 5, install: 2 };
     const a = subjects('203.0.113.1', 'a'.repeat(64));
-    expect((await consumeSubjects(db(), 's', 'day', a, lim)).allowed).toBe(true);
-    expect((await consumeSubjects(db(), 's', 'day', a, lim)).allowed).toBe(true);
+    expect((await consumeSubjects(env(), 's', 'day', a, lim)).allowed).toBe(true);
+    expect((await consumeSubjects(env(), 's', 'day', a, lim)).allowed).toBe(true);
     // The install limit (2) stops it, from any address.
-    expect((await consumeSubjects(db(), 's', 'day', a, lim)).allowed).toBe(false);
+    expect((await consumeSubjects(env(), 's', 'day', a, lim)).allowed).toBe(false);
     expect(
-      (await consumeSubjects(db(), 's', 'day', subjects('203.0.113.9', 'a'.repeat(64)), lim))
+      (await consumeSubjects(env(), 's', 'day', subjects('203.0.113.9', 'a'.repeat(64)), lim))
         .allowed,
     ).toBe(false);
-    // Rotating install hashes from one address: the IP limit (5) stops it. The refusal above
-    // already charged this IP once (the IP counter is checked first), so 2 + 1 + 2 more fit.
+    // Rotating install hashes from one address: the IP limit (5) stops it. The third request
+    // above charged this IP although the install counter refused it (both are charged),
+    // so the IP has used 3: two more fit, then it is stopped.
+    for (const c of ['b', 'c']) {
+      expect(
+        (await consumeSubjects(env(), 's', 'day', subjects('203.0.113.1', c.repeat(64)), lim))
+          .allowed,
+      ).toBe(true);
+    }
     expect(
-      (await consumeSubjects(db(), 's', 'day', subjects('203.0.113.1', 'b'.repeat(64)), lim))
-        .allowed,
-    ).toBe(true);
-    expect(
-      (await consumeSubjects(db(), 's', 'day', subjects('203.0.113.1', 'c'.repeat(64)), lim))
-        .allowed,
-    ).toBe(true);
-    expect(
-      (await consumeSubjects(db(), 's', 'day', subjects('203.0.113.1', 'd'.repeat(64)), lim))
+      (await consumeSubjects(env(), 's', 'day', subjects('203.0.113.1', 'd'.repeat(64)), lim))
         .allowed,
     ).toBe(false);
     // Another IP with a fresh install is untouched.
     expect(
-      (await consumeSubjects(db(), 's', 'day', subjects('203.0.113.2', 'e'.repeat(64)), lim))
+      (await consumeSubjects(env(), 's', 'day', subjects('203.0.113.2', 'e'.repeat(64)), lim))
         .allowed,
     ).toBe(true);
   });
 
+  it('charges both counters even when one refuses, and reports the longer Retry-After', async () => {
+    const a = subjects('203.0.113.1', 'a'.repeat(64));
+    for (let i = 0; i < 2; i++) await consumeSubjects(env(), 's', 'day', a, { ip: 10, install: 2 });
+    const refused = await consumeSubjects(env(), 's', 'day', a, { ip: 10, install: 2 });
+    expect(refused.allowed).toBe(false);
+    expect(refused.retryAfter).toBeGreaterThan(0);
+    const counts = await rows<{ key: string; count: number }>(
+      'SELECT key, count FROM limit_counters ORDER BY key',
+    );
+    // The IP counter was charged for all three, the install counter holds at its limit.
+    expect(counts.map((c) => c.count).sort()).toEqual([2, 3]);
+  });
+
+  it('checks the two counters in parallel: one round trip, not two', async () => {
+    const calls: string[] = [];
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const slow = {
+      prepare: (sql: string) => ({
+        bind: (key: string) => ({
+          all: async () => {
+            calls.push(key);
+            await gate;
+            return { results: [{ count: 1 }] };
+          },
+        }),
+        sql,
+      }),
+    } as unknown as D1Database;
+    const pending = consumeSubjects(
+      testEnv({ DB: slow }),
+      's',
+      'day',
+      subjects('203.0.113.1', 'a'.repeat(64)),
+      limits,
+    );
+    // Both queries are in flight before either has answered.
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    release();
+    expect((await pending).allowed).toBe(true);
+  });
+
   it('works without an install hash (IP only), and with an unknown IP', async () => {
     for (let i = 0; i < 3; i++) {
-      expect((await consumeSubjects(db(), 's', 'hour', { ip: undefined }, limits)).allowed).toBe(
+      expect((await consumeSubjects(env(), 's', 'hour', { ip: undefined }, limits)).allowed).toBe(
         true,
       );
     }
-    expect((await consumeSubjects(db(), 's', 'hour', { ip: undefined }, limits)).allowed).toBe(
+    expect((await consumeSubjects(env(), 's', 'hour', { ip: undefined }, limits)).allowed).toBe(
       false,
     );
   });
 
   it('keeps scopes apart', async () => {
     const a = subjects('203.0.113.1', 'a'.repeat(64));
-    for (let i = 0; i < 2; i++) await consumeSubjects(db(), 'one', 'day', a, limits);
-    expect((await consumeSubjects(db(), 'two', 'day', a, limits)).allowed).toBe(true);
+    for (let i = 0; i < 2; i++) await consumeSubjects(env(), 'one', 'day', a, limits);
+    expect((await consumeSubjects(env(), 'two', 'day', a, limits)).allowed).toBe(true);
   });
 
   it('charges an amount, all or nothing', async () => {
     const a = subjects('203.0.113.1', 'a'.repeat(64));
-    expect((await consumeSubjects(db(), 's', 'day', a, { ip: 10, install: 5 }, 4)).allowed).toBe(
-      true,
-    );
-    expect((await consumeSubjects(db(), 's', 'day', a, { ip: 10, install: 5 }, 2)).allowed).toBe(
-      false,
-    );
-    expect((await consumeSubjects(db(), 's', 'day', a, { ip: 10, install: 5 }, 1)).allowed).toBe(
-      true,
-    );
+    const lim = { ip: 10, install: 5 };
+    expect((await consumeSubjects(env(), 's', 'day', a, lim, 4)).allowed).toBe(true);
+    expect((await consumeSubjects(env(), 's', 'day', a, lim, 2)).allowed).toBe(false);
+    expect((await consumeSubjects(env(), 's', 'day', a, lim, 1)).allowed).toBe(true);
   });
 
-  it('stores only salted hashes of subjects, and the hash changes with the window', async () => {
+  it('stores only HMACs of subjects, and the hash changes with the window and the secret', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-27T12:00:00Z'));
     const a = subjects('203.0.113.1', 'a'.repeat(64));
-    await consumeSubjects(db(), 's', 'hour', a, limits);
+    await consumeSubjects(env(), 's', 'hour', a, limits);
     vi.setSystemTime(new Date('2026-10-27T13:00:01Z'));
-    await consumeSubjects(db(), 's', 'hour', a, limits);
+    await consumeSubjects(env(), 's', 'hour', a, limits);
+    await consumeSubjects(testEnv({ LIMITS_SECRET: 'a-different-secret' }), 's', 'hour', a, limits);
     const keys = (await rows<{ key: string }>('SELECT key FROM limit_counters')).map((r) => r.key);
-    expect(keys).toHaveLength(4);
+    expect(keys).toHaveLength(6);
     for (const key of keys) {
       expect(key).not.toContain('203.0.113.1');
       expect(key).not.toContain('aaaaaaaa');
+      expect(key).not.toContain(LIMITS_SECRET);
+      expect(key).toMatch(/^s-(ip|install):\d+:[a-f0-9]{32}$/);
     }
+    // Same IP: a different hash in each window, and under another secret.
     const ipHashes = keys.filter((k) => k.startsWith('s-ip:')).map((k) => k.split(':')[2]);
-    expect(new Set(ipHashes).size).toBe(2);
+    expect(new Set(ipHashes).size).toBe(3);
+  });
+
+  it('skips the counters (open) and logs it when LIMITS_SECRET is missing', async () => {
+    const result = await consumeSubjects(
+      testEnv({ LIMITS_SECRET: undefined }),
+      's',
+      'day',
+      subjects('203.0.113.1'),
+      limits,
+    );
+    expect(result.allowed).toBe(true);
+    expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
+    expect(h.logs.some((l) => l.includes('missing_limits_secret'))).toBe(true);
   });
 });
 
-describe('the global ORS budget', () => {
-  it('defaults to 1,800 a day and can be set with ORS_DAILY_BUDGET', () => {
+describe('the global ORS budget and per-IP share', () => {
+  it('defaults to 1,800 a day, 100 per IP, and can be set', () => {
     expect(orsBudget(testEnv())).toBe(1800);
     expect(orsBudget(testEnv({ ORS_DAILY_BUDGET: '50' }))).toBe(50);
     expect(orsBudget(testEnv({ ORS_DAILY_BUDGET: '0' }))).toBe(0);
     expect(orsBudget(testEnv({ ORS_DAILY_BUDGET: 'lots' }))).toBe(LIMITS.orsDailyBudget);
     expect(orsBudget(testEnv({ ORS_DAILY_BUDGET: '-5' }))).toBe(LIMITS.orsDailyBudget);
+    expect(orsIpShare(testEnv())).toBe(100);
+    expect(orsIpShare(testEnv({ ORS_DAILY_IP_SHARE: '12' }))).toBe(12);
+    expect(orsIpShare(testEnv({ ORS_DAILY_IP_SHARE: 'x' }))).toBe(100);
   });
 
-  it('reserves calls until the budget is spent, all or nothing', async () => {
+  it('reserves calls until the budget is spent, all or nothing, naming the limit that refused', async () => {
     const e = testEnv({ ORS_DAILY_BUDGET: '10' });
-    expect((await reserveOrsCalls(e, 8)).allowed).toBe(true);
-    expect((await reserveOrsCalls(e, 3)).allowed).toBe(false);
-    expect((await reserveOrsCalls(e, 2)).allowed).toBe(true);
-    expect((await reserveOrsCalls(e, 1)).allowed).toBe(false);
+    expect((await reserveOrsCalls(e, 8, '203.0.113.1')).allowed).toBe(true);
+    expect(await reserveOrsCalls(e, 3, '203.0.113.2')).toMatchObject({
+      allowed: false,
+      refusedBy: 'global',
+    });
+    expect((await reserveOrsCalls(e, 2, '203.0.113.3')).allowed).toBe(true);
+    expect((await reserveOrsCalls(e, 1, '203.0.113.4')).allowed).toBe(false);
+  });
+
+  it('refuses an address that has used its share, before touching the global budget', async () => {
+    const e = testEnv({ ORS_DAILY_IP_SHARE: '10' });
+    expect((await reserveOrsCalls(e, 8, '203.0.113.1')).allowed).toBe(true);
+    expect(await reserveOrsCalls(e, 3, '203.0.113.1')).toMatchObject({
+      allowed: false,
+      refusedBy: 'ip',
+    });
+    const [budget] = await rows<{ count: number }>(
+      "SELECT count FROM limit_counters WHERE key LIKE 'ors:%'",
+    );
+    expect(budget!.count).toBe(8);
+    // Another address has its own share.
+    expect((await reserveOrsCalls(e, 3, '203.0.113.2')).allowed).toBe(true);
+  });
+
+  it('fails closed: no database, a D1 error, or no LIMITS_SECRET allows nothing', async () => {
+    expect((await reserveOrsCalls(testEnv({ DB: undefined }), 1, '203.0.113.1')).allowed).toBe(
+      false,
+    );
+    expect((await reserveOrsCalls(testEnv({ DB: broken }), 1, '203.0.113.1')).allowed).toBe(false);
+    const noSecret = await reserveOrsCalls(testEnv({ LIMITS_SECRET: undefined }), 1, '203.0.113.1');
+    expect(noSecret.allowed).toBe(false);
+    // A counter that cannot be read is "busy" (503), not "you used your share" (429).
+    expect((await reserveOrsCalls(testEnv({ DB: broken }), 1, '203.0.113.1')).refusedBy).toBe(
+      'global',
+    );
+    expect(noSecret.refusedBy).toBe('global');
   });
 });
 

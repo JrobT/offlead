@@ -9,13 +9,20 @@ compatibility_flags = ["nodejs_compat"]
 ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177,http://localhost:5178,http://localhost:5179,https://localhost,capacitor://localhost"
 
 # Optional (all unset by default):
-#   GRAPHHOPPER_URL       base URL of the self-hosted GraphHopper; unset = ORS only
-#   GRAPHHOPPER_PROFILE   profile name, default "foot"
-#   ORS_DAILY_BUDGET      daily cap on ORS calls, default 1800
-#   ORS_URL, POSTCODES_URL  upstream URL overrides, for local fakes only
+#   GRAPHHOPPER_URL       base URL of the self-hosted GraphHopper (https, or localhost); unset = ORS only
+#   GRAPHHOPPER_PROFILE   loop profile, default "foot_green"
+#   GRAPHHOPPER_ROUTE_PROFILE  walking-home profile, default "foot"
+#   GRAPHHOPPER_CUSTOM_MODEL   "true" sends src/router/graphhopper-model.json with each loop request
+#   ORS_DAILY_BUDGET      daily cap on ORS calls, all callers, default 1800
+#   ORS_DAILY_IP_SHARE    daily cap on ORS calls per IP, default 100
+#   REPORTS_RETENTION_DAYS  reports older than this are deleted by the daily cron, default 90
+#   ORS_URL, POSTCODES_URL  upstream URL overrides, for local fakes only (https or localhost;
+#                           ignored when ENVIRONMENT = "production")
 # Secrets (set with `wrangler secret put`, locally in .dev.vars):
 #   ORS_API_KEY           openrouteservice key (the fallback router)
 #   GRAPHHOPPER_TOKEN     optional shared secret for the GraphHopper endpoint
+#   REPORTS_SECRET        HMAC key for report install hashes and IPs (required for POST /reports)
+#   LIMITS_SECRET         HMAC key for the subjects of the D1 limit counters (required)
 
 # Per-minute rate limits (Workers Rate Limiting binding). `period` can only be
 # 10 or 60 seconds. Counts are per Cloudflare location and eventually
@@ -51,12 +58,18 @@ database_name = "offlead"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
+# Daily cleanup (src/retention.ts): deletes reports older than REPORTS_RETENTION_DAYS
+# and expired limit counters. Triggers are not inherited by environments.
+[triggers]
+crons = ["23 3 * * *"]
+
 # Production: `wrangler deploy --env production`. Vars and bindings are NOT
 # inherited by environments, so both are repeated. No localhost dev ports.
 [env.production]
 name = "offlead-worker-production"
 
   [env.production.vars]
+  ENVIRONMENT = "production"
   # Placeholder Pages hostname: replace with the real one at T27.
   ALLOWED_ORIGINS = "https://offlead.pages.dev,https://localhost,capacitor://localhost"
 
@@ -82,3 +95,6 @@ name = "offlead-worker-production"
   # Placeholder: replace with the id from `wrangler d1 create offlead` at T27.
   database_id = "00000000-0000-0000-0000-000000000000"
   migrations_dir = "migrations"
+
+  [env.production.triggers]
+  crons = ["23 3 * * *"]

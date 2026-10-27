@@ -14,6 +14,13 @@ export interface RouteResult {
  * throws `RouterError` on HTTP, network or timeout failures. Neither errors nor
  * logs may carry coordinates.
  */
+export interface RequestOptions {
+  /** Lets the caller cancel sibling requests once one reports a quota problem. */
+  signal?: AbortSignal | undefined;
+  /** This call's deadline in ms; the router's own default when absent. */
+  timeoutMs?: number | undefined;
+}
+
 export interface LoopRouter {
   readonly id: RouterId;
   /**
@@ -24,10 +31,10 @@ export interface LoopRouter {
     start: LatLng,
     targetMeters: number,
     seed: number,
-    signal?: AbortSignal,
+    options?: RequestOptions,
   ): Promise<LoopCandidate | null>;
   /** Walking directions between two points. */
-  route(from: LatLng, to: LatLng, signal?: AbortSignal): Promise<RouteResult | null>;
+  route(from: LatLng, to: LatLng, options?: RequestOptions): Promise<RouteResult | null>;
 }
 
 /** An upstream failure. `upstreamStatus` is 0 for network errors, timeouts and aborts. */

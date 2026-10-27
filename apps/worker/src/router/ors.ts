@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import type { LatLng, LoopCandidate } from '@offlead/core';
 import { postJson } from './http';
-import { mergeWayKinds, type LoopRouter, type RouteResult, type WayKindRange } from './types';
+import {
+  mergeWayKinds,
+  type LoopRouter,
+  type RequestOptions,
+  type RouteResult,
+  type WayKindRange,
+} from './types';
 
 /**
  * api.openrouteservice.org is deprecated (quota cut, switched off in November
@@ -113,7 +119,7 @@ export class OrsRouter implements LoopRouter {
     start: LatLng,
     targetMeters: number,
     seed: number,
-    signal?: AbortSignal,
+    options: RequestOptions = {},
   ): Promise<LoopCandidate | null> {
     const json = await postJson(
       'ors',
@@ -129,8 +135,8 @@ export class OrsRouter implements LoopRouter {
           round_trip: { length: orsRequestLength(targetMeters), points: ROUND_TRIP_POINTS, seed },
         },
       },
-      ORS_TIMEOUT_MS,
-      signal,
+      options.timeoutMs ?? ORS_TIMEOUT_MS,
+      options.signal,
     );
     const parsed = parseFeature(json);
     if (!parsed) return null;
@@ -149,7 +155,7 @@ export class OrsRouter implements LoopRouter {
     return candidate;
   }
 
-  async route(from: LatLng, to: LatLng, signal?: AbortSignal): Promise<RouteResult | null> {
+  async route(from: LatLng, to: LatLng, options: RequestOptions = {}): Promise<RouteResult | null> {
     const json = await postJson(
       'ors',
       this.url,
@@ -162,8 +168,8 @@ export class OrsRouter implements LoopRouter {
         instructions: false,
         elevation: false,
       },
-      ORS_TIMEOUT_MS,
-      signal,
+      options.timeoutMs ?? ORS_TIMEOUT_MS,
+      options.signal,
     );
     const parsed = parseFeature(json);
     if (!parsed) return null;

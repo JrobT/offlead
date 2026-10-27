@@ -4,7 +4,9 @@ import type { GeocodeResponse } from '@offlead/core';
 import type { Env } from './env';
 import { defaultCache } from './cache';
 import { apiError, clientIp, defer, logLine, tooManyRequests } from './guards';
+import { sha256Hex } from './hmac';
 import { allowRequest } from './ratelimit';
+import { upstreamOverride } from './upstream';
 
 export const POSTCODES_URL = 'https://api.postcodes.io';
 const TIMEOUT_MS = 5_000;
@@ -38,11 +40,10 @@ const PostcodesResponseSchema = z.object({
 
 type Cached = { found: true; value: GeocodeResponse } | { found: false };
 
-/** Synthetic cache key. The postcode exists only here, never in logs. */
-function cacheKey(postcode: string): Request {
-  return new Request(
-    `https://cache.offlead.invalid/geocode/v1?pc=${encodeURIComponent(postcode.replace(' ', ''))}`,
-  );
+/** Synthetic cache key: the postcode is hashed, so it appears nowhere (cache listings, logs). */
+export async function geocodeCacheKey(postcode: string): Promise<Request> {
+  const hash = await sha256Hex(`geocode:${postcode.replace(' ', '')}`);
+  return new Request(`https://cache.offlead.invalid/geocode/v2?h=${hash}`);
 }
 
 async function readCache(key: Request): Promise<Cached | null> {
@@ -81,7 +82,7 @@ const notFound = (c: Context) =>
  * Free-text addresses are not supported in release 1.
  *
  * The postcode is personal-ish (it can be a home): it is never logged, and
- * the cache key is the only place it is held. Results are cached for 30 days.
+ * the cache key holds only its hash. Results are cached for 30 days.
  */
 export async function handleGeocode(c: Context<{ Bindings: Env }>): Promise<Response> {
   const startedAt = Date.now();
@@ -102,7 +103,7 @@ export async function handleGeocode(c: Context<{ Bindings: Env }>): Promise<Resp
     return tooManyRequests(c, 60);
   }
 
-  const key = cacheKey(postcode);
+  const key = await geocodeCacheKey(postcode);
   const hit = await readCache(key);
   if (hit) {
     log(hit.found ? 200 : 404, true);
@@ -111,7 +112,10 @@ export async function handleGeocode(c: Context<{ Bindings: Env }>): Promise<Resp
 
   let res: Response;
   try {
-    const base = (c.env.POSTCODES_URL || POSTCODES_URL).replace(/\/+$/, '');
+    const base = (upstreamOverride(c.env, c.env.POSTCODES_URL) ?? POSTCODES_URL).replace(
+      /\/+$/,
+      '',
+    );
     res = await fetch(`${base}/postcodes/${encodeURIComponent(postcode.replace(' ', ''))}`, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(TIMEOUT_MS),

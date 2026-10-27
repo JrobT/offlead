@@ -34,9 +34,9 @@ request 28 -> HTTP/1.1 200 OK
 request 29 -> HTTP/1.1 200 OK
 request 30 -> HTTP/1.1 200 OK
 (waiting 61 s for the per-minute window)
-request 31 -> HTTP/1.1 429 Too Many Requests Retry-After: 2497
+request 31 -> HTTP/1.1 429 Too Many Requests Retry-After: 687
 
 the 31st request, in full:
 HTTP/1.1 429 Too Many Requests
-Retry-After: 2497
+Retry-After: 687
 {"error":"rate_limited","message":"Too many requests. Try again later."}

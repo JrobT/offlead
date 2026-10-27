@@ -2,10 +2,20 @@ import { z } from 'zod';
 import type { LatLng, LoopCandidate } from '@offlead/core';
 import customModel from './graphhopper-model.json';
 import { postJson } from './http';
-import { mergeWayKinds, type LoopRouter, type RouteResult, type WayKindRange } from './types';
+import {
+  mergeWayKinds,
+  type LoopRouter,
+  type RequestOptions,
+  type RouteResult,
+  type WayKindRange,
+} from './types';
 
-const GRAPHHOPPER_TIMEOUT_MS = 5_000;
-const DEFAULT_PROFILE = 'foot';
+/** GraphHopper's share of one request's deadline; ORS gets what is left. */
+export const GRAPHHOPPER_TIMEOUT_MS = 3_000;
+/** The approved path-preferring profile (pipeline/spikes/graphhopper/config.yml, foot-green.json). */
+export const DEFAULT_LOOP_PROFILE = 'foot_green';
+/** GraphHopper's stock foot model: the shortest sensible way home. */
+export const DEFAULT_ROUTE_PROFILE = 'foot';
 
 /**
  * GraphHopper's own overshoot factor (returned loop / requested length).
@@ -23,37 +33,39 @@ export function graphHopperRequestLength(targetMeters: number): number {
 }
 
 /**
- * `road_class` values are GraphHopper's encoded values for the OSM `highway`
- * tag. Footpaths, tracks and the like are "path"; everything a car (or a
- * dog-unfriendly kerb) could use is "road"; the rest, and anything unknown
- * (including null), is "other".
+ * `road_class` is GraphHopper's encoded value for the OSM `highway` tag. The
+ * `/route` response writes it in lower case ("residential", "footway"), so
+ * matching ignores case, and a `_link` suffix counts as its road. Footpaths,
+ * tracks and the like are "path"; everything a car could use is "road"; the
+ * rest, and anything unknown (including null), is "other".
  */
 const PATH_CLASSES: ReadonlySet<string> = new Set([
-  'FOOTWAY',
-  'PATH',
-  'TRACK',
-  'BRIDLEWAY',
-  'CYCLEWAY',
-  'PEDESTRIAN',
-  'STEPS',
+  'footway',
+  'path',
+  'track',
+  'bridleway',
+  'cycleway',
+  'pedestrian',
+  'steps',
 ]);
 const ROAD_CLASSES: ReadonlySet<string> = new Set([
-  'MOTORWAY',
-  'TRUNK',
-  'PRIMARY',
-  'SECONDARY',
-  'TERTIARY',
-  'RESIDENTIAL',
-  'UNCLASSIFIED',
-  'SERVICE',
-  'LIVING_STREET',
-  'ROAD',
+  'motorway',
+  'trunk',
+  'primary',
+  'secondary',
+  'tertiary',
+  'residential',
+  'unclassified',
+  'service',
+  'living_street',
+  'road',
 ]);
 
 export function graphHopperWayKind(roadClass: unknown): WayKindRange[2] {
   if (typeof roadClass !== 'string') return 'other';
-  if (PATH_CLASSES.has(roadClass)) return 'path';
-  if (ROAD_CLASSES.has(roadClass)) return 'road';
+  const value = roadClass.toLowerCase().replace(/_link$/, '');
+  if (PATH_CLASSES.has(value)) return 'path';
+  if (ROAD_CLASSES.has(value)) return 'road';
   return 'other';
 }
 
@@ -102,8 +114,16 @@ export interface GraphHopperConfig {
   url: string;
   /** Optional shared secret, sent as `Authorization: Bearer`. */
   token?: string | undefined;
-  /** Profile name (default `foot`). */
+  /** Profile for loops (default `foot_green`). */
   profile?: string | undefined;
+  /** Profile for walking home (default `foot`). */
+  routeProfile?: string | undefined;
+  /**
+   * Send `graphhopper-model.json` as the request's custom model. Off by
+   * default: the `foot_green` profile carries its own model, and this file is
+   * a placeholder until the tuned one lands.
+   */
+  sendCustomModel?: boolean | undefined;
 }
 
 export class GraphHopperRouter implements LoopRouter {
@@ -111,24 +131,29 @@ export class GraphHopperRouter implements LoopRouter {
   private readonly endpoint: string;
   private readonly headers: Record<string, string>;
   private readonly profile: string;
+  private readonly routeProfile: string;
+  private readonly sendCustomModel: boolean;
 
   constructor(config: GraphHopperConfig) {
     this.endpoint = `${config.url.replace(/\/+$/, '')}/route`;
     this.headers = config.token ? { Authorization: `Bearer ${config.token}` } : {};
-    this.profile = config.profile || DEFAULT_PROFILE;
+    this.profile = config.profile || DEFAULT_LOOP_PROFILE;
+    this.routeProfile = config.routeProfile || DEFAULT_ROUTE_PROFILE;
+    this.sendCustomModel = config.sendCustomModel === true;
   }
 
   /**
-   * One round-trip loop from `/route` with `algorithm=round_trip`, steered by
-   * the custom model in `graphhopper-model.json`. Custom models need flexible
-   * mode, hence `ch.disable`. `details` carries the way info mapped to
-   * `wayKinds`; `surface` and `road_environment` are requested for later use.
+   * One round-trip loop from `/route` with `algorithm=round_trip` (flexible
+   * mode, hence `ch.disable`). `details` carries the way info mapped to
+   * `wayKinds`: only `road_class` (used) and `road_environment`; `surface` is
+   * not among the graph's encoded values, and GraphHopper answers 400 for a
+   * detail it does not have.
    */
   async loop(
     start: LatLng,
     targetMeters: number,
     seed: number,
-    signal?: AbortSignal,
+    options: RequestOptions = {},
   ): Promise<LoopCandidate | null> {
     const json = await postJson(
       'graphhopper',
@@ -141,14 +166,14 @@ export class GraphHopperRouter implements LoopRouter {
         'round_trip.distance': graphHopperRequestLength(targetMeters),
         'round_trip.seed': seed,
         'ch.disable': true,
-        custom_model: customModel,
-        details: ['road_class', 'road_environment', 'surface'],
+        ...(this.sendCustomModel ? { custom_model: customModel } : {}),
+        details: ['road_class', 'road_environment'],
         points_encoded: false,
         instructions: false,
         elevation: false,
       },
-      GRAPHHOPPER_TIMEOUT_MS,
-      signal,
+      options.timeoutMs ?? GRAPHHOPPER_TIMEOUT_MS,
+      options.signal,
     );
     const parsed = parsePath(json);
     if (!parsed) return null;
@@ -166,14 +191,14 @@ export class GraphHopperRouter implements LoopRouter {
     return candidate;
   }
 
-  /** Plain point-to-point walking directions: no custom model, so the shortest sensible way home. */
-  async route(from: LatLng, to: LatLng, signal?: AbortSignal): Promise<RouteResult | null> {
+  /** Plain point-to-point walking directions on the stock foot profile. */
+  async route(from: LatLng, to: LatLng, options: RequestOptions = {}): Promise<RouteResult | null> {
     const json = await postJson(
       'graphhopper',
       this.endpoint,
       this.headers,
       {
-        profile: this.profile,
+        profile: this.routeProfile,
         points: [
           [from.lng, from.lat],
           [to.lng, to.lat],
@@ -182,8 +207,8 @@ export class GraphHopperRouter implements LoopRouter {
         instructions: false,
         elevation: false,
       },
-      GRAPHHOPPER_TIMEOUT_MS,
-      signal,
+      options.timeoutMs ?? GRAPHHOPPER_TIMEOUT_MS,
+      options.signal,
     );
     const parsed = parsePath(json);
     if (!parsed) return null;

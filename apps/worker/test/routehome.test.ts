@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
 import { ApiErrorSchema, RouteHomeResponseSchema } from '@offlead/core';
 import { breakerFor } from '../src/breaker';
@@ -325,5 +325,70 @@ describe('POST /route-home privacy', () => {
     h.mock(orsRoute());
     const out = await json<Record<string, unknown>>(await post(body));
     expect(Object.keys(out).sort()).toEqual(['coordinates', 'distanceMeters', 'durationSeconds']);
+  });
+});
+
+describe('POST /route-home: Great Britain only, and the ORS limits', () => {
+  it.each([
+    ['from in Paris', { from: { lat: 48.8566, lng: 2.3522 }, to: TO }],
+    ['to in New York', { from: FROM, to: { lat: 40.7128, lng: -74.006 } }],
+    ['both in Madrid', { from: { lat: 40.4168, lng: -3.7038 }, to: { lat: 40.42, lng: -3.7 } }],
+  ])('rejects %s with 400 and spends nothing', async (_name, payload) => {
+    const res = await post(payload);
+    expect(res.status).toBe(400);
+    const err = ApiErrorSchema.parse(await res.json());
+    expect(err.error).toBe('invalid_request');
+    expect(err.message).toContain('United Kingdom');
+    expect(h.calls).toHaveLength(0);
+    expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
+  });
+
+  it('answers 429 once an address has used its daily ORS share, and 503 when the counters are down', async () => {
+    h.mock(orsRoute());
+    const e = testEnv({ ORS_DAILY_IP_SHARE: '2' });
+    const headers = { 'cf-connecting-ip': '203.0.113.9' };
+    expect((await post(body, e, { headers })).status).toBe(200);
+    expect((await post(body, e, { headers })).status).toBe(200);
+    h.calls.length = 0;
+    const res = await post(body, e, { headers });
+    expect(res.status).toBe(429);
+    expect(ApiErrorSchema.parse(await res.json()).error).toBe('rate_limited');
+    expect(h.calls).toHaveLength(0);
+    // A GraphHopper answer needs no share.
+    h.mock({ ...ghRoute(), ...orsRoute() });
+    expect((await post(body, ghEnv({ ORS_DAILY_IP_SHARE: '0' }), { headers })).status).toBe(200);
+
+    // The budget fails closed: no ORS call when D1 is down.
+    const broken = {
+      prepare: () => {
+        throw new Error('D1 down');
+      },
+    } as unknown as D1Database;
+    h.calls.length = 0;
+    h.mock(orsRoute());
+    const down = await post(body, testEnv({ DB: broken }));
+    expect(down.status).toBe(503);
+    expect(h.callsOf('ors')).toHaveLength(0);
+  });
+
+  it('gives GraphHopper about 3 s of an 8 s deadline, and ORS the rest', async () => {
+    const timeouts: number[] = [];
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      timeouts.push(ms);
+      return real(ms);
+    });
+    h.mock({ graphhopper: () => new Response('no', { status: 503 }), ...orsRoute() });
+    await post(body, ghEnv());
+    expect(timeouts[0]).toBe(3000);
+    expect(timeouts[1]).toBeGreaterThan(7_000);
+    expect(timeouts[1]).toBeLessThanOrEqual(8_000);
+  });
+
+  it('refuses a GRAPHHOPPER_URL that is not https (or localhost)', async () => {
+    h.mock(orsRoute());
+    const res = await post(body, ghEnv({ GRAPHHOPPER_URL: 'http://gh.example.com' }));
+    expect(res.status).toBe(200);
+    expect(h.callsOf('graphhopper')).toHaveLength(0);
   });
 });

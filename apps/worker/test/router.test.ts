@@ -28,6 +28,102 @@ describe('createRouters', () => {
   });
 });
 
+describe('createRouters: upstream URLs', () => {
+  it('refuses a GRAPHHOPPER_URL that is plain http to a real host, or not http(s) at all', () => {
+    for (const url of [
+      'http://gh.example.com',
+      'ftp://gh.example.com',
+      'gh.example.com',
+      'javascript:1',
+    ]) {
+      expect(
+        createRouters(ghEnv({ GRAPHHOPPER_URL: url })).map((r) => r.id),
+        url,
+      ).toEqual(['ors']);
+    }
+    expect(h.logs.filter((l) => l.includes('graphhopper_url_refused'))).toHaveLength(4);
+    expect(h.logs.join('\n')).not.toContain('example.com');
+  });
+
+  it('accepts https, and http on localhost', () => {
+    for (const url of [
+      'https://gh.example.com',
+      'http://localhost:8990',
+      'http://127.0.0.1:8990',
+      'http://[::1]:8990',
+    ]) {
+      expect(
+        createRouters(ghEnv({ GRAPHHOPPER_URL: url })).map((r) => r.id),
+        url,
+      ).toEqual(['graphhopper', 'ors']);
+    }
+  });
+
+  it('uses ORS_URL only outside production, and only when it is https or localhost', async () => {
+    const hit = async (env: Parameters<typeof createRouters>[0]) => {
+      h.calls.length = 0;
+      const router = createRouters(env)[0]!;
+      h.mock({ ors: () => Response.json({ features: [] }) });
+      await router.loop(LONDON, 3000, 0);
+      // The mock classifies by host: heigit is ORS, anything else would show as "graphhopper".
+      return h.calls[0]!.url;
+    };
+    expect(await hit(testEnv())).toContain('api.heigit.org');
+    expect(await hit(testEnv({ ORS_URL: 'http://127.0.0.1:18793/ors' }))).toBe(
+      'http://127.0.0.1:18793/ors',
+    );
+    expect(await hit(testEnv({ ORS_URL: 'https://ors.example.com/v2' }))).toBe(
+      'https://ors.example.com/v2',
+    );
+    expect(await hit(testEnv({ ORS_URL: 'http://ors.example.com/v2' }))).toContain(
+      'api.heigit.org',
+    );
+    // Production ignores overrides, whatever they are.
+    expect(
+      await hit(testEnv({ ORS_URL: 'https://ors.example.com/v2', ENVIRONMENT: 'production' })),
+    ).toContain('api.heigit.org');
+  });
+});
+
+describe('GraphHopper profiles and custom model', () => {
+  it('loops use foot_green, walking home uses foot, both configurable', async () => {
+    const router = new GraphHopperRouter({ url: GH_URL });
+    h.mock({ graphhopper: () => Response.json(graphHopperLoop(0)) });
+    await router.loop(LONDON, 3000, 0);
+    await router.route(LONDON, { lat: 51.47, lng: -0.15 });
+    const [loop, route] = h.callsOf('graphhopper');
+    expect(loop!.body.profile).toBe('foot_green');
+    expect(route!.body.profile).toBe('foot');
+    h.calls.length = 0;
+    const custom = new GraphHopperRouter({ url: GH_URL, profile: 'a', routeProfile: 'b' });
+    await custom.loop(LONDON, 3000, 0);
+    await custom.route(LONDON, { lat: 51.47, lng: -0.15 });
+    expect(h.callsOf('graphhopper').map((c) => c.body.profile)).toEqual(['a', 'b']);
+  });
+
+  it('sends no custom model unless asked, and only road_class and road_environment as details', async () => {
+    h.mock({ graphhopper: () => Response.json(graphHopperLoop(0)) });
+    await new GraphHopperRouter({ url: GH_URL }).loop(LONDON, 3000, 0);
+    const [plain] = h.callsOf('graphhopper');
+    expect(plain!.body).not.toHaveProperty('custom_model');
+    expect(plain!.body.details).toEqual(['road_class', 'road_environment']);
+    h.calls.length = 0;
+    await new GraphHopperRouter({ url: GH_URL, sendCustomModel: true }).loop(LONDON, 3000, 0);
+    expect(h.callsOf('graphhopper')[0]!.body.custom_model).toBeTypeOf('object');
+  });
+
+  it('reads a full GraphHopper 11.1 response (bbox, snapped_waypoints, legs, ...)', async () => {
+    h.mock({ graphhopper: () => Response.json(graphHopperLoop(3)) });
+    const loop = await new GraphHopperRouter({ url: GH_URL }).loop(LONDON, 3000, 3);
+    expect(loop!.seed).toBe(3);
+    expect(loop!.wayKinds).toEqual([
+      [0, 20, 'path'],
+      [20, 44, 'road'],
+      [44, 48, 'other'],
+    ]);
+  });
+});
+
 describe('overshoot calibration, one factor per router', () => {
   it('ORS: ratio 1.025 + 0.54 / km', () => {
     expect(orsOvershoot(1000)).toBeCloseTo(1.565, 3);
@@ -92,28 +188,35 @@ describe('way kinds', () => {
   });
 
   it.each([
-    ['FOOTWAY', 'path'],
-    ['PATH', 'path'],
-    ['TRACK', 'path'],
-    ['BRIDLEWAY', 'path'],
-    ['CYCLEWAY', 'path'],
-    ['PEDESTRIAN', 'path'],
-    ['STEPS', 'path'],
-    ['MOTORWAY', 'road'],
-    ['TRUNK', 'road'],
-    ['PRIMARY', 'road'],
-    ['SECONDARY', 'road'],
-    ['TERTIARY', 'road'],
-    ['RESIDENTIAL', 'road'],
-    ['UNCLASSIFIED', 'road'],
-    ['SERVICE', 'road'],
-    ['LIVING_STREET', 'road'],
-    ['PLATFORM', 'other'],
-    ['CORRIDOR', 'other'],
-    ['OTHER', 'other'],
-    ['SOMETHING_NEW', 'other'],
+    ['footway', 'path'],
+    ['path', 'path'],
+    ['track', 'path'],
+    ['bridleway', 'path'],
+    ['cycleway', 'path'],
+    ['pedestrian', 'path'],
+    ['steps', 'path'],
+    ['motorway', 'road'],
+    ['trunk', 'road'],
+    ['primary', 'road'],
+    ['secondary', 'road'],
+    ['tertiary', 'road'],
+    ['residential', 'road'],
+    ['unclassified', 'road'],
+    ['service', 'road'],
+    ['living_street', 'road'],
+    ['platform', 'other'],
+    ['corridor', 'other'],
+    ['other', 'other'],
+    ['something_new', 'other'],
     [null, 'other'],
     [7, 'other'],
+    // GraphHopper writes lower case; upper case and mixed case (older versions, other tools) work too.
+    ['FOOTWAY', 'path'],
+    ['Residential', 'road'],
+    ['PRIMARY', 'road'],
+    ['primary_link', 'road'],
+    ['TRACK', 'path'],
+    ['PLATFORM', 'other'],
   ])('GraphHopper road_class %s -> %s', (roadClass, kind) => {
     expect(graphHopperWayKind(roadClass)).toBe(kind);
   });
@@ -121,10 +224,10 @@ describe('way kinds', () => {
   it('GraphHopper: maps details and ignores malformed rows', () => {
     expect(
       mapGraphHopperWayKinds([
-        [0, 3, 'FOOTWAY'],
-        [3, 6, 'TRACK'],
-        [6, 9, 'PRIMARY'],
-        ['x', 2, 'PATH'],
+        [0, 3, 'footway'],
+        [3, 6, 'track'],
+        [6, 9, 'primary'],
+        ['x', 2, 'path'],
         [9, 12, null],
       ]),
     ).toEqual([

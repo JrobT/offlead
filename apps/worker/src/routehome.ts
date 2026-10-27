@@ -2,10 +2,12 @@ import type { Context } from 'hono';
 import { RouteHomeRequestSchema, type LatLng, type RouteHomeResponse } from '@offlead/core';
 import type { Env } from './env';
 import { BUSY_STATUSES, breakerFor } from './breaker';
+import { NOT_IN_UK_MESSAGE, inUk } from './geo';
 import { apiError, clientIp, internalError, logLine, readBody, tooManyRequests } from './guards';
 import { LIMITS, consumeSubjects, reserveOrsCalls } from './limits';
 import { allowRequest } from './ratelimit';
 import { RouterError, createRouters, type RouterId } from './router';
+import { REQUEST_DEADLINE_MS, callTimeout } from './loops';
 
 /** Walking home from further than this is not a dog walk; refuse before spending upstream calls. */
 export const MAX_ROUTE_HOME_METERS = 50_000;
@@ -29,6 +31,7 @@ export function haversineMeters(a: LatLng, b: LatLng): number {
  */
 export async function handleRouteHome(c: Context<{ Bindings: Env }>): Promise<Response> {
   const startedAt = Date.now();
+  const deadline = startedAt + REQUEST_DEADLINE_MS;
   const state = { router: 'none' as RouterId | 'none', fallback: false, budgetExhausted: false };
   const log = (status: number, upstreamStatuses: number[] = []) =>
     logLine('POST /route-home', {
@@ -43,6 +46,11 @@ export async function handleRouteHome(c: Context<{ Bindings: Env }>): Promise<Re
   const body = await readBody(c, RouteHomeRequestSchema);
   if ('response' in body) return body.response;
   const { from, to } = body.data;
+  if (!inUk(from) || !inUk(to)) {
+    log(400);
+    return apiError(c, 400, { error: 'invalid_request', message: NOT_IN_UK_MESSAGE });
+  }
+
   if (haversineMeters(from, to) > MAX_ROUTE_HOME_METERS) {
     log(400);
     return apiError(c, 400, {
@@ -57,7 +65,7 @@ export async function handleRouteHome(c: Context<{ Bindings: Env }>): Promise<Re
     return tooManyRequests(c, 60);
   }
   const hourly = await consumeSubjects(
-    c.env.DB,
+    c.env,
     'route-home',
     'hour',
     { ip },
@@ -77,6 +85,7 @@ export async function handleRouteHome(c: Context<{ Bindings: Env }>): Promise<Re
 
   const statuses: number[] = [];
   let busy = false;
+  let ipShareRetryAfter: number | null = null;
   for (const [index, router] of routers.entries()) {
     if (index > 0) state.fallback = true;
     if (breakerFor(router.id).isBusy()) {
@@ -84,15 +93,18 @@ export async function handleRouteHome(c: Context<{ Bindings: Env }>): Promise<Re
       continue;
     }
     if (router.id === 'ors') {
-      const budget = await reserveOrsCalls(c.env, 1);
+      const budget = await reserveOrsCalls(c.env, 1, ip);
       if (!budget.allowed) {
         state.budgetExhausted = true;
-        busy = true;
+        if (budget.refusedBy === 'ip') ipShareRetryAfter = budget.retryAfter;
+        else busy = true;
         continue;
       }
     }
     try {
-      const route = await router.route(from, to);
+      const route = await router.route(from, to, {
+        timeoutMs: callTimeout(router.id, index < routers.length - 1, deadline),
+      });
       statuses.push(200);
       if (!route) continue; // empty: try the next router
       state.router = router.id;
@@ -108,6 +120,10 @@ export async function handleRouteHome(c: Context<{ Bindings: Env }>): Promise<Re
     }
   }
 
+  if (ipShareRetryAfter !== null && !busy) {
+    log(429, statuses);
+    return tooManyRequests(c, ipShareRetryAfter);
+  }
   log(busy ? 503 : 502, statuses);
   if (busy) {
     c.header('Retry-After', '60');

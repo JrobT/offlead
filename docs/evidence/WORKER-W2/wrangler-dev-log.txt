@@ -7,6 +7,8 @@ env.LOOPS_LIMITER (6 requests/60s)                                    Rate Limit
 env.API_LIMITER (20 requests/60s)                                     Rate Limit                local
 env.ALLOWED_ORIGINS ("http://localhost:5173,http://localhos...")      Environment Variable      local
 env.ORS_API_KEY ("(hidden)")                                          Environment Variable      local
+env.REPORTS_SECRET ("(hidden)")                                       Environment Variable      local
+env.LIMITS_SECRET ("(hidden)")                                        Environment Variable      local
 env.ORS_URL ("(hidden)")                                              Environment Variable      local
 env.GRAPHHOPPER_URL ("(hidden)")                                      Environment Variable      local
 env.POSTCODES_URL ("(hidden)")                                        Environment Variable      local
@@ -27,68 +29,90 @@ Useful routes:
 If the routes above don't cover what you need, fetch the full OpenAPI schema (large - use only as a last resort):
   GET http://localhost:8793/cdn-cgi/local/explorer/api - OpenAPI schema
 [wrangler:info] Ready on http://localhost:8793
-[wrangler:info] GET /health 200 OK (2ms)
-[wrangler:info] GET /health 200 OK (2ms)
-{"route":"POST /loops","bucket":3000,"count":3,"cacheBypass":false,"router":"graphhopper","fallback":false,"budgetExhausted":false,"candidates":3,"cached":false,"upstreamStatuses":[200,200,200],"status":200,"latencyMs":13}
-[wrangler:info] POST /loops 200 OK (19ms)
-{"route":"POST /loops","bucket":3000,"count":3,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":3,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
+[wrangler:info] GET /health 200 OK (6ms)
+[wrangler:info] GET /health 200 OK (1ms)
+{"route":"POST /loops","bucket":3000,"count":3,"cacheBypass":false,"router":"graphhopper","fallback":false,"budgetExhausted":false,"candidates":3,"cached":false,"upstreamStatuses":[200,200,200],"status":200,"latencyMs":23}
+[wrangler:info] POST /loops 200 OK (29ms)
+{"route":"POST /loops","bucket":3000,"count":3,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":3,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
 [wrangler:info] POST /loops 200 OK (5ms)
-[wrangler:info] POST /loops 415 Unsupported Media Type (2ms)
-[wrangler:info] POST /loops 403 Forbidden (1ms)
+[wrangler:info] POST /loops 415 Unsupported Media Type (1ms)
+[wrangler:info] POST /loops 403 Forbidden (2ms)
 [wrangler:info] POST /loops 400 Bad Request (2ms)
-[wrangler:info] POST /loops 400 Bad Request (1ms)
-[wrangler:info] POST /loops 413 Payload Too Large (2ms)
+[wrangler:info] POST /loops 400 Bad Request (2ms)
+{"route":"POST /loops","bucket":3000,"count":8,"cacheBypass":false,"router":"none","fallback":false,"budgetExhausted":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":400,"latencyMs":0}
+[wrangler:info] POST /loops 400 Bad Request (2ms)
+{"route":"POST /loops","bucket":3000,"count":8,"cacheBypass":false,"router":"none","fallback":false,"budgetExhausted":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":400,"latencyMs":1}
+[wrangler:info] POST /loops 400 Bad Request (2ms)
+[wrangler:info] POST /loops 413 Payload Too Large (1ms)
 [wrangler:info] OPTIONS /loops 204 No Content (1ms)
 {"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"graphhopper","fallback":false,"budgetExhausted":false,"candidates":1,"cached":false,"upstreamStatuses":[200],"status":200,"latencyMs":3}
 [wrangler:info] POST /loops 200 OK (5ms)
+{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":1}
+[wrangler:info] POST /loops 200 OK (4ms)
+{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
+[wrangler:info] POST /loops 200 OK (4ms)
 {"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
 [wrangler:info] POST /loops 200 OK (2ms)
 {"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (3ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":1}
-[wrangler:info] POST /loops 200 OK (3ms)
+[wrangler:info] POST /loops 200 OK (4ms)
 {"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (2ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":1}
-[wrangler:info] POST /loops 200 OK (3ms)
+[wrangler:info] POST /loops 200 OK (4ms)
 {"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"none","fallback":false,"budgetExhausted":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":429,"latencyMs":1}
 [wrangler:info] POST /loops 429 Too Many Requests (2ms)
 {"route":"GET /geocode","status":200,"cached":false,"latencyMs":2}
 [wrangler:info] GET /geocode 200 OK (5ms)
 {"route":"GET /geocode","status":200,"cached":true,"latencyMs":1}
-[wrangler:info] GET /geocode 200 OK (2ms)
+[wrangler:info] GET /geocode 200 OK (3ms)
 {"route":"GET /geocode","status":404,"cached":false,"latencyMs":1}
 [wrangler:info] GET /geocode 404 Not Found (4ms)
 {"route":"GET /geocode","status":404,"cached":false,"latencyMs":1}
 [wrangler:info] GET /geocode 404 Not Found (4ms)
+{"route":"GET /geocode","status":400,"cached":false,"latencyMs":0}
+[wrangler:info] GET /geocode 400 Bad Request (2ms)
+{"route":"GET /geocode","status":400,"cached":false,"latencyMs":0}
+[wrangler:info] GET /geocode 400 Bad Request (2ms)
 {"route":"GET /geocode","status":400,"cached":false,"latencyMs":0}
 [wrangler:info] GET /geocode 400 Bad Request (1ms)
-{"route":"GET /geocode","status":400,"cached":false,"latencyMs":0}
-[wrangler:info] GET /geocode 400 Bad Request (2ms)
-{"route":"GET /geocode","status":400,"cached":false,"latencyMs":0}
-[wrangler:info] GET /geocode 400 Bad Request (2ms)
 [wrangler:info] GET /geocode 403 Forbidden (1ms)
 {"route":"POST /route-home","router":"graphhopper","fallback":false,"budgetExhausted":false,"upstreamStatuses":"200","status":200,"latencyMs":2}
-[wrangler:info] POST /route-home 200 OK (4ms)
-[wrangler:info] POST /route-home 400 Bad Request (1ms)
+[wrangler:info] POST /route-home 200 OK (5ms)
+[wrangler:info] POST /route-home 400 Bad Request (2ms)
 {"route":"POST /route-home","router":"none","fallback":false,"budgetExhausted":false,"upstreamStatuses":"","status":400,"latencyMs":0}
-[wrangler:info] POST /route-home 400 Bad Request (3ms)
+[wrangler:info] POST /route-home 400 Bad Request (2ms)
+{"route":"POST /route-home","router":"none","fallback":false,"budgetExhausted":false,"upstreamStatuses":"","status":400,"latencyMs":0}
+[wrangler:info] POST /route-home 400 Bad Request (2ms)
 [wrangler:info] POST /route-home 415 Unsupported Media Type (2ms)
-[wrangler:info] POST /route-home 403 Forbidden (2ms)
-{"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (4ms)
+[wrangler:info] POST /route-home 403 Forbidden (1ms)
+{"route":"POST /reports","status":201,"latencyMs":3}
+[wrangler:info] POST /reports 201 Created (5ms)
+{"route":"POST /reports","status":409,"latencyMs":3}
+[wrangler:info] POST /reports 409 Conflict (4ms)
 {"route":"POST /reports","status":409,"latencyMs":2}
 [wrangler:info] POST /reports 409 Conflict (4ms)
-{"route":"POST /reports","status":201,"latencyMs":2}
+{"route":"POST /reports","status":201,"latencyMs":3}
 [wrangler:info] POST /reports 201 Created (4ms)
 {"route":"POST /reports","status":201,"latencyMs":2}
 [wrangler:info] POST /reports 201 Created (4ms)
+{"route":"POST /reports","status":201,"latencyMs":3}
+[wrangler:info] POST /reports 201 Created (5ms)
+{"route":"POST /reports","status":404,"latencyMs":2}
+[wrangler:info] POST /reports 404 Not Found (4ms)
+[wrangler:info] POST /reports 400 Bad Request (1ms)
 [wrangler:info] POST /reports 400 Bad Request (2ms)
 [wrangler:info] POST /reports 400 Bad Request (1ms)
+[wrangler:info] POST /reports 400 Bad Request (2ms)
 [wrangler:info] POST /reports 415 Unsupported Media Type (1ms)
-[wrangler:info] POST /reports 403 Forbidden (1ms)
-{"route":"POST /reports","status":201,"latencyMs":4}
-[wrangler:info] POST /reports 201 Created (7ms)
+[wrangler:info] POST /reports 403 Forbidden (2ms)
+{"route":"POST /reports","status":201,"latencyMs":2}
+[wrangler:info] POST /reports 201 Created (4ms)
+{"route":"POST /reports","status":201,"latencyMs":2}
+[wrangler:info] POST /reports 201 Created (4ms)
+{"route":"POST /reports","status":201,"latencyMs":3}
+[wrangler:info] POST /reports 201 Created (4ms)
+{"route":"POST /reports","status":201,"latencyMs":3}
+[wrangler:info] POST /reports 201 Created (5ms)
+{"route":"POST /reports","status":201,"latencyMs":2}
+[wrangler:info] POST /reports 201 Created (5ms)
 {"route":"POST /reports","status":201,"latencyMs":2}
 [wrangler:info] POST /reports 201 Created (4ms)
 {"route":"POST /reports","status":201,"latencyMs":3}
@@ -97,147 +121,88 @@ If the routes above don't cover what you need, fetch the full OpenAPI schema (la
 [wrangler:info] POST /reports 201 Created (4ms)
 {"route":"POST /reports","status":201,"latencyMs":2}
 [wrangler:info] POST /reports 201 Created (4ms)
-{"route":"POST /reports","status":201,"latencyMs":3}
-[wrangler:info] POST /reports 201 Created (4ms)
+{"route":"POST /reports","status":201,"latencyMs":1}
+[wrangler:info] POST /reports 201 Created (3ms)
 {"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (4ms)
-{"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (6ms)
-{"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (4ms)
-{"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (4ms)
-{"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (4ms)
-{"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (4ms)
-{"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (4ms)
-{"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (4ms)
-{"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (4ms)
+[wrangler:info] POST /reports 201 Created (3ms)
 {"route":"POST /reports","status":201,"latencyMs":2}
 [wrangler:info] POST /reports 201 Created (4ms)
 {"route":"POST /reports","status":201,"latencyMs":2}
 [wrangler:info] POST /reports 201 Created (3ms)
 {"route":"POST /reports","status":201,"latencyMs":2}
 [wrangler:info] POST /reports 201 Created (4ms)
-{"route":"POST /reports","status":201,"latencyMs":5}
-[wrangler:info] POST /reports 201 Created (7ms)
+{"route":"POST /reports","status":201,"latencyMs":3}
+[wrangler:info] POST /reports 201 Created (3ms)
 {"route":"POST /reports","status":201,"latencyMs":2}
-[wrangler:info] POST /reports 201 Created (4ms)
-{"route":"POST /reports","status":429,"latencyMs":0}
+[wrangler:info] POST /reports 201 Created (3ms)
+{"route":"POST /reports","status":201,"latencyMs":1}
+[wrangler:info] POST /reports 201 Created (3ms)
+{"route":"POST /reports","status":201,"latencyMs":2}
+[wrangler:info] POST /reports 201 Created (3ms)
+{"route":"POST /reports","status":201,"latencyMs":2}
+[wrangler:info] POST /reports 201 Created (3ms)
+{"route":"POST /reports","status":201,"latencyMs":2}
+[wrangler:info] POST /reports 201 Created (3ms)
+{"route":"POST /reports","status":429,"latencyMs":1}
 [wrangler:info] POST /reports 429 Too Many Requests (2ms)
-[wrangler:info] GET /health 200 OK (2ms)
-{"route":"POST /reports","status":429,"latencyMs":3}
-[wrangler:info] POST /reports 429 Too Many Requests (5ms)
-{"route":"GET /park-scores","status":200,"scores":21,"latencyMs":1}
+{"route":"POST /reports","status":429,"latencyMs":4}
+[wrangler:info] POST /reports 429 Too Many Requests (6ms)
+{"route":"GET /park-scores","status":200,"scores":2,"latencyMs":3}
+[wrangler:info] GET /park-scores 200 OK (5ms)
+{"route":"GET /park-scores","status":200,"scores":0,"latencyMs":1}
 [wrangler:info] GET /park-scores 200 OK (3ms)
-{"route":"GET /park-scores","status":200,"scores":20,"latencyMs":2}
-[wrangler:info] GET /park-scores 200 OK (2ms)
 {"route":"GET /park-scores","status":400,"scores":0,"latencyMs":0}
 [wrangler:info] GET /park-scores 400 Bad Request (2ms)
 {"route":"GET /park-scores","status":400,"scores":0,"latencyMs":0}
 [wrangler:info] GET /park-scores 400 Bad Request (2ms)
 {"route":"GET /park-scores","status":400,"scores":0,"latencyMs":0}
-[wrangler:info] GET /park-scores 400 Bad Request (2ms)
+[wrangler:info] GET /park-scores 400 Bad Request (1ms)
 [wrangler:info] GET /park-scores 403 Forbidden (2ms)
 {"route":"POST /events","status":202,"events":4,"latencyMs":3}
 [wrangler:info] POST /events 202 Accepted (5ms)
-{"route":"POST /events","status":202,"events":1,"latencyMs":3}
-[wrangler:info] POST /events 202 Accepted (5ms)
+{"route":"POST /events","status":202,"events":1,"latencyMs":2}
+[wrangler:info] POST /events 202 Accepted (4ms)
 [wrangler:info] POST /events 400 Bad Request (2ms)
 [wrangler:info] POST /events 400 Bad Request (2ms)
-[wrangler:info] POST /events 400 Bad Request (1ms)
+[wrangler:info] POST /events 400 Bad Request (2ms)
 [wrangler:info] POST /events 415 Unsupported Media Type (2ms)
 [wrangler:info] POST /events 403 Forbidden (1ms)
 {"route":"POST /events","status":202,"events":50,"latencyMs":3}
-[wrangler:info] POST /events 202 Accepted (4ms)
-{"route":"POST /events","status":202,"events":50,"latencyMs":2}
-[wrangler:info] POST /events 202 Accepted (3ms)
-{"route":"POST /events","status":202,"events":50,"latencyMs":2}
-[wrangler:info] POST /events 202 Accepted (3ms)
+[wrangler:info] POST /events 202 Accepted (5ms)
 {"route":"POST /events","status":202,"events":50,"latencyMs":3}
 [wrangler:info] POST /events 202 Accepted (5ms)
-{"route":"POST /events","status":429,"events":0,"latencyMs":1}
-[wrangler:info] POST /events 429 Too Many Requests (3ms)
-{"route":"POST /loops","bucket":3000,"count":3,"cacheBypass":false,"router":"ors","fallback":true,"budgetExhausted":false,"candidates":3,"cached":false,"upstreamStatuses":[503,503,503,200,200,200],"status":200,"latencyMs":6}
-[wrangler:info] POST /loops 200 OK (10ms)
+{"route":"POST /events","status":202,"events":50,"latencyMs":2}
+[wrangler:info] POST /events 202 Accepted (3ms)
+{"route":"POST /events","status":202,"events":50,"latencyMs":2}
+[wrangler:info] POST /events 202 Accepted (4ms)
+{"route":"POST /events","status":429,"events":0,"latencyMs":2}
+[wrangler:info] POST /events 429 Too Many Requests (4ms)
+{"route":"POST /loops","bucket":3000,"count":8,"cacheBypass":false,"router":"ors","fallback":true,"budgetExhausted":false,"candidates":4,"cached":false,"upstreamStatuses":[503,503,503,503,503,503,503,503,200,200,200,200],"status":200,"latencyMs":10}
+[wrangler:info] POST /loops 200 OK (14ms)
 {"route":"POST /route-home","router":"ors","fallback":true,"budgetExhausted":false,"upstreamStatuses":"200","status":200,"latencyMs":3}
-[wrangler:info] POST /route-home 200 OK (4ms)
-{"route":"POST /loops","bucket":3000,"count":3,"cacheBypass":false,"router":"none","fallback":true,"budgetExhausted":true,"candidates":0,"cached":false,"upstreamStatuses":[],"status":503,"latencyMs":2}
+[wrangler:info] POST /route-home 200 OK (5ms)
+{"route":"POST /loops","bucket":3000,"count":3,"cacheBypass":false,"router":"none","fallback":true,"budgetExhausted":true,"candidates":0,"cached":false,"upstreamStatuses":[],"status":503,"latencyMs":3}
 [wrangler:info] POST /loops 503 Service Unavailable (5ms)
+{"route":"POST /route-home","router":"ors","fallback":true,"budgetExhausted":false,"upstreamStatuses":"200","status":200,"latencyMs":3}
+[wrangler:info] POST /route-home 200 OK (5ms)
 {"route":"POST /route-home","router":"ors","fallback":true,"budgetExhausted":false,"upstreamStatuses":"200","status":200,"latencyMs":2}
 [wrangler:info] POST /route-home 200 OK (4ms)
-{"route":"POST /route-home","router":"none","fallback":true,"budgetExhausted":true,"upstreamStatuses":"","status":503,"latencyMs":1}
+{"route":"POST /route-home","router":"none","fallback":true,"budgetExhausted":true,"upstreamStatuses":"","status":503,"latencyMs":2}
 [wrangler:info] POST /route-home 503 Service Unavailable (3ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
-[wrangler:info] POST /loops 200 OK (3ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (4ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":1}
-[wrangler:info] POST /loops 200 OK (3ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (4ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (4ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (4ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
-[wrangler:info] POST /loops 200 OK (5ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (4ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (3ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (4ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (4ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (3ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":4}
-[wrangler:info] POST /loops 200 OK (7ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (4ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"cause":"limits_unavailable","error":"Error"}[0m
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"cause":"limits_unavailable","error":"Error"}[0m
+{"route":"POST /loops","bucket":3000,"count":3,"cacheBypass":false,"router":"cache","fallback":true,"budgetExhausted":true,"candidates":1,"cached":false,"upstreamStatuses":[],"status":200,"latencyMs":5}
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"cause":"limits_unavailable","error":"Error"}[0m
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"cause":"limits_unavailable","error":"Error"}[0m
+{"route":"POST /loops","bucket":3000,"count":3,"cacheBypass":false,"router":"none","fallback":true,"budgetExhausted":true,"candidates":0,"cached":false,"upstreamStatuses":[],"status":503,"latencyMs":3}
 [wrangler:info] POST /loops 200 OK (6ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (3ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
-[wrangler:info] POST /loops 200 OK (4ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":14}
-[wrangler:info] POST /loops 200 OK (16ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":6}
-[wrangler:info] POST /loops 200 OK (8ms)
+[wrangler:info] POST /loops 503 Service Unavailable (5ms)
+{"route":"cron daily-cleanup","reportsDeleted":2}
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"cause":"limits_unavailable","error":"Error"}[0m
 {"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
 [wrangler:info] POST /loops 200 OK (5ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
-[wrangler:info] POST /loops 200 OK (5ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (5ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
-[wrangler:info] POST /loops 200 OK (5ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
-[wrangler:info] POST /loops 200 OK (3ms)
-⎔ Reloading local server...
-⎔ Local server updated and ready
-[wrangler:info] GET /health 200 OK (6ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":11}
-[wrangler:info] POST /loops 200 OK (14ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
-[wrangler:info] POST /loops 200 OK (6ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":5}
-[wrangler:info] POST /loops 200 OK (7ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":4}
-[wrangler:info] POST /loops 200 OK (6ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
-[wrangler:info] POST /loops 200 OK (5ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"candidates":1,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":3}
-[wrangler:info] POST /loops 200 OK (5ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"none","fallback":false,"budgetExhausted":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":429,"latencyMs":4}
-[wrangler:info] POST /loops 429 Too Many Requests (7ms)
-{"route":"POST /loops","bucket":3000,"count":1,"cacheBypass":false,"router":"none","fallback":false,"budgetExhausted":false,"candidates":0,"cached":false,"upstreamStatuses":[],"status":429,"latencyMs":2}
-[wrangler:info] POST /loops 429 Too Many Requests (4ms)
-[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mBuild failed with 1 error:[0m
-  [31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mCould not resolve "/Users/truteordare/code/offlead/.claude/worktrees/agent-aca980986474dcb25/apps/worker/.wrangler/tmp/bundle-fe6jeH/middleware-loader.entry.ts"[0m
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"cause":"limits_unavailable","error":"Error"}[0m
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1m{"cause":"limits_unavailable","error":"Error"}[0m
+{"route":"POST /loops","bucket":3000,"count":3,"cacheBypass":false,"router":"none","fallback":true,"budgetExhausted":true,"candidates":0,"cached":false,"upstreamStatuses":[503,503,503],"status":503,"latencyMs":4}
+[wrangler:info] POST /loops 503 Service Unavailable (6ms)
+{"route":"cron daily-cleanup","reportsDeleted":2}

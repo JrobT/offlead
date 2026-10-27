@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiErrorSchema, GeocodeResponseSchema } from '@offlead/core';
-import { normalisePostcode } from '../src/geocode';
+import { geocodeCacheKey, normalisePostcode } from '../src/geocode';
 import { postcodesNotFound, postcodesSw40aa, postcodesTerminated } from './fixtures';
 import { COORD_NEEDLES, fakeLimiter, get, json, send, testEnv, useHarness } from './helpers';
 
@@ -67,6 +67,30 @@ describe('GET /geocode', () => {
     expect(h.callsOf('postcodes')[0]!.url).toMatch(/\/postcodes\/SW40AA$/);
   });
 
+  it('keeps the postcode out of the cache key: only its hash is there', async () => {
+    const key = await geocodeCacheKey('SW4 0AA');
+    expect(key.url).toMatch(/^https:\/\/cache\.offlead\.invalid\/geocode\/v2\?h=[a-f0-9]{64}$/);
+    expect(key.url).not.toMatch(/SW4|0AA/i);
+    // Any spelling of the postcode, after normalising, is the same key.
+    expect((await geocodeCacheKey('SW4 0AA')).url).toBe(key.url);
+    expect((await geocodeCacheKey('SW4 0AB')).url).not.toBe(key.url);
+  });
+
+  it('ignores POSTCODES_URL in production and when it is not https or localhost', async () => {
+    found();
+    await geocode(
+      'SW4 0AA',
+      testEnv({ POSTCODES_URL: 'http://127.0.0.1:9', ENVIRONMENT: 'production' }),
+    );
+    expect(h.callsOf('postcodes')[0]!.url).toBe('https://api.postcodes.io/postcodes/SW40AA');
+    h.calls.length = 0;
+    await geocode('SW4 0AB', testEnv({ POSTCODES_URL: 'http://postcodes.example.com' }));
+    expect(h.callsOf('postcodes')[0]!.url).toBe('https://api.postcodes.io/postcodes/SW40AB');
+    h.calls.length = 0;
+    await geocode('SW4 0AD', testEnv({ POSTCODES_URL: 'ftp://127.0.0.1' }));
+    expect(h.callsOf('postcodes')[0]!.url).toBe('https://api.postcodes.io/postcodes/SW40AD');
+  });
+
   it('can be pointed at another host, for local fakes', async () => {
     found();
     await geocode('SW4 0AA', testEnv({ POSTCODES_URL: 'http://127.0.0.1:9/' }));
@@ -77,7 +101,7 @@ describe('GET /geocode', () => {
     found();
     await geocode('SW4 0AA');
     expect(h.callsOf('postcodes')).toHaveLength(1);
-    const key = new Request('https://cache.offlead.invalid/geocode/v1?pc=SW40AA');
+    const key = await geocodeCacheKey('SW4 0AA');
     const stored = await h.cache.match(key);
     expect(stored!.headers.get('Cache-Control')).toBe('public, max-age=2592000');
 
@@ -98,9 +122,7 @@ describe('GET /geocode', () => {
     expect(h.callsOf('postcodes')).toHaveLength(1);
     expect((await geocode('SW4 0AB')).status).toBe(404);
     expect(h.callsOf('postcodes')).toHaveLength(1);
-    const stored = await h.cache.match(
-      new Request('https://cache.offlead.invalid/geocode/v1?pc=SW40AB'),
-    );
+    const stored = await h.cache.match(await geocodeCacheKey('SW4 0AB'));
     expect(stored!.headers.get('Cache-Control')).toBe('public, max-age=86400');
   });
 

@@ -1,21 +1,11 @@
 import type { Context } from 'hono';
-import { LatLngSchema, ReportRequestSchema, type ParkScoresResponse } from '@offlead/core';
+import { ReportRequestSchema, type ParkScoresResponse, type ReportResponse } from '@offlead/core';
 import { z } from 'zod';
 import type { Env } from './env';
 import { apiError, clientIp, internalError, logLine, readBody, tooManyRequests } from './guards';
+import { hmacHex } from './hmac';
 import { LIMITS, consumeSubjects, utcDay } from './limits';
 import { allowRequest } from './ratelimit';
-
-/**
- * The contract's ReportRequest plus the park's centroid, which the Worker
- * needs for `GET /park-scores?bbox=` (park_scores has no other position).
- * Optional, so a client built against the unextended contract still works.
- * Contract change requested in the W2 report.
- */
-export const ReportBodySchema = ReportRequestSchema.extend({ center: LatLngSchema.optional() });
-
-/** ~100 m, the same rounding as the loop cache keys. */
-const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 function isUniqueViolation(err: unknown): boolean {
   return (
@@ -24,20 +14,26 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 /**
- * POST /reports {parkId, answer, installHash, center?}: one off-lead answer per
- * park per install per day (409 otherwise), at most 20 a day per install hash
- * and per IP. The report and the park's running totals change in one
+ * POST /reports {parkId, answer, installHash}: one off-lead answer per park
+ * per install per day, and per park per IP per day (409 otherwise), at most 20
+ * a day per install hash and per IP. Only parks in the `parks` table (loaded
+ * from the pipeline) are accepted (404 otherwise): clients never send a
+ * position. The report and the park's running totals change in one
  * transaction. Returns the park's totals; whether they are enough to show
  * (>= 3 reports) is the client's call (F6).
+ *
+ * Privacy: neither the install hash nor the IP address is stored. The table
+ * holds HMAC(REPORTS_SECRET, ... + day), a day-granular timestamp, and is
+ * cleared after the retention period (src/retention.ts).
  */
 export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Response> {
   const startedAt = Date.now();
   const log = (status: number) =>
     logLine('POST /reports', { status, latencyMs: Date.now() - startedAt });
 
-  const body = await readBody(c, ReportBodySchema);
+  const body = await readBody(c, ReportRequestSchema);
   if ('response' in body) return body.response;
-  const { parkId, answer, installHash, center } = body.data;
+  const { parkId, answer, installHash } = body.data;
 
   const ip = clientIp(c);
   if (!(await allowRequest(c.env.API_LIMITER, ip, installHash))) {
@@ -45,13 +41,19 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
     return tooManyRequests(c, 60);
   }
   const db = c.env.DB;
-  if (!db) {
-    console.error(JSON.stringify({ route: 'POST /reports', cause: 'missing_db' }));
+  const secret = c.env.REPORTS_SECRET;
+  if (!db || !secret) {
+    console.error(
+      JSON.stringify({
+        route: 'POST /reports',
+        cause: db ? 'missing_reports_secret' : 'missing_db',
+      }),
+    );
     log(500);
     return internalError(c);
   }
   const limit = await consumeSubjects(
-    db,
+    c.env,
     'reports',
     'day',
     { ip, installHash },
@@ -62,7 +64,21 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
     return tooManyRequests(c, limit.retryAfter);
   }
 
-  const now = Date.now();
+  const known = await db
+    .prepare('SELECT 1 AS found FROM parks WHERE park_id = ?1')
+    .bind(parkId)
+    .first();
+  if (!known) {
+    log(404);
+    return apiError(c, 404, { error: 'not_found', message: 'Unknown park.' });
+  }
+
+  const day = utcDay();
+  const dayStart = Date.parse(`${day}T00:00:00Z`);
+  const [installHmac, ipHmac] = await Promise.all([
+    hmacHex(secret, `install:${installHash}:${day}`),
+    hmacHex(secret, `ip:${ip ?? 'unknown'}:${day}`, 32),
+  ]);
   const yes = answer === 'yes' ? 1 : 0;
   const no = answer === 'no' ? 1 : 0;
   const unsure = answer === 'unsure' ? 1 : 0;
@@ -70,39 +86,32 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
     const [, , scoreRow] = await db.batch([
       db
         .prepare(
-          'INSERT INTO offlead_reports (park_id, answer, created_at, install_hash, day) VALUES (?1, ?2, ?3, ?4, ?5)',
+          `INSERT INTO offlead_reports (park_id, answer, created_at, install_hmac, ip_hmac, day)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
         )
-        .bind(parkId, answer, now, installHash, utcDay(now)),
+        .bind(parkId, answer, dayStart, installHmac, ipHmac, day),
       db
         .prepare(
-          `INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at, lat, lng)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+          `INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at)
+           VALUES (?1, ?2, ?3, ?4, ?5)
            ON CONFLICT(park_id) DO UPDATE SET
              "yes" = "yes" + excluded."yes",
              "no" = "no" + excluded."no",
              unsure = unsure + excluded.unsure,
-             updated_at = excluded.updated_at,
-             lat = COALESCE(park_scores.lat, excluded.lat),
-             lng = COALESCE(park_scores.lng, excluded.lng)`,
+             updated_at = excluded.updated_at`,
         )
-        .bind(
-          parkId,
-          yes,
-          no,
-          unsure,
-          now,
-          center ? round3(center.lat) : null,
-          center ? round3(center.lng) : null,
-        ),
-      db
-        .prepare('SELECT park_id, "yes", "no", unsure FROM park_scores WHERE park_id = ?1')
-        .bind(parkId),
+        .bind(parkId, yes, no, unsure, dayStart),
+      db.prepare('SELECT "yes", "no", unsure FROM park_scores WHERE park_id = ?1').bind(parkId),
     ]);
-    const row = scoreRow?.results[0] as
-      { park_id: string; yes: number; no: number; unsure: number } | undefined;
+    const row = scoreRow?.results[0] as { yes: number; no: number; unsure: number } | undefined;
     log(201);
     return c.json(
-      { parkId, yes: row?.yes ?? yes, no: row?.no ?? no, unsure: row?.unsure ?? unsure },
+      {
+        parkId,
+        yes: row?.yes ?? yes,
+        no: row?.no ?? no,
+        unsure: row?.unsure ?? unsure,
+      } satisfies ReportResponse,
       201,
     );
   } catch (err) {
@@ -110,7 +119,7 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
       log(409);
       return apiError(c, 409, {
         error: 'conflict',
-        message: 'You already answered for this park today.',
+        message: 'A report for this park has already been sent today.',
       });
     }
     throw err;
@@ -138,12 +147,17 @@ const BboxSchema = z
     { message: `must span at most ${MAX_BBOX_SPAN_DEGREES} degree on each axis` },
   );
 
+/** The query behind GET /park-scores; exported so a test can ask SQLite for its plan. */
+export const PARK_SCORES_SQL = `SELECT p.park_id, s."yes", s."no", s.unsure
+  FROM parks p JOIN park_scores s ON s.park_id = p.park_id
+  WHERE p.lat BETWEEN ?1 AND ?2 AND p.lng BETWEEN ?3 AND ?4
+  ORDER BY s."yes" + s."no" + s.unsure DESC, p.park_id
+  LIMIT ?5`;
+
 /**
  * GET /park-scores?bbox=minLng,minLat,maxLng,maxLat: the running totals for
- * parks in the box. Parks whose centroid is not known yet (reports from a
- * client that does not send `center`) are included too, up to the same cap, so
- * the answer is a superset until every client sends it; the client joins on
- * parkId. Counts only: the client shows them from 3 reports (F6).
+ * parks inside the box (joined to `parks`, which holds their positions).
+ * Counts only: the client shows them from 3 reports (F6).
  */
 export async function handleParkScores(c: Context<{ Bindings: Env }>): Promise<Response> {
   const startedAt = Date.now();
@@ -176,12 +190,7 @@ export async function handleParkScores(c: Context<{ Bindings: Env }>): Promise<R
 
   const [minLng, minLat, maxLng, maxLat] = bbox.data;
   const { results } = await db
-    .prepare(
-      `SELECT park_id, "yes", "no", unsure FROM park_scores
-       WHERE (lat BETWEEN ?1 AND ?2 AND lng BETWEEN ?3 AND ?4) OR lat IS NULL
-       ORDER BY "yes" + "no" + unsure DESC, park_id
-       LIMIT ?5`,
-    )
+    .prepare(PARK_SCORES_SQL)
     .bind(minLat, maxLat, minLng, maxLng, MAX_PARK_SCORES)
     .all<{ park_id: string; yes: number; no: number; unsure: number }>();
 

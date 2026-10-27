@@ -10,16 +10,29 @@ export const ORIGIN = 'http://localhost:5173';
 export const SECRET = 'ors-test-key-7f3a9c2e1b';
 export const GH_URL = 'https://gh.test';
 export const GH_TOKEN = 'gh-test-token-55d0';
+export const REPORTS_SECRET = 'reports-test-secret-1c8e4d';
+export const LIMITS_SECRET = 'limits-test-secret-93ab07';
 export const HASH = 'a'.repeat(64);
 export const HASH_B = 'b'.repeat(64);
 
 // A London start with distinctive digits, so a leak is easy to grep for.
 export const LONDON = { lat: 51.461734, lng: -0.138529 };
+// Real parks from the London slice in fixtures/parks-london.sql (pipeline/parks-export.ts output).
+export const PARK = 'osm:r1290065'; // Clapham Common
+export const PARK_NAME = 'Clapham Common';
+export const PARK2 = 'osm:w191055767'; // Battersea Woods
 export const COORD_NEEDLES = ['51.46', '0.1385', '0.138', '0.139', '51.462'];
 
 /** Env with the real local D1; no per-minute limiters unless a test passes them. */
 export function testEnv(overrides: Partial<Env> = {}): Env {
-  return { ALLOWED_ORIGINS: ORIGIN, ORS_API_KEY: SECRET, DB: workerEnv.DB, ...overrides };
+  return {
+    ALLOWED_ORIGINS: ORIGIN,
+    ORS_API_KEY: SECRET,
+    DB: workerEnv.DB,
+    REPORTS_SECRET,
+    LIMITS_SECRET,
+    ...overrides,
+  };
 }
 
 /** Env that also has GraphHopper configured. */
@@ -75,11 +88,11 @@ export function useHarness(): Harness {
       'fetch',
       vi.fn(async (input: string | URL | Request, init: RequestInit = {}) => {
         const url = String(input);
-        const kind: UpstreamCall['kind'] = url.startsWith(GH_URL)
-          ? 'graphhopper'
+        const kind: UpstreamCall['kind'] = url.includes('heigit')
+          ? 'ors'
           : url.includes('postcodes')
             ? 'postcodes'
-            : 'ors';
+            : 'graphhopper';
         const call: UpstreamCall = {
           kind,
           url,

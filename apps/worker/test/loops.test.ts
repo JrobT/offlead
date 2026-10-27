@@ -4,6 +4,7 @@ import { ApiErrorSchema, LoopsResponseSchema } from '@offlead/core';
 import { BUSY_STATUSES, breakerFor } from '../src/breaker';
 import { candidateKey, snapStart, targetBucket } from '../src/cache';
 import { LIMITS } from '../src/limits';
+import { ORS_FALLBACK_MAX_CALLS, REQUEST_DEADLINE_MS, callTimeout } from '../src/loops';
 import { orsRequestLength } from '../src/router/ors';
 import customModel from '../src/router/graphhopper-model.json';
 import {
@@ -235,26 +236,39 @@ describe('POST /loops with GraphHopper', () => {
     expect(line).toMatchObject({ router: 'graphhopper', fallback: false, status: 200 });
   });
 
-  it('sends /route with algorithm=round_trip, the custom model and the way details', async () => {
+  it('sends /route with algorithm=round_trip, the foot_green profile, no custom model, and only the details the graph has', async () => {
     await post({ ...body, count: 2 }, ghEnv());
     const call = h.callsOf('graphhopper')[0]!;
     expect(call.url).toBe(`${GH_URL}/route`);
     expect(call.headers.get('Authorization')).toBe(`Bearer ${GH_TOKEN}`);
     expect(call.body).toMatchObject({
-      profile: 'foot',
+      profile: 'foot_green',
       algorithm: 'round_trip',
       // GraphHopper has no overshoot correction yet: the bucketed target as asked.
       'round_trip.distance': 3000,
       'ch.disable': true,
       points_encoded: false,
       instructions: false,
-      details: ['road_class', 'road_environment', 'surface'],
+      // `surface` is not in the graph's encoded values: GraphHopper would answer 400.
+      details: ['road_class', 'road_environment'],
       // [lng, lat], snapped to ~100 m.
       points: [[-0.139, 51.462]],
     });
     expect(call.body['round_trip.seed']).toBeTypeOf('number');
-    expect(call.body.custom_model).toEqual(customModel);
+    // The tuned model has not landed: the profile carries its own.
+    expect(call.body).not.toHaveProperty('custom_model');
     expect(call.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('sends the custom model file only when GRAPHHOPPER_CUSTOM_MODEL is "true"', async () => {
+    await post({ ...body, count: 1 }, ghEnv({ GRAPHHOPPER_CUSTOM_MODEL: 'true' }));
+    expect(h.callsOf('graphhopper')[0]!.body.custom_model).toEqual(customModel);
+    h.calls.length = 0;
+    await post(
+      { ...body, count: 1, targetMeters: 5000 },
+      ghEnv({ GRAPHHOPPER_CUSTOM_MODEL: 'false' }),
+    );
+    expect(h.callsOf('graphhopper')[0]!.body).not.toHaveProperty('custom_model');
   });
 
   it('uses the configured profile and sends no Authorization without a token', async () => {
@@ -267,15 +281,15 @@ describe('POST /loops with GraphHopper', () => {
     expect(call.headers.has('Authorization')).toBe(false);
   });
 
-  it('maps road_class details to wayKinds', async () => {
+  it('maps lower-case road_class details (GraphHopper 11.1) to wayKinds', async () => {
     const out = LoopsResponseSchema.parse(
       await (await post({ ...body, count: 1 }, ghEnv())).json(),
     );
     const c = out.candidates[0]!;
     expect(c.wayKinds).toEqual([
-      [0, 20, 'path'], // FOOTWAY + PATH
-      [20, 44, 'road'], // RESIDENTIAL + PRIMARY
-      [44, 48, 'other'], // PLATFORM
+      [0, 20, 'path'], // footway + path
+      [20, 44, 'road'], // residential + primary
+      [44, 48, 'other'], // platform
     ]);
     // GraphHopper's time is in milliseconds.
     expect(c.durationSeconds).toBe(2088);
@@ -284,19 +298,30 @@ describe('POST /loops with GraphHopper', () => {
     expect(c.coordinates[0]).toHaveLength(2);
   });
 
-  it('falls back to ORS when GraphHopper answers with an error', async () => {
+  it('falls back to ORS when GraphHopper answers with an error, with at most 4 ORS calls', async () => {
     h.mock({ graphhopper: () => new Response('boom', { status: 500 }) });
-    const res = await post(body, ghEnv());
+    const res = await post({ ...body, count: 8 }, ghEnv());
     expect(res.status).toBe(200);
     const out = LoopsResponseSchema.parse(await res.json());
-    expect(out.candidates).toHaveLength(6);
-    expect(h.callsOf('graphhopper')).toHaveLength(6);
-    expect(h.callsOf('ors')).toHaveLength(6);
+    expect(h.callsOf('graphhopper')).toHaveLength(8);
+    expect(h.callsOf('ors')).toHaveLength(ORS_FALLBACK_MAX_CALLS);
+    expect(ORS_FALLBACK_MAX_CALLS).toBe(4);
+    expect(out.candidates.map((c) => c.seed)).toEqual([0, 1, 2, 3]);
     // The fallback's answers are cached under ORS, not GraphHopper.
-    expect(await cachedCount('ors', range(0, 5))).toBe(6);
-    expect(await cachedCount('graphhopper', range(0, 5))).toBe(0);
+    expect(await cachedCount('ors', range(0, 3))).toBe(4);
+    expect(await cachedCount('graphhopper', range(0, 7))).toBe(0);
     const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
     expect(line).toMatchObject({ router: 'ors', fallback: true, status: 200 });
+    // ORS spent only what it was asked for.
+    const [row] = await rows<{ count: number }>(
+      "SELECT count FROM limit_counters WHERE key LIKE 'ors:%'",
+    );
+    expect(row!.count).toBe(4);
+  });
+
+  it('does not cap ORS at 4 when it is the only router', async () => {
+    await post({ ...body, count: 8 });
+    expect(h.callsOf('ors')).toHaveLength(8);
   });
 
   it('falls back to ORS when GraphHopper cannot be reached', async () => {
@@ -307,17 +332,66 @@ describe('POST /loops with GraphHopper', () => {
     });
     const res = await post(body, ghEnv());
     expect(res.status).toBe(200);
-    expect(h.callsOf('ors')).toHaveLength(6);
+    expect(h.callsOf('ors')).toHaveLength(4);
   });
 
   it('falls back to ORS on an empty GraphHopper result', async () => {
     h.mock({ graphhopper: () => Response.json(graphHopperEmpty) });
     const res = await post(body, ghEnv());
-    expect(LoopsResponseSchema.parse(await res.json()).candidates).toHaveLength(6);
-    expect(h.callsOf('ors')).toHaveLength(6);
+    expect(LoopsResponseSchema.parse(await res.json()).candidates).toHaveLength(4);
+    expect(h.callsOf('ors')).toHaveLength(4);
   });
 
-  it('times GraphHopper out after about 5 s and falls back', { timeout: 20_000 }, async () => {
+  it('gives GraphHopper about 3 s and ORS the rest of one 8 s deadline', async () => {
+    const timeouts: number[] = [];
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      timeouts.push(ms);
+      return real(ms);
+    });
+    expect(REQUEST_DEADLINE_MS).toBe(8000);
+    // GraphHopper answers slowly (400 ms) and then fails: ORS gets what is left.
+    h.mock({
+      graphhopper: () =>
+        new Promise<Response>((resolve) =>
+          setTimeout(() => resolve(new Response('no', { status: 503 })), 400),
+        ),
+    });
+    await post({ ...body, count: 2 }, ghEnv());
+    const gh = timeouts.slice(0, 2);
+    const ors = timeouts.slice(2);
+    expect(gh).toEqual([3000, 3000]);
+    expect(ors).toHaveLength(2);
+    for (const ms of ors) {
+      expect(ms).toBeLessThanOrEqual(7_700);
+      expect(ms).toBeGreaterThan(6_500);
+    }
+  });
+
+  it('gives ORS the whole deadline when it is the only router', async () => {
+    const timeouts: number[] = [];
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
+      timeouts.push(ms);
+      return real(ms);
+    });
+    await post({ ...body, count: 1 });
+    expect(timeouts).toHaveLength(1);
+    expect(timeouts[0]).toBeGreaterThan(7_500);
+    expect(timeouts[0]).toBeLessThanOrEqual(8_000);
+  });
+
+  it('computes call timeouts from one deadline', () => {
+    const deadline = Date.now() + 8_000;
+    expect(callTimeout('graphhopper', true, deadline)).toBe(3_000);
+    expect(callTimeout('graphhopper', false, deadline)).toBeGreaterThan(7_500);
+    expect(callTimeout('ors', false, deadline)).toBeGreaterThan(7_500);
+    // Nearly out of time: still a usable minimum, never zero or negative.
+    expect(callTimeout('ors', false, Date.now() - 5_000)).toBe(1_000);
+    expect(callTimeout('graphhopper', true, Date.now() + 1_500)).toBeLessThanOrEqual(1_500);
+  });
+
+  it('times GraphHopper out after about 3 s and falls back', { timeout: 20_000 }, async () => {
     h.mock({
       graphhopper: (call) =>
         new Promise<Response>((_, reject) => {
@@ -328,42 +402,113 @@ describe('POST /loops with GraphHopper', () => {
     const res = await post({ ...body, count: 2 }, ghEnv());
     const elapsed = Date.now() - started;
     expect(res.status).toBe(200);
-    expect(elapsed).toBeGreaterThanOrEqual(4_900);
-    expect(elapsed).toBeLessThan(9_000);
+    expect(elapsed).toBeGreaterThanOrEqual(2_900);
+    expect(elapsed).toBeLessThan(5_000);
     expect(h.callsOf('ors')).toHaveLength(2);
   });
 
-  it('does not top up a partial GraphHopper answer from ORS', async () => {
-    h.mock({
-      graphhopper: (call) => (seedOf(call) >= 3 ? new Response('no', { status: 500 }) : undefined),
+  describe('partial GraphHopper answers', () => {
+    it('does not top up from ORS when GraphHopper returned at least 3 loops', async () => {
+      h.mock({
+        graphhopper: (call) =>
+          seedOf(call) >= 3 ? new Response('no', { status: 500 }) : undefined,
+      });
+      const out = LoopsResponseSchema.parse(await (await post(body, ghEnv())).json());
+      expect(out.candidates.map((c) => c.seed)).toEqual([0, 1, 2]);
+      expect(h.callsOf('ors')).toHaveLength(0);
     });
-    const out = LoopsResponseSchema.parse(await (await post(body, ghEnv())).json());
-    expect(out.candidates.map((c) => c.seed)).toEqual([0, 1, 2]);
-    expect(h.callsOf('ors')).toHaveLength(0);
-    // GraphHopper answered, so it is not "down".
-    expect(breakerFor('graphhopper').isBusy()).toBe(false);
+
+    it('tops up from ORS when GraphHopper returned fewer than 3', async () => {
+      h.mock({
+        graphhopper: (call) =>
+          seedOf(call) >= 1 ? new Response('no', { status: 503 }) : undefined,
+      });
+      const res = await post({ ...body, count: 6 }, ghEnv());
+      const out = LoopsResponseSchema.parse(await res.json());
+      // GraphHopper gave seed 0; ORS was asked for 4 of the other seeds (1..4).
+      expect(h.callsOf('ors').map(seedOf).sort()).toEqual([1, 2, 3, 4]);
+      expect(out.candidates.map((c) => c.seed)).toEqual([0, 1, 2, 3, 4]);
+      const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
+      expect(line).toMatchObject({ router: 'mixed', fallback: true });
+      // Each router's answers sit under its own cache key.
+      expect(await cachedCount('graphhopper', [0])).toBe(1);
+      expect(await cachedCount('ors', [1, 2, 3, 4])).toBe(4);
+    });
+
+    it('does not top up when count is below 3 and GraphHopper met it', async () => {
+      await post({ ...body, count: 2 }, ghEnv());
+      expect(h.callsOf('ors')).toHaveLength(0);
+    });
   });
 
-  it('skips a GraphHopper that just failed completely, so requests do not each pay its timeout', async () => {
-    h.mock({ graphhopper: () => new Response('down', { status: 503 }) });
-    await post(body, ghEnv());
-    expect(breakerFor('graphhopper').isBusy()).toBe(true);
-    h.calls.length = 0;
-    // A different bucket: nothing cached, and GraphHopper is skipped outright.
-    const res = await post({ ...body, targetMeters: 5000 }, ghEnv());
-    expect(res.status).toBe(200);
-    expect(h.callsOf('graphhopper')).toHaveLength(0);
-    expect(h.callsOf('ors')).toHaveLength(6);
+  describe('GraphHopper breaker', () => {
+    it('trips when half of the calls or more fail with 5xx, so later requests skip it', async () => {
+      h.mock({
+        graphhopper: (call) => (seedOf(call) < 3 ? new Response('no', { status: 500 }) : undefined),
+      });
+      await post(body, ghEnv()); // 3 of 6 failed: exactly 50%
+      expect(breakerFor('graphhopper').isBusy()).toBe(true);
+      h.calls.length = 0;
+      h.mock();
+      const res = await post({ ...body, targetMeters: 5000 }, ghEnv());
+      expect(res.status).toBe(200);
+      expect(h.callsOf('graphhopper')).toHaveLength(0);
+      expect(h.callsOf('ors')).toHaveLength(4);
+    });
+
+    it('does not trip when fewer than half of the calls fail', async () => {
+      h.mock({
+        graphhopper: (call) => (seedOf(call) < 2 ? new Response('no', { status: 500 }) : undefined),
+      });
+      await post(body, ghEnv()); // 2 of 6
+      expect(breakerFor('graphhopper').isBusy()).toBe(false);
+    });
+
+    it('trips on network errors and timeouts (status 0)', async () => {
+      h.mock({
+        graphhopper: () => {
+          throw new TypeError('connect failed');
+        },
+      });
+      await post(body, ghEnv());
+      expect(breakerFor('graphhopper').isBusy()).toBe(true);
+    });
+
+    it('never trips on 4xx, such as a start point outside the graph', async () => {
+      h.mock({
+        graphhopper: () =>
+          Response.json(
+            { message: 'Cannot find point 0: 51.46,-0.13', hints: [] },
+            { status: 400 },
+          ),
+      });
+      const res = await post(body, ghEnv());
+      // Every call failed with 400: ORS covers for it, and GraphHopper stays in service.
+      expect(res.status).toBe(200);
+      expect(h.callsOf('ors')).toHaveLength(4);
+      expect(breakerFor('graphhopper').isBusy()).toBe(false);
+      h.calls.length = 0;
+      await post({ ...body, targetMeters: 5000 }, ghEnv());
+      expect(h.callsOf('graphhopper')).toHaveLength(6);
+    });
+
+    it('does not trip on a 429 either (a 4xx)', async () => {
+      h.mock({ graphhopper: () => new Response('slow down', { status: 429 }) });
+      await post(body, ghEnv());
+      expect(breakerFor('graphhopper').isBusy()).toBe(false);
+    });
   });
 
   it('serves ORS-cached loops while GraphHopper is down, with no upstream calls', async () => {
     h.mock({ graphhopper: () => new Response('down', { status: 503 }) });
-    await post(body, ghEnv()); // fallback fills the ORS cache and opens the GH breaker
+    await post(body, ghEnv()); // fallback fills the ORS cache (4 seeds) and opens the GH breaker
     h.calls.length = 0;
-    const again = LoopsResponseSchema.parse(await (await post(body, ghEnv())).json());
+    const again = LoopsResponseSchema.parse(
+      await (await post({ ...body, count: 4 }, ghEnv())).json(),
+    );
     expect(h.calls).toHaveLength(0);
     expect(again.cached).toBe(true);
-    expect(again.candidates).toHaveLength(6);
+    expect(again.candidates).toHaveLength(4);
   });
 
   it('keys the cache by router: GraphHopper loops are not served as ORS loops', async () => {
@@ -388,9 +533,29 @@ describe('POST /loops with GraphHopper', () => {
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('upstream_error');
   });
 
-  it('does not use the ORS daily budget for GraphHopper calls', async () => {
+  it('does not use the ORS daily budget for GraphHopper calls, and works with D1 down', async () => {
     await post(body, ghEnv());
-    expect(await rows('SELECT * FROM limit_counters WHERE key LIKE ?', 'ors:%')).toHaveLength(0);
+    expect(await rows('SELECT * FROM limit_counters WHERE key LIKE ?', 'ors%')).toHaveLength(0);
+    const broken = {
+      prepare: () => {
+        throw new Error('D1 down');
+      },
+    } as unknown as D1Database;
+    expect((await post({ ...body, targetMeters: 5000 }, ghEnv({ DB: broken }))).status).toBe(200);
+  });
+
+  it('refuses a GRAPHHOPPER_URL that is not https (or localhost) and uses ORS', async () => {
+    const res = await post(body, ghEnv({ GRAPHHOPPER_URL: 'http://gh.example.com' }));
+    expect(res.status).toBe(200);
+    expect(h.callsOf('graphhopper')).toHaveLength(0);
+    expect(h.callsOf('ors')).toHaveLength(6);
+    expect(h.logs.some((l) => l.includes('graphhopper_url_refused'))).toBe(true);
+    expect(h.logs.join('\n')).not.toContain('gh.example.com');
+  });
+
+  it('accepts a GRAPHHOPPER_URL on localhost over http', async () => {
+    await post({ ...body, count: 1 }, ghEnv({ GRAPHHOPPER_URL: 'http://127.0.0.1:8990' }));
+    expect(h.callsOf('graphhopper')[0]!.url).toBe('http://127.0.0.1:8990/route');
   });
 });
 
@@ -438,6 +603,45 @@ describe('POST /loops request checks', () => {
     expect(res.status).toBe(400);
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('invalid_request');
     expect(h.calls).toHaveLength(0);
+  });
+
+  describe('Great Britain only', () => {
+    it.each([
+      ['Paris', { lat: 48.8566, lng: 2.3522 }],
+      ['New York', { lat: 40.7128, lng: -74.006 }],
+      ['Madrid', { lat: 40.4168, lng: -3.7038 }],
+      ['the Atlantic', { lat: 55, lng: -20 }],
+      ['null island', { lat: 0, lng: 0 }],
+    ])('rejects a start in %s with 400 and spends nothing', async (_name, start) => {
+      const res = await post({ ...body, start });
+      expect(res.status).toBe(400);
+      const err = ApiErrorSchema.parse(await res.json());
+      expect(err.error).toBe('invalid_request');
+      expect(err.message).toContain('United Kingdom');
+      expect(h.calls).toHaveLength(0);
+      expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
+    });
+
+    it.each([
+      ['London', { lat: 51.4617, lng: -0.1385 }],
+      ['Edinburgh', { lat: 55.9533, lng: -3.1883 }],
+      ['Belfast', { lat: 54.5973, lng: -5.9301 }],
+      ['Penzance', { lat: 50.1186, lng: -5.5371 }],
+      ['Lerwick', { lat: 60.1546, lng: -1.1494 }],
+      ['Lowestoft', { lat: 52.4814, lng: 1.7546 }],
+    ])('serves a start in %s', async (_name, start) => {
+      expect((await post({ ...body, start, count: 1 })).status).toBe(200);
+    });
+
+    it('checks the box before the rate limiters, so foreign requests cost no counters', async () => {
+      const l = fakeLimiter();
+      const res = await post(
+        { ...body, start: { lat: 48.8, lng: 2.3 } },
+        testEnv({ LOOPS_LIMITER: l.binding }),
+      );
+      expect(res.status).toBe(400);
+      expect(l.keys).toHaveLength(0);
+    });
   });
 
   it('accepts an installHash', async () => {
@@ -623,7 +827,8 @@ describe('POST /loops hourly limit per install hash (D1)', () => {
     expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
   });
 
-  it('fails open when D1 is unavailable', async () => {
+  it('fails open when D1 is unavailable (a cached request is still served)', async () => {
+    await post(body);
     const broken = {
       prepare: () => {
         throw new Error('D1 down');
@@ -632,12 +837,22 @@ describe('POST /loops hourly limit per install hash (D1)', () => {
     expect((await post(body, testEnv({ DB: broken }))).status).toBe(200);
     expect(h.logs.some((l) => l.includes('limits_unavailable'))).toBe(true);
   });
+
+  it('skips the per-subject counters, and logs it, when LIMITS_SECRET is missing (a cached request is served)', async () => {
+    await post(body);
+    expect((await post(body, testEnv({ LIMITS_SECRET: undefined }))).status).toBe(200);
+    expect(h.logs.some((l) => l.includes('missing_limits_secret'))).toBe(true);
+  });
 });
 
-describe('POST /loops global daily ORS budget (D1)', () => {
+describe('POST /loops global daily ORS budget and per-IP share (D1)', () => {
   const budgetRow = () =>
     rows<{ key: string; count: number }>(
       "SELECT key, count FROM limit_counters WHERE key LIKE 'ors:%'",
+    );
+  const shareRows = () =>
+    rows<{ key: string; count: number }>(
+      "SELECT key, count FROM limit_counters WHERE key LIKE 'ors-ip:%'",
     );
 
   it('reserves one ORS call per missing seed', async () => {
@@ -715,13 +930,88 @@ describe('POST /loops global daily ORS budget (D1)', () => {
     expect(h.callsOf('ors')).toHaveLength(0);
   });
 
-  it('fails open when D1 is down, so the app keeps working (ORS has its own quota and breaker)', async () => {
+  describe('per-IP daily share', () => {
+    it('defaults to 100 a day and is charged with the global budget', async () => {
+      expect(LIMITS.orsDailyIpShare).toBe(100);
+      await post(body, testEnv(), { headers: { 'cf-connecting-ip': '203.0.113.9' } });
+      expect((await shareRows())[0]!.count).toBe(6);
+      expect((await budgetRow())[0]!.count).toBe(6);
+    });
+
+    it('stops one address at its share with 429 rate_limited, leaving the global budget alone', async () => {
+      const e = testEnv({ ORS_DAILY_IP_SHARE: '8' });
+      const headers = { 'cf-connecting-ip': '203.0.113.9' };
+      expect((await post(body, e, { headers })).status).toBe(200); // 6 of 8
+      h.calls.length = 0;
+      const res = await post({ ...body, targetMeters: 5000 }, e, { headers }); // needs 6 more
+      expect(res.status).toBe(429);
+      expect(ApiErrorSchema.parse(await res.json()).error).toBe('rate_limited');
+      expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(0);
+      expect(h.calls).toHaveLength(0);
+      expect((await budgetRow())[0]!.count).toBe(6);
+      // Another address still has its whole share.
+      const other = await post({ ...body, targetMeters: 5000 }, e, {
+        headers: { 'cf-connecting-ip': '198.51.100.4' },
+      });
+      expect(other.status).toBe(200);
+    });
+
+    it('cannot be got round by rotating install hashes', async () => {
+      const e = testEnv({ ORS_DAILY_IP_SHARE: '6' });
+      const headers = { 'cf-connecting-ip': '203.0.113.9' };
+      expect((await post({ ...body, installHash: HASH }, e, { headers })).status).toBe(200);
+      const second = await post({ ...body, targetMeters: 5000, installHash: HASH_B }, e, {
+        headers,
+      });
+      expect(second.status).toBe(429);
+    });
+
+    it('is not charged for GraphHopper answers', async () => {
+      await post(body, ghEnv(), { headers: { 'cf-connecting-ip': '203.0.113.9' } });
+      expect(await shareRows()).toHaveLength(0);
+    });
+
+    it('does not hold a raw address', async () => {
+      await post(body, testEnv(), { headers: { 'cf-connecting-ip': '203.0.113.9' } });
+      const keys = (await shareRows()).map((r) => r.key);
+      expect(keys).toHaveLength(1);
+      expect(keys[0]).not.toContain('203.0.113.9');
+    });
+  });
+
+  describe('fails closed', () => {
     const broken = {
       prepare: () => {
         throw new Error('D1 down');
       },
     } as unknown as D1Database;
-    expect((await post(body, testEnv({ DB: broken }))).status).toBe(200);
+
+    it('allows no ORS call when D1 errors, though the per-subject limits fail open', async () => {
+      const res = await post(body, testEnv({ DB: broken }));
+      expect(res.status).toBe(503);
+      expect(ApiErrorSchema.parse(await res.json()).error).toBe('upstream_busy');
+      expect(h.callsOf('ors')).toHaveLength(0);
+    });
+
+    it('allows no ORS call without a database', async () => {
+      expect((await post(body, testEnv({ DB: undefined }))).status).toBe(503);
+      expect(h.callsOf('ors')).toHaveLength(0);
+    });
+
+    it('allows no ORS call without LIMITS_SECRET, and says why in the log', async () => {
+      const res = await post(body, testEnv({ LIMITS_SECRET: undefined }));
+      expect(res.status).toBe(503);
+      expect(h.callsOf('ors')).toHaveLength(0);
+      expect(h.logs.some((l) => l.includes('missing_limits_secret'))).toBe(true);
+    });
+
+    it('still serves cached loops', async () => {
+      await post(body);
+      h.calls.length = 0;
+      const res = await post(body, testEnv({ DB: broken }));
+      expect(res.status).toBe(200);
+      expect(h.calls).toHaveLength(0);
+    });
   });
 });
 

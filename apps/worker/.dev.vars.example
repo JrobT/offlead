@@ -1,5 +1,11 @@
-# Copy to .dev.vars (git-ignored) and fill in. Never commit real keys.
+# Copy to .dev.vars (git-ignored) and fill in. Never commit real keys or secrets.
 ORS_API_KEY=
+
+# Local-only secrets for the HMACs (reports, limit counters). The values below
+# are fine for `wrangler dev`; production values are set with `wrangler secret put`
+# (any long random string, e.g. `openssl rand -hex 32`).
+REPORTS_SECRET=local-dev-reports-secret-not-for-production
+LIMITS_SECRET=local-dev-limits-secret-not-for-production
 
 # Optional: the self-hosted GraphHopper, tried before ORS. Unset = ORS only.
 # GRAPHHOPPER_URL=

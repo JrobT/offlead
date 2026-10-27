@@ -9,6 +9,10 @@ HASH=$(printf 'a%.0s' $(seq 64))
 HASH2=$(printf 'b%.0s' $(seq 64))
 HASH3=$(printf 'c%.0s' $(seq 64))
 WORKER_DIR=$(cd "$(dirname "$0")/../../../apps/worker" && pwd)
+PARKS_SQL=$(cd "$(dirname "$0")/../../../pipeline/out" && pwd)/parks-gb-greater-london.sql
+# Real London parks from the pipeline export (loaded into the local D1 beforehand).
+PARK='osm:r1290065'        # Clapham Common
+OS_PARK='os:49E9C6F4-BD09-A491-E063-8CCAA00A0EF3'
 
 section() { printf '\n\n######## %s\n' "$1"; }
 
@@ -53,6 +57,10 @@ req "400: latitude out of range" "$ERR" -X POST "$BASE/loops" "${J[@]}" -H 'cf-c
   -d '{"start":{"lat":95,"lng":-0.13},"targetMeters":3000}'
 req "400: count above 8" "$ERR" -X POST "$BASE/loops" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.12' \
   -d '{"start":{"lat":51.46,"lng":-0.13},"targetMeters":3000,"count":9}'
+req "400: start outside the UK (Paris)" "$ERR" -X POST "$BASE/loops" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.12' \
+  -d '{"start":{"lat":48.8566,"lng":2.3522},"targetMeters":3000}'
+req "400: start outside the UK (New York)" "$ERR" -X POST "$BASE/loops" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.12' \
+  -d '{"start":{"lat":40.7128,"lng":-74.006},"targetMeters":3000}'
 printf '{"start":{"lat":51.46,"lng":-0.13},"targetMeters":3000,"pad":"%s"}' "$(printf 'x%.0s' $(seq 3000))" > /tmp/w2-big.json
 req "413: body over 2 KB" "$ERR" -X POST "$BASE/loops" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.12' --data-binary @/tmp/w2-big.json
 rm -f /tmp/w2-big.json
@@ -81,43 +89,56 @@ req "walk home" '{distanceMeters, durationSeconds, points: (.coordinates|length)
 req "400: missing to" "$ERR" -X POST "$BASE/route-home" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.15' -d '{"from":{"lat":51.47,"lng":-0.15}}'
 req "400: more than 50 km apart" "$ERR" -X POST "$BASE/route-home" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.15' \
   -d '{"from":{"lat":52.6,"lng":-0.15},"to":{"lat":51.46,"lng":-0.13}}'
+req "400: from outside the UK (Paris)" "$ERR" -X POST "$BASE/route-home" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.15' \
+  -d '{"from":{"lat":48.8566,"lng":2.3522},"to":{"lat":51.461734,"lng":-0.138529}}'
 req "415: text/plain" "$ERR" -X POST "$BASE/route-home" -H 'Content-Type: text/plain' -H "Origin: $ORIGIN" -H 'cf-connecting-ip: 203.0.113.15' \
   -d '{"from":{"lat":51.47,"lng":-0.15},"to":{"lat":51.46,"lng":-0.13}}'
 req "403: foreign Origin" "$ERR" -X POST "$BASE/route-home" -H 'Content-Type: application/json' -H 'Origin: https://evil.example' -H 'cf-connecting-ip: 203.0.113.15' \
   -d '{"from":{"lat":51.47,"lng":-0.15},"to":{"lat":51.46,"lng":-0.13}}'
 
-section "POST /reports"
-R1='{"parkId":"park-clapham-common","answer":"yes","installHash":"'"$HASH"'","center":{"lat":51.4617,"lng":-0.1385}}'
-req "201: first report" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.16' -d "$R1"
-req "409: same park, same install, same day" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.16' -d "$R1"
-req "201: another install, same park (no)" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.17' \
-  -d '{"parkId":"park-clapham-common","answer":"no","installHash":"'"$HASH2"'"}'
+section "POST /reports (only parks from the pipeline; the Worker never sees a park position from the client)"
+R1='{"parkId":"'"$PARK"'","answer":"yes","installHash":"'"$HASH"'"}'
+req "201: first report, for Clapham Common" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.16' -d "$R1"
+req "409: same park, same install, same day" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.99' -d "$R1"
+req "409: ballot stuffing, a fresh install hash from the same IP address" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.16' \
+  -d '{"parkId":"'"$PARK"'","answer":"no","installHash":"'"$HASH2"'"}'
+req "201: the same address on another park (an OS Greenspace site)" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.16' \
+  -d '{"parkId":"'"$OS_PARK"'","answer":"yes","installHash":"'"$HASH2"'"}'
+req "201: another install from another address, same park (no)" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.17' \
+  -d '{"parkId":"'"$PARK"'","answer":"no","installHash":"'"$HASH2"'"}'
 req "201: a third install (unsure): the park now has 3 reports" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.18' \
-  -d '{"parkId":"park-clapham-common","answer":"unsure","installHash":"'"$HASH3"'"}'
-req "400: unknown answer" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.16' \
-  -d '{"parkId":"p","answer":"maybe","installHash":"'"$HASH"'"}'
-req "400: malformed installHash" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.16' \
-  -d '{"parkId":"p","answer":"yes","installHash":"abc"}'
+  -d '{"parkId":"'"$PARK"'","answer":"unsure","installHash":"'"$HASH3"'"}'
+req "404: a well-formed park id that is not in the parks table" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.19' \
+  -d '{"parkId":"osm:w999999999","answer":"yes","installHash":"'"$HASH"'"}'
+req "400: a free-form park id" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.19' \
+  -d '{"parkId":"park-clapham-common","answer":"yes","installHash":"'"$HASH"'"}'
+req "400: SQL in the park id" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.19' \
+  -d '{"parkId":"osm:w1'"'"'); DROP TABLE parks; --","answer":"yes","installHash":"'"$HASH"'"}'
+req "400: unknown answer" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.19' \
+  -d '{"parkId":"'"$PARK"'","answer":"maybe","installHash":"'"$HASH"'"}'
+req "400: malformed installHash" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.19' \
+  -d '{"parkId":"'"$PARK"'","answer":"yes","installHash":"abc"}'
 req "415: text/plain" "$ERR" -X POST "$BASE/reports" -H 'Content-Type: text/plain' -H "Origin: $ORIGIN" -d "$R1"
 req "403: foreign Origin" "$ERR" -X POST "$BASE/reports" -H 'Content-Type: application/json' -H 'Origin: https://evil.example' -d "$R1"
 echo
 echo "20 a day per install hash (one hash, 20 different parks, each from its own IP):"
 HASH4=$(printf 'd%.0s' $(seq 64))
+LIMIT_PARKS=($(grep -o "VALUES ('osm:w[0-9]*'" "$PARKS_SQL" | sed "s/VALUES ('//; s/'//" | head -22))
 for i in $(seq 1 20); do
   printf '%s ' "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/reports" "${J[@]}" -H "cf-connecting-ip: 192.0.2.$i" \
-    -d '{"parkId":"limit-park-'"$i"'","answer":"yes","installHash":"'"$HASH4"'"}')"
+    -d '{"parkId":"'"${LIMIT_PARKS[$((i - 1))]}"'","answer":"yes","installHash":"'"$HASH4"'"}')"
 done
 echo
 req "the 21st, in full: the per-minute binding (20 a minute per install hash) answers first, Retry-After 60" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 192.0.2.98' \
-  -d '{"parkId":"limit-park-22","answer":"yes","installHash":"'"$HASH4"'"}'
+  -d '{"parkId":"'"${LIMIT_PARKS[20]}"'","answer":"yes","installHash":"'"$HASH4"'"}'
 echo "(waiting 61 s for the per-minute window; the daily D1 limit is what answers next)"
 sleep 61
 req "the 22nd, a minute later: the D1 daily limit (Retry-After is seconds to the end of the UTC day)" "$ERR" -X POST "$BASE/reports" "${J[@]}" -H 'cf-connecting-ip: 192.0.2.99' \
-  -d '{"parkId":"limit-park-23","answer":"yes","installHash":"'"$HASH4"'"}'
+  -d '{"parkId":"'"${LIMIT_PARKS[21]}"'","answer":"yes","installHash":"'"$HASH4"'"}'
 
-section "GET /park-scores"
-req "bbox around Clapham" "$ERR" "$BASE/park-scores?bbox=-0.2,51.4,-0.1,51.5" -H "Origin: $ORIGIN" -H 'cf-connecting-ip: 203.0.113.19'
-req "bbox elsewhere (nothing there; parks without a position yet are still listed)" "$ERR" "$BASE/park-scores?bbox=-2.3,53.4,-2.2,53.5" -H "Origin: $ORIGIN" -H 'cf-connecting-ip: 203.0.113.19'
+section "GET /park-scores (joined to the parks table)"
+req "bbox around Clapham: Clapham Common has 3 reports, the OS site 1" "$ERR" "$BASE/park-scores?bbox=-0.2,51.4,-0.1,51.5" -H "Origin: $ORIGIN" -H 'cf-connecting-ip: 203.0.113.19'
+req "bbox over Manchester: nothing" "$ERR" "$BASE/park-scores?bbox=-2.3,53.4,-2.2,53.5" -H "Origin: $ORIGIN" -H 'cf-connecting-ip: 203.0.113.19'
 req "400: bbox min above max" "$ERR" "$BASE/park-scores?bbox=-0.1,51.4,-0.2,51.5" -H "Origin: $ORIGIN" -H 'cf-connecting-ip: 203.0.113.19'
 req "400: bbox wider than 1 degree" "$ERR" "$BASE/park-scores?bbox=-3,51.4,-0.1,51.5" -H "Origin: $ORIGIN" -H 'cf-connecting-ip: 203.0.113.19'
 req "400: three numbers" "$ERR" "$BASE/park-scores?bbox=1,2,3" -H "Origin: $ORIGIN" -H 'cf-connecting-ip: 203.0.113.19'
@@ -148,17 +169,19 @@ req "the 5th batch, in full: 429 from the D1 daily limit (Retry-After is seconds
 
 section "Fallback: GraphHopper goes down (the fake now answers 503), a different area so nothing is cached"
 curl -s -X POST "$FAKE/_mode" -d '{"gh":"fail"}' > /dev/null
-req "POST /loops falls back to ORS, with ORS wayKinds" "$LOOP_SUMMARY" -X POST "$BASE/loops" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.30' \
-  -d '{"start":{"lat":51.5014,"lng":-0.1419},"targetMeters":3000,"count":3}'
+req "POST /loops (count 8) falls back to ORS: at most 4 candidates, with ORS wayKinds" "$LOOP_SUMMARY" -X POST "$BASE/loops" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.30' \
+  -d '{"start":{"lat":51.5014,"lng":-0.1419},"targetMeters":3000,"count":8}'
 req "POST /route-home falls back to ORS" '{distanceMeters, durationSeconds, points: (.coordinates|length)}' -X POST "$BASE/route-home" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.31' \
   -d '{"from":{"lat":51.470912,"lng":-0.151377},"to":{"lat":51.461734,"lng":-0.138529}}'
 
-section "Daily ORS budget: the counter is set to 1,799 of 1,800, then ORS is asked for 3 loops"
-( cd "$WORKER_DIR" && pnpm exec wrangler d1 execute offlead --local --command "UPDATE limit_counters SET count = 1799 WHERE key LIKE 'ors:%'" > /dev/null 2>&1 )
-req "503 upstream_busy: ORS is not called (GraphHopper is down, its breaker is open)" "$ERR" -X POST "$BASE/loops" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.32' \
+section "Daily ORS budget: the counter is set to 1,798 of 1,800 (4 left)"
+( cd "$WORKER_DIR" && pnpm exec wrangler d1 execute offlead --local --command "UPDATE limit_counters SET count = 1798 WHERE key LIKE 'ors:%'" > /dev/null 2>&1 )
+req "503 upstream_busy: 3 ORS calls are needed and 2 are left (GraphHopper is down, its breaker is open)" "$ERR" -X POST "$BASE/loops" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.32' \
   -d '{"start":{"lat":51.5154,"lng":-0.1419},"targetMeters":3000,"count":3}'
-req "200: /route-home takes the last call in the budget (GraphHopper is skipped, its breaker is open)" '{distanceMeters}' -X POST "$BASE/route-home" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.33' \
+req "200: /route-home takes one of the last 2 calls (GraphHopper is skipped, its breaker is open)" '{distanceMeters}' -X POST "$BASE/route-home" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.33' \
   -d '{"from":{"lat":51.470912,"lng":-0.151377},"to":{"lat":51.461734,"lng":-0.138529}}'
-req "503 upstream_busy: the budget is gone" "$ERR" -X POST "$BASE/route-home" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.34' \
+req "200: and the other" '{distanceMeters}' -X POST "$BASE/route-home" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.34' \
+  -d '{"from":{"lat":51.470912,"lng":-0.151377},"to":{"lat":51.461734,"lng":-0.138529}}'
+req "503 upstream_busy: the budget is gone" "$ERR" -X POST "$BASE/route-home" "${J[@]}" -H 'cf-connecting-ip: 203.0.113.35' \
   -d '{"from":{"lat":51.470912,"lng":-0.151377},"to":{"lat":51.461734,"lng":-0.138529}}'
 curl -s -X POST "$FAKE/_mode" -d '{"gh":"ok"}' > /dev/null

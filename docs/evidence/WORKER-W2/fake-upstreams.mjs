@@ -3,7 +3,7 @@
 // and no live quota is used. Run: node fake-upstreams.mjs [port]
 //
 //   POST /ors            ORS directions: a round trip (options.round_trip.seed) or point-to-point
-//   POST /gh/route       GraphHopper /route (round_trip or point-to-point)
+//   POST /gh/route       GraphHopper /route (round_trip or point-to-point); 400 for a detail the graph lacks
 //   GET  /postcodes/:pc  postcodes.io
 //   POST /_mode          {"gh": "ok" | "fail", "ors": "ok" | "429"}  switch behaviour
 //
@@ -43,9 +43,9 @@ function ghResponse(body) {
   };
   if (body.algorithm === 'round_trip') {
     path.details = {
-      road_class: [[0, 10, 'FOOTWAY'], [10, 20, 'PATH'], [20, 30, 'RESIDENTIAL'], [30, last - 4, 'PRIMARY'], [last - 4, last, 'PLATFORM']],
-      road_environment: [[0, last, 'ROAD']],
-      surface: [[0, last, 'asphalt']],
+      // GraphHopper 11.1 writes road_class in lower case.
+      road_class: [[0, 10, 'footway'], [10, 20, 'path'], [20, 30, 'residential'], [30, last - 4, 'primary'], [last - 4, last, 'platform']],
+      road_environment: [[0, last, 'road']],
     };
   }
   return { info: { took: 5 }, paths: [path] };
@@ -76,6 +76,14 @@ createServer((req, res) => {
       return send(200, orsResponse(body));
     }
     if (req.method === 'POST' && path === '/gh/route') {
+      // What the Worker asked for (no coordinates): the profile, the details, whether a custom model came along.
+      console.log(
+        `  gh request: profile=${body.profile} algorithm=${body.algorithm ?? 'none'} details=${(body.details ?? []).join('+')} custom_model=${'custom_model' in body}`,
+      );
+      // Like the real service: a detail the graph does not have is a 400.
+      if ((body.details ?? []).some((d) => !['road_class', 'road_environment'].includes(d))) {
+        return send(400, { message: 'Cannot find detail: ' + body.details.join(',') });
+      }
       if (mode.gh === 'fail') return send(503, { message: 'down' });
       return send(200, ghResponse(body));
     }
