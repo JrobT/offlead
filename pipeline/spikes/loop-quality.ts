@@ -12,6 +12,10 @@
 // Usage (from the repo root):
 //   pnpm --filter @offlead/pipeline exec tsx spikes/loop-quality.ts [--fixtures]
 //     [--starts spikes/starts.json] [--count 6] [--offline] [--delay-ms 11000]
+//     [--strict-shape] [--no-way-kinds] [--out spike]
+// --strict-shape applies the proposed stricter quality bar (messy shapes and
+// mostly-road loops hidden too); --no-way-kinds drops the candidates' way
+// kinds before scoring, to compare with geometry-only scoring.
 // Live mode POSTs to $WORKER_URL/loops (default http://localhost:8787), at
 // most one request per 11 s (the Worker allows 6 a minute per IP), retrying
 // 429 and 503 with backoff. Keep real addresses out of git: put them in
@@ -25,6 +29,7 @@ import {
   LoopsResponseSchema,
   pickBest,
   prepareAreas,
+  outAndBackRatio,
   SCORE_WEIGHTS,
   scoreCandidates,
   type BBox,
@@ -54,7 +59,7 @@ const { values: args } = parseArgs({
     count: { type: 'string', default: '6' },
     offline: { type: 'boolean', default: false },
     'delay-ms': { type: 'string' },
-    /** Weight overrides as JSON, e.g. '{"outAndBackExcess":0}', for tuning runs. */
+    /** Weight overrides as JSON, e.g. '{"retracedExcess":0}', for tuning runs. */
     weights: { type: 'string' },
     /** Output folder name under pipeline/out (default "spike"). */
     out: { type: 'string', default: 'spike' },
@@ -64,8 +69,12 @@ const { values: args } = parseArgs({
      * still judged against the real target.
      */
     calibrate: { type: 'boolean', default: false },
+    'strict-shape': { type: 'boolean', default: false },
+    'no-way-kinds': { type: 'boolean', default: false },
   },
 });
+const strictShape = args['strict-shape'];
+const useWayKinds = !args['no-way-kinds'];
 
 interface Start extends LatLng {
   id: string;
@@ -101,10 +110,18 @@ const startsFile = resolve(pipelineDir, args.starts);
 const starts = (JSON.parse(readFileSync(startsFile, 'utf8')) as { starts: Start[] }).starts;
 if (!/^[a-z0-9-]+$/.test(args.out)) throw new Error('--out must be a plain folder name');
 const outDir = join(pipelineDir, 'out', args.out);
-const weights: ScoreWeights = {
-  ...SCORE_WEIGHTS,
-  ...(args.weights ? (JSON.parse(args.weights) as Partial<ScoreWeights>) : {}),
-};
+const weightOverrides = (args.weights ? JSON.parse(args.weights) : {}) as Record<string, unknown>;
+for (const [key, value] of Object.entries(weightOverrides)) {
+  if (!(key in SCORE_WEIGHTS)) {
+    console.warn(
+      `Warning: --weights key "${key}" is not a weight and is ignored (weights: ${Object.keys(SCORE_WEIGHTS).join(', ')})`,
+    );
+    delete weightOverrides[key];
+  } else if (typeof value !== 'number') {
+    throw new Error(`--weights ${key} must be a number`);
+  }
+}
+const weights: ScoreWeights = { ...SCORE_WEIGHTS, ...(weightOverrides as Partial<ScoreWeights>) };
 const tileCache = cachedFetch({
   cacheDir: join(pipelineDir, 'out', 'tile-cache'),
   fixtureDirs: [coreFixtures],
@@ -113,6 +130,10 @@ const tileCache = cachedFetch({
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const round = (v: number, d = 3) => Math.round(v * 10 ** d) / 10 ** d;
+const roundOrNull = (v: number | undefined, d = 3) => (v === undefined ? null : round(v, d));
+/** Space-separated values for one CSV cell; '-' where a value is unknown. */
+const list = (values: (number | undefined)[], d = 2) =>
+  values.map((v) => (v === undefined ? '-' : String(round(v, d)))).join(' ');
 const fmt = (v: number | null) => (v === null ? '-' : String(round(v, 2)));
 function median(values: number[]): number | null {
   if (values.length === 0) return null;
@@ -219,11 +240,23 @@ function setFeatures(start: Start, result: PickResult, scored: ScoredLoop[]) {
           targetMeters: s.metrics.targetMeters,
           inWindow: s.score.inWindow,
           greenShare: round(s.metrics.greenShare),
-          outAndBack: round(s.metrics.outAndBack),
+          retraced: round(s.metrics.retraced),
+          stemMeters: Math.round(s.metrics.stemMeters),
+          selfTouches: s.metrics.selfTouches,
+          spursTrimmed: s.metrics.spursTrimmed,
+          spurMeters: Math.round(s.metrics.spurMeters),
+          // The T4 opposite-direction measure, for continuity (not scored).
+          outAndBack: round(outAndBackRatio(s.candidate.coordinates)),
+          roadShare: roundOrNull(s.metrics.roadShare),
+          pathShare: roundOrNull(s.metrics.pathShare),
+          parkPathShare: roundOrNull(s.metrics.parkPathShare),
           recentOverlap: round(s.metrics.recentOverlap),
           score: round(s.score.total),
           score_green: round(s.score.parts.green),
-          score_outAndBack: round(s.score.parts.outAndBack),
+          score_parkPath: round(s.score.parts.parkPath),
+          score_road: round(s.score.parts.road),
+          score_retraced: round(s.score.parts.retraced),
+          score_selfTouches: round(s.score.parts.selfTouches),
           score_variety: round(s.score.parts.variety),
           score_closeness: round(s.score.parts.closeness),
           score_offLead: round(s.score.parts.offLead),
@@ -241,12 +274,29 @@ function setFeatures(start: Start, result: PickResult, scored: ScoredLoop[]) {
         Number(a.properties.status === 'pick') - Number(b.properties.status === 'pick') ||
         (a.properties.rank ?? 0) - (b.properties.rank ?? 0),
     );
+  // The router's line where spurs were cut, drawn under the trimmed loop so
+  // the cut stubs show.
+  const originals = scored
+    .filter((s) => s.spurs.length > 0)
+    .map((s) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'LineString' as const, coordinates: s.original.coordinates },
+      properties: {
+        kind: 'original',
+        seed: s.candidate.seed,
+        status: status.get(s.candidate.seed)!.status,
+        spursTrimmed: s.spurs.length,
+        spurMeters: Math.round(s.metrics.spurMeters),
+        stroke: '#E65100',
+        'stroke-width': 3,
+      },
+    }));
   const startFeature = {
     type: 'Feature' as const,
     geometry: { type: 'Point' as const, coordinates: [start.lng, start.lat] },
     properties: { kind: 'start', name: start.name, 'marker-color': '#14532D' },
   };
-  return [...loops, startFeature];
+  return [...originals, ...loops, startFeature];
 }
 
 interface SetRow {
@@ -262,6 +312,11 @@ interface SetRow {
   pickSeeds: string;
   pickGreen: string;
   pickOutAndBack: string;
+  pickRetraced: string;
+  pickTouches: string;
+  pickSpurMeters: string;
+  pickRoad: string;
+  pickParkPath: string;
   pickDistance: string;
   medianGreenPicks: number | null;
   medianGreenDropped: number | null;
@@ -270,6 +325,12 @@ interface SetRow {
   outAndBackInWindow: number;
   outAndBackPicks: number;
   belowBar: number;
+  trimmedOutOfWindow: number;
+  messyShape: number;
+  mostlyRoads: number;
+  spursTrimmed: number;
+  medianRetracedInWindow: number | null;
+  medianTouchesInWindow: number | null;
   greenPolygons: number;
   failedTiles: number;
   tileCoverage: number;
@@ -289,6 +350,11 @@ function toCsv(rows: SetRow[]): string {
     'pickSeeds',
     'pickGreen',
     'pickOutAndBack',
+    'pickRetraced',
+    'pickTouches',
+    'pickSpurMeters',
+    'pickRoad',
+    'pickParkPath',
     'pickDistance',
     'medianGreenPicks',
     'medianGreenDropped',
@@ -297,6 +363,12 @@ function toCsv(rows: SetRow[]): string {
     'outAndBackInWindow',
     'outAndBackPicks',
     'belowBar',
+    'trimmedOutOfWindow',
+    'messyShape',
+    'mostlyRoads',
+    'spursTrimmed',
+    'medianRetracedInWindow',
+    'medianTouchesInWindow',
     'greenPolygons',
     'failedTiles',
     'tileCoverage',
@@ -318,7 +390,8 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   console.log(
     `Loop-quality spike: ${mode} mode, ${starts.length} starts × ${TARGETS.length} targets, ${count} candidates each` +
-      (mode === 'live' ? `, Worker ${workerUrl}` : ''),
+      (mode === 'live' ? `, Worker ${workerUrl}` : '') +
+      `, way kinds ${useWayKinds ? 'on' : 'off'}, strict shape bar ${strictShape ? 'on' : 'off'}`,
   );
   const rows: SetRow[] = [];
   const index: object[] = [];
@@ -353,6 +426,11 @@ async function main() {
           pickSeeds: '',
           pickGreen: '',
           pickOutAndBack: '',
+          pickRetraced: '',
+          pickTouches: '',
+          pickSpurMeters: '',
+          pickRoad: '',
+          pickParkPath: '',
           pickDistance: '',
           medianGreenPicks: null,
           medianGreenDropped: null,
@@ -361,6 +439,12 @@ async function main() {
           outAndBackInWindow: 0,
           outAndBackPicks: 0,
           belowBar: 0,
+          trimmedOutOfWindow: 0,
+          messyShape: 0,
+          mostlyRoads: 0,
+          spursTrimmed: 0,
+          medianRetracedInWindow: null,
+          medianTouchesInWindow: null,
           greenPolygons: 0,
           failedTiles: 0,
           tileCoverage: 0,
@@ -386,13 +470,20 @@ async function main() {
         else green.set(p.properties.tile, [p]);
       }
 
+      if (!useWayKinds) {
+        candidates = candidates.map((c) => {
+          const copy = { ...c };
+          delete copy.wayKinds;
+          return copy;
+        });
+      }
       const tScore = performance.now();
       const scored = scoreCandidates(candidates, {
         targetMeters,
         green: prepareAreas(polygons),
         weights,
       });
-      const result = pickBest(scored, 3);
+      const result = pickBest(scored, 3, { strictShape });
       const scoreMs = performance.now() - tScore;
 
       const picked = new Set(result.picks.map((p) => p.candidate.seed));
@@ -413,7 +504,17 @@ async function main() {
         picks: result.picks.length,
         pickSeeds: result.picks.map((p) => p.candidate.seed).join(' '),
         pickGreen: result.picks.map((p) => round(p.metrics.greenShare, 2)).join(' '),
-        pickOutAndBack: result.picks.map((p) => round(p.metrics.outAndBack, 2)).join(' '),
+        pickOutAndBack: result.picks
+          .map((p) => round(outAndBackRatio(p.candidate.coordinates), 2))
+          .join(' '),
+        pickRetraced: list(result.picks.map((p) => p.metrics.retraced)),
+        pickTouches: list(result.picks.map((p) => p.metrics.selfTouches)),
+        pickSpurMeters: list(
+          result.picks.map((p) => p.metrics.spurMeters),
+          0,
+        ),
+        pickRoad: list(result.picks.map((p) => p.metrics.roadShare)),
+        pickParkPath: list(result.picks.map((p) => p.metrics.parkPathShare)),
         pickDistance: result.picks.map((p) => Math.round(p.candidate.distanceMeters)).join(' '),
         medianGreenPicks: result.picks.length
           ? round(median(result.picks.map((p) => p.metrics.greenShare))!)
@@ -427,6 +528,16 @@ async function main() {
         outAndBackInWindow: result.counts.outAndBack,
         outAndBackPicks: result.counts.outAndBackPicks,
         belowBar: result.counts.belowBar,
+        trimmedOutOfWindow: result.counts.trimmedOutOfWindow,
+        messyShape: result.counts.messyShape,
+        mostlyRoads: result.counts.mostlyRoads,
+        spursTrimmed: scored.reduce((n, s) => n + s.metrics.spursTrimmed, 0),
+        medianRetracedInWindow: inWindow.length
+          ? round(median(inWindow.map((s) => s.metrics.retraced))!)
+          : null,
+        medianTouchesInWindow: inWindow.length
+          ? median(inWindow.map((s) => s.metrics.selfTouches))
+          : null,
         greenPolygons: polygons.length,
         failedTiles: failed.length,
         tileCoverage: round(coverage, 2),
@@ -445,6 +556,8 @@ async function main() {
             targetMeters,
             mode,
             weights,
+            strictShape,
+            wayKinds: useWayKinds,
             shortfall: result.shortfall?.reason ?? null,
             counts: result.counts,
             generatedAt: new Date().toISOString(),
@@ -465,6 +578,10 @@ async function main() {
       console.log(
         `  ${target.label.padEnd(11)} ${scored.length} candidates, ${inWindow.length} in window, picks green ${row.pickGreen || '-'}` +
           ` (others ${row.medianGreenDropped ?? '-'})${result.shortfall ? `, short: ${result.shortfall.reason}` : ''}` +
+          (result.picks.length
+            ? `; picks retraced ${row.pickRetraced}, touches ${row.pickTouches}, road ${row.pickRoad}, park path ${row.pickParkPath}`
+            : '') +
+          (row.spursTrimmed ? `; ${row.spursTrimmed} spurs cut` : '') +
           `  [scored in ${scoreMs.toFixed(0)} ms, ${polygons.length} polygons]`,
       );
     }
@@ -485,6 +602,23 @@ async function main() {
     `  sets with ≥ 3 loops in the ±10% window: ${withThree} / ${rows.length} (criterion: ≥ 15 of 20)`,
   );
   console.log(`  median green share of picks: ${fmt(median(pickGreens))}`);
+  const pickValues = (key: 'pickRetraced' | 'pickTouches' | 'pickRoad' | 'pickParkPath') =>
+    rows.flatMap((r) =>
+      r[key]
+        ? r[key]
+            .split(' ')
+            .filter((v) => v !== '-')
+            .map(Number)
+        : [],
+    );
+  console.log(
+    `  picks: median retraced ${fmt(median(pickValues('pickRetraced')))}, median self-touches ${fmt(median(pickValues('pickTouches')))}, ` +
+      `median road ${fmt(median(pickValues('pickRoad')))}, median park path ${fmt(median(pickValues('pickParkPath')))}`,
+  );
+  console.log(
+    `  shown: ${rows.reduce((n, r) => n + r.picks, 0)} loops; spurs cut: ${rows.reduce((n, r) => n + r.spursTrimmed, 0)}; ` +
+      `in the window as sent but short once trimmed: ${rows.reduce((n, r) => n + r.trimmedOutOfWindow, 0)}`,
+  );
   console.log(`  median of per-set median green share (all candidates): ${fmt(median(allGreens))}`);
   console.log(
     `  tiles: ${tileCache.stats.fixture} from fixtures, ${tileCache.stats.cache} cached, ${tileCache.stats.network} downloaded, ${tileCache.stats.missing} missing`,

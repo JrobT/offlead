@@ -3,17 +3,27 @@
 // The score is a plain weighted sum of terms that each sit in a known range,
 // so a weight reads as "how many points of green share this is worth".
 // Tune SCORE_WEIGHTS here; everything else derives from it.
+//
+// Every candidate has its dead-end spurs cut out first (trimCandidate), and
+// is measured and shown without them.
 import type { LoopCandidate } from './api';
 import type { Line } from './geo';
 import {
   greenShare,
-  outAndBackRatio,
   overlapWithRecent,
   PreparedAreas,
   sharedShare,
   type AreaInput,
 } from './geometry';
 import { TARGET_TOLERANCE } from './goal';
+import {
+  loopShape,
+  remapWayKinds,
+  trimSpurs,
+  wayKindShares,
+  type Spur,
+  type SpurOptions,
+} from './shape';
 
 /**
  * Score weights. Each term's input range is given; its contribution is
@@ -21,17 +31,34 @@ import { TARGET_TOLERANCE } from './goal';
  *
  * - `green` (input 0–1, the share of length inside parks, woods and grass) is
  *   the dominant term: 10 points of green share are worth 0.1.
- * - `outAndBack` (input r, 0–0.5: the share of length that retraces an earlier
- *   part of the loop the other way; the stretch walked twice is 2r of the
- *   walk). Two slopes, so high values cost far more than low ones:
- *   - up to OUT_AND_BACK_SOFT_LIMIT (0.15) it costs 0.8 per unit. That covers
- *     the street from your door and the short spurs routers add: r = 0.1
- *     costs 0.08, i.e. 8 points of green.
- *   - above it, `outAndBackExcess` adds 1.5 per unit, so r = 0.3 (60% of the
+ * - `parkPath` (input 0–1, the share of length on footpaths and tracks that
+ *   are in green; needs the router's `wayKinds`). 0.6 on top of `green`, so a
+ *   path across the park is worth 1.6 per unit and the pavement along its
+ *   edge only 1.0 less the road penalty. This is the founder's "choose roads
+ *   over good park paths" complaint. 0 for every candidate without way kinds.
+ * - `road` (input 0–1, the share of length on roads, pavements included;
+ *   needs `wayKinds`). −0.4 per unit: an all-road loop costs 40 points of
+ *   green, so a loop has to be much greener to win on roads. 0 without way
+ *   kinds.
+ * - `retraced` (input r, 0–0.5: the share of length within ~8 m of a part
+ *   walked ≥ 60 m earlier, in any direction, after cutting spurs and
+ *   allowing 120 m of stem from the door; see `loopShape`). Two slopes, so
+ *   high values cost far more than low ones:
+ *   - up to RETRACED_SOFT_LIMIT (0.15) it costs 0.8 per unit. That covers a
+ *     few crossings and the rest of a long stem: r = 0.1 costs 0.08, i.e. 8
+ *     points of green.
+ *   - above it, `retracedExcess` adds 1.5 per unit, so r = 0.3 (60% of the
  *     walk is the same path out and back: "go to the nearest park") costs
  *     0.47 and only wins if it is ~45 points greener than a proper loop.
- *   The excess slope was added after the T4 spike renders, where 0.8 alone
- *   still picked two ~30% out-and-backs over proper loops (README).
+ *   The slopes are T4's out-and-back slopes, re-used: `retraced` replaces the
+ *   opposite-direction-only `outAndBackRatio`, which missed folds and
+ *   crossings at junctions. It reads ~0.1 lower on a lollipop, because the
+ *   first 120 m of stem are free.
+ * - `selfTouch` (input: self-touches beyond the first, counting at most
+ *   SELF_TOUCH_CAP). −0.04 each: a loop may cross itself once (a figure of
+ *   eight, or one junction walked twice); every further place it comes back
+ *   onto itself costs 4 points of green, at most 0.16 in all. Small on
+ *   purpose, because `retraced` already charges for the length.
  * - `variety` (input 0–1, the share within 20 m of a walk from the last 7
  *   days; waived for favourites). 0.3 means repeating yesterday's loop
  *   exactly costs 30 points of green.
@@ -44,8 +71,11 @@ import { TARGET_TOLERANCE } from './goal';
  */
 export const SCORE_WEIGHTS = {
   green: 1,
-  outAndBack: 0.8,
-  outAndBackExcess: 1.5,
+  parkPath: 0.6,
+  road: 0.4,
+  retraced: 0.8,
+  retracedExcess: 1.5,
+  selfTouch: 0.04,
   variety: 0.3,
   closeness: 0.05,
   offLead: 0.3,
@@ -54,15 +84,20 @@ export const SCORE_WEIGHTS = {
 
 export type ScoreWeights = { readonly [K in keyof typeof SCORE_WEIGHTS]: number };
 
-/** Out-and-back share above which the steeper `outAndBackExcess` slope applies. */
-export const OUT_AND_BACK_SOFT_LIMIT = 0.15;
+/** Retraced share above which the steeper `retracedExcess` slope applies. */
+export const RETRACED_SOFT_LIMIT = 0.15;
 
-/** The (positive) out-and-back penalty for a retraced share r. */
-export function outAndBackPenalty(r: number, weights: ScoreWeights = SCORE_WEIGHTS): number {
+/** Self-touches up to this many are free (one crossing is fine). */
+export const FREE_SELF_TOUCHES = 1;
+
+/** Self-touches beyond this many cost nothing more. */
+export const SELF_TOUCH_CAP = 5;
+
+/** The (positive) retrace penalty for a retraced share r. */
+export function retracedPenalty(r: number, weights: ScoreWeights = SCORE_WEIGHTS): number {
   const share = Math.max(0, Math.min(1, r));
   return (
-    weights.outAndBack * share +
-    weights.outAndBackExcess * Math.max(0, share - OUT_AND_BACK_SOFT_LIMIT)
+    weights.retraced * share + weights.retracedExcess * Math.max(0, share - RETRACED_SOFT_LIMIT)
   );
 }
 
@@ -84,14 +119,26 @@ export function closenessToTarget(distance: number, target: number): number {
   return Math.max(0, 1 - deviation / TARGET_TOLERANCE);
 }
 
-/** Everything the score is computed from. */
+/** Everything the score is computed from. Shape metrics are of the trimmed loop. */
 export interface LoopMetrics {
+  /** After cutting spurs. */
   distanceMeters: number;
   targetMeters: number;
   /** 0–1. */
   greenShare: number;
-  /** 0–0.5 in practice. */
-  outAndBack: number;
+  /** 0–1 (0–0.5 in practice): any-direction retrace, see `loopShape`. Scored. */
+  retraced: number;
+  /** The street from the door walked out and back (m). Up to 120 m is free. */
+  stemMeters: number;
+  /** Separate places the loop comes back onto itself, outside the home zone. */
+  selfTouches: number;
+  /** Dead-end spurs cut out before measuring, and the length they took. */
+  spursTrimmed: number;
+  spurMeters: number;
+  /** 0–1 shares from the router's `wayKinds`; undefined without them. */
+  roadShare?: number | undefined;
+  pathShare?: number | undefined;
+  parkPathShare?: number | undefined;
   /** 0–1. */
   recentOverlap: number;
   /** 0–1. Placeholder (0) until T10. */
@@ -105,7 +152,10 @@ export interface LoopMetrics {
 /** Signed, weighted contribution of each term. */
 export interface ScoreParts {
   green: number;
-  outAndBack: number;
+  parkPath: number;
+  road: number;
+  retraced: number;
+  selfTouches: number;
   variety: number;
   closeness: number;
   offLead: number;
@@ -120,22 +170,63 @@ export interface LoopScore {
 
 /** One weighted score for a measured loop. Higher is better. */
 export function scoreLoop(metrics: LoopMetrics, weights: ScoreWeights = SCORE_WEIGHTS): LoopScore {
-  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  const clamp01 = (v: number | undefined) => Math.max(0, Math.min(1, v ?? 0));
+  // 0 − x rather than −x, so a penalty that doesn't apply is 0, not −0.
   const parts: ScoreParts = {
     green: weights.green * clamp01(metrics.greenShare),
-    outAndBack: -outAndBackPenalty(metrics.outAndBack, weights),
-    variety: metrics.isFavourite ? 0 : -weights.variety * clamp01(metrics.recentOverlap),
+    parkPath: weights.parkPath * clamp01(metrics.parkPathShare),
+    road: 0 - weights.road * clamp01(metrics.roadShare),
+    retraced: 0 - retracedPenalty(metrics.retraced, weights),
+    selfTouches:
+      0 -
+      weights.selfTouch *
+        Math.max(0, Math.min(SELF_TOUCH_CAP, metrics.selfTouches) - FREE_SELF_TOUCHES),
+    variety: metrics.isFavourite ? 0 : 0 - weights.variety * clamp01(metrics.recentOverlap),
     closeness: weights.closeness * closenessToTarget(metrics.distanceMeters, metrics.targetMeters),
     offLead: weights.offLead * clamp01(metrics.offLead),
     pins: weights.pins * Math.min(PIN_CAP, Math.max(0, metrics.pinCount)),
   };
-  const total =
-    parts.green + parts.outAndBack + parts.variety + parts.closeness + parts.offLead + parts.pins;
+  const total = Object.values(parts).reduce((sum, part) => sum + part, 0);
   return { total, parts, inWindow: withinWindow(metrics.distanceMeters, metrics.targetMeters) };
 }
 
 // ---------------------------------------------------------------------------
-// Measuring candidates
+// Trimming and measuring candidates
+
+export interface TrimmedCandidate {
+  /** The candidate without its spurs: coordinates, distance, duration and way kinds. */
+  candidate: LoopCandidate;
+  /** Length cut out (m). */
+  trimmedMeters: number;
+  spurs: Spur[];
+}
+
+/**
+ * Cuts dead-end spurs out of a candidate (see `trimSpurs`): dead ends up to
+ * SPUR_MAX_RETURN_M (600 m) in and out, including those ending in a turning
+ * circle. Longer dead ends stay on the loop, where `retraced` charges for
+ * them, so a loop can still be shown with one. Recomputes the distance (the
+ * router's distance less what was cut) and scales the duration to match.
+ * Way kinds are re-indexed onto the new coordinates. Returns the same
+ * candidate when there is nothing to cut.
+ */
+export function trimCandidate(
+  candidate: LoopCandidate,
+  options: SpurOptions = {},
+): TrimmedCandidate {
+  const trimmed = trimSpurs(candidate.coordinates as Line, options);
+  if (trimmed.spurs.length === 0) return { candidate, trimmedMeters: 0, spurs: [] };
+  const distanceMeters = Math.max(0, candidate.distanceMeters - trimmed.trimmedMeters);
+  const scale = candidate.distanceMeters > 0 ? distanceMeters / candidate.distanceMeters : 1;
+  const out: LoopCandidate = {
+    ...candidate,
+    coordinates: trimmed.line,
+    distanceMeters: Math.round(distanceMeters * 10) / 10,
+    durationSeconds: Math.round(candidate.durationSeconds * scale),
+  };
+  if (candidate.wayKinds) out.wayKinds = remapWayKinds(candidate.wayKinds, trimmed.sourceIndex);
+  return { candidate: out, trimmedMeters: trimmed.trimmedMeters, spurs: trimmed.spurs };
+}
 
 export interface ScoreContext {
   targetMeters: number;
@@ -152,22 +243,36 @@ export interface ScoreContext {
 }
 
 export interface ScoredLoop {
+  /** The candidate as measured and to be shown: spurs cut out. */
   candidate: LoopCandidate;
+  /** The candidate as the router sent it. */
+  original: LoopCandidate;
+  /** The spurs cut out of `original`. */
+  spurs: Spur[];
   metrics: LoopMetrics;
   score: LoopScore;
 }
 
-/** Measures one candidate. */
-export function measureLoop(
-  candidate: LoopCandidate,
+function measureTrimmed(
+  trimmed: TrimmedCandidate,
   context: ScoreContext & { green: PreparedAreas },
 ): LoopMetrics {
+  const { candidate } = trimmed;
   const line = candidate.coordinates as Line;
+  const shape = loopShape(line);
+  const ways = wayKindShares(candidate, context.green);
   return {
     distanceMeters: candidate.distanceMeters,
     targetMeters: context.targetMeters,
     greenShare: greenShare(line, context.green),
-    outAndBack: outAndBackRatio(line),
+    retraced: shape.retracedShare,
+    stemMeters: shape.stemMeters,
+    selfTouches: shape.selfTouches,
+    spursTrimmed: trimmed.spurs.length,
+    spurMeters: trimmed.trimmedMeters,
+    roadShare: ways?.road,
+    pathShare: ways?.path,
+    parkPathShare: ways?.parkPath,
     recentOverlap: context.recentTracks?.length ? overlapWithRecent(line, context.recentTracks) : 0,
     offLead: context.offLeadEstimate?.(candidate) ?? 0,
     pinCount: context.pinCount?.(candidate) ?? 0,
@@ -175,7 +280,18 @@ export function measureLoop(
   };
 }
 
-/** Measures and scores every candidate (polygons are indexed once). */
+/** Measures one candidate, after cutting its spurs (`trimCandidate`). */
+export function measureLoop(
+  candidate: LoopCandidate,
+  context: ScoreContext & { green: PreparedAreas },
+): LoopMetrics {
+  return measureTrimmed(trimCandidate(candidate), context);
+}
+
+/**
+ * Cuts spurs from, measures and scores every candidate (polygons are indexed
+ * once). Each result carries the trimmed candidate to show.
+ */
 export function scoreCandidates(
   candidates: readonly LoopCandidate[],
   context: ScoreContext,
@@ -183,16 +299,33 @@ export function scoreCandidates(
   const green =
     context.green instanceof PreparedAreas ? context.green : new PreparedAreas(context.green);
   const ctx = { ...context, green };
-  return candidates.map((candidate) => {
-    const metrics = measureLoop(candidate, ctx);
-    return { candidate, metrics, score: scoreLoop(metrics, context.weights) };
+  return candidates.map((original) => {
+    const trimmed = trimCandidate(original);
+    const metrics = measureTrimmed(trimmed, ctx);
+    return {
+      candidate: trimmed.candidate,
+      original,
+      spurs: trimmed.spurs,
+      metrics,
+      score: scoreLoop(metrics, context.weights),
+    };
   });
 }
 
 // ---------------------------------------------------------------------------
 // Picking the best n
 
-export type DropReason = 'out_of_window' | 'below_quality_bar' | 'near_duplicate' | 'outranked';
+/**
+ * Why a loop wasn't picked. `messy_shape` and `mostly_roads` only happen with
+ * the proposed `strictShape` bar.
+ */
+export type DropReason =
+  | 'out_of_window'
+  | 'below_quality_bar'
+  | 'messy_shape'
+  | 'mostly_roads'
+  | 'near_duplicate'
+  | 'outranked';
 
 export interface DroppedLoop {
   loop: ScoredLoop;
@@ -206,24 +339,58 @@ export interface DroppedLoop {
 
 /**
  * A loop retracing at least this share (half the walk is the same path out
- * and back) is "mostly out-and-back".
+ * and back) is "mostly out-and-back". Measured with the any-direction
+ * `retraced` since the scoring upgrade (decision 42's intent, better
+ * measured).
  */
 export const MOSTLY_OUT_AND_BACK = 0.25;
 
 /** Loops with less green than this are "barely green". */
 export const MIN_GREEN_SHARE = 0.15;
 
+/** Proposed strict bar: more self-touches than this is a messy shape. */
+export const STRICT_MAX_SELF_TOUCHES = 2;
+
+/** Proposed strict bar: more road than this (with way kinds) is mostly roads. */
+export const STRICT_MAX_ROAD_SHARE = 0.6;
+
 export function isMostlyOutAndBack(loop: ScoredLoop): boolean {
-  return loop.metrics.outAndBack >= MOSTLY_OUT_AND_BACK;
+  return loop.metrics.retraced >= MOSTLY_OUT_AND_BACK;
+}
+
+export interface QualityBarOptions {
+  /**
+   * The proposed stricter bar (default off, pending the founder): also hide
+   * loops with more than STRICT_MAX_SELF_TOUCHES self-touches, or more than
+   * STRICT_MAX_ROAD_SHARE on roads when the router sent way kinds.
+   */
+  strictShape?: boolean;
 }
 
 /**
- * The quality bar (founder decision, Checkpoint A): a loop that is mostly
- * out-and-back or barely green is never shown, even if that means fewer than
- * three loops. "Considered loops, never 'walk to the park and back'."
+ * Why a loop is below the quality bar, or null if it isn't. The approved bar
+ * (founder decision 42, Checkpoint A): a loop that is mostly out-and-back or
+ * barely green is never shown, even if that means fewer than three loops.
+ * "Considered loops, never 'walk to the park and back'." With `strictShape`,
+ * messy shapes and mostly-road loops are hidden too.
  */
-export function belowQualityBar(loop: ScoredLoop): boolean {
-  return isMostlyOutAndBack(loop) || loop.metrics.greenShare < MIN_GREEN_SHARE;
+export function qualityBarReason(
+  loop: ScoredLoop,
+  options: QualityBarOptions = {},
+): 'below_quality_bar' | 'messy_shape' | 'mostly_roads' | null {
+  if (isMostlyOutAndBack(loop) || loop.metrics.greenShare < MIN_GREEN_SHARE) {
+    return 'below_quality_bar';
+  }
+  if (!options.strictShape) return null;
+  if (loop.metrics.selfTouches > STRICT_MAX_SELF_TOUCHES) return 'messy_shape';
+  const road = loop.metrics.roadShare;
+  if (road !== undefined && road > STRICT_MAX_ROAD_SHARE) return 'mostly_roads';
+  return null;
+}
+
+/** Whether a loop is below the quality bar (see `qualityBarReason`). */
+export function belowQualityBar(loop: ScoredLoop, options: QualityBarOptions = {}): boolean {
+  return qualityBarReason(loop, options) !== null;
 }
 
 /**
@@ -231,12 +398,24 @@ export function belowQualityBar(loop: ScoredLoop): boolean {
  * - `none_in_window`: no candidate was within ±10% of the target;
  * - `below_quality_bar`: loops fitted the window but were mostly
  *   out-and-back or barely green, and hiding them took the count below n;
- * - `too_similar`: loops in the window repeated a pick (when both this and
- *   the quality bar hid loops, the one that hid more is named);
- * - `too_few_in_window`: fewer than n were in the window and none repeated.
+ * - `messy_shape` / `mostly_roads` (strict bar only): loops in the window
+ *   crossed themselves too often, or were mostly on roads;
+ * - `too_similar`: loops in the window repeated a pick;
+ * - `shortened_by_trim`: loops the router sent within the window fell short
+ *   of it once their spurs were cut (`counts.trimmedOutOfWindow`). Also used
+ *   instead of `none_in_window` when that is why nothing fitted;
+ * - `too_few_in_window`: fewer than n were in the window and none were hidden.
+ * When several hid loops, the one that hid most is named; ties go in the
+ * order above.
  */
 export type ShortfallReason =
-  'none_in_window' | 'below_quality_bar' | 'too_few_in_window' | 'too_similar';
+  | 'none_in_window'
+  | 'below_quality_bar'
+  | 'messy_shape'
+  | 'mostly_roads'
+  | 'too_few_in_window'
+  | 'too_similar'
+  | 'shortened_by_trim';
 
 export interface PickCounts {
   candidates: number;
@@ -246,10 +425,19 @@ export interface PickCounts {
   duplicates: number;
   /** In-window candidates that are mostly out-and-back. */
   outAndBack: number;
-  /** In-window candidates hidden by the quality bar. */
+  /** In-window candidates hidden by the approved quality bar. */
   belowBar: number;
+  /** In-window candidates hidden by the strict bar as messy shapes. */
+  messyShape: number;
+  /** In-window candidates hidden by the strict bar as mostly roads. */
+  mostlyRoads: number;
   /** Picks that are mostly out-and-back. */
   outAndBackPicks: number;
+  /**
+   * Candidates the router sent within the window that cutting their spurs
+   * took out of it (they're among the out-of-window drops).
+   */
+  trimmedOutOfWindow: number;
 }
 
 export interface Shortfall extends PickCounts {
@@ -264,13 +452,22 @@ export interface PickResult {
   shortfall: Shortfall | null;
 }
 
-export interface PickOptions {
+export interface PickOptions extends QualityBarOptions {
   /** Share of length above which two loops are near-duplicates (default 0.6). */
   duplicateShare?: number;
   /** Distance within which two loops count as sharing a stretch (default 20 m). */
   duplicateRadiusMeters?: number;
   /** Apply the quality bar (default true). Off only for spike comparisons. */
   qualityBar?: boolean;
+}
+
+/** Whether a loop was in the window as sent and isn't once its spurs are cut. */
+function trimmedOutOfWindow(loop: ScoredLoop): boolean {
+  return (
+    !loop.score.inWindow &&
+    loop.spurs.length > 0 &&
+    withinWindow(loop.original.distanceMeters, loop.metrics.targetMeters)
+  );
 }
 
 function byScore(a: ScoredLoop, b: ScoredLoop): number {
@@ -281,10 +478,19 @@ function byScore(a: ScoredLoop, b: ScoredLoop): number {
   );
 }
 
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+function barDetail(loop: ScoredLoop, reason: 'below_quality_bar' | 'messy_shape' | 'mostly_roads') {
+  const m = loop.metrics;
+  if (reason === 'messy_shape') return `comes back onto itself in ${m.selfTouches} places`;
+  if (reason === 'mostly_roads') return `${pct(m.roadShare ?? 0)} on roads`;
+  return `${pct(m.greenShare)} green, ${pct(m.retraced)} retraced`;
+}
+
 /**
- * Keeps loops within the ±10% window, skips near-duplicates of better loops
- * (sharing more than ~60% of their length) and returns the best `n`, plus
- * every dropped loop with its reason.
+ * Keeps loops within the ±10% window, hides loops below the quality bar,
+ * skips near-duplicates of better loops (sharing more than ~60% of their
+ * length) and returns the best `n`, plus every dropped loop with its reason.
  */
 export function pickBest(
   candidates: readonly ScoredLoop[],
@@ -303,21 +509,20 @@ export function pickBest(
     const { distanceMeters, targetMeters } = loop.metrics;
     if (!loop.score.inWindow) {
       const off = ((distanceMeters - targetMeters) / targetMeters) * 100;
+      const cut = trimmedOutOfWindow(loop)
+        ? ` (${Math.round(loop.original.distanceMeters)} m before cutting spurs)`
+        : '';
       dropped.push({
         loop,
         reason: 'out_of_window',
-        detail: `${Math.round(distanceMeters)} m is ${off > 0 ? '+' : ''}${off.toFixed(1)}% from ${Math.round(targetMeters)} m`,
+        detail: `${Math.round(distanceMeters)} m is ${off > 0 ? '+' : ''}${off.toFixed(1)}% from ${Math.round(targetMeters)} m${cut}`,
       });
       continue;
     }
     inWindowCount++;
-    if (qualityBar && belowQualityBar(loop)) {
-      const { greenShare, outAndBack } = loop.metrics;
-      dropped.push({
-        loop,
-        reason: 'below_quality_bar',
-        detail: `${Math.round(greenShare * 100)}% green, ${Math.round(outAndBack * 100)}% retraced`,
-      });
+    const barReason = qualityBar ? qualityBarReason(loop, options) : null;
+    if (barReason) {
+      dropped.push({ loop, reason: barReason, detail: barDetail(loop, barReason) });
       continue;
     }
     if (picks.length >= n) {
@@ -346,25 +551,40 @@ export function pickBest(
     picks.push(loop);
   }
 
+  const droppedFor = (reason: DropReason) => dropped.filter((d) => d.reason === reason).length;
   const counts: PickCounts = {
     candidates: candidates.length,
     inWindow: inWindowCount,
-    duplicates: dropped.filter((d) => d.reason === 'near_duplicate').length,
+    duplicates: droppedFor('near_duplicate'),
     outAndBack: ordered.filter((l) => l.score.inWindow && isMostlyOutAndBack(l)).length,
-    belowBar: dropped.filter((d) => d.reason === 'below_quality_bar').length,
+    belowBar: droppedFor('below_quality_bar'),
+    messyShape: droppedFor('messy_shape'),
+    mostlyRoads: droppedFor('mostly_roads'),
     outAndBackPicks: picks.filter(isMostlyOutAndBack).length,
+    trimmedOutOfWindow: ordered.filter(trimmedOutOfWindow).length,
   };
   let shortfall: Shortfall | null = null;
   if (picks.length < n) {
-    const reason: ShortfallReason =
-      counts.inWindow === 0
-        ? 'none_in_window'
-        : counts.belowBar === 0 && counts.duplicates === 0
-          ? 'too_few_in_window'
-          : // Blame whichever hid more loops; quality wins a tie.
-            counts.belowBar >= counts.duplicates
-            ? 'below_quality_bar'
-            : 'too_similar';
+    // Blame whichever hid most loops; ties go in this order.
+    const hiders: [ShortfallReason, number][] = [
+      ['below_quality_bar', counts.belowBar],
+      ['messy_shape', counts.messyShape],
+      ['mostly_roads', counts.mostlyRoads],
+      ['too_similar', counts.duplicates],
+      ['shortened_by_trim', counts.trimmedOutOfWindow],
+    ];
+    let reason: ShortfallReason = 'too_few_in_window';
+    if (counts.inWindow === 0) {
+      reason = counts.trimmedOutOfWindow > 0 ? 'shortened_by_trim' : 'none_in_window';
+    } else {
+      let most = 0;
+      for (const [hider, count] of hiders) {
+        if (count > most) {
+          most = count;
+          reason = hider;
+        }
+      }
+    }
     shortfall = { reason, ...counts };
   }
   return { picks, dropped, counts, shortfall };

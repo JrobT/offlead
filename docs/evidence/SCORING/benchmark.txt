@@ -1,0 +1,11 @@
+Apple M5 Max
+v22.23.4
+8 loops: 10.7 km/556 v, 10.7 km/535 v, 10.6 km/539 v, 10.6 km/563 v, 10.3 km/600 v, 10.1 km/514 v, 10.1 km/460 v, 10.0 km/490 v; 1354 green polygons
+prepare + scoreCandidates + pickBest, 30 runs: median 19.8 ms, p95 23.3 ms, max 24.5 ms
+  prepare: median 1.6 ms, p95 4.6 ms, max 5.7 ms
+  trim: median 9.0 ms, p95 9.3 ms, max 9.3 ms
+  shape: median 3.5 ms, p95 3.8 ms, max 4.5 ms
+  wayKinds: median 1.2 ms, p95 1.4 ms, max 1.5 ms
+  green: median 1.7 ms, p95 1.9 ms, max 2.0 ms
+  outAndBack (spike output only, not in the total): median 4.4 ms, p95 5.8 ms, max 7.5 ms
+  pick: median 2.0 ms, p95 2.6 ms, max 4.5 ms
