@@ -1,0 +1,25 @@
+pmtiles spec version: 3
+tile type: mvt
+bounds: (long: -0.540333, lat: 51.249234) (long: 0.369989, lat: 51.745203)
+min zoom: 10
+max zoom: 15
+center: (long: 0.016479, lat: 51.436888)
+center zoom: 15
+addressed tiles count: 5772
+tile entries count: 5772
+tile contents count: 5770
+clustered: true
+internal compression: gzip
+tile compression: gzip
+antimeridian_adjusted_bounds -0.540333,51.249234,0.369989,51.745203
+vector_layers <object, use --metadata to view full JSON metadata>
+format pbf
+attribution © OpenStreetMap contributors. Contains OS data © Crown copyright and database right
+strategies <object, use --metadata to view full JSON metadata>
+tilestats <object, use --metadata to view full JSON metadata>
+name green-gb-greater-london
+type overlay
+description Offlead green spaces (gb-greater-london). © OpenStreetMap contributors. Contains OS data © Crown copyright and database right
+version 2
+generator tippecanoe v2.79.0
+generator_options tippecanoe -o out/green-gb-greater-london.pmtiles --force -l green -n green-gb-greater-london -Z10 -z15 '--simplification=8' --simplify-only-low-zooms --drop-smallest-as-needed --extend-zooms-if-still-dropping --detect-shared-borders -q '--attribution=© OpenStreetMap contributors. Contains OS data © Crown copyright and database right' '--description=Offlead green spaces (gb-greater-london). © OpenStreetMap contributors. Contains OS data © Crown copyright and database right' out/work/gb-greater-london/green.geojsonseq

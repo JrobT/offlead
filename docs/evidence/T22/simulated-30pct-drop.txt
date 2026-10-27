@@ -1,0 +1,29 @@
+(node:53212) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+== gb-greater-london ==
+1. download
+  cached (304 Not Modified): out/downloads/gb-greater-london.osm.pbf
+2. osmium tags-filter + export
+  $ osmium tags-filter out/downloads/gb-greater-london.osm.pbf -e filters.osmium.txt -o out/work/gb-greater-london/filtered.osm.pbf --overwrite
+  $ osmium export out/work/gb-greater-london/filtered.osm.pbf --geometry-types=point,polygon -f geojsonseq -x print_record_separator=false --add-unique-id=type_id -o out/work/gb-greater-london/export.geojsonseq --overwrite
+3. OS Open Greenspace
+  cached (md5 3d57cf0afc70b0104fa6f657d0560fdf unchanged): out/downloads/opgrsp_gpkg_gb.zip
+  9281 OS sites inside bbox -0.52,51.28,0.34,51.7
+4. matching OS sites to OSM parks
+5. writing pins and green GeoJSON
+6. sanity check
+  baseline: out/baseline-inflated.json
+category            baseline     current    change  status
+--------------------------------------------------------
+bin                    12771        8940    -30.0%  FAIL
+dog_bin                 1513        1059    -30.0%  FAIL
+dog_park                 120          84    -30.0%  FAIL
+dog_pub                   94          66    -29.8%  FAIL
+green_os                8483        5938    -30.0%  FAIL
+green_os_aliased        4776        3343    -30.0%  FAIL
+green_osm              62159       43511    -30.0%  FAIL
+water                    799         559    -30.0%  FAIL
+
+FAILED: sanity check failed: bin -30.0%, dog_bin -30.0%, dog_park -30.0%, dog_pub -29.8%, green_os -30.0%, green_os_aliased -30.0%, green_osm -30.0%, water -30.0% (limit -20%). No tiles were built.
+exit=1

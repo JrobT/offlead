@@ -1,0 +1,25 @@
+pmtiles spec version: 3
+tile type: mvt
+bounds: (long: -0.492110, lat: 51.293193) (long: 0.257317, lat: 51.683349)
+min zoom: 12
+max zoom: 14
+center: (long: 0.010986, lat: 51.474540)
+center zoom: 14
+addressed tiles count: 801
+tile entries count: 801
+tile contents count: 801
+clustered: true
+internal compression: gzip
+tile compression: gzip
+description Offlead dog pins (gb-greater-london). © OpenStreetMap contributors
+generator_options tippecanoe -o out/pins-gb-greater-london.pmtiles --force -l pins -n pins-gb-greater-london -Z12 -z14 -r1 --no-feature-limit --no-tile-size-limit -q '--attribution=© OpenStreetMap contributors' '--description=Offlead dog pins (gb-greater-london). © OpenStreetMap contributors' out/work/gb-greater-london/pins.geojsonseq
+antimeridian_adjusted_bounds -0.492110,51.293193,0.257317,51.683349
+vector_layers <object, use --metadata to view full JSON metadata>
+tilestats <object, use --metadata to view full JSON metadata>
+name pins-gb-greater-london
+version 2
+attribution © OpenStreetMap contributors
+tippecanoe_decisions <object, use --metadata to view full JSON metadata>
+generator tippecanoe v2.79.0
+format pbf
+type overlay

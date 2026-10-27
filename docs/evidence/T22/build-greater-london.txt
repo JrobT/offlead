@@ -1,0 +1,85 @@
+$ pnpm --filter @offlead/pipeline build -- --country gb --region greater-london
+$ tsx build.ts -- --country gb --region greater-london
+(node:53408) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+== gb-greater-london ==
+1. download
+  cached (304 Not Modified): out/downloads/gb-greater-london.osm.pbf
+2. osmium tags-filter + export
+  $ osmium tags-filter out/downloads/gb-greater-london.osm.pbf -e filters.osmium.txt -o out/work/gb-greater-london/filtered.osm.pbf --overwrite
+  $ osmium export out/work/gb-greater-london/filtered.osm.pbf --geometry-types=point,polygon -f geojsonseq -x print_record_separator=false --add-unique-id=type_id -o out/work/gb-greater-london/export.geojsonseq --overwrite
+3. OS Open Greenspace
+  cached (md5 3d57cf0afc70b0104fa6f657d0560fdf unchanged): out/downloads/opgrsp_gpkg_gb.zip
+  9281 OS sites inside bbox -0.52,51.28,0.34,51.7
+4. matching OS sites to OSM parks
+5. writing pins and green GeoJSON
+6. sanity check
+  baseline: baselines/gb-greater-london.counts.json
+category            baseline     current    change  status
+--------------------------------------------------------
+bin                     8940        8940      0.0%  ok
+dog_bin                 1059        1059      0.0%  ok
+dog_park                  84          84      0.0%  ok
+dog_pub                   66          66      0.0%  ok
+green_os                5938        5938      0.0%  ok
+green_os_aliased        3343        3343      0.0%  ok
+green_osm              43511       43511      0.0%  ok
+water                    559         559      0.0%  ok
+7. tippecanoe -> PMTiles
+  $ tippecanoe -o out/pins-gb-greater-london.pmtiles --force -l pins -n pins-gb-greater-london -Z12 -z14 -r1 --no-feature-limit --no-tile-size-limit -q --attribution=© OpenStreetMap contributors --description=Offlead dog pins (gb-greater-london). © OpenStreetMap contributors out/work/gb-greater-london/pins.geojsonseq
+  $ tippecanoe -o out/green-gb-greater-london.pmtiles --force -l green -n green-gb-greater-london -Z10 -z15 --simplification=8 --simplify-only-low-zooms --drop-smallest-as-needed --extend-zooms-if-still-dropping --detect-shared-borders -q --attribution=© OpenStreetMap contributors. Contains OS data © Crown copyright and database right --description=Offlead green spaces (gb-greater-london). © OpenStreetMap contributors. Contains OS data © Crown copyright and database right out/work/gb-greater-london/green.geojsonseq
+
+  $ pmtiles show out/pins-gb-greater-london.pmtiles
+pmtiles spec version: 3
+tile type: mvt
+bounds: (long: -0.492110, lat: 51.293193) (long: 0.257317, lat: 51.683349)
+min zoom: 12
+max zoom: 14
+center: (long: 0.010986, lat: 51.474540)
+center zoom: 14
+addressed tiles count: 801
+tile entries count: 801
+tile contents count: 801
+clustered: true
+internal compression: gzip
+tile compression: gzip
+name pins-gb-greater-london
+description Offlead dog pins (gb-greater-london). © OpenStreetMap contributors
+version 2
+attribution © OpenStreetMap contributors
+tippecanoe_decisions <object, use --metadata to view full JSON metadata>
+generator tippecanoe v2.79.0
+format pbf
+type overlay
+generator_options tippecanoe -o out/pins-gb-greater-london.pmtiles --force -l pins -n pins-gb-greater-london -Z12 -z14 -r1 --no-feature-limit --no-tile-size-limit -q '--attribution=© OpenStreetMap contributors' '--description=Offlead dog pins (gb-greater-london). © OpenStreetMap contributors' out/work/gb-greater-london/pins.geojsonseq
+antimeridian_adjusted_bounds -0.492110,51.293193,0.257317,51.683349
+vector_layers <object, use --metadata to view full JSON metadata>
+tilestats <object, use --metadata to view full JSON metadata>
+
+  $ pmtiles show out/green-gb-greater-london.pmtiles
+pmtiles spec version: 3
+tile type: mvt
+bounds: (long: -0.540333, lat: 51.249234) (long: 0.369989, lat: 51.745203)
+min zoom: 10
+max zoom: 15
+center: (long: 0.016479, lat: 51.436888)
+center zoom: 15
+addressed tiles count: 5772
+tile entries count: 5772
+tile contents count: 5770
+clustered: true
+internal compression: gzip
+tile compression: gzip
+format pbf
+type overlay
+description Offlead green spaces (gb-greater-london). © OpenStreetMap contributors. Contains OS data © Crown copyright and database right
+version 2
+attribution © OpenStreetMap contributors. Contains OS data © Crown copyright and database right
+strategies <object, use --metadata to view full JSON metadata>
+antimeridian_adjusted_bounds -0.540333,51.249234,0.369989,51.745203
+vector_layers <object, use --metadata to view full JSON metadata>
+name green-gb-greater-london
+generator tippecanoe v2.79.0
+generator_options tippecanoe -o out/green-gb-greater-london.pmtiles --force -l green -n green-gb-greater-london -Z10 -z15 '--simplification=8' --simplify-only-low-zooms --drop-smallest-as-needed --extend-zooms-if-still-dropping --detect-shared-borders -q '--attribution=© OpenStreetMap contributors. Contains OS data © Crown copyright and database right' '--description=Offlead green spaces (gb-greater-london). © OpenStreetMap contributors. Contains OS data © Crown copyright and database right' out/work/gb-greater-london/green.geojsonseq
+tilestats <object, use --metadata to view full JSON metadata>

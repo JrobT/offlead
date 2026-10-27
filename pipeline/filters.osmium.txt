@@ -1,0 +1,15 @@
+# Input to `osmium tags-filter --expressions`. One pass keeps everything the
+# build needs; build.ts classifies the exported features afterwards, because
+# osmium can only OR expressions together, never AND them.
+#
+# Pins
+nwr/amenity=drinking_water
+nwr/amenity=waste_basket
+# dog=* is narrowed to "amenity=pub + dog=yes" in lib/tags.ts
+nwr/dog
+# Pins and green polygons
+nwr/leisure=dog_park
+# Green polygons
+nwr/leisure=park,common,nature_reserve
+nwr/landuse=grass,recreation_ground,forest
+nwr/natural=wood
