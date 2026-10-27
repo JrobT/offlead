@@ -68,8 +68,10 @@ async function swipe(page: Page, direction: 'next' | 'previous' = 'next') {
   await client.send('Input.synthesizeScrollGesture', {
     x: box.x + box.width * 0.6,
     y: box.y + box.height / 2,
-    xDistance: direction === 'next' ? -box.width * 0.45 : box.width * 0.45,
-    speed: 900,
+    // Past the halfway point, so the snap lands on the next card without
+    // relying on fling momentum (slow CI runners lose it; see CI-E2E lessons).
+    xDistance: direction === 'next' ? -box.width * 0.75 : box.width * 0.75,
+    speed: 600,
     gestureSourceType: 'touch',
   });
   await client.detach();
