@@ -52,7 +52,7 @@
 /*
  * State variants shared by all components. Each matches the real state
  * (react-aria data attributes) or a forced one (data-demo, used only by the
- * /?dev=ui gallery so every state can be shown side by side).
+ * /dev/ui gallery so every state can be shown side by side).
  */
 @custom-variant hov (&:is([data-hovered], [data-demo~='hover']):not([data-disabled]));
 @custom-variant press (&:is([data-pressed], [data-demo~='pressed']):not([data-disabled]));
