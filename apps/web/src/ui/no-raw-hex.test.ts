@@ -15,6 +15,10 @@ const TEXT_FILES = /\.(?:tsx?|jsx?|css|svg|html|json)$/;
 const TEST_FILES = /\.test\.(?:tsx?|jsx?)$/;
 const srcRoot = path.resolve(import.meta.dirname, '..');
 const tokensFile = path.join(srcRoot, 'styles', 'tokens.css');
+// MapLibre style JSON cannot read CSS variables, so the forked map styles hold the
+// DESIGN.md map tokens as literals. src/lib/map/style.test.ts proves they equal
+// DESIGN.md and tokens.css, and that no other colour is in them.
+const MAP_STYLES = /[\\/]lib[\\/]map[\\/]style-(?:light|dark)\.json$/;
 
 function walk(dir: string): string[] {
   let entries: string[];
@@ -26,7 +30,12 @@ function walk(dir: string): string[] {
   return entries.flatMap((name) => {
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) return walk(full);
-    return TEXT_FILES.test(name) && !TEST_FILES.test(name) && full !== tokensFile ? [full] : [];
+    return TEXT_FILES.test(name) &&
+      !TEST_FILES.test(name) &&
+      full !== tokensFile &&
+      !MAP_STYLES.test(full)
+      ? [full]
+      : [];
   });
 }
 

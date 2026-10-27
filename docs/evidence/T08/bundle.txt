@@ -1,0 +1,20 @@
+T08 bundle report (vite build, gzip sizes from the build output)
+
+Committed state (nothing imports the map yet):
+  dist/assets/index-DU5dnZIp.js      314.70 kB | gzip 96.18 kB   <- app shell JS
+  dist/assets/index-DU5dnZIp.css      29.66 kB | gzip  6.56 kB   <- app shell CSS
+  budget: shell <= 150 kB gzip. Shell = 102.7 kB gzip (JS + CSS). Unchanged by T8: no module
+  reachable from main.tsx imports src/lib/map.
+
+With the /dev/map hook in main.tsx (docs/evidence/T08/main-hook.patch applied), the map is
+its own set of lazy chunks, none of them in the shell:
+  dist/assets/WalkMap-*.js            1,094.11 kB | gzip 290.43 kB   <- MapLibre + WalkMap
+  dist/assets/WalkMap-*.css              71.33 kB | gzip  10.25 kB
+  dist/assets/maplibre-gl-worker-*.mjs  518.80 kB (the MapLibre worker, a separate asset)
+  dist/assets/esm-*.js                   18.72 kB | gzip   7.34 kB   <- pmtiles, loaded only on a fallback
+  dist/assets/MapDev-*.js                15.07 kB | gzip   5.60 kB   <- the dev page
+  dist/assets/index-*.js              319.35 kB | gzip 97.78 kB   <- shell with the hook (+1.6 kB:
+                                       the @offlead/core geometry code (turf) became shared with the lazy chunks)
+
+The map costs nothing until a screen renders <WalkMap>. When it does, the first view downloads
+about 300 kB gzip of JS and 10 kB of CSS, plus the 519 kB worker (compressed by the server).
