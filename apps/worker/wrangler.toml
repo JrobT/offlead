@@ -33,8 +33,9 @@ ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:
 name = "LOOPS_LIMITER"
 namespace_id = "1001"
 
+  # A short walk can take 3 calls (the first plus two top-ups): 3 loads a minute.
   [ratelimits.simple]
-  limit = 6
+  limit = 9
   period = 60
 
 [[ratelimits]]
@@ -78,7 +79,7 @@ name = "offlead-worker-production"
   namespace_id = "1002"
 
     [env.production.ratelimits.simple]
-    limit = 6
+    limit = 9
     period = 60
 
   [[env.production.ratelimits]]

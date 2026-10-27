@@ -17,7 +17,7 @@ import { API_BASE } from '../../lib/api/client';
 import { db } from '../../lib/db/schema';
 import { strings } from '../../strings';
 import type { LoopQuery, LoopsState } from './contract';
-import { loopsStateCopy, MAX_EXCLUDED_SEEDS, useLoops } from './useLoops';
+import { loopsStateCopy, MAX_EXCLUDED_SEEDS, topUpsFor, useLoops } from './useLoops';
 
 // The real OpenFreeMap tile over Clapham Common (London; packages/core/test-fixtures).
 // Every other tile is empty (204), so loops away from it are 0% green.
@@ -148,13 +148,15 @@ describe('useLoops', () => {
     expect(saved.map((l) => l.id).sort()).toEqual(state.loops.map((l) => l.id).sort());
   });
 
-  it('makes exactly one top-up request, excluding every seed received, then shows 2 (partial)', async () => {
+  it('makes two top-ups for a short walk, excluding every seed received, then shows 2 (partial)', async () => {
     replies.push({ candidates: [good(0), good(1), grey(2), grey(3)] });
     replies.push({ candidates: [grey(4), grey(5)] });
+    replies.push({ candidates: [grey(6)] });
     const { result } = renderHook(() => useLoops(QUERY));
     const state = await settle(result);
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(3);
     expect(requests[1]!.body.excludeSeeds).toEqual([0, 1, 2, 3]);
+    expect(requests[2]!.body.excludeSeeds).toEqual([0, 1, 2, 3, 4, 5]);
     expect(state).toMatchObject({ status: 'partial', reason: 'below_quality_bar' });
     if (state.status !== 'partial') return;
     expect(state.loops).toHaveLength(2);
@@ -178,10 +180,11 @@ describe('useLoops', () => {
   it('reports none, with the reason and copy, when nothing passes after the top-up', async () => {
     replies.push({ candidates: [grey(0), grey(1)] });
     replies.push({ candidates: [grey(2)] });
+    replies.push({ candidates: [grey(3)] });
     const { result } = renderHook(() => useLoops(QUERY));
     const state = await settle(result);
     expect(state).toEqual({ status: 'none', reason: 'below_quality_bar' });
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(3);
     expect(loopsStateCopy(state)).toBe(
       'No great loops from here yet. Try a different time, or start from the nearest park.',
     );
@@ -189,7 +192,7 @@ describe('useLoops', () => {
   });
 
   it('says none_in_window when the Worker found no loops at all', async () => {
-    replies.push({ candidates: [] }, { candidates: [] });
+    replies.push({ candidates: [] }, { candidates: [] }, { candidates: [] });
     const { result } = renderHook(() => useLoops(QUERY));
     expect(await settle(result)).toEqual({ status: 'none', reason: 'none_in_window' });
   });
@@ -282,10 +285,16 @@ describe('useLoops', () => {
     replies.push({ candidates: [good(0), good(1), good(2)] });
     const { result } = renderHook(() => useLoops(QUERY));
     await settle(result);
-    replies.push({ candidates: [{ ...good(1), seed: 8 }] }, { candidates: [] });
+    replies.push({ candidates: [{ ...good(1), seed: 8 }] }, { candidates: [] }, { candidates: [] });
     act(() => result.current.shuffle());
     await waitFor(() => expect(result.current.shuffling).toBe(false));
     expect(result.current.state).toEqual({ status: 'none', reason: 'too_similar' });
+  });
+
+  it('tops up twice up to 45 minutes and once above', () => {
+    expect(topUpsFor(20 * 72)).toBe(2);
+    expect(topUpsFor(45 * 72)).toBe(2);
+    expect(topUpsFor(46 * 72)).toBe(1);
   });
 
   it('caps excludeSeeds at the Worker limit', () => {

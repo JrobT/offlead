@@ -7,8 +7,9 @@
 // 2. scores them in core (green share, shape, variety against the last 7
 //    days of walks, off-lead estimate), picks the best 3 that pass the
 //    quality bar, and names them;
-// 3. when fewer than 3 pass, makes exactly one top-up request with every seed
-//    received so far in `excludeSeeds`, then shows what passed;
+// 3. when fewer than 3 pass, makes a top-up request with every seed received
+//    so far in `excludeSeeds` (two for walks of 45 minutes or less, one
+//    otherwise), then shows what passed;
 // 4. saves the loops shown to Dexie.
 //
 // A shuffle sends every seed received for the query and never shows a loop
@@ -40,6 +41,14 @@ import { rankLoops, type ShownLoop } from './rankLoops';
 
 /** The Worker accepts at most this many excluded seeds (`LoopsRequestSchema`). */
 export const MAX_EXCLUDED_SEEDS = 64;
+/**
+ * Short loops vary most in length (docs/evidence/GH-CAL): up to this target a
+ * second top-up lifts "3 loops in the window" from about 80% to over 90%.
+ */
+export const SHORT_LOOP_MAX_M = 45 * 72;
+export function topUpsFor(targetMeters: number): number {
+  return targetMeters <= SHORT_LOOP_MAX_M ? 2 : 1;
+}
 /** Tiles warmed around the start while the Worker routes, as a share of the target. */
 const WARM_RADIUS_SHARE = 0.35;
 /** Margin round the candidates when loading their area (m). */
@@ -202,19 +211,22 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
     });
   };
 
-  let ranked = await rank(first);
-  if (ranked.loops.length < 3) {
-    // Exactly one top-up, with every seed received so far.
+  let pool = first;
+  let ranked = await rank(pool);
+  for (let i = 0; i < topUpsFor(targetMeters) && ranked.loops.length < 3; i++) {
+    // A top-up, with every seed received so far.
     try {
       const more = await requestCandidates(start, targetMeters, session.seeds, signal);
       checkAborted(signal);
       received(more);
-      const seen = new Set(first.map((c) => c.seed));
-      ranked = await rank([...first, ...more.filter((c) => !seen.has(c.seed))]);
+      const seen = new Set(pool.map((c) => c.seed));
+      pool = [...pool, ...more.filter((c) => !seen.has(c.seed))];
+      ranked = await rank(pool);
     } catch (error) {
       if (signal.aborted) throw error;
       // Show what passed; only a top-up failure with nothing to show is reported.
       if (ranked.loops.length === 0) throw error;
+      break;
     }
   }
   checkAborted(signal);

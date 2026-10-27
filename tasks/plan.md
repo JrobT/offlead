@@ -724,8 +724,9 @@ already shown. The chosen loops are saved to Dexie.
 **Quality bar (decision 42, already in `pickBest`):**
 
 - Mostly out-and-back or barely green loops are never shown.
-- When fewer than 3 pass, the hook makes **one top-up request** with
-  `excludeSeeds` set to every seed already received, then shows what passed.
+- When fewer than 3 pass, the hook makes **a top-up request** with
+  `excludeSeeds` set to every seed already received (two top-ups for walks of
+  45 minutes or less, after GH-CAL), then shows what passed.
 - `shortfall.reason` (`below_quality_bar`, `too_similar`, `too_few_in_window`,
   `none_in_window`) maps to the DESIGN.md copy.
 - Zero loops is a first-class "none" state.
@@ -733,7 +734,7 @@ already shown. The chosen loops are saved to Dexie.
 **Acceptance criteria:**
 
 - [ ] It returns up to 3 loops within ±10% that pass the quality bar. A
-      shortfall triggers exactly one top-up request; the partial and none
+      shortfall triggers one top-up (two up to 45 minutes); the partial and none
       states carry the reason and the matching DESIGN.md copy.
 - [ ] Every state maps to the right DESIGN.md copy; a Worker 429 becomes
       "Busy morning".

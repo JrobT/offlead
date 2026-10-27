@@ -887,12 +887,12 @@ describe('POST /loops per-minute rate limit (Workers Rate Limiting binding)', ()
     expect((await post(body, e)).status).toBe(200);
   });
 
-  it('is enforced by the real local binding: the 7th request in a minute gets 429', async () => {
+  it('is enforced by the real local binding: the 10th request in a minute gets 429', async () => {
     const e = testEnv({ LOOPS_LIMITER: workerEnv.LOOPS_LIMITER });
     const headers = { 'cf-connecting-ip': '203.0.113.77' };
     const statuses: number[] = [];
-    for (let i = 0; i < 7; i++) statuses.push((await post(body, e, { headers })).status);
-    expect(statuses).toEqual([200, 200, 200, 200, 200, 200, 429]);
+    for (let i = 0; i < 10; i++) statuses.push((await post(body, e, { headers })).status);
+    expect(statuses).toEqual([...Array<number>(9).fill(200), 429]);
   });
 });
 
