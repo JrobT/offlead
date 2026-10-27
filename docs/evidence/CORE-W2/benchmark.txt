@@ -1,0 +1,7 @@
+Apple M5 Max · Node v22.23.4 · vitest 4.1.12 (packages/core/src/walkPerf.test.ts)
+Live pipeline per fix: TrackFilter.push → LoopProgress.update → OffRouteDetector.update.
+A 60-minute walk at 1 fix per second (3,600 fixes) on a synthetic ~7.3 km loop with GPS faults.
+Budget: < 5 ms per fix on an A15-class phone; locally well under 1 ms (the test asserts < 1 ms).
+
+routed loop: 3600 fixes, 277 loop vertices; per fix (median of 5 runs): filter 0.0008 ms, progress 0.0026 ms, offRoute 0.0018 ms, total 0.0053 ms; whole walk 19.0 ms; slowest single fix 0.505 ms
+dense loop (5 m vertices): 3600 fixes, 1422 loop vertices; per fix (median of 5 runs): filter 0.0007 ms, progress 0.0099 ms, offRoute 0.0082 ms, total 0.0187 ms; whole walk 67.5 ms; slowest single fix 0.201 ms
