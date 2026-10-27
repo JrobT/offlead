@@ -1,0 +1,186 @@
+package app.offlead;
+
+import android.Manifest;
+import android.content.Context;
+import android.os.Build;
+import android.os.PowerManager;
+import androidx.core.app.NotificationManagerCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
+import org.json.JSONException;
+
+/**
+ * Small app-local bridge for things the background-geolocation plugin does not
+ * cover: the Android 13+ notification permission that the recording
+ * notification needs, battery-optimisation status, a native walk journal that
+ * keeps working while the WebView is paused, and writing an export file.
+ * Registered in {@link MainActivity}.
+ */
+@CapacitorPlugin(
+    name = "OffleadNative",
+    permissions = { @Permission(strings = { Manifest.permission.POST_NOTIFICATIONS }, alias = "notifications") }
+)
+public class OffleadNativePlugin extends Plugin {
+
+    /** File names and walk ids: a leading letter or digit (no ".", ".." or dotfiles), then [A-Za-z0-9._-]. */
+    static final Pattern SAFE_NAME = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$");
+
+    @PluginMethod
+    public void notificationPermission(PluginCall call) {
+        call.resolve(notificationState());
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || getPermissionState("notifications") == PermissionState.GRANTED) {
+            call.resolve(notificationState());
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notificationPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void notificationPermissionCallback(PluginCall call) {
+        call.resolve(notificationState());
+    }
+
+    private JSObject notificationState() {
+        JSObject result = new JSObject();
+        String state = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+            ? PermissionState.GRANTED.toString()
+            : getPermissionState("notifications").toString();
+        result.put("notifications", state);
+        result.put("enabled", NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+        return result;
+    }
+
+    @PluginMethod
+    public void powerStatus(PluginCall call) {
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        JSObject result = new JSObject();
+        result.put("ignoringBatteryOptimizations", pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
+        result.put("powerSaveMode", pm.isPowerSaveMode());
+        result.put("deviceIdleMode", pm.isDeviceIdleMode());
+        call.resolve(result);
+    }
+
+    // ---- Walk journal --------------------------------------------------------
+    // A write-ahead log of track points (WalkJournal) in the app's private files
+    // dir. About 5 minutes after the screen goes off, the WebView stops
+    // delivering IndexedDB results to the page, so Dexie can't commit; plugin
+    // calls still get through, so the page journals here as well and folds the
+    // journal back into Dexie when it can (T5 finding).
+
+    private File journalFile(String walkId) {
+        return new File(new File(getContext().getFilesDir(), "journal"), walkId + ".jsonl");
+    }
+
+    /** The walkId argument, or null after rejecting the call. */
+    private String walkId(PluginCall call) {
+        String walkId = call.getString("walkId");
+        if (walkId == null || !SAFE_NAME.matcher(walkId).matches()) {
+            call.reject("A plain walkId is required.");
+            return null;
+        }
+        return walkId;
+    }
+
+    @PluginMethod
+    public void journalAppend(PluginCall call) {
+        String walkId = walkId(call);
+        if (walkId == null) return;
+        JSArray points = call.getArray("points");
+        if (points == null) {
+            call.reject("points are required.");
+            return;
+        }
+        File file = journalFile(walkId);
+        File dir = file.getParentFile();
+        if (dir != null && !dir.exists() && !dir.mkdirs()) {
+            call.reject("Could not create " + dir.getAbsolutePath());
+            return;
+        }
+        try {
+            WalkJournal.append(file, points);
+        } catch (IOException | JSONException e) {
+            call.reject("Could not write the journal.", e);
+            return;
+        }
+        JSObject result = new JSObject();
+        result.put("appended", points.length());
+        result.put("bytes", file.length());
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void journalRead(PluginCall call) {
+        String walkId = walkId(call);
+        if (walkId == null) return;
+        JSObject result = new JSObject();
+        try {
+            result.put("points", WalkJournal.read(journalFile(walkId)));
+        } catch (IOException e) {
+            call.reject("Could not read the journal.", e);
+            return;
+        }
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void journalClear(PluginCall call) {
+        String walkId = walkId(call);
+        if (walkId == null) return;
+        File file = journalFile(walkId);
+        JSObject result = new JSObject();
+        result.put("deleted", !file.exists() || file.delete());
+        call.resolve(result);
+    }
+
+    // ---- Export ---------------------------------------------------------------
+
+    /**
+     * Writes UTF-8 text to {@code exports/<name>} and returns the absolute path.
+     * Debug builds use the external files dir so {@code adb pull} can read it;
+     * release builds keep it in the private files dir (location history never
+     * leaves the device unless the user shares it).
+     */
+    @PluginMethod
+    public void writeTextFile(PluginCall call) {
+        String name = call.getString("name");
+        String data = call.getString("data");
+        if (name == null || !SAFE_NAME.matcher(name).matches() || data == null) {
+            call.reject("A plain file name and data are required.");
+            return;
+        }
+        File dir = BuildConfig.DEBUG ? getContext().getExternalFilesDir("exports") : null;
+        if (dir == null) {
+            dir = new File(getContext().getFilesDir(), "exports");
+        }
+        if (!dir.exists() && !dir.mkdirs()) {
+            call.reject("Could not create " + dir.getAbsolutePath());
+            return;
+        }
+        File file = new File(dir, name);
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(data.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            call.reject("Could not write " + file.getAbsolutePath(), e);
+            return;
+        }
+        JSObject result = new JSObject();
+        result.put("path", file.getAbsolutePath());
+        call.resolve(result);
+    }
+}

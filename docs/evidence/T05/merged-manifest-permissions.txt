@@ -1,0 +1,92 @@
+# T5 merged-manifest check (2026-10-27T13:23Z, debug build, app.offlead)
+
+## aapt dump permissions app-debug.apk
+package: app.offlead
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.ACCESS_COARSE_LOCATION'
+uses-permission: name='android.permission.ACCESS_FINE_LOCATION'
+uses-permission: name='android.permission.FOREGROUND_SERVICE'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_LOCATION'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+permission: app.offlead.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+uses-permission: name='app.offlead.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+
+## uses-permission and the location service in the merged manifest
+## (apps/web/android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml)
+13:    <uses-permission android:name="android.permission.INTERNET" />
+16:    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+17:    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+20:    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+21:    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+24:    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+32:    <uses-permission android:name="app.offlead.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+82:        <service
+83:            android:name="com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService"
+86:            android:foregroundServiceType="location" />
+
+## grep -c ACCESS_BACKGROUND_LOCATION in the merged manifest (must be 0)
+0
+
+## Manifest merger decisions (manifest-merger-debug-report.txt)
+service#com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService
+ADDED from apps/web/android/app/src/main/AndroidManifest.xml:53:9-58:78
+MERGED from [:capacitor-community-background-geolocation] @capacitor-community/background-geolocation/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:24:9-28:56
+MERGED from [:capacitor-community-background-geolocation] @capacitor-community/background-geolocation/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:24:9-28:56
+	android:enabled
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:55:13-35
+	android:exported
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:56:13-37
+		REJECTED from [:capacitor-community-background-geolocation] @capacitor-community/background-geolocation/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:27:13-36
+	tools:replace
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:58:13-75
+	android:foregroundServiceType
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:57:13-53
+		REJECTED from [:capacitor-community-background-geolocation] @capacitor-community/background-geolocation/android/build/intermediates/merged_manifest/debug/processDebugManifest/AndroidManifest.xml:28:13-53
+	android:name
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:54:13-102
+uses-permission#android.permission.ACCESS_BACKGROUND_LOCATION
+ADDED from apps/web/android/app/src/main/AndroidManifest.xml:80:5-82:31
+	tools:node
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:82:9-28
+	android:name
+		ADDED from apps/web/android/app/src/main/AndroidManifest.xml:81:9-69
+(The tools:node="remove" guard has nothing to remove: the build logs
+ "uses-permission#android.permission.ACCESS_BACKGROUND_LOCATION was tagged at AndroidManifest.xml
+ to remove other declarations but no other declaration present", i.e. no library merges it in.)
+
+## Backups off (SPEC §13): merged <application> attributes
+40:        android:allowBackup="false"
+42:        android:dataExtractionRules="@xml/data_extraction_rules"
+45:        android:fullBackupContent="@xml/backup_rules"
+## Backup rule files and the FileProvider paths in the APK
+res/xml/backup_rules.xml 1228 bytes
+res/xml/data_extraction_rules.xml 2292 bytes
+res/xml/file_paths.xml 388 bytes
+## res/xml/file_paths.xml (FileProvider: cache dir only)
+<cache-path name="cache" path="." />
+
+## Installed on emulator-5560: package flags (no ALLOW_BACKUP; Android sets it unless allowBackup="false")
+pkgFlags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ]
+## dumpsys backup, first line (the emulator's Backup Manager is off, so bmgr backupnow can't run)
+Backup Manager is disabled / setup complete / not pending init
+
+## Installed on emulator-5560: requested and runtime permissions (dumpsys package app.offlead)
+    requested permissions:
+      android.permission.POST_NOTIFICATIONS
+      android.permission.ACCESS_FINE_LOCATION
+      android.permission.FOREGROUND_SERVICE
+      android.permission.FOREGROUND_SERVICE_LOCATION
+      android.permission.INTERNET
+      android.permission.ACCESS_COARSE_LOCATION
+      app.offlead.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+    install permissions:
+      android.permission.FOREGROUND_SERVICE: granted=true
+      android.permission.FOREGROUND_SERVICE_LOCATION: granted=true
+      android.permission.INTERNET: granted=true
+      app.offlead.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: granted=true
+android.permission.FOREGROUND_SERVICE: granted=true
+android.permission.FOREGROUND_SERVICE_LOCATION: granted=true
+android.permission.INTERNET: granted=true
+android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
+android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
+android.permission.ACCESS_COARSE_LOCATION: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]
