@@ -31,6 +31,7 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [ ] **40-minute screen-off walk** on the A15, battery above 60% at the
       start _(Checkpoint A)_
 - [ ] Turn Samsung Auto Blocker back on after testing
+- [ ] Choose GraphHopper hosting: Oracle Always Free vs a small paid VPS _(before T3b deploy)_
 - [ ] `pnpm exec wrangler login` and R2 enabled _(T22 upload)_
 - [ ] Draw Teemo and build the Rive file _(from Checkpoint B; needed by T25)_
 - [ ] Recruit 12+ closed testers _(by Checkpoint D)_
@@ -49,6 +50,9 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [x] T4 Loop scoring in core, plus the quality spike · W1 · **Opus · xhigh**
 - [x] T5 Android screen-off recording spike · W1 · **Opus · xhigh**
 - [ ] **Checkpoint A: go / no-go**: loop quality passed live; recording passed on the emulator; founder walks pending
+
+- [ ] **GraphHopper tuning** towards the founder's own route (Opus · xhigh)
+- [ ] **T3b GraphHopper service:** packaging, weekly UK graph, private endpoint, ORS fallback (W2)
 
 ## Phase 1: App foundation
 
