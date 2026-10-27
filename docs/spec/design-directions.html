@@ -1,0 +1,344 @@
+<title>Offlead Design Directions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:ital,wght@0,600;0,700;1,700;1,800&family=Figtree:wght@400;500;600;700&family=Gabarito:wght@600;800&family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;700&family=Nunito:wght@700;800;900&family=Rubik:wght@400;500;600&display=swap">
+<style>
+/* Layout: a neutral shell holding three direction "plates"; each plate pairs a notes column with a live preview stage (light phone, dark phone, share card) and a swatch sheet. The shell stays quiet so the directions carry the colour. */
+:root{
+  --page-bg:#F5F6F4;
+  --page-panel:#FFFFFF;
+  --page-ink:#18201B;
+  --page-muted:#56625B;
+  --page-line:#DCE1DD;
+  --page-focus:#14532D;
+  --f-shell:'Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-shell-d:'Gabarito','Manrope',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --page-bg:#0E1210;--page-panel:#151A17;--page-ink:#E6ECE8;--page-muted:#A3AFA8;--page-line:#29312C;--page-focus:#86DCA8;color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --page-bg:#0E1210;--page-panel:#151A17;--page-ink:#E6ECE8;--page-muted:#A3AFA8;--page-line:#29312C;--page-focus:#86DCA8;color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--page-bg);color:var(--page-ink);
+  font:16px/1.55 var(--f-shell);
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:32px 72px;
+}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:48px}
+.intro{display:grid;gap:14px;max-width:78ch}
+.kicker{font:700 12px/1.2 var(--f-shell);letter-spacing:.12em;text-transform:uppercase;color:var(--page-muted)}
+h1{font:800 clamp(34px,5vw,54px)/1.04 var(--f-shell-d);letter-spacing:-.02em;text-wrap:balance;margin:0}
+.lede{color:var(--page-muted);margin:0;max-width:66ch}
+.pick{border-left:4px solid var(--page-focus);padding:4px 0 4px 14px;margin:0;max-width:66ch}
+.plate{background:var(--page-panel);border:1px solid var(--page-line);border-radius:20px;padding:clamp(18px,3vw,32px);display:grid;gap:26px}
+.plate-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 20px}
+.plate-head h2{font:800 clamp(26px,3.4vw,34px)/1.1 var(--f-shell-d);margin:4px 0 0;letter-spacing:-.01em}
+.plate-head p{margin:6px 0 0;color:var(--page-muted);max-width:60ch}
+.replay{font:700 14px/1 var(--f-shell);padding:11px 16px;border-radius:999px;border:1.5px solid var(--page-ink);background:transparent;color:var(--page-ink);cursor:pointer}
+.replay:hover{background:var(--page-ink);color:var(--page-panel)}
+.plate-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:32px;align-items:start}
+@media (max-width:960px){.plate-body{grid-template-columns:minmax(0,1fr)}}
+.notes{min-width:0}
+.notes dl{margin:0;display:grid;gap:16px}
+.notes dt{font:700 12px/1.2 var(--f-shell);letter-spacing:.1em;text-transform:uppercase;color:var(--page-muted)}
+.notes dd{margin:5px 0 0}
+.notes dd p{margin:0 0 6px}
+.notes a{color:inherit;text-underline-offset:2px}
+.notes .sample{font-style:italic}
+.stage{min-width:0;overflow-x:auto;padding-bottom:6px}
+.stage-row{display:flex;gap:18px;width:max-content;align-items:flex-start}
+.frame-label{font:600 12px/1.2 var(--f-shell);color:var(--page-muted);margin:0 0 8px}
+.swatch-sheet{display:grid;gap:14px}
+.swatch-sheet h3{font:700 12px/1.2 var(--f-shell);letter-spacing:.1em;text-transform:uppercase;color:var(--page-muted);margin:0}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}
+.sw{display:flex;gap:8px;align-items:center;min-width:0}
+.sw i{flex:none;width:30px;height:30px;border-radius:8px;border:1px solid var(--page-line)}
+.sw span{font-size:12px;line-height:1.25;min-width:0}
+.sw b{display:block;font-weight:700}
+.sw code{font:500 11px/1.2 ui-monospace,'SF Mono',Menlo,monospace;color:var(--page-muted)}
+.contrast{font-size:13px;color:var(--page-muted);margin:0}
+.compare-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:15px}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--page-line);vertical-align:top}
+th{font:700 12px/1.2 var(--f-shell);letter-spacing:.1em;text-transform:uppercase;color:var(--page-muted)}
+section > h2{font:800 28px/1.15 var(--f-shell-d);margin:0 0 14px}
+.sources{columns:2 320px;column-gap:32px;margin:0;padding-left:18px;font-size:14px}
+.sources li{margin:0 0 6px;break-inside:avoid}
+.sources a{color:inherit}
+:focus-visible{outline:3px solid var(--page-focus);outline-offset:2px}
+
+/* ---------- Previews (colours come from each direction's own tokens) ---------- */
+.phone{
+  width:266px;background:var(--bg);color:var(--tx);border-radius:32px;padding:18px 16px 20px;
+  font-family:var(--fb);box-shadow:0 0 0 1px var(--bd),0 18px 40px -28px rgba(0,0,0,.45);
+  display:grid;gap:14px;align-content:start;
+}
+.ph-top{display:flex;gap:10px;align-items:center}
+.bubble{font-size:13px;line-height:1.38;color:var(--mu);margin:0}
+.ph-h{font-family:var(--fd);font-weight:var(--dw);font-size:var(--hsize,24px);line-height:1.12;margin:0;letter-spacing:var(--dls,0);font-style:var(--hstyle,normal)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font:600 14px/1 var(--fb);padding:9px 12px;border-radius:var(--rchip);background:var(--sf);color:var(--tx);border:1.5px solid transparent;font-variant-numeric:tabular-nums}
+.chip.on{background:var(--chip-on-bg);color:var(--chip-on-fg);border-color:var(--chip-on-bd,transparent);box-shadow:var(--chip-on-sh,none)}
+.rcard{background:var(--sf);border-radius:var(--rc);padding:10px;display:grid;gap:10px;box-shadow:var(--cardsh,none)}
+.rmap{display:block;width:100%;height:auto;border-radius:calc(var(--rc) - 4px)}
+.rtitle{font-family:var(--fd);font-weight:var(--dw);font-size:18px;line-height:1.2;margin:0;font-style:var(--hstyle,normal)}
+.rstats{font-size:13px;color:var(--mu);font-variant-numeric:tabular-nums;margin:2px 0 0}
+.rstats strong{color:var(--tx);font-weight:700}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.badge{font:600 12px/1 var(--fb);padding:6px 8px;border-radius:var(--rbadge,999px);background:var(--bg);color:var(--tx)}
+.badge.green{color:var(--ok)}
+.badge.est{color:var(--ac)}
+.btn{font:700 16px/1 var(--fb);background:var(--pr);color:var(--op);border:0;border-radius:var(--rb);padding:14px;width:100%;box-shadow:var(--btnsh,none);text-transform:var(--btntt,none);letter-spacing:var(--btnls,0);font-style:var(--btnstyle,normal);cursor:pointer}
+.dots{display:flex;gap:5px;justify-content:center}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--bd)}
+.dots i.on{background:var(--tx)}
+
+.share{
+  width:172px;height:306px;border-radius:20px;padding:14px;display:flex;flex-direction:column;justify-content:space-between;
+  background:var(--sh-bg);color:var(--sh-fg);font-family:var(--fb);overflow:hidden;
+  box-shadow:0 18px 40px -28px rgba(0,0,0,.5);
+}
+.share .mark{font:800 13px/1 var(--fd);letter-spacing:.02em;display:flex;justify-content:space-between;align-items:center}
+.share .mark span{font:600 11px/1 var(--fb);color:var(--sh-sub)}
+.share svg.shroute{display:block;width:100%;height:auto}
+.share .big{font-family:var(--fd);font-weight:var(--dw);font-size:46px;line-height:.95;font-style:var(--numstyle,normal);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.share .sub{font-size:12px;line-height:1.35;color:var(--sh-sub);font-variant-numeric:tabular-nums}
+.share .foot{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
+.share .foot p{margin:0;font:700 13px/1.2 var(--fd);font-style:var(--hstyle,normal)}
+
+.route{stroke-dasharray:1 1;stroke-dashoffset:0}
+.route.draw{animation:draw var(--drawdur,1.6s) cubic-bezier(.45,0,.2,1) both}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.teemo{transform-origin:50% 92%;display:block;flex:none}
+.teemo.hop{animation:hop var(--hopdur,1s) var(--hopease,cubic-bezier(.34,1.56,.64,1)) both}
+@keyframes hop{
+  0%{transform:translateY(0) scale(1)}
+  12%{transform:translateY(2px) scale(1.05,.93)}
+  45%{transform:translateY(-12px) scale(.96,1.05)}
+  72%{transform:translateY(0) scale(1.03,.97)}
+  100%{transform:translateY(0) scale(1)}
+}
+@media (prefers-reduced-motion: reduce){
+  .route.draw,.teemo.hop{animation:none}
+}
+</style>
+
+<div class="wrap">
+  <header class="intro">
+    <span class="kicker">Offlead · design research · 27 Oct 2026</span>
+    <h1>Three ways Offlead could look and move</h1>
+    <p class="lede">Each direction below uses the same screen: "How long have you got?", 40 minutes chosen, the first of three loops, shown in light and dark. Next to it is the Instagram Story card that the walk produces. Press "Replay motion" to see the route draw itself and Teemo react. "Offlead" is a working name until we rename it.</p>
+    <p class="pick"><strong>My pick:</strong> Friendly Field as the base, with Quiet Morning's generous spacing. It's the one where Teemo feels most alive without the screens getting busy.</p>
+  </header>
+  <div id="plates" class="wrap" style="gap:40px"></div>
+
+  <section>
+    <h2>Side by side</h2>
+    <div class="compare-wrap">
+      <table>
+        <thead><tr><th>Direction</th><th>Feels like</th><th>Teemo's role</th><th>Density</th><th>Biggest risk</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Friendly Field</strong></td><td>Duolingo's warmth on a calm white canvas</td><td>Greets you, reacts to choices, celebrates the walk</td><td>Spacious, chunky touch targets</td><td>The pressable button lip is a Duolingo signature. Keep it subtle so it reads as ours.</td></tr>
+          <tr><td><strong>Quiet Morning</strong></td><td>Instagram and Spotify calm; type and the map do the work</td><td>Rare cameo: loading, walk summary, empty states</td><td>Most spacious, fewest elements</td><td>Can drift toward generic if Teemo is too quiet</td></tr>
+          <tr><td><strong>Trail Data</strong></td><td>Strava energy without the clutter; big italic numbers</td><td>A sticker on share cards and milestones</td><td>Tighter, stat-led</td><td>Closest to Strava, so least our own. Orange next to green is the classic colour-blind clash.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Sources</h2>
+    <ul class="sources">
+      <li><a href="https://blog.duolingo.com/shape-language-duolingos-art-style/">Duolingo: shape language</a> (few rounded shapes, strong silhouette)</li>
+      <li><a href="https://blog.duolingo.com/world-character-visemes">Duolingo: character animation in Rive</a></li>
+      <li><a href="https://blog.duolingo.com/core-tabs-redesign/">Duolingo: tab redesign</a> (space over boxes, fewer type styles)</li>
+      <li><a href="https://www.bikeradar.com/news/strava-sticker-stats-spring-2025-updates">Strava Sticker Stats</a> (transparent share sticker)</li>
+      <li><a href="https://principles.design/examples/spotify-design-principles">Spotify design principles</a></li>
+      <li><a href="https://www.figma.com/blog/creating-coherence-how-spotifys-design-system-goes-beyond-platforms/">Spotify Encore: coherence across platforms</a></li>
+      <li><a href="https://www.meta.com/design-at-meta/blog/behind-instagrams-brand-evolution-movement-inclusivity-and-a-new-purpose/">Instagram brand refresh</a></li>
+      <li><a href="https://fonts.google.com/specimen/Nunito">Nunito</a>, <a href="https://fonts.google.com/specimen/Figtree">Figtree</a>, <a href="https://fonts.google.com/specimen/Rubik">Rubik</a>, <a href="https://fonts.google.com/specimen/Inter">Inter</a>, <a href="https://fonts.google.com/specimen/Barlow+Semi+Condensed">Barlow Semi Condensed</a>, <a href="https://fonts.google.com/specimen/Geist">Geist</a> (all SIL OFL)</li>
+      <li><a href="https://www.typewolf.com/top-10-rounded-fonts">Typewolf: top rounded fonts</a></li>
+      <li><a href="https://w3c.github.io/wcag21/understanding/non-text-contrast">WCAG 1.4.11 non-text contrast</a> (route line ≥ 3:1 against park green)</li>
+      <li><a href="https://maplibre.org/maplibre-gl-js/docs/examples/line-gradient/">MapLibre line-gradient</a> (route draw technique)</li>
+      <li><a href="https://docs.mapbox.com/mapbox-gl-js/example/animate-ant-path/">Animated "ant path" preview</a></li>
+      <li><a href="https://rive.app/pricing">Rive pricing</a> (free exports show a splash; Cadet removes it)</li>
+      <li><a href="https://motion.dev/docs/react-accessibility">Motion: reduced-motion handling</a></li>
+      <li><a href="https://developer.chrome.com/docs/web-platform/view-transitions">View Transitions API</a></li>
+      <li><a href="https://www.nngroup.com/articles/animation-duration/">NN/g: animation duration</a></li>
+      <li><a href="https://phosphoricons.com/">Phosphor icons</a> (rounded line + fill, has dog, paw, footprints)</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+const MAP = {
+  light:{land:'#F1F3EE',park:'#C9E4CF',wood:'#B3D5BC',road:'#FFFFFF',water:'#CDE2F0'},
+  dark:{land:'#121916',park:'#1A2C25',wood:'#21362B',road:'#2A342E',water:'#1C2B35'}
+};
+const ROLES = [['bg','Background'],['sf','Surface'],['tx','Text'],['mu','Muted text'],['bd','Border'],['pr','Primary'],['op','On primary'],['ac','Accent'],['rt','Route line'],['ok','Success'],['wn','Warning'],['er','Error']];
+const ROUTE = 'M180 100 C150 104 70 96 46 74 C30 58 40 36 80 34 C120 32 150 40 160 54 C170 68 196 70 214 64 C236 58 246 78 230 92 C218 102 200 98 180 100 Z';
+
+const DIRS = [
+{
+  id:'field', kicker:'Direction 1', name:'Friendly Field',
+  idea:'Duolingo-grade character craft on a calm, white canvas: chunky, tactile controls and a Teemo who reacts to what you do.',
+  fd:"'Nunito',ui-rounded,system-ui,sans-serif", fb:"'Figtree',system-ui,sans-serif", dw:900, rc:22, rb:16, rchip:'999px', drawdur:'1.6s', hopdur:'1.1s',
+  light:{bg:'#FFFFFF',sf:'#F4F7F2',tx:'#122117',mu:'#4D5C52',bd:'#DCE5DD',pr:'#14532D',op:'#FFFFFF',ac:'#B0245F',rt:'#C2185B',ok:'#16794A',wn:'#9A5B00',er:'#B42318'},
+  dark:{bg:'#0C1410',sf:'#142019',tx:'#EAF1EC',mu:'#A2B3A8',bd:'#283930',pr:'#86DCA8',op:'#08200F',ac:'#FF7FB0',rt:'#FF5C9A',ok:'#74D39C',wn:'#F2B84B',er:'#FF8F85'},
+  extra:m=>({btnsh: m==='light'?'0 4px 0 #0B3A1E':'0 4px 0 #4FA877','chip-on-bg':'var(--pr)','chip-on-fg':'var(--op)','chip-on-sh': m==='light'?'0 3px 0 #0B3A1E':'0 3px 0 #4FA877'}),
+  share:{'sh-bg':'#14532D','sh-fg':'#FFFFFF','sh-sub':'#CDEBD8','sh-rt':'#FFFFFF','sh-case':'#0B3A1E'}, shareOutline:true,
+  copy:{bubble:'Morning! Three loops ready. The middle one passes a pond, so expect a wet dog.',h:'How long have you got?',title:'Common & Pond loop',btn:'Start walk',share:'Teemo approves.'},
+  contrast:'Text 16.7:1 · Muted 7.1:1 · Primary 9.1:1 · Text on primary 9.1:1 · Route vs park green 3.5:1 (light), 5.2:1 (dark)',
+  notes:`
+    <dt>Borrows</dt><dd><p><strong>Duolingo:</strong> about 15 rounded shapes per character, geometric eyes, the pressable button with a darker lip, and the mascot appearing at moments.</p><p><strong>Strava:</strong> the share sticker. <strong>Instagram:</strong> white canvas, one strong colour.</p></dd>
+    <dt>Type</dt><dd><p>Nunito 800/900 for headings and stat numbers (its digits are equal width, so live counters don't jitter). Figtree 400/500/600 for body.</p><p>Scale 44 / 32 / 24 / 20 / 16 / 14 / 12 px; line height 1.1 for display, 1.5 for body.</p></dd>
+    <dt>Palette</dt><dd><p>Pine green primary, berry route line and accent. Berry differs from park green in both hue and lightness, so it reads for colour-blind users too.</p></dd>
+    <dt>Shape</dt><dd><p>Radius 22 cards, 16 buttons, pill chips. No drop shadows; the only depth is a 4px button lip. 8px spacing grid.</p></dd>
+    <dt>Motion</dt><dd><p>UI: 250 ms ease-out <code>cubic-bezier(0.2,0,0,1)</code>; taps 100 ms. Teemo: springy hops of 0.8 to 1.5 s with anticipation, done in Rive. Route draws in 1.6 s.</p><p>Feel: <a href="https://blog.duolingo.com/world-character-visemes">Duolingo in Rive</a>, <a href="https://github.com/catdad/canvas-confetti">canvas-confetti</a> for the finish.</p></dd>
+    <dt>Voice</dt><dd><p class="sample">"Morning! Three loops ready. The middle one passes a pond, so expect a wet dog."</p></dd>`
+},
+{
+  id:'morning', kicker:'Direction 2', name:'Quiet Morning',
+  idea:'Instagram and Spotify calm: big confident type, lots of air, the map as the hero, and Teemo saved for the moments that matter.',
+  fd:"'Rubik',system-ui,sans-serif", fb:"'Inter',system-ui,sans-serif", dw:600, rc:14, rb:12, rchip:'12px', drawdur:'1.2s', hopdur:'.8s', hopease:'cubic-bezier(.2,0,0,1)',
+  light:{bg:'#FBFCFA',sf:'#F0F4EE',tx:'#1A251E',mu:'#525F57',bd:'#D9E2DA',pr:'#2D5A3D',op:'#FFFFFF',ac:'#5B3FD6',rt:'#5B3FD6',ok:'#2A7A4B',wn:'#8F5A00',er:'#B3261E'},
+  dark:{bg:'#111713',sf:'#19221C',tx:'#E7EEE9',mu:'#A0AEA5',bd:'#2C3830',pr:'#9CCFAA',op:'#13291B',ac:'#A996FF',rt:'#9D88FF',ok:'#7FCB98',wn:'#E9B85A',er:'#FF8C82'},
+  extra:()=>({'chip-on-bg':'transparent','chip-on-fg':'var(--tx)','chip-on-bd':'var(--tx)',dls:'-.015em',hsize:'26px'}),
+  share:{'sh-bg':'#F0F4EE','sh-fg':'#1A251E','sh-sub':'#525F57','sh-rt':'#5B3FD6','sh-case':'#FFFFFF'}, shareOutline:false,
+  copy:{bubble:'Three loops ready.',h:'How long have you got?',title:'Common & Pond loop',btn:'Start walk',share:'A good one.'},
+  contrast:'Text 15.4:1 · Muted 6.5:1 · Primary 7.7:1 · Text on primary 8.0:1 · Route vs park green 4.0:1 (light), 5.3:1 (dark)',
+  notes:`
+    <dt>Borrows</dt><dd><p><strong>Spotify:</strong> "relevant, human, unified", a strict button hierarchy, one token layer for web and Android. <strong>Instagram:</strong> content first, colour used sparingly.</p><p><strong>Duolingo:</strong> white space instead of boxes and borders.</p></dd>
+    <dt>Type</dt><dd><p>Rubik 500/600 for headings, tabular figures on stats. Inter 400/500 for body, using its optical-size axis.</p><p>Scale 48 / 34 / 24 / 19 / 16 / 14 / 12 px; tight −1.5% tracking on display.</p></dd>
+    <dt>Palette</dt><dd><p>Moss green primary, iris route line. Violet is the hue farthest from park green, so it has the best map contrast of the three. It's a single line colour, never a gradient.</p></dd>
+    <dt>Shape</dt><dd><p>Radius 14 cards, 12 buttons. No shadows, no borders on cards. Spacing steps up fast (8 / 16 / 32 / 48) for air.</p></dd>
+    <dt>Motion</dt><dd><p>Fades and 200 ms slides; screen changes use View Transitions where supported. Teemo blinks and wags, no big hops. Route draws in 1.2 s.</p><p>Feel: <a href="https://developer.chrome.com/docs/web-platform/view-transitions">View Transitions</a>, <a href="https://www.nngroup.com/articles/animation-duration/">NN/g timing</a>.</p></dd>
+    <dt>Voice</dt><dd><p class="sample">"Three loops ready."</p><p>The same warm voice, with fewer words on screen.</p></dd>`
+},
+{
+  id:'trail', kicker:'Direction 3', name:'Trail Data',
+  idea:'Strava energy without the clutter: bold italic numbers, stat-led cards and share cards that look like a sports poster.',
+  fd:"'Barlow Semi Condensed','Arial Narrow',system-ui,sans-serif", fb:"'Geist',system-ui,sans-serif", dw:800, rc:10, rb:8, rchip:'8px', drawdur:'1.4s', hopdur:'.9s',
+  light:{bg:'#FFFFFF',sf:'#F2F7F3',tx:'#10241A',mu:'#4A5E53',bd:'#D5E3D9',pr:'#1B5E3B',op:'#FFFFFF',ac:'#C2410C',rt:'#C2410C',ok:'#1E7B45',wn:'#A15C00',er:'#C0262D'},
+  dark:{bg:'#0E1712',sf:'#16231B',tx:'#E9F2EC',mu:'#A5B8AD',bd:'#2B3D32',pr:'#7BD69E',op:'#0B2416',ac:'#FF8A4C',rt:'#FF7A33',ok:'#6FCF97',wn:'#F5B544',er:'#FF8A80'},
+  extra:()=>({'chip-on-bg':'var(--tx)','chip-on-fg':'var(--bg)',btntt:'uppercase',btnls:'.06em',btnstyle:'italic',numstyle:'italic',hstyle:'italic',hsize:'28px',rbadge:'6px'}),
+  share:{'sh-bg':'#10241A','sh-fg':'#FFFFFF','sh-sub':'#A5B8AD','sh-rt':'#FF7A33','sh-case':'#10241A'}, shareOutline:true,
+  copy:{bubble:'40 min · 3 loops · best is 78% green',h:'How long have you got?',title:'Common & Pond loop',btn:'Start walk',share:'Loop done.'},
+  contrast:'Text 16.3:1 · Muted 7.0:1 · Primary 7.8:1 · Text on primary 7.8:1 · Route vs park green 3.1:1 (light, the thinnest margin), 5.8:1 (dark)',
+  notes:`
+    <dt>Borrows</dt><dd><p><strong>Strava:</strong> stat-first activity cards, the transparent share sticker, the orange-on-map energy (moved to tangerine and darkened). <strong>Spotify:</strong> Wrapped-style fixed-size share cards.</p></dd>
+    <dt>Type</dt><dd><p>Barlow Semi Condensed 700/800 italic for hero numbers and headings. Geist 400/500 for body.</p><p>Scale 56 / 36 / 24 / 18 / 16 / 14 / 12 px. Barlow ships as static files, so load only 2 or 3 weights.</p></dd>
+    <dt>Palette</dt><dd><p>Forest primary, tangerine route. Orange next to green is the classic red-green colour-blind clash, so the route relies on being darker plus a white casing. It only just passes 3:1.</p></dd>
+    <dt>Shape</dt><dd><p>Radius 10 cards, 8 buttons. Uppercase italic button labels. Tighter 4px-based spacing for stat grids.</p></dd>
+    <dt>Motion</dt><dd><p>Snappy 180 ms transitions; numbers count up on the summary; the route preview uses a moving dashed "ant path". Teemo is mostly a sticker.</p><p>Feel: <a href="https://docs.mapbox.com/mapbox-gl-js/example/animate-ant-path/">ant path</a>, <a href="https://www.bikeradar.com/news/strava-sticker-stats-spring-2025-updates">Strava stickers</a>.</p></dd>
+    <dt>Voice</dt><dd><p class="sample">"40 min · 3 loops · best is 78% green"</p><p>Warm on the summary, terse on data screens.</p></dd>`
+}];
+
+function vars(o){return Object.entries(o).map(([k,v])=>`--${k}:${v}`).join(';')}
+
+function teemo(size, outline){
+  const st = outline ? 'stroke="#CBD7CF" stroke-width="3" stroke-linejoin="round"' : '';
+  return `<svg class="teemo" viewBox="0 0 120 120" width="${size}" height="${size}" aria-hidden="true">
+    <ellipse cx="60" cy="111" rx="28" ry="4.5" fill="rgba(0,0,0,.14)"/>
+    <g ${st}>
+      <ellipse cx="30" cy="60" rx="13" ry="25" transform="rotate(18 30 60)" fill="#1B1E1C"/>
+      <ellipse cx="90" cy="60" rx="13" ry="25" transform="rotate(-18 90 60)" fill="#1B1E1C"/>
+      <rect x="30" y="22" width="60" height="72" rx="30" fill="#1B1E1C"/>
+    </g>
+    <ellipse cx="60" cy="78" rx="21" ry="15" fill="#3A413C"/>
+    <circle cx="47" cy="54" r="9" fill="#FFFFFF"/><circle cx="73" cy="54" r="9" fill="#FFFFFF"/>
+    <circle cx="48.5" cy="55" r="5.2" fill="#0A0C0B"/><circle cx="74.5" cy="55" r="5.2" fill="#0A0C0B"/>
+    <circle cx="50.5" cy="52.5" r="1.8" fill="#FFFFFF"/><circle cx="76.5" cy="52.5" r="1.8" fill="#FFFFFF"/>
+    <rect x="52" y="67" width="16" height="11" rx="5.5" fill="#0A0C0B"/>
+    <path d="M55 88 h10 v4 a5 5 0 0 1 -10 0 z" fill="#E9798F"/>
+  </svg>`;
+}
+
+function miniMap(caseColor){
+  return `<svg class="rmap" viewBox="0 0 280 130" role="img" aria-label="Map preview of a loop through a common and past a pond">
+    <rect width="280" height="130" fill="var(--land)"/>
+    <path d="M0 18 H280 M204 0 V130 M0 118 Q120 108 280 122" stroke="var(--road)" stroke-width="7" fill="none"/>
+    <path d="M20 40 Q30 18 90 24 Q150 22 165 50 Q175 85 130 92 Q60 98 30 80 Z" fill="var(--park)"/>
+    <ellipse cx="62" cy="56" rx="24" ry="14" fill="var(--wood)"/>
+    <rect x="212" y="40" width="60" height="58" rx="14" fill="var(--park)"/>
+    <ellipse cx="120" cy="64" rx="16" ry="9" fill="var(--water)"/>
+    <path d="${ROUTE}" fill="none" stroke="${caseColor}" stroke-width="9" stroke-linejoin="round"/>
+    <path class="route" pathLength="1" d="${ROUTE}" fill="none" stroke="var(--rt)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="180" cy="100" r="6" fill="var(--pr)" stroke="${caseColor}" stroke-width="2.5"/>
+  </svg>`;
+}
+
+function phone(d, mode){
+  const c = d[mode];
+  const caseColor = mode==='dark' ? c.bg : '#FFFFFF';
+  const style = vars({...c, ...MAP[mode], fd:d.fd, fb:d.fb, dw:d.dw, rc:d.rc+'px', rb:d.rb+'px', rchip:d.rchip, drawdur:d.drawdur, hopdur:d.hopdur, ...(d.hopease?{hopease:d.hopease}:{}), ...d.extra(mode)});
+  return `<div><p class="frame-label">${mode==='light'?'Light':'Dark'}</p>
+  <div class="phone" style="${style}">
+    <div class="ph-top">${teemo(46, mode==='dark')}<p class="bubble">${d.copy.bubble}</p></div>
+    <p class="ph-h">${d.copy.h}</p>
+    <div class="chips"><span class="chip">20 min</span><span class="chip on">40 min</span><span class="chip">60 min</span><span class="chip">Steps</span></div>
+    <div class="rcard">
+      ${miniMap(caseColor)}
+      <div>
+        <p class="rtitle">${d.copy.title}</p>
+        <p class="rstats"><strong>41 min</strong> · 2.9 km · ~4,100 steps</p>
+      </div>
+      <div class="badges"><span class="badge green">78% green</span><span class="badge est">Off-lead likely</span><span class="badge">Water · Bins</span></div>
+      <button class="btn" type="button" tabindex="-1">${d.copy.btn}</button>
+    </div>
+    <div class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+  </div></div>`;
+}
+
+function shareCard(d){
+  const style = vars({...d.share, fd:d.fd, fb:d.fb, dw:d.dw, drawdur:d.drawdur, hopdur:d.hopdur, ...(d.hopease?{hopease:d.hopease}:{}), ...d.extra('light')});
+  return `<div><p class="frame-label">Story card</p>
+  <div class="share" style="${style}">
+    <div class="mark">offlead<span>Tue 27 Oct</span></div>
+    <svg class="shroute" viewBox="20 20 240 100" aria-hidden="true">
+      <path d="${ROUTE}" fill="none" stroke="var(--sh-case)" stroke-width="9" stroke-linejoin="round"/>
+      <path class="route" pathLength="1" d="${ROUTE}" fill="none" stroke="var(--sh-rt)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div><div class="big">41:12</div><div class="sub">2.9 km · 4,120 steps<br>78% green · 1 pond</div></div>
+    <div class="foot"><p>${d.copy.share}</p>${teemo(56, d.shareOutline)}</div>
+  </div></div>`;
+}
+
+function swatches(d){
+  const block = mode => `<div><h3>${mode==='light'?'Light':'Dark'}</h3><div class="swatches">${
+    ROLES.map(([k,label])=>`<div class="sw"><i style="background:${d[mode][k]}"></i><span><b>${label}</b><code>${d[mode][k]}</code></span></div>`).join('')
+  }</div></div>`;
+  return `<div class="swatch-sheet">${block('light')}${block('dark')}<p class="contrast">Contrast checked (WCAG 2.x): ${d.contrast}</p></div>`;
+}
+
+const host = document.getElementById('plates');
+host.innerHTML = DIRS.map(d=>`
+  <article class="plate" id="${d.id}">
+    <div class="plate-head">
+      <div><span class="kicker">${d.kicker}</span><h2>${d.name}</h2><p>${d.idea}</p></div>
+      <button class="replay" type="button" data-plate="${d.id}">Replay motion</button>
+    </div>
+    <div class="plate-body">
+      <div class="notes"><dl>${d.notes}</dl></div>
+      <div class="stage"><div class="stage-row">${phone(d,'light')}${phone(d,'dark')}${shareCard(d)}</div></div>
+    </div>
+    ${swatches(d)}
+  </article>`).join('');
+
+function replay(plate){
+  plate.querySelectorAll('.route, .teemo').forEach(el=>{
+    const cls = el.classList.contains('route') ? 'draw' : 'hop';
+    el.classList.remove(cls);
+    void el.getBoundingClientRect();
+    el.classList.add(cls);
+  });
+}
+document.querySelectorAll('.replay').forEach(b=>b.addEventListener('click',()=>replay(document.getElementById(b.dataset.plate))));
+</script>

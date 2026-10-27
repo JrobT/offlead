@@ -1,0 +1,967 @@
+# Offlead: Product Spec
+
+> **Status:** final draft for founder approval · **Updated:** 2026-10-27
+> **Design system:** [`/DESIGN.md`](../../DESIGN.md) · **Moodboard:**
+> https://claude.ai/artifact/YA8gU9WgaUu44MEygsVZDJ
+> (source: [`design-directions.html`](design-directions.html))
+
+---
+
+## 1. Summary
+
+**Pitch:** Offlead finds dog walks that fit the time you have, starting from
+your front door. Tell it "40 minutes" or "6,000 steps" and it gives you three
+loops through parks, trees and off-lead-friendly green space in seconds. Then
+it guides and records the walk, and turns it into an Instagram Story worth
+posting.
+
+**How might we** give a dog owner in an unfamiliar place a walk of exactly
+the time they have, through the greenest, most dog-friendly ground nearby,
+in seconds?
+
+**Platforms:** website (installable) and Android (Google Play), from one
+codebase. iOS is out of scope (App Store cost).
+
+**Stage:** a public product, built solo by an engineer with 10+ years'
+experience, with AI writing the code. Running costs use free tiers only.
+- **Build time:** release 1 is about 1–2 weeks of AI-assisted build.
+- **Public Android release:** about 3–4 weeks away, because of the Play
+  closed test.
+
+**Origin:** the founder moved to London with Teemo, a 3-year-old black
+Labrador. They couldn't recreate their usual 40-minute green, off-lead loop
+without planning it by hand in a maps app.
+
+### Goals (release 1)
+- From a time or step goal, offer 3 green loops from the user's location in
+  under 10 seconds.
+- Guide and record the walk, including with the phone in a pocket (Android).
+- Turn every walk into a shareable Instagram Story card.
+- Keep a history and stats of walks on the device.
+
+### Non-goals (release 1)
+- Accounts, sync, social features, payments, iOS (see §6 Not doing).
+- Tracking individual dogs: Offlead records walks, not dogs.
+
+---
+
+## 2. Problem and users
+
+### Personas
+- **The new arrival:** has just moved to a city with their dog and doesn't
+  know the area. This is the founder and Teemo.
+- **The professional dog walker:** walks several dogs and needs reliable
+  routes of a set length. (Pro features come later; they use the core app
+  today.)
+- **The holidaymaker:** staying somewhere unfamiliar with their dog.
+
+**Their morning:** they open the app that morning, find a walk, go on it, and
+post it to Instagram.
+
+### How they solve it today
+| Tool | What fails |
+| --- | --- |
+| Google Maps / online mapping tools | Planning is manual; there's no way to ask for "a 40-minute loop through green space". |
+| AllTrails | Community-posted routes only, so few in cities and never from your door. Shows estimated time but can't filter by it; no step goals. |
+| Strava routes | Great Instagram sharing, but built for running; doesn't look for parks or dog-friendly ground. Crowded with legacy features. |
+| Pawmi | Plans 3 dog loops, but from a breed goal, not time or steps. The off-leash filter is paid, the free tier allows 3 routes a month, and it asks for breed, age and weight before first use. |
+| Daily Wander, Amble, Trail Router | Timed or green loops, but nothing for dogs (and Daily Wander and Amble are iPhone-only). |
+
+**Positioning:** time or steps in, dog-first green loops out, from your door,
+free, no forms.
+
+### Why now
+The founder has the problem first-hand and the skills to build it. No app
+combines timed loops from your door, dog-first routing and Strava-quality
+sharing, and none does it in the UK.
+
+---
+
+## 3. Success metrics
+
+| Metric | Target | How measured |
+| --- | --- | --- |
+| Founder habit | Founder walks an Offlead loop ≥ 5 days a week for 4 weeks in the first month | `walk_completed` events from the founder's install |
+| Friends | ≥ 3 friends active weekly within 3 months | Weekly active installs (anonymous, salted install hash) |
+| Loops walked | ≥ 40% of shown loop sets lead to a walk | `walk_started` ÷ `loops_shown` |
+| Share rate | ≥ 1 in 10 completed walks shared | `share_sent` ÷ `walk_completed` |
+| Speed | Loops on screen in < 10 s (p90, 4G) | `loops_shown.latencyMs` |
+| Fit | ≥ 90% of shown loops within ±10% of the target time when walked | Recorded duration vs. target |
+| 1-year goal | _Open question: founder to set (§16)._ | — |
+
+---
+
+## 4. Direction chosen
+
+**A: a loop-first walk journal, with dog pins.**
+- Generate great green loops from your door, then follow, record and share
+  them in the app.
+- Suggest fresh routes by default; favourites repeat with one tap.
+- Dog places (water, dog bins, dog parks, dog-friendly pubs) appear as pins
+  on and around the loop.
+
+### Variations considered
+| # | Variation | Outcome |
+| --- | --- | --- |
+| 1 | 10x simpler: generate a loop, hand off to Google Maps | Rejected as a hand-off: the loop *is* the product and must be followed in the app (a hand-off also breaks tracking). |
+| 2 | Opposite: "spots, not routes", a map of dog places | Folded in as pins on and around loops. |
+| 3 | Pro dog walkers (multi-dog, client reports) | Later: a different business; prove the consumer app first. |
+| 4 | "Strava for dogs": track, stats, share | The core of the chosen direction. |
+| 5 | "New sniffs every day": prefer unwalked, varied routes | In: variety is the default, with favourites. |
+| 6 | Quiet mode for reactive dogs | Later, as a route option. A possible way to stand out. |
+| 7 | "Arrive anywhere": holiday mode, short drive | Later, as a route option. |
+
+### Directions compared
+| | A. Loop-first walk journal | B. Dog map | C. Pro walker tool |
+| --- | --- | --- | --- |
+| Value | Daily habit for every owner | Strong for newcomers, fades once you know the area | Painkiller with willingness to pay, but a small market |
+| Hardest part | Loop quality; background GPS on Android | Patchy off-lead data | Business software |
+| Why switch | Nothing else makes a timed loop from your door; Strava-grade sharing for dogs | Replaces Googling and Facebook groups | Replaces WhatsApp photos and manual logs |
+| Fit for a solo build | Good | Medium | Poor |
+
+**Why A won:**
+- It serves every persona every day.
+- Its core, a timed green loop from your door, is something no current tool
+  does well.
+- Sharing gives built-in growth.
+- B's best part costs little to include, because the same map data contains
+  dog places.
+
+---
+
+## 5. Assumptions to validate
+
+| # | Assumption | Cheap test | Status |
+| --- | --- | --- | --- |
+| 1 | Open map data supports green loops within ±10% of target time in UK cities | Spike: 20 loops from 5 London addresses; founder walks 3 | To test (first build task) |
+| 2 | Off-lead suitability can be estimated from map data (park size, distance from roads, dog parks) | Score 10 parks the founder knows; compare with the founder's judgement | **Highest risk:** only 13 London features are tagged `dog=unleashed` |
+| 3 | Users keep using generated loops after week 1 | Founder's 4-week usage, with variety on | To test |
+| 4 | People share walks to Instagram Stories | Share rate among friend testers ≥ 1 in 10 walks | To test |
+| 5 | A step goal converts to distance accurately enough (0.7 m per step) | Compare with the phone's step counter on 5 walks | To test |
+| 6 | Free tiers cover the first ~1,000 users | Count openrouteservice calls per generation and Worker requests during the spike | Likely; see §16 |
+| 7 | Background recording survives Samsung battery optimisation on the A15 | One 40-minute walk with the screen off | To test early |
+
+---
+
+## 6. Scope
+
+### Jobs to be done
+1. **Get a walk now:** "I have 40 minutes" or "I want 6,000 steps" → loop
+   options from here.
+2. **Walk it:** follow the loop without getting lost, with dog spots along
+   the way.
+3. **Remember it:** the walk is recorded, with time, distance, steps and
+   route.
+4. **Show it off:** an Instagram Story card that looks great.
+5. **See the pattern:** history and stats of my walks.
+
+### Release 1
+**Both platforms:**
+- Time goal (20 / 40 / 60 / custom minutes) or step goal → 3 green loops
+  from your current location or a typed postcode.
+- Loop cards: time, distance, estimated steps, % green, off-lead estimate,
+  dog pins. Shuffle for a new set. Fresh loops are preferred by default.
+- Guided walk: live position, progress, an off-route nudge, and "Find a way
+  home from here".
+- Recording, a walk summary and an anonymous off-lead report.
+- Share composer: graphic and photo styles, plus an Instagram Stories sticker.
+- History, favourites and stats (steps, distance and time by walk, week,
+  month and year; a map of all your walks; favourite spots; new parks
+  discovered), all stored on the device.
+- Teemo mascot moments, light and dark themes, reduced-motion support.
+- Settings: units (km default, miles option), theme, pace calibration,
+  delete all data, map credits, legal pages.
+- A landing page plus privacy policy and terms (Cloudflare Pages, free
+  subdomain).
+
+**Android:** a Google Play app. Recording continues with the screen off
+(a foreground service started by "Start walk").
+
+**Website:** the same flow, installable. Recording works only with the
+screen on; history is kept in that browser.
+
+**Coverage:**
+- Loops and % green work worldwide wherever OpenStreetMap has walkable paths.
+- Dog pins and off-lead estimates: the UK at launch.
+- Elsewhere, cards say "Dog spots aren't mapped here yet."
+
+**Data design:** local walks use stable IDs (UUIDv7) and a versioned schema
+that can be uploaded unchanged in release 2.
+
+### Release 2
+- Accounts (Google or email link). On first sign-in, all local walks upload
+  automatically.
+- History synced across the web and Android.
+- Shareable public walk links.
+- Dog data for more countries (one config line each).
+
+### Later
+- Short-drive start points and holiday mode.
+- Quiet mode for reactive dogs.
+- Pro-walker features (multi-dog, client reports).
+- A self-hosted routing engine (GraphHopper) if openrouteservice limits bite.
+
+### Not doing (with reasons)
+| Feature | Why not |
+| --- | --- |
+| iOS | App Store cost. |
+| Social feed, followers, likes, comments | Instagram is the social layer; our own would need moderation and would start empty. |
+| User-submitted routes or reviews | That's AllTrails' model; it needs moderation and scale. Our value is *generated* routes. |
+| Turn-by-turn voice navigation | A line on the map plus an off-route nudge is enough for a 40-minute loop. |
+| Wearables / Health Connect step sync | Step goals convert to distance; reading real step counts comes later, if ever. |
+| Dog profiles | Offlead records walks, not dogs. |
+| Payments / premium | Nothing to charge for until people use it daily. |
+| Offline maps | A large job, and city parks almost always have signal. Walks still record offline. |
+| Reminders and marketing notifications | Against "never demanding"; the only notification is the walk-in-progress one. |
+| Admin UI | Bad reports are removed in the Cloudflare D1 console. |
+
+### Accounts and roles
+- Release 1: no accounts; a single user per device.
+- Release 2: optional sign-in to save and sync. No teams, no roles, no
+  multi-tenancy.
+
+---
+
+## 7. User journeys
+
+### J1: Find a loop (first visit to "got value")
+1. Open Offlead. Teemo greets you: "Morning! How long have you got?"
+   - Time chips: 20 / 40 / 60 / custom.
+   - A Time / Steps toggle.
+   - The last goal is preselected on later visits.
+2. **First run only:** a location request with a one-line reason. If you
+   refuse, a postcode field appears ("No problem. Type a postcode and we'll
+   start from there.").
+3. Tap a chip. Teemo sniffs ("Teemo's sniffing out loops near you…") and
+   **3 loop cards** appear over the map within 10 s.
+   - The first loop's route draws itself.
+   - Swiping between cards flies the map to each loop.
+4. **Edge cases:**
+   - Fewer than 3 good loops: show what was found, plus "Try 30 or 50
+     minutes for more."
+   - No signal: a banner with Retry.
+   - Routing limit hit: "Busy morning. Try again in a minute."
+   - Outside the dog-data coverage: loops show without pins, with "Dog spots
+     aren't mapped here yet."
+5. Tap **Start walk** (3 taps from opening the app: chip, choose card,
+   start).
+
+### J2: Walk with live guidance
+1. Android starts a foreground service and shows a persistent notification
+   with elapsed time and distance. On the web, the screen is kept awake if
+   the browser allows it.
+2. The map follows the walker, the walked part of the loop fills, and the
+   progress bar advances.
+3. More than ~40 m off the loop: a soft vibration and a "Back this way"
+   arrow.
+4. Off the loop for more than ~1 min: offer "Find a way home from here",
+   which re-routes to the start. Recording continues either way.
+5. **Problems along the way:**
+   - Signal lost: recording continues; map tiles for the loop area were
+     cached before the start.
+   - Weak GPS: "GPS is weak here. We'll keep recording."
+   - Permission revoked: pause the recording and explain how to restore it.
+   - Battery saver on: warn that recording may stop.
+6. Within ~30 m of the start after at least 50% progress, or after tapping
+   **End**: go to the summary.
+
+### J3: Summary, off-lead report and share
+1. Teemo celebrates and confetti fires once (static pose with reduced
+   motion).
+2. **Stats:** time, distance, estimated steps, % green, parks passed, and
+   any new parks discovered. Walks under 5 minutes ask "Save anyway?"
+3. **Optional, one park at a time:** "Was off-lead OK in [park]?"
+   (Yes / No / Not sure), sent as an anonymous report. Then: "Thanks, that
+   helps the next walker."
+4. **Save** marks the loop as a favourite. **Share** opens the composer:
+   - **Graphic or photo:** the user can pick a photo from the gallery or
+     camera.
+   - **Layouts:** swipe between 3.
+   - **Share to Stories:** on Android this uses Instagram's `ADD_TO_STORY`
+     sticker intent. If Instagram isn't installed, the system share sheet
+     opens instead. On the web it uses Web Share with files, or downloads
+     the image.
+   - **Save image:** saves the card to the device.
+
+### J4: History and stats
+1. **Walks** tab: favourites at the top, then history grouped by month.
+2. Tap a walk to see its recorded track on a map, its stats and **Walk this
+   loop again**.
+3. **Stats** tab: steps, distance and time per walk, week, month and year;
+   a map of all your walks; favourite spots (most-visited parks); new parks
+   discovered.
+4. Empty states: Teemo, "Your walks will live here.", and **Find a walk**.
+
+---
+
+## 8. Features
+
+Each feature lists its acceptance criteria. "Reference phone" means the
+founder's **Samsung Galaxy A15** on 4G.
+
+### F1. Goal input
+*As a dog owner, I want to say how long I have, or how many steps I want, so
+the walk fits my morning.*
+- Chips 20 / 40 / 60 min are visible on open; "custom" opens a picker
+  (10–120 min in steps of 5).
+- The Steps toggle switches the chips to 3,000 / 5,000 / 8,000 / custom
+  (1,000–20,000).
+- The last goal is remembered and preselected.
+- **Conversion:** target distance = minutes × calibrated m/min (default 72)
+  or steps × calibrated m/step (default 0.7). Results are accepted if they
+  are within 0.9–1.1 × the target. Unit-tested in `packages/core`.
+- No form or sign-up appears before the first loop.
+
+### F2. Start point
+*As a newcomer, I want loops from where I am, or from an address I type.*
+- First run explains location use in one line before the system prompt.
+- If permission is refused or fails, a UK postcode field appears and is
+  validated. It's geocoded through the openrouteservice geocoder via the
+  Worker.
+- On Android, "Start walk" uses precise location. The goal screen works
+  with approximate location.
+
+### F3. Loop generation and scoring
+*As a walker, I want three good loops, not "go to the nearest park".*
+- The client calls `POST /loops {start, targetMeters}`. The Worker fans out
+  6–8 openrouteservice `round_trip` (foot-walking) requests with different
+  seeds and returns the candidates.
+- **Worker cache:** results are cached for 24 h, keyed by start point
+  rounded to ~100 m plus target distance in 200 m buckets.
+- **Client scoring** (`packages/core`) weighs:
+  - % of length inside green polygons (OpenMapTiles `park`/`landcover`,
+    plus OS Greenspace in GB);
+  - the off-lead estimate or park score;
+  - dog pins within 50 m;
+  - a penalty for overlap with walks from the last 7 days, unless the loop
+    is a favourite;
+  - a penalty for out-and-back sections (shape check).
+- The best 3 within ±10% of the target are shown. If fewer than 3 qualify,
+  show what qualifies and say why.
+- p90 time from tap to cards shown is < 10 s on the reference phone.
+- **Shuffle** requests new seeds and excludes the loops already shown.
+- Each loop gets an auto-name from the parks it passes ("Common & Pond
+  loop").
+
+### F4. Loop options UI
+- Each card shows: title, time, distance, estimated steps, % green badge,
+  off-lead badge ("Off-lead likely" / "Unlikely" / "Unknown", plus an
+  "Estimate" or "Walkers say" label), and pin summary.
+- Swiping cards flies the map to that loop (600 ms) and draws its route
+  (1.6 s; instant with reduced motion).
+- The route line meets ≥ 3:1 contrast against park green in both themes
+  (DESIGN.md §1).
+
+### F5. Guided walk and recording
+*As a walker with a lead in one hand, I want the app to keep recording with
+my phone in my pocket.*
+- **Starting:** "Start walk" starts
+  `@capacitor-community/background-geolocation` as a foreground service
+  (`foregroundServiceType="location"`). The manifest must not contain
+  `ACCESS_BACKGROUND_LOCATION`.
+- **Screen-off accuracy:** a 40-minute screen-off walk on the reference phone
+  records a continuous track, with recorded distance within ±5% of the loop
+  length.
+- **Battery:** a 40-minute walk uses ≤ 8% on the reference phone.
+- **Off route:** >40 m off the loop for 10 s gives a haptic and an arrow.
+  More than 60 s off offers "Find a way home from here" (a new route to the
+  start through the Worker).
+- **Pause and end:** pause stops the distance and time counters. End asks
+  for confirmation if under 50% of the loop is done.
+- **Offline:** the track is written to IndexedDB at least every 10 s, so a
+  crash or kill loses at most 10 s. Map tiles for the loop's bounding box
+  are prefetched on start.
+- **Web:** recording works with the screen on. A wake lock is requested and
+  a notice explains the limit.
+
+### F6. Summary and off-lead report
+- The summary shows time, distance, estimated steps, % green, parks passed
+  and new parks (first visit by this install).
+- The off-lead question appears once per park per walk and is skippable.
+- `POST /reports {parkId, answer, installHash}` is rate-limited to one report
+  per park per install per day.
+- A park's score uses reports only once it has at least 3. Below that, the
+  estimate is shown.
+
+### F7. Share composer
+- Cards are rendered with Canvas 2D at 1080×1920 after fonts load, in
+  3 layouts × 2 styles (graphic / photo).
+- **Android:**
+  - The Instagram `ADD_TO_STORY` intent with a sticker PNG, plus a background
+    photo or colour, and the Meta App ID.
+  - If Instagram is missing, `@capacitor/share` opens the system share sheet.
+- **Web:** `navigator.share({files})` if supported, otherwise download.
+- The card shows the "offlead" wordmark, date, time, distance, steps,
+  % green, the route shape and Teemo. It never shows the start coordinates
+  or a map with streets near home. The route shape is only an abstract line.
+
+### F8. History and favourites
+- Walks are listed newest first and grouped by month; favourites are pinned
+  at the top.
+- Walk detail shows the recorded track, stats and "Walk this loop again"
+  (starts F5 with the saved loop geometry, no new generation).
+- History of 500 walks scrolls at 60 fps on the reference phone (virtualised
+  list).
+
+### F9. Stats dashboard
+- Totals and averages for steps, distance and time, by week, month and year,
+  with a period switcher.
+- A heat-style map of all recorded tracks.
+- **Favourite spots:** the 5 most-visited parks.
+- **New parks discovered:** a count and list.
+- A streak is shown neutrally ("12 days in a row"), with no warnings about
+  losing it.
+- The empty state appears until the first walk.
+
+### F10. Settings and privacy
+- Units (km / mi), theme (system / light / dark), pace calibration (auto
+  from the last 10 walks, or manual), map credits, privacy policy, terms.
+- **Delete all data:** a confirm dialog, then IndexedDB is wiped. Server
+  reports stay anonymous and are not linked to the user.
+
+### F11. Teemo
+- Rive state machine states: idle, blink, wag, sniff, point, celebrate,
+  sleepy, oops.
+- Lazy-loaded after first paint. Static WebP poses are used for reduced
+  motion, load failure, or < 45 fps.
+- **Placeholder first:** a placeholder Teemo ships until the founder's final
+  art is ready, so no task is blocked on art.
+
+### F12. Landing and legal pages
+- A static landing page (indexed) with title, description, an Open Graph
+  image, the Play badge (once live) and "Try it in your browser".
+- Privacy policy covering: location used on the device; anonymous reports;
+  anonymous counters; Sentry crash reports with coordinates scrubbed.
+  Terms page.
+
+### F13. Dog-data pipeline
+- A weekly GitHub Actions job runs per country in `pipeline/countries.json`
+  (`["gb"]` at launch):
+  1. Download the Geofabrik PBF.
+  2. Run an osmium tag filter.
+  3. Build GeoJSON, then tippecanoe, then PMTiles.
+  4. Upload to R2.
+- GB also includes OS Open Greenspace (refreshed April and October).
+- The job fails loudly if the output drops more than 20% in feature count
+  compared with the previous build.
+
+### F14. Worker API
+- `POST /loops`, `POST /route-home`, `GET /geocode`, `POST /reports`,
+  `GET /park-scores?bbox=`, `POST /events`.
+- Every request body is validated with Zod.
+- CORS allows only the web origin and the Capacitor origins
+  (`https://localhost`, `capacitor://localhost`).
+- **Rate limits** (per install hash + IP): `/loops` 30 per hour, `/reports`
+  20 per day, `/events` 200 per day.
+- The Worker never logs coordinates.
+
+### F15. Analytics counters
+- Events: `app_open`, `loops_shown {latencyMs, count}`,
+  `loop_selected {index}`, `walk_started`,
+  `walk_completed {durationBucket, completionPct}`, `share_sent {style}`,
+  `offlead_report`.
+- Each event carries an install hash salted weekly. No coordinates, no
+  device IDs, no third-party SDK.
+
+---
+
+## 9. Screens and information architecture
+
+**Navigation:** 3 bottom tabs, **Walk · Walks · Stats**, with Settings behind
+an icon on Walk.
+
+```
+Walk (home: goal) ─▶ Route options ─▶ Walking ─▶ Summary ─▶ Share composer
+Walks (history + favourites) ─▶ Walk detail ─▶ (Walk this loop again ─▶ Walking)
+Stats
+Settings ─▶ Privacy · Terms · Map credits
+Landing page (web only, static)
+```
+
+| Screen | Shows / does | Empty, loading and error states |
+| --- | --- | --- |
+| Walk (home) | Teemo greeting, time chips, Time/Steps toggle, start point | First run: location explainer. Refused: postcode entry. |
+| Route options | Map + 3 swipeable loop cards, shuffle | Loading: Teemo sniffs, ≤ 10 s. Fewer than 3: show and explain. No signal: Retry banner. Limit hit: "Busy morning…". No dog data: notice on cards. |
+| Walking | Map, walked-part fill, progress, time and distance, pause/end, nudges | Weak GPS banner; permission revoked; battery saver warning; offline (keeps recording). |
+| Summary | Teemo celebration, stats, off-lead question, save, share | Under 5 min: "Save anyway?" |
+| Share composer | Style, layouts, photo picker, Share to Stories, Save image | Instagram missing: system share sheet. Photo permission refused: graphic style only. |
+| Walks | Favourites, history by month | Empty: Teemo + "Find a walk". |
+| Walk detail | Track map, stats, Walk this loop again, delete walk | — |
+| Stats | Period totals and averages, map of all walks, favourite spots, new parks | Empty until the first walk. |
+| Settings | Units, theme, pace, privacy, delete all, credits, legal | — |
+
+---
+
+## 10. Design direction
+
+**Vibe:** *effortless, thoughtful, joyful.* **Never:** *crowded, generic,
+demanding.*
+**Closing feeling:** "that was easy, and that walk was genuinely good."
+
+### References
+| Reference | Borrow | Don't copy |
+| --- | --- | --- |
+| [Strava](https://www.bikeradar.com/news/strava-sticker-stats-spring-2025-updates) | Map-first routes, history, stats, transparent share sticker, swipeable share layouts | Crowded legacy features, guilt-inducing weekly comparisons, paywalled core, orange |
+| [Instagram](https://www.meta.com/design-at-meta/blog/behind-instagrams-brand-evolution-movement-inclusivity-and-a-new-purpose/) | Content first, one strong colour used sparingly, minimal chrome | — |
+| [Spotify](https://principles.design/examples/spotify-design-principles) | "Relevant, human, unified"; strict button hierarchy; one token layer across platforms | Dark-first look |
+| [Duolingo](https://blog.duolingo.com/shape-language-duolingos-art-style/) | Mascot craft: few rounded shapes, geometric eyes, strong silhouette; pressable button lip; mascot at moments; space over boxes | Loudness, multicolour, streak guilt |
+
+**Dislikes:** an unmodified component-library look; the stock Google/Material
+look; forms before first use.
+
+**The look in one paragraph:**
+- **Canvas:** white, with pine green for every action and berry for the
+  route line and anything special.
+- **Type:** Nunito 900 for headings and big, friendly numbers; Figtree for
+  everything else.
+- **Shape:** chunky rounded controls that press down onto a 4px lip.
+- **Space:** generous; no card borders; the map is the hero.
+- **Teemo:** a geometric black Labrador drawn by the founder, appearing at
+  moments: greeting, sniffing out loops, celebrating the walk.
+- **Motion:** quick and calm in the UI; expressive only in Teemo; the route
+  draws itself.
+- **Voice:** warm and brief, e.g. "Three loops ready. The middle one passes a
+  pond, so expect a wet dog."
+
+All tokens, components, states, motion and microcopy: **[`/DESIGN.md`](../../DESIGN.md)**.
+
+---
+
+## 11. Data model
+
+### On the device (Dexie / IndexedDB; schema v1, uploadable in release 2)
+| Entity | Fields | Notes |
+| --- | --- | --- |
+| `walks` | `id` (UUIDv7), `startedAt`, `endedAt`, `durationSec`, `movingSec`, `distanceM`, `stepsEst`, `goal {kind: 'time' \| 'steps', value}`, `track` (points: lat, lng, t, accuracy), `greenShare`, `parksPassed[]`, `newParks[]`, `loopId?`, `photoRef?`, `schemaVersion`, `syncState: 'local' \| 'uploaded'` | Indexed by `startedAt`. |
+| `loops` | `id` (hash of geometry), `geometry` (encoded polyline), `distanceM`, `estDurationSec`, `greenShare`, `offLead {score, confidence, source: 'estimate' \| 'reports'}`, `pins[]`, `parksPassed[]`, `autoName`, `seed`, `start`, `createdAt` | Kept if walked or favourited; others purged after 7 days. |
+| `favourites` | `loopId`, `savedAt` | |
+| `parksSeen` | `parkId`, `firstSeenAt`, `visits` | For "new parks" and "favourite spots". |
+| `settings` | `metresPerMinute`, `metresPerStep`, `units`, `theme`, `lastGoal`, `installId` | `installId` is random and used only (hashed) for rate limits and counters. |
+
+### Server (Cloudflare D1)
+| Table | Columns |
+| --- | --- |
+| `offlead_reports` | `id`, `park_id`, `answer` (`yes` \| `no` \| `unsure`), `created_at`, `install_hash` |
+| `park_scores` | `park_id` (PK), `yes`, `no`, `unsure`, `updated_at` |
+| `events_daily` | `day`, `event`, `dim` (bucket or index), `count`, `installs_hll` (approximate distinct installs) |
+
+### Static data (R2, rebuilt weekly per country)
+- **`pins-{country}.pmtiles`:** water, dog bins, dog parks, dog-friendly
+  pubs, bins (`id`, `type`, `name`, `source`).
+- **`green-{country}.pmtiles`:** green polygons with a stable `park_id` and
+  name (OSM, plus OS Greenspace in GB).
+
+**Relationships:**
+- A walk may follow one loop.
+- A favourite points to one loop.
+- A loop passes many parks.
+- Reports, scores and `parksSeen` are keyed by `park_id`.
+
+---
+
+## 12. Architecture
+
+**Constraints:**
+- A solo engineer, with AI writing the code; comfortable with React +
+  TypeScript.
+- Free tiers only, for ~1,000 users in year one.
+- UK first, with a worldwide base.
+- Existing (new) personal Google Play account.
+- GitHub, Cloudflare and openrouteservice accounts are fine; a free
+  subdomain until a domain is needed.
+
+```mermaid
+flowchart LR
+  subgraph Device["Phone / browser"]
+    UI["React 19 SPA<br/>(Vite, Tailwind, Motion, Rive)"]
+    DB[("Dexie / IndexedDB<br/>walks, loops, favourites")]
+    GPS["Capacitor background-geolocation<br/>(foreground service)"]
+    MAP["MapLibre GL"]
+    SCORE["Loop scoring<br/>(packages/core + Turf)"]
+    UI --- DB
+    UI --- GPS
+    UI --- MAP
+    UI --- SCORE
+  end
+  subgraph CF["Cloudflare (free tier)"]
+    PAGES["Pages<br/>SPA, landing, legal"]
+    W["Worker (Hono + Zod)<br/>/loops /route-home /geocode /reports /park-scores /events"]
+    D1[("D1<br/>reports, park scores, counters")]
+    R2[("R2<br/>dog pins + green PMTiles per country")]
+    W --- D1
+  end
+  ORS["openrouteservice<br/>round_trip, directions, geocode"]
+  OFM["OpenFreeMap<br/>global basemap tiles"]
+  GHA["GitHub Actions (weekly)<br/>Geofabrik + OS Greenspace → PMTiles"]
+  IG["Instagram Stories<br/>(ADD_TO_STORY intent)"]
+  SENTRY["Sentry (free)"]
+  UI -->|HTTPS| W
+  W -->|API key in secrets| ORS
+  MAP -->|vector tiles| OFM
+  MAP -->|range requests| R2
+  UI --> PAGES
+  GHA --> R2
+  UI --> IG
+  UI --> SENTRY
+```
+
+### Loop generation flow
+1. **Client:** the goal becomes a target distance (F1), sent to
+   `POST /loops`.
+2. **Worker:** checks the Cache API. On a miss, it fans out 6–8
+   openrouteservice `round_trip` requests with different seeds (the free plan
+   allows 50 subrequests per request) and returns the candidates.
+3. **Client:** fetches green polygons, pins and park scores for the bounding
+   box, scores the candidates in `packages/core`, and shows the best 3. The
+   Worker's free plan has a 10 ms CPU limit, which is too little for
+   scoring.
+
+### Stack (versions checked on npm, 2026-10-27)
+| Area | Pick | Why it fits | Rejected |
+| --- | --- | --- | --- |
+| App | React 19.3, TypeScript 7.0 (native compiler; fall back to 6.x if a tool lags), Vite 8.3 SPA, React Router 8.5 | One codebase wrapped by Capacitor; no server rendering needed | Next.js: its server rendering is unused under Capacitor |
+| Android | Capacitor 8.5 + `@capacitor-community/background-geolocation` 1.3.1, `@capacitor/share` 8.0, `@capacitor/haptics` 8.0, a small custom plugin for the Instagram intent | Free, MIT, one UI; foreground service avoids the background-location permission | Expo/React Native (a second UI); TWA (no background GPS); Transistorsoft (~$399) |
+| Styling | Tailwind CSS 4.3 with DESIGN.md tokens in `@theme`; own components; React Aria Components 1.22 for accessible behaviour; Embla Carousel 8.6 for loop cards | Fully custom look with solid accessibility | MUI/shadcn defaults (the look the founder dislikes); Vaul (unmaintained since Dec 2024) |
+| Motion | Motion 14.7 (`motion/react`); canvas-confetti 1.9 | Calm UI motion; built-in reduced-motion support | — |
+| Mascot | Founder-drawn vector Teemo animated in **Rive** (`@rive-app/react-canvas-lite` 4.37, ~330 KB gzip, lazy-loaded); static WebP fallback poses. Free plan while building; Cadet ($9) for the month of the final export. | Duolingo's approach; best quality for a reactive character | Code-drawn SVG (quality ceiling too low); Lottie (free plan non-commercial, $19.99/mo; slower on low-end phones) |
+| State and data | Zustand 5 (walk session), TanStack Query 5 (server calls), Dexie 4.4 (IndexedDB, `navigator.storage.persist()`) | One storage path for web and Android | Capacitor SQLite (two storage implementations) |
+| Maps | MapLibre GL JS 6.16 + OpenFreeMap tiles (global, free, commercial OK, no key) with forked light/dark styles. Fallback: Protomaps PMTiles extract on R2. | Worldwide; no basemap hosting | Mapbox (proprietary, paid past 50k loads); MapTiler/Stadia (free tiers non-commercial); London-only self-hosting |
+| Geo | Turf 7.4 (modular imports) in `packages/core` | Pure, testable scoring | Scoring in the Worker (CPU limit) |
+| Routing | openrouteservice hosted API, free plan (2,000 directions/day, 40/min) | The only free hosted option with native round trips | GraphHopper hosted free plan (non-commercial; round trips need a paid mode); Valhalla/OSRM (no loop generation) |
+| Backend | Cloudflare Worker + Hono 4.13 + Zod 4.6; D1 | Free: 100k requests/day, 5M rows read/day, 100k rows written/day, 5 GB | Firebase (Functions need the Blaze billing plan); AWS (more setup, download fees on tiles) |
+| Hosting | Cloudflare Pages on a free `*.pages.dev` subdomain | Free, same platform | — |
+| Data pipeline | GitHub Actions + osmium + tippecanoe + `pmtiles` CLI | Filters others' data; no mapping by us | Live Overpass (usage policy) |
+| Errors | Sentry Developer plan (5k errors/month), `@sentry/capacitor` 4.4 + `@sentry/react` 11.9, coordinates scrubbed in `beforeSend` | Crash visibility on real phones | — |
+| Tooling | Node 24 LTS, pnpm workspaces, ESLint 10 + Prettier 3.9 (`eslint-plugin-react-hooks`, `eslint-plugin-jsx-a11y`), Vitest 5.0 (+ `@cloudflare/vitest-pool-workers`), Playwright 1.64 (+ `@axe-core/playwright`) | Familiar from Verity; strong guardrails on AI-written code | Biome 2.6 (only partial coverage of the React Hooks and a11y rules) |
+
+### Integrations and accounts
+- openrouteservice (API key in Worker secrets)
+- OpenFreeMap (no key)
+- Cloudflare (Pages, Workers, D1, R2)
+- GitHub (repo, Actions)
+- Google Play Console (existing)
+- Meta developer app (Facebook App ID for the Stories sticker)
+- Sentry
+- Geofabrik and OS Open Greenspace (data downloads)
+
+---
+
+## 13. Non-functional requirements
+
+| Area | Requirement |
+| --- | --- |
+| **Accessibility** | WCAG 2.2 AA. axe checks clean in Playwright. Works with TalkBack and keyboard (web). Usable at 200% system text. 48px touch targets. Reduced motion honoured everywhere (DESIGN.md §5). Contrast as per DESIGN.md §1. |
+| **Performance** (reference phone: Samsung Galaxy A15, 4G) | Cold start to an interactive goal screen < 2.5 s. Loops shown < 10 s p90. App shell JS ≤ 150 KB gzip (map, Rive and the share renderer are lazy chunks). Map pans at ≥ 50 fps. A 40-minute recording uses ≤ 8% battery. Recorded distance within ±5% of the loop. |
+| **Reliability** | The track is persisted every ≤ 10 s. The app survives being killed mid-walk and offers to resume or save. If the OpenFreeMap basemap fails, switch to the Protomaps fallback. |
+| **Security** | No accounts in release 1. The openrouteservice key lives only in Worker secrets. Zod validation on every endpoint. CORS allowlist. Rate limits (F14). No secrets in the repo (CI secret scanning). Dependency audit in CI. |
+| **Privacy (UK GDPR)** | Walks and locations stay on the device in release 1. Start coordinates go to the Worker only to generate loops and are never logged. Cache keys are rounded to about 100 m. Reports and counters are anonymous (weekly-salted hash). Sentry scrubs coordinates. Share cards never show a street map around home. Privacy policy page. "Delete all data" in Settings. |
+| **i18n** | UK English at launch, with all strings in one module (ready for i18n). `en-GB` dates. km default, miles option. |
+| **SEO** | Only the landing page is indexed (title, description, OG image, sitemap). App routes are `noindex`. |
+| **Analytics** | Anonymous first-party counters (F15); the success metrics in §3 come from them. |
+| **Play compliance** | Target API 36. Foreground-service (location) declaration with a demo video. Health apps declaration. Precise-location declaration (mandatory from 27 Jan 2027). Data safety form matching the privacy policy. |
+
+---
+
+## 14. Engineering conventions
+
+### Commands (repo root)
+| Command | What it runs |
+| --- | --- |
+| `pnpm install` | Install everything (`pnpm install --frozen-lockfile` in CI) |
+| `pnpm dev` | `vite --host` for `apps/web` (port 5173) |
+| `pnpm dev:worker` | `wrangler dev` for `apps/worker` (local D1) |
+| `pnpm build` | `pnpm -r build` (Vite production build; Worker dry-run bundle) |
+| `pnpm test` | `vitest run` across the workspace |
+| `pnpm test:watch` | `vitest` |
+| `pnpm test:e2e` | `playwright test` (web, mocked GPS and `/loops`) |
+| `pnpm lint` | `eslint . --max-warnings=0` |
+| `pnpm format` / `pnpm format:check` | `prettier --write .` / `prettier --check .` |
+| `pnpm typecheck` | `tsc -b` |
+| `pnpm android:sync` | `pnpm --filter web build && cap sync android` |
+| `pnpm android:run` | `cap run android` (USB device, e.g. the A15) |
+| `pnpm pipeline:build -- --country gb` | Build dog-data PMTiles locally |
+| `pnpm db:migrate` | `wrangler d1 migrations apply offlead --local` (CI applies `--remote`) |
+
+### Project structure
+```
+offlead/
+├── DESIGN.md
+├── docs/spec/            SPEC.md, design-directions.html
+├── apps/
+│   ├── web/              React SPA + Capacitor
+│   │   ├── android/      Capacitor Android project (committed)
+│   │   ├── src/
+│   │   │   ├── app/          routes, layout, providers
+│   │   │   ├── features/     walk/, loops/, walking/, summary/, share/, history/, stats/, settings/
+│   │   │   ├── ui/           design-system components (Button, Chip, Sheet, ...)
+│   │   │   ├── lib/          db/ (Dexie), map/, platform/ (Capacitor bridges), api/
+│   │   │   ├── styles/       tokens.css (from DESIGN.md), global.css
+│   │   │   └── assets/       teemo/ (.riv, .webp), fonts/
+│   │   └── e2e/          Playwright specs
+│   └── worker/           Cloudflare Worker (Hono), migrations/, src/
+├── packages/
+│   └── core/             pure TS domain logic + tests: goal, scoring, offRoute, stats, ids
+└── pipeline/             countries.json, build scripts, GitHub Action workflow
+```
+
+### Code style
+- TypeScript `strict`, no `any`. Named exports only. One component per file,
+  in a PascalCase filename. Hooks are `useX`.
+- Domain logic is pure and lives in `packages/core`, with `*.test.ts` next
+  to it. UI code calls into it, never the other way round.
+- Styling uses token classes only (`bg-surface`, `text-primary`); no raw
+  hex, px colours or one-off shadows.
+- User-facing strings come from `src/strings.ts`, never inline.
+- Errors at boundaries (Worker, Capacitor, IndexedDB) are typed results;
+  they're shown with the copy in DESIGN.md §9.
+
+```ts
+// packages/core/src/goal.ts
+export type Goal = { kind: 'time'; minutes: number } | { kind: 'steps'; steps: number };
+
+export interface Pace {
+  metresPerMinute: number;
+  metresPerStep: number;
+}
+
+// Dog walks average 4.3 km/h including sniff stops (PMC11002884).
+export const DEFAULT_PACE: Pace = { metresPerMinute: 72, metresPerStep: 0.7 };
+
+/** Target loop length for a goal, plus the ±10% window we accept. */
+export function goalToDistance(goal: Goal, pace: Pace = DEFAULT_PACE) {
+  const target =
+    goal.kind === 'time' ? goal.minutes * pace.metresPerMinute : goal.steps * pace.metresPerStep;
+  return { target, min: target * 0.9, max: target * 1.1 };
+}
+```
+
+```ts
+// packages/core/src/goal.test.ts
+import { describe, expect, it } from 'vitest';
+import { goalToDistance } from './goal';
+
+describe('goalToDistance', () => {
+  it('turns 40 minutes into a 2.88 km target', () => {
+    expect(goalToDistance({ kind: 'time', minutes: 40 }).target).toBe(2880);
+  });
+});
+```
+
+### Boundaries
+- **Always:**
+  - Run `pnpm lint && pnpm typecheck && pnpm test` before committing.
+  - Use design tokens.
+  - Check light, dark, reduced motion and 375px width.
+  - Add tests for new `packages/core` logic.
+  - Keep location data on the device.
+  - Write copy in the DESIGN.md voice.
+- **Ask first:**
+  - New dependencies.
+  - Dexie or D1 schema changes (they need migrations).
+  - Android permissions or manifest changes.
+  - Play Console declarations.
+  - CI/CD changes.
+  - Anything that costs money.
+  - Changing a performance budget.
+- **Never:**
+  - Commit secrets.
+  - Put the routing key in the client.
+  - Log coordinates on the server.
+  - Add `ACCESS_BACKGROUND_LOCATION`.
+  - Skip, delete or weaken failing tests.
+  - Add third-party tracking SDKs.
+  - Ship default component-library styling.
+  - Show Teemo guilt-tripping the user.
+
+---
+
+## 15. Testing and release approach
+
+### Testing
+- **Unit (Vitest):** `packages/core`: goal conversion, loop scoring,
+  out-and-back detection, off-route detection, stats aggregation, new-park
+  detection, pace calibration.
+- **Worker (Vitest + `@cloudflare/vitest-pool-workers`):** validation, rate
+  limits, cache keys, report thresholds, CORS, and no coordinates in logs.
+- **End-to-end (Playwright, web):** J1–J4 with mocked geolocation and
+  recorded openrouteservice fixtures; axe on every screen; light and dark;
+  reduced motion.
+- **Android manual checklist** (A15):
+  - a 40-minute screen-off walk;
+  - kill the app mid-walk, then resume;
+  - airplane mode mid-walk;
+  - revoke permission mid-walk;
+  - battery saver on;
+  - the Instagram sticker flow;
+  - the share sheet fallback.
+- **Spike first:** the loop-quality spike (assumption #1) and the screen-off
+  recording test (assumption #7) come before UI polish.
+
+### Definition of done (per feature)
+- The acceptance criteria in §8 are met.
+- Lint, typecheck, unit and end-to-end tests pass, and axe is clean.
+- It's checked in light and dark, with reduced motion and at 375px width.
+- No console errors.
+- Copy follows DESIGN.md.
+
+### Environments and deploys
+| Env | Web + Worker | Android |
+| --- | --- | --- |
+| Local | `pnpm dev` + `pnpm dev:worker` (local D1) | `pnpm android:run` on the A15 |
+| Preview | Cloudflare Pages preview for each PR; Worker `--env preview` | Play internal testing track |
+| Production | Merge to `main` → CI deploys Pages + Worker, applies D1 migrations | Closed test (12 testers, 14 days) → production with a staged rollout (20% → 100%) |
+
+- **CI (GitHub Actions):** lint, typecheck, unit, Worker and end-to-end tests
+  on every PR, plus secret scanning and a dependency audit.
+- **Rollback:**
+  - Pages: instant rollback to the previous deployment.
+  - Worker: `wrangler rollback`.
+  - D1: migrations are forward-only, with paired down-migration scripts.
+  - Android: no rollback is possible. Halt the staged rollout, then ship a
+    fix.
+
+---
+
+## 16. Risks and open questions
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| **Name conflict:** "offlead \| Dog Field Finder" is a live UK dog app (Google Play `com.fieldfinder.offlead_android`, App Store) that owns offlead.app. Founder chose to keep the name. | Search confusion, mixed-up reviews, possible trademark takedown | **Before creating the Play listing**, search the [UK IPO register](https://www.gov.uk/search-for-trademark). If it's registered for software, rename before launch. |
+| **Off-lead data is sparse** (13 `dog=unleashed` features in London) | Off-lead badges feel unreliable | Label them as estimates; anonymous reports; park score only after ≥ 3 reports |
+| **openrouteservice limits:** 40 requests/min ≈ 5–6 generations/min worldwide; 2,000/day; commercial terms unconfirmed | Morning-peak failures; licence risk | Cache; 6 seeds instead of 8 under load; the "Busy morning" state. **Confirm the terms of service before launch.** Plan B: self-hosted GraphHopper (Oracle Always Free). |
+| OpenFreeMap has no SLA | Map outage | Protomaps PMTiles fallback on R2 |
+| **Samsung battery optimisation kills the foreground service** | Lost walks | Test on the A15 in week 1; guide users to exclude the app from sleeping apps; persist every 10 s |
+| Teemo art depends on the founder's time and skill | Delayed polish | Placeholder Teemo first; art isn't on the critical path |
+| "Teemo" is also a League of Legends character (Riot) | Minor trademark risk for the mascot name | Use it only inside the app, never as the product name; review before marketing |
+| Local-only data in release 1 | Walks lost on uninstall or phone change | Release 2 accounts with auto-upload. _Open: add a JSON export in release 1?_ |
+| The Instagram intent's App ID extra key differs between Meta's docs | Sticker share fails | Test both keys; fall back to the share sheet |
+| TypeScript 7 tooling lag | Build friction | Pin TS 6.x if a tool breaks |
+| Phosphor's release cadence is slow (last npm publish May 2025) | Icon gaps | Tabler as the fallback set |
+| Step estimate accuracy (0.7 m per step) | Step goals feel off | Calibrate from recorded walks; label steps as "~" |
+
+### Open questions
+1. **One-year success goal:** what would make year one a success (users,
+   countries, revenue or none)?
+2. Release 1 **walk export** (JSON/GPX) as cheap insurance before accounts
+   exist?
+3. When to buy a domain (needed before the Play listing for a stable privacy
+   policy URL; `*.pages.dev` works meanwhile).
+
+---
+
+## 17. Decision log
+
+| # | Decision | Reason |
+| --- | --- | --- |
+| 1 | Standalone project, not part of Verity | Founder's call. |
+| 2 | Name: Offlead (kept despite the existing app; risk accepted) | Founder's choice; see §16. |
+| 3 | Website + Android via Google Play; no iOS | App Store cost. |
+| 4 | One codebase for web and Android | A solo build can't support two. |
+| 5 | Free tiers only | Founder's budget. |
+| 6 | Direction A: loop-first walk journal with dog pins | Serves every persona daily; unique core; sharing drives growth. |
+| 7 | Routes are followed in the app, never handed off | The loop is the product; a hand-off breaks tracking. |
+| 8 | Variety by default; favourites with one tap | New sniffs plus reliable favourites. |
+| 9 | Pro walkers, quiet mode and short drive come later | Focus on the consumer core. |
+| 10 | Release 1 = find, walk, record, share, history + stats, web + Android | Founder wants the full loop in v1; accepts 1–2 weeks. |
+| 11 | Android records with the screen off | Phone in pocket, lead in hand. |
+| 12 | Web: same flow, screen-on recording, browser-local history | One codebase, one experience. |
+| 13 | No accounts in release 1; release 2 auto-uploads local walks | Fastest morning flow; no lost streaks. |
+| 14 | No dog profiles | "It's the walks." |
+| 15 | Short-drive start moved to Later | Needs parking data and a different start-point search. |
+| 16 | Rounded display + neutral body type (Nunito + Figtree) | Mascot friendliness with Instagram/Spotify calm. |
+| 17 | Light and dark from day one | Founder's choice. |
+| 18 | Calm UI motion, expressive Teemo | Smooth, uncluttered; personality lives in the mascot. |
+| 19 | Voice: warm and brief | Founder's pick. |
+| 20 | Teemo, a black Labrador, in Duolingo's style | Founder's reference. |
+| 21 | Share card: graphic and photo styles | Founder wants both. |
+| 22 | WCAG 2.2 AA, UK English, low-end Android budget | Public product, wide device range. |
+| 23 | No UXKIN; open-web research | UXKIN is paid. |
+| 24 | Design: Friendly Field base + Quiet Morning spacing | Most life in Teemo without crowding. |
+| 25 | Off-lead: labelled estimate + anonymous reports | Map data is sparse; reports cost nothing on Cloudflare. |
+| 26 | Notifications: walk-in-progress only | No reminders or guilt. |
+| 27 | Off route: nudge, then "Find a way home from here" | Help without nagging. |
+| 28 | Small serverless backend on Cloudflare Workers (free) | The routing key can't ship in the client; it also hosts reports. |
+| 29 | Tabs: Walk · Walks · Stats | Founder approved. |
+| 30 | Stats: steps, distance, time by walk/week/month/year, walk map, favourite spots, new parks | Founder's priorities. |
+| 31 | km default, miles option | Founder's choice. |
+| 32 | Cloudflare over GCP/AWS | Free download traffic for map data; Firebase Functions need billing; least setup. |
+| 33 | React + Vite SPA, wrapped by Capacitor 8 | One codebase; reliable background GPS through a free plugin. |
+| 34 | Teemo in Rive, drawn by the founder, placeholder first | Founder rejected code-drawn SVG on quality; Rive is Duolingo's approach. |
+| 35 | Global basemap (OpenFreeMap) + per-country dog data (UK first) | A wider base without being responsible for mapping. |
+| 36 | ESLint + Prettier over Biome | Familiar; official React Hooks and a11y rules. |
+| 37 | Play closed test applies (new personal account) | Founder confirmed. |
+| 38 | Instagram sticker via a free Meta App ID | Founder agreed. |
+| 39 | Reference phone: Samsung Galaxy A15 | The founder's device; a realistic mid/low-end target. |
+| 40 | GitHub for repo, CI and the data pipeline | Founder agreed; free. |
+| 41 | Conventions and boundaries in §14 | Founder approved ("Go"). |
+
+---
+
+## 18. Research appendix
+
+**References and competitors**
+- [Strava Sticker Stats (BikeRadar)](https://www.bikeradar.com/news/strava-sticker-stats-spring-2025-updates): the transparent share sticker we borrow.
+- [Strava share layouts (Advnture)](https://www.advnture.com/news/strava-announces-updates-april-2025): swipeable share layouts.
+- [Strava AI routes (Endurance.biz)](https://endurance.biz/2025/industry-news/strava-adds-ai-powered-routing-and-leaderboard-updates-for-summer-2025/): competitor routing, behind a paywall.
+- [Strava Weekly Snapshot criticism (road.cc)](https://road.cc/content/tech-news/stravas-weekly-snapshot-makes-me-feel-bad-307315): the guilt pattern to avoid.
+- [Duolingo illustration: shape language](https://blog.duolingo.com/shape-language-duolingos-art-style/): Teemo's drawing rules.
+- [Duolingo: building character](https://blog.duolingo.com/building-character/) and [reshaping Duo](https://blog.duolingo.com/reshaping-duo/): silhouette and proportions.
+- [Duolingo: character animation in Rive](https://blog.duolingo.com/world-character-visemes): the state machine approach.
+- [Duolingo: core tabs redesign](https://blog.duolingo.com/core-tabs-redesign/): space over boxes; fewer type styles.
+- [Instagram brand evolution (Meta)](https://www.meta.com/design-at-meta/blog/behind-instagrams-brand-evolution-movement-inclusivity-and-a-new-purpose/): content first, colour used sparingly.
+- [Spotify design principles](https://principles.design/examples/spotify-design-principles) and [Encore (Figma blog)](https://www.figma.com/blog/creating-coherence-how-spotifys-design-system-goes-beyond-platforms/): one token layer, button hierarchy.
+- [Pawmi](https://pawmi.app/): closest competitor.
+- [Daily Wander](https://www.dailywander.app/dog-walks-near-me/): timed loops, iPhone only.
+- [Amble](https://apps.apple.com/app/id6769104293): timed UK footpath loops.
+- [Trail Router](https://apps.apple.com/us/app/-/id1500479574): green-biased running loops.
+- [WoofWalk](https://www.hackingwithswift.com/forums/app-announcements/woofwalk-free-uk-dog-walking-app-gps-walk-tracking-140-000-mapped-poo-bins-walks-that-raise-money-for-charity/30985): UK dog bins data.
+- [AllTrails filters](https://support.alltrails.com/hc/en-us/articles/37227964040852-How-to-use-filters-to-find-trails): dog-friendly and circular filters.
+- [Komoot round trips](https://support.komoot.com/hc/articles/10194270667034): no length target.
+- [offlead.app](https://offlead.app): the existing app with the same name.
+
+**Google Play**
+- [Closed testing for new personal accounts](https://support.google.com/googleplay/android-developer/answer/14151465): 12 testers for 14 days.
+- [Location permissions policy](https://support.google.com/googleplay/android-developer/answer/9799150): rules for background location.
+- [Foreground service declaration](https://support.google.com/googleplay/android-developer/answer/13392821): the demo video requirement.
+- [Precise location declaration](https://support.google.com/googleplay/android-developer/answer/17033915): mandatory from 27 Jan 2027.
+- [Target SDK requirement](https://developer.android.com/google/play/requirements/target-sdk): API 36.
+- [Health apps declaration](https://support.google.com/googleplay/android-developer/answer/14738291).
+
+**Routing, maps and data**
+- [openrouteservice routing options](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/routing-options): `round_trip`, green and quiet weightings.
+- [openrouteservice FAQ / quotas](https://giscience.github.io/openrouteservice/frequently-asked-questions): 2,000/day, 40/min, keep the key server-side.
+- [ORS round-trip accuracy note (HeiGIT)](https://giscienceblog.uni-heidelberg.de/?p=13749): loops can overshoot, hence our ±10% filter.
+- [GraphHopper pricing](https://www.graphhopper.com/pricing/): why the hosted free plan was rejected.
+- [Lewis & Corcoran 2024, fixed-length loop routing](https://link.springer.com/article/10.1007/s42979-024-03223-3): prior work on loop generation.
+- [OpenFreeMap](https://openfreemap.org/): free global basemap; commercial use allowed.
+- [Protomaps basemaps](https://docs.protomaps.com/basemaps/downloads): fallback basemap.
+- [MapLibre GL JS](https://www.npmjs.com/package/maplibre-gl) and its [line-gradient example](https://maplibre.org/maplibre-gl-js/docs/examples/line-gradient/): the route draw technique.
+- [Geofabrik taginfo, Greater London](https://taginfo.geofabrik.de/europe:united-kingdom:england:greater-london/): dog-tag coverage counts.
+- [Overpass API usage policy](https://wiki.openstreetmap.org/wiki/Overpass_API): why we don't use live Overpass.
+- [OS Open Greenspace](https://www.ordnancesurvey.co.uk/business-government/products/open-map-greenspace): OGL v3 green polygons for GB.
+- [GiGL access policy](https://www.gigl.org.uk/access-data-policy/): why we avoid GiGL (non-commercial).
+- [Dog walk pace study (PMC)](https://pmc.ncbi.nlm.nih.gov/articles/PMC11002884/): 4.3 km/h including stops.
+
+**Platform and tooling**
+- [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/): 100k requests/day, 10 ms CPU, 50 subrequests.
+- [Cloudflare D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/): 5M reads/day, 100k writes/day, 5 GB.
+- [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/index.md): free download traffic.
+- [Capacitor 8 update guide](https://capacitorjs.com/docs/updating/8-0): Node 22+, SDK 36.
+- [@capacitor-community/background-geolocation](https://github.com/capacitor-community/background-geolocation): foreground-service tracking.
+- [Android foreground service types](https://developer.android.com/develop/background-work/services/fgs/service-types): `location` type required.
+- [Android location permissions](https://developer.android.com/develop/sensors-and-location/location/permissions): a foreground service counts as foreground access.
+- [Instagram Sharing to Stories](https://developers.facebook.com/docs/instagram-platform/sharing-to-stories): `ADD_TO_STORY` intent; App ID required.
+- [Rive pricing](https://rive.app/pricing): free exports show a splash; Cadet $9 removes it.
+- [Rive canvas vs WebGL runtimes](https://rive.app/docs/runtimes/web/canvas-vs-webgl): runtime choice.
+- [LottieFiles commercial-use guide](https://help.lottiefiles.com/commercial-use-guide): the free plan is non-commercial.
+- [Callstack: Lottie vs Rive](https://callstack.com/blog/lottie-vs-rive-optimizing-mobile-app-animation): performance benchmark.
+- [Motion accessibility](https://motion.dev/docs/react-accessibility): `reducedMotion="user"`.
+- [View Transitions API](https://developer.chrome.com/docs/web-platform/view-transitions): screen transitions.
+- [NN/g animation duration](https://www.nngroup.com/articles/animation-duration/): timing guidance.
+- [WCAG 1.4.11 non-text contrast](https://w3c.github.io/wcag21/understanding/non-text-contrast): 3:1 for the route line.
+- [WCAG 2.2.2 pause, stop, hide](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html): Teemo's idle loop limit.
+- [Phosphor icons](https://phosphoricons.com/): icon set.
+- [Nunito](https://fonts.google.com/specimen/Nunito) and [Figtree](https://fonts.google.com/specimen/Figtree): SIL OFL fonts.
+- [Sentry pricing summary (Last9)](https://last9.io/blog/sentry-pricing/): 5k errors/month free.
+- [UK IPO trademark search](https://www.gov.uk/search-for-trademark): name check before launch.
+- UXKIN wasn't used (paid); the design comparison is based on open-web research only.

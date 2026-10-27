@@ -1,0 +1,962 @@
+# Implementation Plan: Offlead release 1
+
+> **Inputs:** [`docs/spec/SPEC.md`](../docs/spec/SPEC.md) ·
+> [`DESIGN.md`](../DESIGN.md) · **Created:** 2026-10-27 · **Status:**
+> awaiting founder review. Nothing has been built yet; the repo has docs
+> only.
+
+## Overview
+
+Release 1 of Offlead is a React + Vite single-page app, wrapped for Android
+with Capacitor, with a free Cloudflare Worker behind it.
+
+**What a user can do:**
+1. Enter a time or step goal and get 3 green dog-walk loops from their door.
+2. Follow and record the walk. On Android this works with the screen off.
+3. Answer an optional off-lead question and share the walk to Instagram
+   Stories.
+4. See their history and stats, stored on the device.
+
+**How the work is sliced:**
+- Each task in Phases 2–5 delivers one usable piece of a journey (J1–J4 in
+  the spec).
+- The two riskiest assumptions are tested first: loop quality and
+  screen-off recording on the Samsung A15.
+
+## Architecture decisions (from SPEC §12, §17)
+
+- **One codebase:** a React 19 / Vite 8 SPA, packaged for Android with
+  Capacitor 8.
+  - Screen-off recording uses `@capacitor-community/background-geolocation`
+    as a foreground service started by the user.
+  - The app must never request `ACCESS_BACKGROUND_LOCATION`.
+- **Pure domain logic** lives in `packages/core`: goal conversion, loop
+  scoring, off-route detection, stats and pace. It's tested with Vitest and
+  imported by the UI, never the other way round.
+- **Server:** a Cloudflare Worker (Hono + Zod).
+  - It proxies openrouteservice (the key stays in Worker secrets), stores
+    off-lead reports and counters in D1, and keeps the Worker free of
+    scoring work (10 ms CPU limit).
+  - **The client does the scoring.**
+- **Maps:** MapLibre with the OpenFreeMap global basemap, in forked light and
+  dark styles. Dog pins come from per-country PMTiles on R2 (GB at launch),
+  built by a weekly GitHub Action.
+- **Storage:** Dexie (IndexedDB) on both platforms, with a schema ready for
+  upload in release 2.
+- **UI:** design tokens from DESIGN.md as Tailwind 4 `@theme` variables, with
+  our own components and React Aria for accessible behaviour. No
+  component-library look.
+- **Teemo:** a placeholder first; the founder's Rive art drops in later
+  (Task 25). No task waits on the art.
+
+## Evidence and self-review (applies to every task)
+
+Founder requirement: **every task is checked with screenshots or video, and
+every workflow is tested, not just unit-tested.** A task isn't done until
+its evidence is captured, reviewed and logged.
+
+**What to capture:**
+| Surface | Evidence | How |
+| --- | --- | --- |
+| **Web UI** | Screenshots in light and dark, at 375 px and desktop, plus reduced motion | Browser pane screenshots, and Playwright `screenshot` in the e2e specs |
+| **Web workflows** | A video of each journey (J1–J4) as the e2e test runs | Playwright `video: 'on'` and `trace: 'on'`; the webm files are kept |
+| **Android flows** | Screenshots and screen recordings | The emulator (`Medium_Phone_API_37.0`) for the UI flow; `adb shell screencap` and `adb shell screenrecord` |
+| **Android real-world** | A screen recording plus the recorded track exported as GeoJSON and battery stats | The Samsung A15 over USB (`adb shell dumpsys batterystats`) |
+| **Worker / API** | Request and response transcripts | `curl` against `wrangler dev`, saved |
+| **Data / spikes** | Map renders of the generated GeoJSON, plus a CSV summary | A screenshot of the GeoJSON rendered on our own map page |
+
+**Where evidence goes:**
+- Files go in `docs/evidence/T<nn>/`.
+- Large videos stay out of git. They're kept locally and uploaded as CI
+  artifacts; `docs/evidence/T<nn>/README.md` lists them.
+
+**The self-review loop for every task:**
+1. Capture the evidence.
+2. Compare it against the acceptance criteria and DESIGN.md (tokens,
+   spacing, states, copy, contrast).
+3. List the deviations, fix them, and capture again.
+4. Log what was wrong and the lesson in `docs/evidence/lessons.md`, and
+   reread it at the start of each task so mistakes aren't repeated.
+
+**Every checkpoint** reruns the full journey end to end, with video, on the
+web and on the Android emulator, and on the A15 from Checkpoint C onward.
+The checkpoint summary to the founder includes the key screenshots or
+video.
+
+## Dependency graph
+
+```
+T1 Workspace & tooling ── T2 CI
+   │
+   ├── T3 Worker /loops proxy ──┐
+   ├── T4 core scoring + spike ─┴─▶ CHECKPOINT A (go / no-go)
+   └── T5 Android recording spike ─┘
+                │
+   T6 Tokens + UI kit ── T7 App shell + Dexie ── T8 Map component
+                │                                   │
+                └──────────────▶ CHECKPOINT B ◀──────┘
+                                   │
+   T9 Goal + start point ─▶ T10 Loop fetch/score hook ─▶ T11 Loop cards + map ─▶ CHECKPOINT C (J1)
+                                   │
+   T12 Walking (web) ─▶ T13 Off-route + way home ─▶ T14 Android walking ─▶ CHECKPOINT D (J2)
+                                   │
+   T15 Summary ─▶ T16 Off-lead reports
+        └──────▶ T17 Share renderer ─▶ T18 Share delivery ─▶ CHECKPOINT E (J3)
+                                   │
+   T19 Walks tab ─▶ T20 Stats tab ;  T21 Settings ─▶ CHECKPOINT F (J4)
+                                   │
+   T22 Dog-data pipeline ─▶ T23 Pins + estimate in app      (T22 can start after CHECKPOINT B)
+   T24 Counters + Sentry ;  T25 Teemo in Rive ;  T26 A11y + perf pass ─▶ CHECKPOINT G
+                                   │
+   T27 Prod deploys + landing/legal ─▶ T28 Play release ─▶ CHECKPOINT H (launch)
+```
+
+## Founder tasks (outside the code; they gate specific tasks)
+
+| When | Task | Gates |
+| --- | --- | --- |
+| Before T3 | Create the openrouteservice account and API key; create the Cloudflare account; create the GitHub repo | T2, T3 |
+| Before T5 | Enable developer mode and USB debugging on the Samsung A15 | T5, T14 |
+| From Checkpoint B | Draw Teemo (AI concept art → clean vectors → Rive file with the agreed states) | T25 |
+| By Checkpoint D | Recruit **12+ closed testers** (Google accounts) so the 14-day test can start as soon as T28 begins | T28 |
+| Before T18 | Create a Meta developer app and note its Facebook App ID | T18 |
+| Before T27 | **UK IPO trademark search** for "Offlead"; **confirm openrouteservice's commercial-use terms** | T27, T28 |
+| Before T28 | Decide on a domain, or stay on `*.pages.dev`; set up the Play listing assets | T28 |
+
+---
+
+## Phase 0: Setup and spikes (fail fast)
+
+### Task 1: Workspace and tooling
+**Description:** Create the pnpm monorepo:
+- `apps/web`, `apps/worker`, `packages/core` and `pipeline`, each with a
+  placeholder entry point.
+- TypeScript strict (TS 7; pin 6.x if a tool breaks).
+- ESLint 10 (react-hooks, jsx-a11y) and Prettier 3.9.
+- Vitest 5, with `packages/core/src/goal.ts` and its test from SPEC §14.
+- Node 22 pinned via `.nvmrc` (installed locally; Capacitor 8 needs 22+);
+  pnpm via corepack; root scripts matching SPEC §14.
+- Playwright with `video: 'on'` and `trace: 'on'`, an evidence folder
+  convention (`docs/evidence/`), and `docs/evidence/lessons.md`.
+
+**Acceptance criteria:**
+- [ ] `pnpm install`, `pnpm lint`, `pnpm typecheck` and `pnpm test` all
+      succeed from a clean clone.
+- [ ] `goalToDistance({kind:'time',minutes:40}).target === 2880` passes.
+- [ ] `pnpm dev` serves a blank `apps/web` page; `pnpm dev:worker` answers
+      `GET /health`.
+
+**Verification:**
+- [ ] `pnpm install && pnpm lint && pnpm typecheck && pnpm test`
+- [ ] `pnpm dev` and `pnpm dev:worker` both start without errors
+
+**Dependencies:** None
+**Files likely touched:** `package.json`, `pnpm-workspace.yaml`,
+`tsconfig.base.json`, `eslint.config.js`, `packages/core/src/goal.ts` (+ test)
+**Estimated scope:** M (plus one-time config files)
+
+### Task 2: CI on pull requests
+**Description:** Add a GitHub Actions workflow that runs, on every PR:
+`pnpm install --frozen-lockfile`, lint, `format:check`, typecheck, unit tests,
+a secret scan and a dependency audit.
+
+**Acceptance criteria:**
+- [ ] A PR with a lint error fails CI; a clean PR passes.
+- [ ] A committed fake secret (e.g. `ORS_KEY=...`) is flagged by the secret
+      scan.
+
+**Verification:**
+- [ ] Open a test PR and confirm the checks are green.
+- [ ] Push a deliberate lint error and confirm CI goes red.
+
+**Dependencies:** T1
+**Files likely touched:** `.github/workflows/ci.yml`
+**Estimated scope:** S
+
+### Task 3: Worker `POST /loops` proxy
+**Description:** Build the Hono Worker endpoint `POST /loops`.
+- Validate `{start: {lat, lng}, targetMeters}` with Zod.
+- Fan out N (default 6, max 8) openrouteservice `round_trip` foot-walking
+  requests with distinct seeds.
+- Return the candidate geometries and distances.
+- Cache results in the Cache API, keyed by the start rounded to about 100 m
+  plus the target in 200 m buckets.
+- The key comes from `wrangler secret`. Coordinates are never logged.
+- CORS allows only the configured origins.
+
+**Acceptance criteria:**
+- [ ] A valid request returns ≥ 5 candidate loops for a London start.
+- [ ] A repeat request within 24 h is served from cache (no upstream call).
+- [ ] An invalid body returns 400. The ORS key never appears in responses
+      or logs.
+
+**Verification:**
+- [ ] `pnpm --filter worker test` (vitest-pool-workers; ORS mocked from
+      recorded fixtures)
+- [ ] Manual: `curl` against `wrangler dev` with a real key returns loops
+
+**Dependencies:** T1 (founder: ORS key, Cloudflare account)
+**Files likely touched:** `apps/worker/src/index.ts`, `apps/worker/src/loops.ts`,
+`apps/worker/src/ors.ts`, `apps/worker/test/loops.test.ts`, `apps/worker/wrangler.toml`
+**Estimated scope:** M
+
+### Task 4: Loop scoring in core, plus the quality spike
+**Description:** Implement the pure scoring in `packages/core`:
+- green share (the length of the line inside green polygons);
+- an out-and-back penalty;
+- a recent-walk overlap penalty;
+- a ±10% window filter;
+- the best-3 selection.
+
+Polygons come from OpenFreeMap z14 vector tiles (`park` and `landcover`
+layers), decoded by a small loader. Add `pipeline/spikes/loop-quality.ts`,
+which:
+- generates loops from 5 London addresses × 4 targets through the local
+  Worker;
+- scores them;
+- writes GeoJSON plus a CSV summary.
+
+**Acceptance criteria:**
+- [ ] Unit tests cover the green share on fixture polygons, the out-and-back
+      detection and the window filter.
+- [ ] The spike produces 20 scored loop sets. At least 15 contain ≥ 3 loops
+      within ±10%, and the median green share is reported.
+- [ ] The founder walks 3 spike loops and rates each one ("would I choose
+      this?").
+
+**Verification:**
+- [ ] `pnpm --filter core test`
+- [ ] Run `pnpm tsx pipeline/spikes/loop-quality.ts`, then review the
+      GeoJSON on geojson.io
+
+**Dependencies:** T1, T3
+**Files likely touched:** `packages/core/src/scoring.ts`, `packages/core/src/geometry.ts`,
+`packages/core/src/scoring.test.ts`, `packages/core/src/tiles.ts`, `pipeline/spikes/loop-quality.ts`
+**Estimated scope:** M
+
+### Task 5: Android screen-off recording spike
+**Description:** Make a minimal Capacitor 8 Android build of `apps/web` with
+`@capacitor-community/background-geolocation`. The page has Start and Stop
+buttons; it writes points to Dexie and shows the point count and distance.
+- `foregroundServiceType="location"`, target API 36.
+- Check that the merged manifest contains no `ACCESS_BACKGROUND_LOCATION`.
+
+**Acceptance criteria:**
+- [ ] A 40-minute walk on the A15 with the screen off produces a continuous
+      track (no gap > 30 s), with distance within ±5% of the walked route.
+- [ ] Battery use during the walk is ≤ 8%.
+- [ ] The merged manifest has `FOREGROUND_SERVICE_LOCATION` and no
+      `ACCESS_BACKGROUND_LOCATION`.
+
+**Verification:**
+- [ ] `pnpm android:sync && pnpm android:run`; do the real walk; export the
+      track and compare it on a map
+- [ ] Inspect `android/app/build/intermediates/merged_manifests/`
+- [ ] Note any Samsung "sleeping apps" behaviour and the fix
+
+**Dependencies:** T1 (founder: A15 in developer mode)
+**Files likely touched:** `apps/web/capacitor.config.ts`, `apps/web/android/app/src/main/AndroidManifest.xml`,
+`apps/web/src/spike/RecordSpike.tsx`, `apps/web/src/lib/platform/geo.ts`
+**Estimated scope:** M
+
+### ✅ Checkpoint A: go / no-go
+- [ ] All tests pass and CI is green.
+- [ ] **Loop quality is acceptable** (T4 criteria met, and the founder would
+      choose 2 of the 3 walked loops). If not, try a GraphHopper self-host
+      spike before continuing.
+- [ ] **Screen-off recording works on the A15** (T5). If not, evaluate
+      Transistorsoft (paid) or a native foreground-service plugin before
+      continuing.
+- [ ] Founder review: go / adjust / stop.
+
+---
+
+## Phase 1: App foundation
+
+### Task 6: Design tokens, fonts and base UI components
+**Description:**
+- Write the DESIGN.md tokens into `styles/tokens.css` (Tailwind `@theme`,
+  light and dark), self-hosted Nunito and Figtree WOFF2 files, and
+  `MotionConfig reducedMotion="user"`.
+- Build the first components: Button (primary / secondary / quiet), Chip,
+  Segmented toggle, Badge.
+- Add a dev-only `/dev/ui` page that shows every component state in both
+  themes.
+
+**Acceptance criteria:**
+- [ ] Every DESIGN.md §6 state shows on `/dev/ui` (hover, focus,
+      pressed, disabled, loading, selected) in light and dark.
+- [ ] No raw hex colours in components (an ESLint rule or a grep check in
+      CI).
+- [ ] axe reports no violations on `/dev/ui`; the primary button press
+      animation is off with reduced motion.
+
+**Verification:**
+- [ ] `pnpm test:e2e -- dev-ui.spec.ts` (axe, both colour schemes, reduced
+      motion)
+- [ ] Manual check at 375 px and at 200% text
+
+**Dependencies:** T1
+**Files likely touched:** `apps/web/src/styles/tokens.css`, `apps/web/src/ui/Button.tsx`,
+`apps/web/src/ui/Chip.tsx`, `apps/web/src/ui/Segmented.tsx`, `apps/web/src/ui/Badge.tsx`
+**Estimated scope:** M
+
+### Task 7: App shell, navigation and local database
+**Description:**
+- React Router routes and the Walk / Walks / Stats tab bar (DESIGN.md tab
+  states).
+- A Settings icon, the `strings.ts` module and theme switching (system /
+  light / dark).
+- Dexie schema v1 (`walks`, `loops`, `favourites`, `parksSeen`,
+  `settings`), with `navigator.storage.persist()`.
+- A random `installId` generated on first run.
+
+**Acceptance criteria:**
+- [ ] The three tabs and Settings work, with the active tab styled per
+      DESIGN.md; the back button behaves on Android.
+- [ ] The Dexie schema matches SPEC §11 exactly; a unit test writes and
+      reads a walk.
+- [ ] The theme follows the system by default, and an override persists
+      across reloads.
+
+**Verification:**
+- [ ] `pnpm test` (Dexie with fake-indexeddb)
+- [ ] `pnpm test:e2e -- shell.spec.ts`
+
+**Dependencies:** T6
+**Files likely touched:** `apps/web/src/app/routes.tsx`, `apps/web/src/app/TabBar.tsx`,
+`apps/web/src/lib/db/schema.ts`, `apps/web/src/strings.ts`, `apps/web/src/lib/settings.ts`
+**Estimated scope:** M
+
+### Task 8: Map component
+**Description:** Build a lazy-loaded `<WalkMap>` component:
+- MapLibre with forked OpenFreeMap light and dark styles using the DESIGN.md
+  map tokens, with quiet labels and no POI icons.
+- Always-visible attribution.
+- A route layer (5 px line on a 9 px casing) with the draw animation
+  (`line-gradient` + `line-progress`, 1.6 s, instant with reduced motion).
+- A start marker and a fly-to helper.
+- A fallback basemap URL setting (Protomaps on R2) for outages.
+
+**Acceptance criteria:**
+- [ ] The map renders in both themes, and the route contrast matches
+      DESIGN.md (berry over park green).
+- [ ] The route draws itself in about 1.6 s, or appears instantly with
+      reduced motion.
+- [ ] The map loads as a separate chunk, and the app shell stays ≤ 150 KB
+      gzip.
+
+**Verification:**
+- [ ] `pnpm build` and check the bundle report (shell size)
+- [ ] `pnpm test:e2e -- map.spec.ts` (screenshots in light and dark)
+- [ ] Manual: pan on the A15 feels smooth (≥ 50 fps in Chrome DevTools
+      remote)
+
+**Dependencies:** T6
+**Files likely touched:** `apps/web/src/lib/map/WalkMap.tsx`, `apps/web/src/lib/map/style-light.json`,
+`apps/web/src/lib/map/style-dark.json`, `apps/web/src/lib/map/routeLayer.ts`
+**Estimated scope:** M
+
+### ✅ Checkpoint B: foundation
+- [ ] Tests pass, the build is clean, and the shell bundle is within budget.
+- [ ] `/dev/ui` and the map look right in both themes on the A15.
+- [ ] Founder reviews the look against the moodboard. **Teemo art can start
+      now.** T22 (the data pipeline) can start in parallel from here.
+
+---
+
+## Phase 2: Find a loop (J1)
+
+### Task 9: Goal screen and start point
+**Description:** Build the Walk home screen:
+- A Teemo placeholder greeting; time chips (20 / 40 / 60 / custom); a
+  Time / Steps toggle with step chips; the last goal preselected.
+- The location explainer, then the system prompt.
+- Postcode entry as the fallback, through a new Worker `GET /geocode`
+  (openrouteservice geocoder, UK postcode validation).
+
+**Acceptance criteria:**
+- [ ] No form appears before choosing a goal. Choosing a chip with location
+      granted moves on to loading loops (T10).
+- [ ] Refusing location shows the postcode field, with DESIGN.md copy. An
+      invalid postcode shows an inline error.
+- [ ] The last goal persists across launches.
+
+**Verification:**
+- [ ] `pnpm test:e2e -- goal.spec.ts` (granted and denied geolocation)
+- [ ] `pnpm --filter worker test -- geocode`
+
+**Dependencies:** T7, T3
+**Files likely touched:** `apps/web/src/features/walk/GoalScreen.tsx`, `apps/web/src/features/walk/StartPoint.tsx`,
+`apps/worker/src/geocode.ts`, `apps/worker/test/geocode.test.ts`
+**Estimated scope:** M
+
+### Task 10: Loop fetching and scoring
+**Description:** Write a `useLoops(goal, start)` hook that:
+1. calls `/loops`;
+2. loads the green polygons for the area;
+3. scores the candidates with `packages/core`;
+4. applies the variety penalty against the last 7 days of walks;
+5. computes the off-lead estimate from park size and distance from roads;
+6. auto-names each loop from the parks it passes.
+
+It exposes the states loading / ready / partial (< 3) / offline / busy (429)
+/ error. Shuffle re-requests with new seeds and excludes loops already
+shown. The chosen loops are saved to Dexie.
+
+**Acceptance criteria:**
+- [ ] It returns up to 3 loops within ±10%; the partial state includes the
+      reason and the "Try 30 or 50 minutes" suggestion.
+- [ ] Every state maps to the right DESIGN.md copy; a Worker 429 becomes
+      "Busy morning".
+- [ ] A loop walked in the last 7 days is ranked below an equal fresh loop
+      (unit test).
+
+**Verification:**
+- [ ] `pnpm test` (core variety and estimate tests; hook tests with MSW)
+- [ ] Manual: real loops from home in < 10 s on the A15
+
+**Dependencies:** T4, T9
+**Files likely touched:** `apps/web/src/features/loops/useLoops.ts`, `packages/core/src/offLead.ts`,
+`packages/core/src/naming.ts`, `packages/core/src/variety.ts` (+ tests)
+**Estimated scope:** M
+
+### Task 11: Loop cards and map sync
+**Description:** Build the route options screen:
+- A bottom sheet with 3 swipeable loop cards (Embla), styled per DESIGN.md:
+  stats, % green badge, off-lead badge with the "Estimate" label, and a pins
+  summary (empty until T23).
+- Swiping flies the map to that loop and draws it.
+- Shuffle; "Start walk".
+- Loading: Teemo sniffing. Empty, error and partial states.
+
+**Acceptance criteria:**
+- [ ] It takes 3 taps from opening the app to "Start walk" (chip, choose a
+      card, start).
+- [ ] Swiping a card flies the map in 600 ms and draws the route; with
+      reduced motion the map jumps and the route appears instantly.
+- [ ] Every state from T10 is reachable and passes axe.
+
+**Verification:**
+- [ ] `pnpm test:e2e -- j1-find-loop.spec.ts` (fixture loops, both themes,
+      reduced motion, axe)
+- [ ] Manual on the A15: p90 time to cards < 10 s over 10 tries
+
+**Dependencies:** T8, T10
+**Files likely touched:** `apps/web/src/features/loops/LoopOptions.tsx`, `apps/web/src/features/loops/LoopCard.tsx`,
+`apps/web/src/ui/Sheet.tsx`, `apps/web/e2e/j1-find-loop.spec.ts`
+**Estimated scope:** M
+
+### ✅ Checkpoint C: J1 works end to end
+- [ ] A real goal on the A15 gives real loops, swiping works, and "Start
+      walk" is reachable in 3 taps.
+- [ ] The J1 e2e test, unit tests, lint and typecheck pass.
+- [ ] Founder review: are the loops "considered", not "nearest park"?
+
+---
+
+## Phase 3: Walk it (J2)
+
+### Task 12: Walking screen (web recording)
+**Description:** Build the walking screen:
+- The map follows the user; the walked part of the loop fills; a progress
+  bar; elapsed time and distance (Nunito tabular numbers); pause and end.
+- Uses `navigator.geolocation.watchPosition` on the web, behind a platform
+  `geo` interface.
+- The track is persisted to Dexie at least every 10 s.
+- Screen wake lock with a notice about the screen-on limit.
+- Auto-end within about 30 m of the start after 50% progress; end confirms
+  if under 50% is done.
+
+**Acceptance criteria:**
+- [ ] A simulated 40-minute walk (fixture GPS stream) records the expected
+      distance within ±2%.
+- [ ] Reloading mid-walk offers to resume, and loses ≤ 10 s of track.
+- [ ] The weak GPS banner shows when accuracy > 50 m for 15 s.
+
+**Verification:**
+- [ ] `pnpm test` (core progress and distance tests)
+- [ ] `pnpm test:e2e -- j2-walking.spec.ts` (mocked geolocation stream)
+
+**Dependencies:** T11
+**Files likely touched:** `apps/web/src/features/walking/WalkingScreen.tsx`, `apps/web/src/features/walking/useRecorder.ts`,
+`apps/web/src/lib/platform/geo.ts`, `packages/core/src/progress.ts` (+ test)
+**Estimated scope:** M
+
+### Task 13: Off-route nudge and "Find a way home"
+**Description:**
+- Core `offRoute(track, loop)` detection: more than 40 m off for 10 s
+  triggers a haptic (`@capacitor/haptics`, `navigator.vibrate` on the web)
+  and a "Back this way" arrow.
+- More than 60 s off offers "Find a way home from here". It calls a new
+  Worker `POST /route-home` (openrouteservice directions back to the start)
+  and swaps the target line, while recording continues.
+
+**Acceptance criteria:**
+- [ ] Unit tests cover the on-route, brief-wobble (no nudge) and sustained
+      off-route cases.
+- [ ] The way-home route replaces the remaining loop on the map; the walk
+      summary still counts the whole recorded track.
+- [ ] `/route-home` is validated, rate-limited and never logs coordinates.
+
+**Verification:**
+- [ ] `pnpm --filter core test -- offRoute`
+- [ ] `pnpm --filter worker test -- route-home`
+- [ ] `pnpm test:e2e -- j2-off-route.spec.ts`
+
+**Dependencies:** T12
+**Files likely touched:** `packages/core/src/offRoute.ts` (+ test), `apps/worker/src/routeHome.ts`,
+`apps/web/src/features/walking/OffRouteNudge.tsx`
+**Estimated scope:** M
+
+### Task 14: Android walking integration
+**Description:** Make the full walking flow production-ready on Android:
+- The Android `geo` implementation uses the background-geolocation plugin
+  from T5, with a persistent notification showing time and distance.
+- Map tiles for the loop's bounding box are prefetched at start.
+- After the app is killed, it recovers on relaunch ("Resume or save your
+  walk?").
+- Battery-saver detection and warning.
+- Guidance for excluding the app from Samsung sleeping apps.
+
+**Acceptance criteria:**
+- [ ] A real 40-minute screen-off walk through the UI on the A15 meets the
+      T5 thresholds (±5% distance, ≤ 8% battery).
+- [ ] Airplane mode mid-walk keeps recording, and the map shows cached tiles.
+- [ ] Force-stopping mid-walk and relaunching offers to resume, with ≤ 10 s
+      of track lost.
+
+**Verification:**
+- [ ] The Android manual checklist (SPEC §15) on the A15
+- [ ] `pnpm test` still green; the merged manifest has no
+      `ACCESS_BACKGROUND_LOCATION`
+
+**Dependencies:** T5, T12, T13
+**Files likely touched:** `apps/web/src/lib/platform/geo.android.ts`, `apps/web/src/lib/map/prefetch.ts`,
+`apps/web/src/features/walking/RecoveryPrompt.tsx`, `apps/web/android/app/src/main/AndroidManifest.xml`
+**Estimated scope:** M
+
+### ✅ Checkpoint D: J2 on a real walk
+- [ ] Founder and Teemo walk a generated loop with the phone in a pocket;
+      the track is complete.
+- [ ] All tests pass.
+- [ ] **Founder: the 12+ closed testers are recruited** (the 14-day clock
+      starts at T28).
+
+---
+
+## Phase 4: Summary and share (J3)
+
+### Task 15: Walk summary and favourites
+**Description:** Build the summary screen:
+- Stats count up over 600 ms: time, distance, estimated steps, % green,
+  parks passed, new parks.
+- `parksSeen` updates; the Teemo placeholder celebrates; canvas-confetti
+  fires once.
+- "Save" adds a favourite; walks under 5 minutes get "Save anyway?".
+- Reduced motion: static values, no confetti.
+
+**Acceptance criteria:**
+- [ ] The summary values match the recorded walk (unit-tested stats).
+- [ ] A park that has never been visited appears as "new" exactly once
+      across walks.
+- [ ] Saving adds the loop to favourites; the under-5-minute prompt works.
+
+**Verification:**
+- [ ] `pnpm test` (core summary and new-park tests)
+- [ ] `pnpm test:e2e -- j3-summary.spec.ts` (both themes, reduced motion,
+      axe)
+
+**Dependencies:** T12
+**Files likely touched:** `apps/web/src/features/summary/SummaryScreen.tsx`, `packages/core/src/summary.ts` (+ test),
+`apps/web/src/lib/db/parksSeen.ts`
+**Estimated scope:** M
+
+### Task 16: Off-lead reports end to end
+**Description:**
+- D1 migration for `offlead_reports` and `park_scores`.
+- Worker endpoints `POST /reports` (one per park per install per day; 20 a
+  day per install hash + IP) and `GET /park-scores?bbox=`.
+- On the summary: "Was off-lead OK in [park]?" (Yes / No / Not sure), with
+  the thanks toast.
+- The client uses the reports score only when a park has ≥ 3 reports; below
+  that it keeps the estimate.
+
+**Acceptance criteria:**
+- [ ] A second report for the same park on the same day is rejected (409),
+      and the client handles it silently.
+- [ ] A park with 2 reports still shows "Estimate"; with 3 or more it shows
+      "Walkers say".
+- [ ] Stored rows contain no coordinates or raw install IDs.
+
+**Verification:**
+- [ ] `pnpm db:migrate` locally, then `pnpm --filter worker test -- reports`
+- [ ] `pnpm test:e2e -- j3-report.spec.ts`
+
+**Dependencies:** T15, T3
+**Files likely touched:** `apps/worker/migrations/0001_reports.sql`, `apps/worker/src/reports.ts`,
+`apps/worker/test/reports.test.ts`, `apps/web/src/features/summary/OffLeadQuestion.tsx`
+**Estimated scope:** M
+
+### Task 17: Share card renderer
+**Description:** A Canvas 2D renderer at 1080×1920 for 3 layouts
+(route-hero, stats-hero, Teemo-hero) × 2 styles:
+- **Graphic:** pine background.
+- **Photo:** the user's photo with a bottom gradient.
+- A **sticker** variant: a transparent PNG.
+
+It waits for fonts to load. The route is drawn as an abstract line only (no
+street map), per DESIGN.md §8. The share composer screen lets the user swipe
+between layouts and pick a photo.
+
+**Acceptance criteria:**
+- [ ] The renderer output matches golden images for all 6 combinations
+      (with tolerance).
+- [ ] The card never contains map tiles or coordinates.
+- [ ] If photo access is refused, only the graphic style is offered.
+
+**Verification:**
+- [ ] `pnpm test -- share-render` (golden PNG comparison)
+- [ ] Manual: open each output at full size and check legibility
+
+**Dependencies:** T15
+**Files likely touched:** `apps/web/src/features/share/renderCard.ts`, `apps/web/src/features/share/ShareComposer.tsx`,
+`apps/web/src/features/share/renderCard.test.ts`
+**Estimated scope:** M
+
+### Task 18: Share delivery
+**Description:**
+- **Android:** a small Capacitor plugin (`InstagramStories`) that fires
+  `com.instagram.share.ADD_TO_STORY` with the sticker PNG, the background
+  (photo or colour) and the Meta App ID. Try both documented App ID extra
+  keys. If Instagram is missing, fall back to `@capacitor/share`.
+- **Web:** `navigator.share({files})`, otherwise download.
+- "Save image" on both platforms.
+
+**Acceptance criteria:**
+- [ ] On the A15, "Share to Stories" opens Instagram's story editor with a
+      movable sticker over the chosen background.
+- [ ] With Instagram uninstalled, the system share sheet opens with the PNG.
+- [ ] On desktop Chrome, the image downloads; on Android Chrome, the Web
+      Share sheet opens.
+
+**Verification:**
+- [ ] Android manual checklist items (Instagram installed and not installed)
+- [ ] `pnpm test:e2e -- j3-share.spec.ts` (web download path)
+
+**Dependencies:** T17 (founder: Meta App ID)
+**Files likely touched:** `apps/web/android/app/src/main/java/.../InstagramStoriesPlugin.kt`,
+`apps/web/src/lib/platform/share.ts`, `apps/web/src/features/share/ShareActions.tsx`
+**Estimated scope:** M
+
+### ✅ Checkpoint E: J3 works end to end
+- [ ] A real walk goes to the summary, then a report, then an Instagram
+      Story with the sticker on the A15.
+- [ ] All tests pass; the golden images have been reviewed by the founder.
+
+---
+
+## Phase 5: History, stats and settings (J4)
+
+### Task 19: Walks tab and walk detail
+**Description:**
+- **Walks tab:** favourites pinned at the top, then history grouped by month
+  in a virtualised list.
+- **Empty state:** Teemo placeholder + "Your walks will live here." + "Find
+  a walk".
+- **Walk detail:** the recorded track on the map, stats, delete walk, and
+  "Walk this loop again", which starts T12 with the saved geometry and no
+  new generation.
+
+**Acceptance criteria:**
+- [ ] 500 seeded walks scroll at 60 fps on the A15.
+- [ ] "Walk this loop again" starts a walk without calling `/loops`.
+- [ ] Deleting a walk removes it from Dexie and from the stats.
+
+**Verification:**
+- [ ] `pnpm test:e2e -- j4-history.spec.ts` (with a seed script, axe)
+- [ ] Manual scroll check on the A15
+
+**Dependencies:** T15
+**Files likely touched:** `apps/web/src/features/history/WalksScreen.tsx`, `apps/web/src/features/history/WalkDetail.tsx`,
+`apps/web/src/lib/db/seed.ts`
+**Estimated scope:** M
+
+### Task 20: Stats tab
+**Description:** Core aggregations by week, month and year (steps, distance,
+time; totals and averages), with a neutral streak. The Stats screen has:
+- a period switcher and stat tiles;
+- an all-walks map (recorded tracks in `primary`);
+- favourite spots (the top 5 parks);
+- the new parks list;
+- an empty state until the first walk.
+
+**Acceptance criteria:**
+- [ ] Unit tests cover the aggregations across month and year boundaries and
+      British Summer Time changes.
+- [ ] The streak copy is neutral ("12 days in a row"), with no warning about
+      losing it.
+- [ ] The tiles use tabular figures and pass axe at 200% text.
+
+**Verification:**
+- [ ] `pnpm --filter core test -- stats`
+- [ ] `pnpm test:e2e -- j4-stats.spec.ts`
+
+**Dependencies:** T19
+**Files likely touched:** `packages/core/src/stats.ts` (+ test), `apps/web/src/features/stats/StatsScreen.tsx`,
+`apps/web/src/features/stats/AllWalksMap.tsx`
+**Estimated scope:** M
+
+### Task 21: Settings and data controls
+**Description:**
+- Settings for units (km / mi, applied everywhere through one formatter),
+  theme, and pace calibration (core: median pace of the last 10 walks, or
+  manual).
+- "Delete all data", with confirmation per DESIGN.md copy.
+- Map credits, and links to the privacy and terms pages (the pages
+  themselves come in T27).
+
+**Acceptance criteria:**
+- [ ] Switching to miles updates every distance in the app, including the
+      share cards.
+- [ ] Calibration changes the target distance for the same time goal
+      (unit-tested).
+- [ ] "Delete all data" empties IndexedDB; the app returns to first-run
+      state.
+
+**Verification:**
+- [ ] `pnpm test` (core pace and units tests)
+- [ ] `pnpm test:e2e -- settings.spec.ts`
+
+**Dependencies:** T7, T15
+**Files likely touched:** `apps/web/src/features/settings/SettingsScreen.tsx`, `packages/core/src/pace.ts` (+ test),
+`apps/web/src/lib/format.ts`
+**Estimated scope:** M
+
+### ✅ Checkpoint F: all four journeys work
+- [ ] J1–J4 e2e tests pass in both themes and with reduced motion.
+- [ ] The founder has used the app on real walks for at least 3 days and
+      noted issues.
+
+---
+
+## Phase 6: Data, telemetry and polish
+
+### Task 22: Dog-data pipeline (GB)
+**Description:** A weekly GitHub Action (and `pnpm pipeline:build -- --country
+gb`) that:
+1. downloads the Geofabrik PBF for each country in `countries.json`;
+2. runs an osmium tag filter (water, dog bins, dog parks, `dog=*`,
+   dog-friendly pubs, bins);
+3. merges OS Open Greenspace for GB, with stable `park_id`s;
+4. runs tippecanoe and builds `pins-gb.pmtiles` and `green-gb.pmtiles`;
+5. uploads them to R2.
+
+It fails if the feature count drops by more than 20% compared with the
+previous build.
+
+**Acceptance criteria:**
+- [ ] The run produces both PMTiles files on R2, readable by range request.
+- [ ] Feature counts for Greater London are in line with taginfo (e.g. about
+      900 dog bins, about 560 water points).
+- [ ] A simulated 30% drop fails the job.
+
+**Verification:**
+- [ ] `pnpm pipeline:build -- --country gb` locally, then `pmtiles show`
+- [ ] Trigger the workflow manually and check the R2 objects
+
+**Dependencies:** T1 (can start after Checkpoint B)
+**Files likely touched:** `pipeline/countries.json`, `pipeline/build.ts`, `pipeline/filters.osmium.txt`,
+`.github/workflows/dog-data.yml`
+**Estimated scope:** M
+
+### Task 23: Dog pins and off-lead estimate in the app
+**Description:**
+- Load the R2 PMTiles in the map: pins styled per DESIGN.md §7.
+- Include pins within 50 m in scoring and on the cards.
+- Add "dog park inside" to the off-lead estimate.
+- Use GB green polygons, plus OS Greenspace, for the green share where
+  available.
+- Outside covered countries, show "Dog spots aren't mapped here yet. Loops
+  still work."
+
+**Acceptance criteria:**
+- [ ] London loop cards show pin summaries, and pins render in both themes.
+- [ ] For a start point in Paris, loops still render and the notice shows.
+- [ ] Unit test: a dog park inside a park raises the off-lead estimate.
+
+**Verification:**
+- [ ] `pnpm test` (core estimate tests)
+- [ ] `pnpm test:e2e -- pins.spec.ts`
+
+**Dependencies:** T22, T11
+**Files likely touched:** `apps/web/src/lib/map/pinsLayer.ts`, `packages/core/src/offLead.ts`,
+`apps/web/src/features/loops/LoopCard.tsx`, `apps/web/src/features/loops/useLoops.ts`
+**Estimated scope:** M
+
+### Task 24: Anonymous counters and Sentry
+**Description:**
+- The Worker gets `POST /events` and a D1 `events_daily` table with
+  approximate distinct installs.
+- The client emitter covers the SPEC F15 events, with a weekly-salted
+  install hash and batching.
+- Sentry (`@sentry/react` + `@sentry/capacitor`) scrubs coordinates in
+  `beforeSend`.
+- A short `docs/metrics.md` gives the SQL for each success metric in
+  SPEC §3.
+
+**Acceptance criteria:**
+- [ ] Every F15 event is recorded; stored rows contain no coordinates or raw
+      IDs (test).
+- [ ] A thrown test error reaches Sentry with lat/lng fields redacted.
+- [ ] The metrics queries return values on seeded data.
+
+**Verification:**
+- [ ] `pnpm --filter worker test -- events`
+- [ ] A manual Sentry test event from the A15
+
+**Dependencies:** T16
+**Files likely touched:** `apps/worker/src/events.ts`, `apps/worker/migrations/0002_events.sql`,
+`apps/web/src/lib/analytics.ts`, `apps/web/src/lib/sentry.ts`, `docs/metrics.md`
+**Estimated scope:** M
+
+### Task 25: Teemo in Rive
+**Description:** A `<Teemo state="..."/>` component wrapping
+`@rive-app/react-canvas-lite`, lazy-loaded.
+- **States:** idle, blink, wag, sniff, point, celebrate, sleepy, oops.
+- Idle stops after 5 s.
+- Static WebP poses for reduced motion, load failure or < 45 fps.
+- Use the founder's `.riv` when ready; until then, a placeholder `.riv`
+  and WebP poses.
+- Placement per DESIGN.md §7: never on the walking screen.
+
+**Acceptance criteria:**
+- [ ] Every Teemo moment in J1–J4 uses the component with the right state.
+- [ ] Reduced motion shows static poses; a failed Rive load falls back
+      silently.
+- [ ] The Rive chunk loads after first paint; the shell budget is unchanged.
+
+**Verification:**
+- [ ] `pnpm test:e2e -- teemo.spec.ts` (reduced motion, blocked Rive request)
+- [ ] `pnpm build` bundle report
+
+**Dependencies:** T15 (final art: founder)
+**Files likely touched:** `apps/web/src/ui/Teemo.tsx`, `apps/web/src/assets/teemo/teemo.riv`,
+`apps/web/src/assets/teemo/*.webp`
+**Estimated scope:** S–M
+
+### Task 26: Accessibility and performance pass
+**Description:**
+- Run axe on every screen.
+- Check TalkBack on the A15, keyboard use on the web, and 200% text.
+- Measure the SPEC §13 budgets on the A15 (cold start, loops p90, pan fps,
+  battery).
+- Add a CI bundle-size check (shell ≤ 150 KB gzip).
+- Fix what fails.
+
+**Acceptance criteria:**
+- [ ] axe is clean on all screens in both themes.
+- [ ] Cold start < 2.5 s and loops p90 < 10 s on the A15, recorded in
+      `docs/perf.md`.
+- [ ] The CI bundle check fails a PR that pushes the shell over budget.
+
+**Verification:**
+- [ ] `pnpm test:e2e` (full suite)
+- [ ] The measurements logged in `docs/perf.md`
+
+**Dependencies:** T21, T23, T25
+**Files likely touched:** `.github/workflows/ci.yml`, `docs/perf.md`, plus fixes across `apps/web/src/features/*`
+**Estimated scope:** M
+
+### ✅ Checkpoint G: feature-complete
+- [ ] Every SPEC §8 acceptance criterion is met (go through them one by one).
+- [ ] All tests pass; budgets are met; Sentry is quiet across a week of the
+      founder's walks.
+
+---
+
+## Phase 7: Launch
+
+### Task 27: Production deploys, landing and legal pages
+**Description:**
+- CI deploys the Pages app and Worker to production on merge to `main`, with
+  D1 migrations applied remotely.
+- A preview environment for each PR.
+- Rollback steps in `docs/runbook.md`.
+- A static landing page (indexed, with title, description, OG image and
+  sitemap).
+- Privacy policy and terms pages, matching SPEC §13. App routes are
+  `noindex`.
+
+**Acceptance criteria:**
+- [ ] Merging to `main` deploys both; a PR gets a working preview URL.
+- [ ] `wrangler rollback` and a Pages rollback have been tried once and are
+      documented.
+- [ ] The privacy policy covers on-device location, anonymous reports and
+      counters, and Sentry scrubbing.
+
+**Verification:**
+- [ ] Open a PR and check the preview; merge it and check production
+- [ ] A Lighthouse SEO check on the landing page
+
+**Dependencies:** T26 (founder: trademark check, ORS terms confirmed)
+**Files likely touched:** `.github/workflows/deploy.yml`, `apps/web/public/landing/*`, `apps/web/src/legal/*`,
+`docs/runbook.md`
+**Estimated scope:** M
+
+### Task 28: Play release and closed test
+**Description:**
+- Release signing, target API 36, version 1.0.0.
+- Play Console: data safety form, Health apps declaration, foreground-service
+  (location) declaration with a demo video under 30 s, and the
+  precise-location declaration.
+- Upload to the internal track, then the closed test with 12+ testers for 14
+  days, then apply for production with a 20% staged rollout.
+
+**Acceptance criteria:**
+- [ ] The build is accepted on the internal track, with no policy warnings.
+- [ ] The closed test runs 14 consecutive days with ≥ 12 opted-in testers,
+      and their feedback is logged.
+- [ ] Production access is granted, and the staged rollout starts at 20%.
+
+**Verification:**
+- [ ] Play Console status screens
+- [ ] Testers complete J1–J3 on their own phones (feedback form)
+
+**Dependencies:** T27 (founder: testers, listing assets, domain decision)
+**Files likely touched:** `apps/web/android/app/build.gradle`, `docs/play-release.md`
+**Estimated scope:** M (mostly Play Console work)
+
+### ✅ Checkpoint H: launch
+- [ ] Web is live in production; Android production rollout has started.
+- [ ] The success-metric queries work; the founder starts the 4-week habit
+      measurement.
+
+---
+
+## Parallelisation
+
+- **Must be sequential:** T1 → T3 → T4 (the API contract), Dexie schema
+  (T7) before any feature that stores data, D1 migrations (T16 → T24).
+- **Safe in parallel once Checkpoint B passes:** T22 (pipeline) alongside
+  Phases 2–3; Teemo art (founder) at any time; T17 (renderer) alongside T16.
+- **Coordinate first:** write the Worker API types in `packages/core/src/api.ts`
+  as part of T3, so client and Worker share one contract.
+
+## Risks and mitigations
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Loop quality too low (openrouteservice loops overshoot or go out and back) | High | Tested first in T4. If it fails, spike a self-hosted GraphHopper before building the UI. |
+| Samsung kills screen-off recording | High | Tested first in T5. Fallbacks: sleeping-apps guidance, then a paid or native plugin. |
+| openrouteservice 40/min limit at the morning peak; commercial terms unconfirmed | Medium | Cache in T3; "Busy" state in T10; founder confirms terms before T27. |
+| Name and trademark conflict | Medium | Founder checks the UK IPO register before T27. |
+| Teemo art late | Low | Placeholder from T9 onwards; T25 swaps the asset only. |
+| Play closed test delays launch by 14+ days | Medium | Recruit testers by Checkpoint D; the web launches independently. |
+| Instagram intent quirks (App ID extra key) | Low | T18 tries both keys; share-sheet fallback. |
+
+## Open questions (from SPEC §16)
+1. One-year success goal: still to be set by the founder.
+2. Should release 1 include a JSON/GPX walk export? It would be about an
+   S-sized addition to T21.
+3. When to buy a domain (needed by T28 for a stable privacy-policy URL).

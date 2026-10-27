@@ -1,0 +1,25 @@
+node_modules/
+dist/
+build/
+.wrangler/
+.dev.vars
+.env*
+!.env.example
+*.log
+.DS_Store
+coverage/
+playwright-report/
+test-results/
+# Evidence videos stay local / CI artifacts
+docs/evidence/**/*.webm
+docs/evidence/**/*.mp4
+# Android
+apps/web/android/.gradle/
+apps/web/android/app/build/
+apps/web/android/local.properties
+*.keystore
+*.jks
+# Data pipeline outputs
+pipeline/out/
+*.pmtiles
+*.osm.pbf
