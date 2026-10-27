@@ -1,16 +1,16 @@
 import { Link } from 'react-router';
-import { strings } from '../../strings';
+import { devStrings } from './devStrings';
 import { Screen, useDocumentTitle } from '../Screen';
 import { devRegistry } from './registry';
 
 /** `/dev`: lists every page found in src/dev. Dev builds only. */
 export function DevIndex() {
-  useDocumentTitle(strings.dev.indexTitle);
+  useDocumentTitle(devStrings.indexTitle);
   return (
     <main className="min-h-dvh bg-bg text-text">
-      <Screen>
-        <h1 className="font-display text-display-l font-black">{strings.dev.indexTitle}</h1>
-        <p className="mt-space-2 text-body text-text-muted">{strings.dev.indexIntro}</p>
+      <Screen insetTop>
+        <h1 className="font-display text-display-l font-black">{devStrings.indexTitle}</h1>
+        <p className="mt-space-2 text-body text-text-muted">{devStrings.indexIntro}</p>
         <ul className="mt-space-5 flex flex-col gap-space-2">
           {devRegistry.map(({ name, file }) => (
             <li key={name}>

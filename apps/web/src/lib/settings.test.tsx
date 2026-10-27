@@ -1,6 +1,7 @@
 import { DEFAULT_PACE } from '@offlead/core';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OffleadDB } from './db/schema';
 import {
@@ -9,9 +10,10 @@ import {
   initSettings,
   loadSettings,
   readStoredTheme,
-  requestPersistentStorageOnce,
+  requestPersistence,
   resetSettingsStoreForTests,
   setTheme,
+  useSettings,
   updateSettings,
 } from './settings';
 
@@ -158,27 +160,41 @@ describe('theme', () => {
 });
 
 describe('persistent storage', () => {
-  it('asks once, then never again', async () => {
-    const manager = {
-      persisted: vi.fn().mockResolvedValue(false),
-      persist: vi.fn().mockResolvedValue(true),
-    } as unknown as StorageManager;
-    expect(await requestPersistentStorageOnce(localStorage, manager)).toBe(true);
-    expect(await requestPersistentStorageOnce(localStorage, manager)).toBeNull();
-    expect(manager.persist).toHaveBeenCalledTimes(1);
+  const manager = (persisted: boolean, persist = vi.fn().mockResolvedValue(true)) =>
+    ({ persisted: vi.fn().mockResolvedValue(persisted), persist }) as unknown as StorageManager;
+
+  it('asks every time storage is not yet persistent (no "asked once" flag)', async () => {
+    const m = manager(false);
+    expect(await requestPersistence({}, m)).toBe(true);
+    expect(await requestPersistence({}, m)).toBe(true);
+    expect(m.persist).toHaveBeenCalledTimes(2);
   });
 
   it('skips the prompt when storage is already persistent', async () => {
-    const manager = {
-      persisted: vi.fn().mockResolvedValue(true),
-      persist: vi.fn(),
-    } as unknown as StorageManager;
-    expect(await requestPersistentStorageOnce(localStorage, manager)).toBe(true);
-    expect(manager.persist).not.toHaveBeenCalled();
+    const m = manager(true);
+    expect(await requestPersistence({}, m)).toBe(true);
+    expect(m.persist).not.toHaveBeenCalled();
   });
 
-  it('copes with browsers that have no storage manager', async () => {
-    expect(await requestPersistentStorageOnce(localStorage, undefined)).toBeNull();
+  it('copes with browsers that have no storage manager, or one that throws', async () => {
+    expect(await requestPersistence({}, undefined)).toBeNull();
+    const throwing = {
+      persisted: vi.fn().mockRejectedValue(new Error('no')),
+      persist: vi.fn(),
+    } as unknown as StorageManager;
+    expect(await requestPersistence({}, throwing)).toBeNull();
+  });
+
+  it('on Firefox waits for a user action', async () => {
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      userAgent: 'Mozilla/5.0 Gecko/20100101 Firefox/130.0',
+    });
+    const m = manager(false);
+    expect(await requestPersistence({}, m)).toBeNull();
+    expect(m.persist).not.toHaveBeenCalled();
+    expect(await requestPersistence({ afterUserAction: true }, m)).toBe(true);
+    expect(m.persist).toHaveBeenCalledTimes(1);
   });
 
   it('is requested on boot', async () => {
@@ -189,5 +205,130 @@ describe('persistent storage', () => {
     });
     await initSettings(db);
     await vi.waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('failed loads', () => {
+  const blocked = () => {
+    const broken = new OffleadDB(`test-broken-${n++}`);
+    broken.settings.get = (() =>
+      Promise.reject(
+        new DOMException('blocked', 'SecurityError'),
+      )) as unknown as typeof broken.settings.get;
+    return broken;
+  };
+
+  function Probe() {
+    const { status, settings } = useSettings();
+    return <output data-testid="probe">{`${status}:${settings ? settings.units : 'none'}`}</output>;
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(cleanup);
+
+  it('reports loading, then ready', async () => {
+    render(<Probe />);
+    expect(screen.getByTestId('probe').textContent).toBe('loading:none');
+    await act(async () => {
+      await initSettings(db);
+    });
+    expect(screen.getByTestId('probe').textContent).toBe('ready:km');
+  });
+
+  it('falls back to in-memory defaults, with status "error", when the database throws', async () => {
+    const broken = blocked();
+    render(<Probe />);
+    let settings: Awaited<ReturnType<typeof initSettings>> | undefined;
+    await act(async () => {
+      settings = await initSettings(broken);
+    });
+    expect(settings).toMatchObject({ key: 'app', units: 'km', theme: 'system' });
+    expect(screen.getByTestId('probe').textContent).toBe('error:km');
+    // Nothing sensitive is logged: just which error it was.
+    expect(console.warn).toHaveBeenCalledWith(expect.any(String), 'SecurityError');
+    broken.close();
+  });
+
+  it('retries on the next call and recovers', async () => {
+    const broken = blocked();
+    const first = await initSettings(broken);
+    const retry = await initSettings(db);
+    expect(retry.installId).not.toBe(first.installId);
+    expect((await db.settings.get('app'))?.installId).toBe(retry.installId);
+    broken.close();
+  });
+
+  it('keeps the same fallback installId for the whole session', async () => {
+    const broken = blocked();
+    const a = await initSettings(broken);
+    const b = await initSettings(broken);
+    expect(b.installId).toBe(a.installId);
+    broken.close();
+  });
+
+  it('still applies a theme choice when saving fails', async () => {
+    const broken = blocked();
+    await setTheme('dark', broken);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    broken.close();
+  });
+});
+
+describe('two connections', () => {
+  it('first run on two connections at once creates one row and one installId', async () => {
+    const name = `test-two-${n++}`;
+    const a = new OffleadDB(name);
+    const b = new OffleadDB(name);
+    try {
+      const [first, second] = await Promise.all([loadSettings(a), loadSettings(b)]);
+      expect(first.settings.installId).toBe(second.settings.installId);
+      expect([first.created, second.created].filter(Boolean)).toHaveLength(1);
+      expect(await a.settings.count()).toBe(1);
+      expect(await b.settings.count()).toBe(1);
+    } finally {
+      a.close();
+      b.close();
+    }
+  });
+
+  it('a change on one connection is seen by the other', async () => {
+    const name = `test-two-${n++}`;
+    const a = new OffleadDB(name);
+    const b = new OffleadDB(name);
+    try {
+      await loadSettings(a);
+      await updateSettings({ units: 'mi' }, a);
+      expect((await loadSettings(b)).settings.units).toBe('mi');
+    } finally {
+      a.close();
+      b.close();
+    }
+  });
+});
+
+describe('theme-color meta', () => {
+  beforeEach(() => {
+    document.head.innerHTML =
+      '<meta name="theme-color" content="#111111" media="(prefers-color-scheme: light)">' +
+      '<meta name="theme-color" content="#222222" media="(prefers-color-scheme: dark)">';
+  });
+  afterEach(() => {
+    document.head.innerHTML = '';
+    document.documentElement.style.removeProperty('--ol-bg');
+  });
+
+  it('follows a forced theme and restores the originals for "system"', () => {
+    document.documentElement.style.setProperty('--ol-bg', 'rgb(1, 2, 3)');
+    const contents = () =>
+      [...document.querySelectorAll('meta[name="theme-color"]')].map((m) =>
+        m.getAttribute('content'),
+      );
+    applyTheme('dark');
+    expect(contents()).toEqual(['rgb(1, 2, 3)', 'rgb(1, 2, 3)']);
+    applyTheme('system');
+    expect(contents()).toEqual(['#111111', '#222222']);
   });
 });

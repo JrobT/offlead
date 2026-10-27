@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { Link, useParams } from 'react-router';
-import { strings } from '../../strings';
+import { devStrings } from './devStrings';
 import { Screen } from '../Screen';
 import { findDevPage } from './registry';
 
@@ -11,11 +11,11 @@ export function DevPage() {
   if (!entry) {
     return (
       <main className="min-h-dvh bg-bg text-text">
-        <Screen>
-          <h1 className="font-display text-title font-extrabold">{strings.dev.unknownTitle}</h1>
+        <Screen insetTop>
+          <h1 className="font-display text-title font-extrabold">{devStrings.unknownTitle}</h1>
           <p className="mt-space-3">
             <Link to="/dev" className="font-semibold text-primary underline underline-offset-4">
-              {strings.dev.indexTitle}
+              {devStrings.indexTitle}
             </Link>
           </p>
         </Screen>

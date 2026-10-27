@@ -6,7 +6,7 @@ import { backAction } from './back';
 const native = vi.hoisted(() => ({ isNative: true }));
 const appPlugin = vi.hoisted(() => ({
   listener: undefined as undefined | (() => void),
-  exitApp: vi.fn(),
+  minimizeApp: vi.fn(),
   remove: vi.fn(),
 }));
 
@@ -17,16 +17,16 @@ vi.mock('@capacitor/app', () => ({
       appPlugin.listener = fn;
       return { remove: appPlugin.remove };
     }),
-    exitApp: appPlugin.exitApp,
+    minimizeApp: appPlugin.minimizeApp,
   },
 }));
 
 import { AndroidBackButton } from './AndroidBackButton';
 
 describe('backAction', () => {
-  it('exits from the root tab, whatever the history', () => {
-    expect(backAction('/', 0)).toBe('exit');
-    expect(backAction('/', 3)).toBe('exit');
+  it('minimizes from the root tab, whatever the history', () => {
+    expect(backAction('/', 0)).toBe('minimize');
+    expect(backAction('/', 3)).toBe('minimize');
   });
   it('goes back through history elsewhere', () => {
     expect(backAction('/stats', 1)).toBe('back');
@@ -61,15 +61,15 @@ describe('AndroidBackButton', () => {
   beforeEach(() => {
     native.isNative = true;
     appPlugin.listener = undefined;
-    appPlugin.exitApp.mockClear();
+    appPlugin.minimizeApp.mockClear();
     appPlugin.remove.mockClear();
   });
 
-  it('exits the app from the root tab', async () => {
+  it('minimizes the app (never closes it) from the root tab', async () => {
     setup(['/'], 0);
     await vi.waitFor(() => expect(appPlugin.listener).toBeDefined());
     act(() => appPlugin.listener?.());
-    expect(appPlugin.exitApp).toHaveBeenCalledTimes(1);
+    expect(appPlugin.minimizeApp).toHaveBeenCalledTimes(1);
   });
 
   it('steps back through history from Stats to Walk', async () => {
@@ -77,11 +77,11 @@ describe('AndroidBackButton', () => {
     await vi.waitFor(() => expect(appPlugin.listener).toBeDefined());
     act(() => appPlugin.listener?.());
     expect(view.getByTestId('where').textContent).toBe('/');
-    expect(appPlugin.exitApp).not.toHaveBeenCalled();
-    // And a second press, now on the root tab, leaves.
+    expect(appPlugin.minimizeApp).not.toHaveBeenCalled();
+    // And a second press, now on the root tab, minimizes.
     window.history.replaceState({ idx: 0 }, '');
     act(() => appPlugin.listener?.());
-    expect(appPlugin.exitApp).toHaveBeenCalledTimes(1);
+    expect(appPlugin.minimizeApp).toHaveBeenCalledTimes(1);
   });
 
   it('goes to Walk when a deep link opened the screen', async () => {
@@ -89,7 +89,7 @@ describe('AndroidBackButton', () => {
     await vi.waitFor(() => expect(appPlugin.listener).toBeDefined());
     act(() => appPlugin.listener?.());
     expect(view.getByTestId('where').textContent).toBe('/');
-    expect(appPlugin.exitApp).not.toHaveBeenCalled();
+    expect(appPlugin.minimizeApp).not.toHaveBeenCalled();
   });
 
   it('removes the listener on unmount', async () => {

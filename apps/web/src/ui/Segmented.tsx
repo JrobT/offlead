@@ -23,7 +23,10 @@ export interface SegmentedProps extends Omit<
  * Two-or-more segment toggle (Time / Steps). A radio group underneath, so
  * arrow keys move the choice and screen readers announce "1 of 2".
  * One thumb slides with a CSS transform over 200ms (no transition under
- * prefers-reduced-motion). Segments are equal width.
+ * prefers-reduced-motion). Segments are equal width. Height and padding are in
+ * rem (44px and 8px at the default size), so at large text sizes the segments
+ * and the thumb grow with the label instead of the label touching the edge,
+ * and a long label wraps rather than spilling out of the thumb.
  */
 export function Segmented({ options, className, demo, ...rest }: SegmentedProps) {
   const count = options.length;
@@ -61,8 +64,8 @@ export function Segmented({ options, className, demo, ...rest }: SegmentedProps)
                   demo === 'focus' && state.selectedValue === o.value ? 'focus' : undefined
                 }
                 className={cx(
-                  'relative z-10 flex min-h-segment min-w-0 cursor-pointer items-center justify-center rounded-pill px-space-3',
-                  'font-body font-semibold text-body select-none',
+                  'relative z-10 flex min-h-[2.75rem] min-w-0 cursor-pointer items-center justify-center rounded-pill px-[0.5rem] py-[0.25rem]',
+                  'font-body font-semibold text-body text-center leading-tight select-none [overflow-wrap:anywhere]',
                   'before:absolute before:inset-x-0 before:-inset-y-space-1 before:content-[""]',
                   'text-text-muted data-[selected]:text-text',
                   'data-[disabled]:cursor-not-allowed data-[disabled]:text-text-disabled',

@@ -7,6 +7,7 @@
 import { DEFAULT_PACE, type Settings } from '@offlead/core';
 import { useSyncExternalStore } from 'react';
 import type { OffleadDB } from './db/schema';
+import { syncThemeChrome } from './platform/themeChrome';
 
 export type ThemeChoice = Settings['theme'];
 export type UnitsChoice = Settings['units'];
@@ -22,7 +23,6 @@ async function appDatabase(): Promise<OffleadDB> {
 
 /** Also read by the inline script in index.html (a test keeps them in step). */
 export const THEME_STORAGE_KEY = 'offlead.theme';
-const PERSIST_ASKED_KEY = 'offlead.persistAsked';
 
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 const UNITS: readonly UnitsChoice[] = ['km', 'mi'];
@@ -56,7 +56,8 @@ function sanitise(row: Settings): Settings {
 
 /**
  * Reads the settings row, creating it on first run. The read and write share
- * one transaction, so two callers at once (React StrictMode) get one installId.
+ * one transaction, so two callers at once (React StrictMode) or two
+ * connections (two tabs) get one installId.
  */
 export async function loadSettings(
   database?: OffleadDB,
@@ -104,7 +105,8 @@ export function readStoredTheme(storage: Storage | null = safeStorage()): ThemeC
 
 /**
  * Sets `data-theme` on <html> ('system' removes it, so the media query
- * decides) and mirrors the choice for the next first paint.
+ * decides), mirrors the choice for the next first paint, and updates the
+ * browser's `theme-color` and the Android system bars (see themeChrome).
  */
 export function applyTheme(
   theme: ThemeChoice,
@@ -119,23 +121,30 @@ export function applyTheme(
   } catch {
     // Private mode or blocked storage: the theme still applies this session.
   }
+  syncThemeChrome(theme);
+}
+
+function isFirefox(): boolean {
+  return typeof navigator !== 'undefined' && /Firefox\//.test(navigator.userAgent);
 }
 
 /**
- * Asks the browser to keep our data when storage is tight. Asked once per
- * install (a flag in localStorage), because browsers decide from engagement
- * and nagging doesn't change the answer.
+ * Asks the browser to keep our data when storage is tight, unless it already
+ * does. Cheap to repeat, so it runs at every boot and can be called again
+ * whenever the app holds something worth protecting (T15 calls it after the
+ * first saved walk). Firefox shows a permission prompt for this, so there it
+ * only runs after a user action: pass `afterUserAction`.
+ * Resolves to whether storage is now persistent, or null if unknown or skipped.
  */
-export async function requestPersistentStorageOnce(
-  storage: Storage | null = safeStorage(),
+export async function requestPersistence(
+  options: { afterUserAction?: boolean } = {},
   manager: StorageManager | undefined = typeof navigator === 'undefined'
     ? undefined
     : navigator.storage,
 ): Promise<boolean | null> {
   try {
     if (!manager?.persist) return null;
-    if (storage?.getItem(PERSIST_ASKED_KEY)) return null;
-    storage?.setItem(PERSIST_ASKED_KEY, '1');
+    if (isFirefox() && !options.afterUserAction) return null;
     if (await manager.persisted?.()) return true;
     return await manager.persist();
   } catch {
@@ -144,13 +153,17 @@ export async function requestPersistentStorageOnce(
 }
 
 // A tiny external store so every screen sees the same settings and a theme
-// change repaints at once. Zustand would be overkill for two values.
+// change repaints at once. Zustand would be overkill for a few values.
+export type SettingsStatus = 'loading' | 'ready' | 'error';
+
 interface StoreState {
+  status: SettingsStatus;
+  /** null while loading; the saved row when ready; in-memory defaults on error. */
   settings: Settings | null;
   theme: ThemeChoice;
 }
 
-let state: StoreState = { settings: null, theme: readStoredTheme() };
+let state: StoreState = { status: 'loading', settings: null, theme: readStoredTheme() };
 const listeners = new Set<() => void>();
 
 function publish(next: Partial<StoreState>) {
@@ -169,20 +182,37 @@ let booting: Promise<Settings> | null = null;
 /** True once the user has picked a theme this session; boot must not undo it. */
 let themeChosen = false;
 
+function errorName(error: unknown): string {
+  // DOMExceptions aren't always `instanceof Error`; the name is all we log.
+  if (typeof error === 'object' && error !== null && 'name' in error) return String(error.name);
+  return 'unknown';
+}
+
 /**
  * Called once at start-up (main.tsx): loads or creates the row, reconciles the
- * theme, and asks for persistent storage. Safe to call twice.
+ * theme, and asks for persistent storage. Never rejects: if the database is
+ * blocked or throws (private windows, a full disk, a broken profile), the
+ * status becomes 'error' and the screens run on in-memory defaults. The next
+ * call retries. Only the error's name is logged, never settings or coordinates.
  */
 export function initSettings(db?: OffleadDB): Promise<Settings> {
   booting ??= (async () => {
-    const { settings } = await loadSettings(db);
-    if (themeChosen) publish({ settings });
-    else {
-      applyTheme(settings.theme);
-      publish({ settings, theme: settings.theme });
+    try {
+      const { settings } = await loadSettings(db);
+      if (themeChosen) publish({ status: 'ready', settings });
+      else {
+        applyTheme(settings.theme);
+        publish({ status: 'ready', settings, theme: settings.theme });
+      }
+      void requestPersistence();
+      return settings;
+    } catch (error) {
+      booting = null; // so a later call can retry
+      console.warn('settings: could not open local storage:', errorName(error));
+      const fallback = state.settings ?? defaultSettings();
+      publish({ status: 'error', settings: fallback });
+      return fallback;
     }
-    void requestPersistentStorageOnce();
-    return settings;
   })();
   return booting;
 }
@@ -192,16 +222,28 @@ export async function setTheme(theme: ThemeChoice, db?: OffleadDB): Promise<void
   themeChosen = true;
   applyTheme(theme);
   publish({ theme });
-  const settings = await updateSettings({ theme }, db);
-  publish({ settings });
+  try {
+    const settings = await updateSettings({ theme }, db);
+    publish({ settings });
+  } catch (error) {
+    // The choice still holds for this session, and in the first-paint mirror.
+    console.warn('settings: could not save the theme:', errorName(error));
+    publish({ status: 'error', settings: state.settings ?? defaultSettings() });
+  }
 }
 
-export function useSettings(): Settings | null {
-  return useSyncExternalStore(
+export function useSettings(): { status: SettingsStatus; settings: Settings | null } {
+  const status = useSyncExternalStore(
+    subscribe,
+    () => state.status,
+    () => 'loading' as const,
+  );
+  const settings = useSyncExternalStore(
     subscribe,
     () => state.settings,
     () => null,
   );
+  return { status, settings };
 }
 
 export function useTheme(): readonly [ThemeChoice, (theme: ThemeChoice) => Promise<void>] {
@@ -217,5 +259,5 @@ export function useTheme(): readonly [ThemeChoice, (theme: ThemeChoice) => Promi
 export function resetSettingsStoreForTests(): void {
   booting = null;
   themeChosen = false;
-  state = { settings: null, theme: readStoredTheme() };
+  state = { status: 'loading', settings: null, theme: readStoredTheme() };
 }

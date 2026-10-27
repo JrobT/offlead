@@ -82,7 +82,8 @@ export const strings = {
   settings: {
     title: 'Settings',
     themeLabel: 'Theme',
-    theme: { system: 'System', light: 'Light', dark: 'Dark' },
+    // 'Auto' not 'System': short enough to fit a third of the track at 200% text.
+    theme: { system: 'Auto', light: 'Light', dark: 'Dark' },
     deleteAll: {
       prompt: "Delete all walks? This can't be undone.",
       confirm: 'Delete everything',
@@ -94,12 +95,5 @@ export const strings = {
     title: "We can't find that page.",
     body: 'It may have moved, or the link is wrong.',
     action: 'Back to Walk',
-  },
-
-  dev: {
-    indexTitle: 'Dev pages',
-    indexIntro:
-      'Every file in src/dev becomes a page here. These are left out of production builds.',
-    unknownTitle: 'No dev page with that name.',
   },
 } as const;

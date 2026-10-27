@@ -11,7 +11,8 @@ export interface TeemoSlotProps {
  * Placeholder for Teemo until the founder's Rive art arrives (T25): a rounded
  * box labelled "Teemo". Never draw the mascot in code. Whoever wires in the
  * real art replaces the body of this component and keeps the size and place.
- * Decorative, so it is hidden from screen readers.
+ * It has a 1px `border-subtle` outline because `surface` on `bg` barely reads
+ * in the light theme. Decorative, so it is hidden from screen readers.
  */
 export function TeemoSlot({ size = 120, className }: TeemoSlotProps) {
   return (
@@ -19,7 +20,7 @@ export function TeemoSlot({ size = 120, className }: TeemoSlotProps) {
       aria-hidden="true"
       data-testid="teemo-slot"
       className={cx(
-        'flex shrink-0 items-center justify-center rounded-lg bg-surface',
+        'flex shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface',
         'font-body text-caption font-semibold text-text-muted',
         className,
       )}
