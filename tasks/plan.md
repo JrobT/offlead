@@ -665,6 +665,10 @@ buttons; it writes points to Dexie and shows the point count and distance.
 
 ### ✅ Checkpoint B: foundation
 
+> 2026-10-27: the founder skipped the on-phone review; W3 runs straight to
+> Checkpoint C. Phone review happens only once everything, fixes included,
+> is pushed.
+
 - [ ] Tests pass, the build is clean, and the shell bundle is within budget.
 - [ ] `/dev/ui` and the map look right in both themes on the A15.
 - [ ] Founder reviews the look against the moodboard. **Teemo art can start
