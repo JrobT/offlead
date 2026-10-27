@@ -22,6 +22,10 @@ export const ApiErrorCode = z.enum([
 export const ApiErrorSchema = z.object({ error: ApiErrorCode, message: z.string() });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
+/** Coarse way classes used for loop scoring: footpaths/tracks vs roads. */
+export const WayKindSchema = z.enum(['path', 'road', 'other']);
+export type WayKind = z.infer<typeof WayKindSchema>;
+
 // POST /loops ---------------------------------------------------------------
 export const LoopsRequestSchema = z.object({
   start: LatLngSchema,
@@ -50,6 +54,14 @@ export const LoopCandidateSchema = z.object({
   durationSeconds: z.number().nonnegative(),
   /** [lng, lat] positions, closed loop (first ≈ last). */
   coordinates: z.array(PositionSchema).min(2),
+  /**
+   * Way kind per stretch, as [fromIndex, toIndex, kind] over `coordinates`
+   * (router-agnostic; e.g. ORS extra_info waytype mapped to path/road/other).
+   * Optional: scoring falls back to geometry-only metrics without it.
+   */
+  wayKinds: z
+    .array(z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative(), WayKindSchema]))
+    .optional(),
 });
 export type LoopCandidate = z.infer<typeof LoopCandidateSchema>;
 
