@@ -44,6 +44,7 @@ export function parseGpkgPolygons(blob: Uint8Array): Position[][][] {
   const flags = blob[3]!;
   const envelopeBytes = [0, 32, 48, 48, 64][(flags >> 1) & 7];
   if (envelopeBytes === undefined) throw new Error('bad GeoPackage envelope flag');
+  if (flags & 0x20) throw new Error('GeoPackage extended geometry types are not supported');
   if (flags & 0x10) return []; // empty geometry
   return parseWkbPolygons(dv, 8 + envelopeBytes).polys;
 }
@@ -51,7 +52,14 @@ export function parseGpkgPolygons(blob: Uint8Array): Position[][][] {
 function parseWkbPolygons(dv: DataView, start: number): { polys: Position[][][]; end: number } {
   let o = start;
   const le = dv.getUint8(o) === 1;
-  const type = dv.getUint32(o + 1, le) % 1000; // tolerate ISO Z/M offsets
+  const rawType = dv.getUint32(o + 1, le);
+  if (rawType & 0xe0000000) {
+    throw new Error(`EWKB Z/M/SRID flags in WKB geometry type 0x${rawType.toString(16)}`);
+  }
+  if (rawType >= 1000) {
+    throw new Error(`Z/M (ISO 1000+) WKB geometry type ${rawType} is not supported; expected 2D`);
+  }
+  const type = rawType;
   o += 5;
   if (type === 3) {
     const nRings = dv.getUint32(o, le);
@@ -67,7 +75,8 @@ function parseWkbPolygons(dv: DataView, start: number): { polys: Position[][][];
       }
       rings.push(ring);
     }
-    return { polys: [rings], end: o };
+    // A polygon with no rings is empty: drop it.
+    return { polys: rings.length ? [rings] : [], end: o };
   }
   if (type === 6) {
     const n = dv.getUint32(o, le);
@@ -90,6 +99,20 @@ function toGeometry(polys: Position[][][]): Polygon | MultiPolygon {
     : { type: 'MultiPolygon', coordinates: ll };
 }
 
+/** The WKB reader is 2D only: refuse a file that declares Z or M values or another CRS. */
+function assertPlanarBng(db: DatabaseSync): void {
+  const row = db
+    .prepare(
+      "SELECT z, m, srs_id AS srs FROM gpkg_geometry_columns WHERE table_name = 'greenspace_site'",
+    )
+    .get() as { z: number; m: number; srs: number } | undefined;
+  if (!row) throw new Error('greenspace_site is missing from gpkg_geometry_columns');
+  if (row.z !== 0 || row.m !== 0) {
+    throw new Error(`greenspace_site has z=${row.z} m=${row.m}; the reader only handles 2D`);
+  }
+  if (row.srs !== 27700) throw new Error(`expected EPSG:27700, file declares srs_id ${row.srs}`);
+}
+
 /**
  * Read the sites worth merging (see `osKeep`). With `bbox` ([w, s, e, n] in
  * WGS84) only sites whose envelope touches it are decoded, which is how the
@@ -98,6 +121,7 @@ function toGeometry(polys: Position[][][]): Polygon | MultiPolygon {
 export function readOsSites(gpkgPath: string, bbox?: [number, number, number, number]): OsSite[] {
   const db = new DatabaseSync(gpkgPath, { readOnly: true });
   try {
+    assertPlanarBng(db);
     let where = '';
     const params: number[] = [];
     if (bbox) {

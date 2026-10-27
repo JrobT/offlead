@@ -25,6 +25,14 @@ describe('checkDrops', () => {
     expect(rows.every((r) => r.failed)).toBe(true);
   });
 
+  it('ignores a big percentage drop below the absolute floor', () => {
+    // dog_pub 40 -> 31: -22.5%, but only 9 features.
+    expect(checkDrops({ dog_pub: 40 }, { dog_pub: 31 }).some((r) => r.failed)).toBe(false);
+    // 10 features is enough to count.
+    expect(checkDrops({ dog_pub: 40 }, { dog_pub: 30 }).some((r) => r.failed)).toBe(true);
+    expect(checkDrops({ dog_pub: 8 }, { dog_pub: 0 }).some((r) => r.failed)).toBe(false);
+  });
+
   it('fails a category that vanished', () => {
     const rows = checkDrops(baseline, { water: 500, dog_bin: 1000 });
     expect(rows.find((r) => r.category === 'dog_park')).toMatchObject({ current: 0, failed: true });

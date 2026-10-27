@@ -27,7 +27,7 @@ const exists = (p: string) =>
 export async function downloadCached(
   url: string,
   dest: string,
-  opts: { md5?: string } = {},
+  opts: { md5?: string; md5Url?: string } = {},
 ): Promise<boolean> {
   await mkdir(dirname(dest), { recursive: true });
   const metaPath = `${dest}.meta.json`;
@@ -56,6 +56,15 @@ export async function downloadCached(
   if (!res.ok || !res.body) throw new Error(`GET ${url} -> HTTP ${res.status}`);
   const tmp = `${dest}.part`;
   await pipeline(Readable.fromWeb(res.body as never), createWriteStream(tmp));
+  if (opts.md5Url) {
+    // Geofabrik publishes "<md5>  <file>" next to every extract.
+    const sum = await fetch(opts.md5Url, { redirect: 'follow' });
+    if (!sum.ok) throw new Error(`GET ${opts.md5Url} -> HTTP ${sum.status}`);
+    const want = (await sum.text()).trim().split(/\s+/)[0];
+    const got = await md5Of(tmp);
+    if (want !== got) throw new Error(`md5 mismatch for ${url}: published ${want}, got ${got}`);
+    console.log(`  md5 verified: ${got}`);
+  }
   if (opts.md5) {
     const got = await md5Of(tmp);
     if (got !== opts.md5)
@@ -98,9 +107,14 @@ export interface OsDownload {
  */
 export async function findOsGreenspace(): Promise<OsDownload> {
   const base = 'https://api.os.uk/downloads/v1/products/OpenGreenspace';
+  const getJson = async <T>(url: string): Promise<T> => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`GET ${url} -> HTTP ${res.status}`);
+    return (await res.json()) as T;
+  };
   const [product, list] = await Promise.all([
-    fetch(base).then((r) => r.json() as Promise<{ version?: string }>),
-    fetch(`${base}/downloads`).then((r) => r.json() as Promise<Array<Record<string, string>>>),
+    getJson<{ version?: string }>(base),
+    getJson<Array<Record<string, string>>>(`${base}/downloads`),
   ]);
   const gpkg = list.find((d) => d.format === 'GeoPackage' && d.area === 'GB');
   if (!gpkg) throw new Error('OS Downloads API no longer lists a GB GeoPackage for OpenGreenspace');

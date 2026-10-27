@@ -8,7 +8,8 @@
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json",
     "preview": "tsx preview-server.ts",
-    "screenshot": "tsx screenshot.ts"
+    "screenshot": "tsx screenshot.ts",
+    "check": "tsx check.ts"
   },
   "dependencies": {
     "@offlead/core": "workspace:*",

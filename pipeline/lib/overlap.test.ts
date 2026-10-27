@@ -50,6 +50,13 @@ describe('GridIndex', () => {
     expect(idx.query([0, 51, 0.005, 51.005]).map((s) => s.item)).toEqual(['near']);
   });
 
+  it('lets a very large query find the small sites inside it', () => {
+    const idx = new GridIndex<string>();
+    idx.add('small', square(0.5, 51.5, 0.001));
+    idx.add('elsewhere', square(30, 60, 0.001));
+    expect(idx.query([-2, 50, 2, 53]).map((s) => s.item)).toEqual(['small']);
+  });
+
   it('always returns very large sites', () => {
     const idx = new GridIndex<string>();
     idx.add('huge', square(-2, 50, 8));

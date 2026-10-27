@@ -25,6 +25,9 @@ and a counts table. Region runs name their files `pins-gb-greater-london.pmtiles
 | `baselines/`                                         | Committed counts the next build is compared with.                          |
 | `preview.html`, `preview-server.ts`, `screenshot.ts` | Map preview on port 5178 and a Playwright screenshot of it.                |
 
-The build exits non-zero, before building tiles, if any category is more than
-20% below its baseline. See `docs/evidence/T22/README.md` for decisions and
+**Baselines.** `baselines/` holds committed counts for **local runs only**. CI
+builds with `--skip-check`; its baseline is `counts-gb.json` in R2, checked by
+`check.ts` in the locked-down `publish` job and rewritten only after the tiles
+upload. Locally the build exits non-zero, before building tiles, if any
+category is more than 20% (and 10+ features) below its baseline. See `docs/evidence/T22/README.md` for decisions and
 open items.

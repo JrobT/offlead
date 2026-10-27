@@ -5,7 +5,8 @@
 //
 // Flags: --baseline <file> (compare against another baseline),
 //        --update-baseline (write this run's counts as the new baseline),
-//        --skip-tiles (stop after the sanity check).
+//        --skip-tiles (stop after the sanity check),
+//        --skip-check (CI: don't compare with a committed baseline; see check.ts).
 import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -18,15 +19,14 @@ import type { Feature, Geometry, MultiPolygon, Point, Polygon } from 'geojson';
 import { checkDrops, formatTable, type Counts } from './lib/drop-check';
 import { downloadCached, findOsGreenspace } from './lib/download';
 import { readOsSites, unzip } from './lib/os-greenspace';
-import { GridIndex, coveredFraction, type Bbox } from './lib/overlap';
-import { greenKindFor, parkIdFor, pinTypeFor, type Tags } from './lib/tags';
+import { AliasSelector, OVERLAP_THRESHOLD } from './lib/alias';
+import { GridIndex, areaM2, intersectionArea, type Bbox } from './lib/overlap';
+import { ALIAS_KINDS, greenKindFor, parkIdFor, pinTypeFor, type Tags } from './lib/tags';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, 'out');
 const OS_ATTRIBUTION = 'Contains OS data © Crown copyright and database right';
 const OSM_ATTRIBUTION = '© OpenStreetMap contributors';
-/** An OS site that is at least this covered by one OSM polygon is an alias, not a new park. */
-const OVERLAP_THRESHOLD = 0.8;
 /** A category may fall this far below the baseline before the build fails. */
 const MAX_DROP = 0.2;
 
@@ -51,6 +51,7 @@ function parseArgs(argv: string[]) {
     baseline: get('baseline'),
     updateBaseline: args.includes('--update-baseline'),
     skipTiles: args.includes('--skip-tiles'),
+    skipCheck: args.includes('--skip-check'),
   };
 }
 
@@ -116,7 +117,7 @@ async function buildCountry(
   // 1. Download (cached by ETag / Last-Modified).
   console.log('1. download');
   const pbf = join(OUT, 'downloads', `${key}.osm.pbf`);
-  await downloadCached(source.pbf, pbf);
+  await downloadCached(source.pbf, pbf, { md5Url: `${source.pbf}.md5` });
   const osmTimestamp = (
     await capture('osmium', ['fileinfo', '-g', 'header.option.timestamp', pbf])
   ).trim();
@@ -167,22 +168,23 @@ async function buildCountry(
     for (const s of sites) os.add({ id: s.id, name: s.name, kind: s.kind }, s.geometry);
   }
 
-  // 4a. Match pass: which OS sites are >80% covered by an OSM polygon?
-  //     Each OS site is aliased to its best-covering OSM polygon only.
-  const best = new Map<string, { osm: string; frac: number; size: number }>();
+  // 4a. Match pass: which OS sites are >80% covered by a park-like OSM polygon?
+  //     Each OS site is aliased to one OSM polygon only (see lib/alias.ts).
+  const selector = new AliasSelector();
   if (os) {
     console.log('4. matching OS sites to OSM parks');
     for await (const line of lines(exported)) {
       if (!line.includes('Polygon')) continue;
       const f = JSON.parse(line) as OsmFeature;
       const g = f.geometry as Polygon | MultiPolygon;
-      if (!greenKindFor(f.properties ?? {})) continue;
+      const kind = greenKindFor(f.properties ?? {});
+      if (!kind || !ALIAS_KINDS.has(kind)) continue;
       const parkId = parkIdFor(f.id);
       if (!parkId) continue;
       const bbox = bboxOf(f) as Bbox;
-      const outerSize = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]);
+      let osmArea: number | null = null;
       for (const site of os.query(bbox)) {
-        const frac = coveredFraction(
+        const hit = intersectionArea(
           site.geometry,
           site.bbox,
           site.planar,
@@ -190,25 +192,19 @@ async function buildCountry(
           bbox,
           OVERLAP_THRESHOLD,
         );
-        if (frac <= OVERLAP_THRESHOLD) continue;
-        const prev = best.get(site.item.id);
-        // Highest coverage wins; on a tie the smaller (more specific) OSM polygon.
-        if (
-          !prev ||
-          frac > prev.frac + 1e-6 ||
-          (Math.abs(frac - prev.frac) <= 1e-6 && outerSize < prev.size)
-        ) {
-          best.set(site.item.id, { osm: parkId, frac, size: outerSize });
-        }
+        if (!hit || hit.inter / hit.innerArea <= OVERLAP_THRESHOLD) continue;
+        osmArea ??= areaM2(g);
+        selector.offer({
+          osId: site.item.id,
+          osName: site.item.name,
+          osmId: parkId,
+          covOs: hit.inter / hit.innerArea,
+          iou: hit.inter / (hit.innerArea + osmArea - hit.inter),
+        });
       }
     }
   }
-  const aliases = new Map<string, string[]>();
-  for (const [osId, m] of best) {
-    const list = aliases.get(m.osm) ?? [];
-    list.push(`os:${osId}`);
-    aliases.set(m.osm, list);
-  }
+  const aliases = selector.byOsm();
 
   // 4b. Write pass: pins and green polygons as GeoJSON lines for tippecanoe.
   console.log('5. writing pins and green GeoJSON');
@@ -254,7 +250,11 @@ async function buildCountry(
       if (tags.name) props.name = tags.name;
       if (tags.dog) props.dog = tags.dog;
       const a = aliases.get(id);
-      if (a) props.aliases = a.join(',');
+      if (a) {
+        props.aliases = a.aliases.join(',');
+        // An unnamed OSM park takes the name of the OS site it absorbed.
+        if (!props.name && a.fallbackName) props.name = a.fallbackName;
+      }
       greenOut.write(
         JSON.stringify({ type: 'Feature', geometry: f.geometry, properties: props }) + '\n',
       );
@@ -265,7 +265,7 @@ async function buildCountry(
   // OS sites that no OSM polygon covers are added as-is.
   if (os) {
     for (const { item, geometry } of os.sites) {
-      if (best.has(item.id)) {
+      if (selector.has(item.id)) {
         counts.green_os_aliased!++;
         continue;
       }
@@ -283,18 +283,26 @@ async function buildCountry(
 
   // 5. Sanity check against the committed baseline.
   console.log('6. sanity check');
+  // CI passes --skip-check: its baseline lives in R2 and is checked by check.ts before upload.
+  // The committed baselines in pipeline/baselines/ are for local runs only.
   const baselinePath = opts.baseline
     ? resolve(opts.baseline)
     : join(HERE, 'baselines', `${key}.counts.json`);
   const baseline: Counts | null = existsSync(baselinePath)
     ? (JSON.parse(await readFile(baselinePath, 'utf8')) as { counts: Counts }).counts
     : null;
-  const rows = checkDrops(baseline, counts, MAX_DROP);
+  const rows = checkDrops(opts.skipCheck ? null : baseline, counts, MAX_DROP);
   const table = formatTable(rows);
-  console.log(
-    baseline ? `  baseline: ${baselinePath}` : '  no baseline yet: nothing to compare against',
-  );
-  console.log(table);
+  if (opts.skipCheck)
+    console.log('  skipped (--skip-check): check.ts compares against the R2 baseline');
+  else {
+    console.log(
+      baseline
+        ? `  baseline: ${baselinePath}`
+        : '  no committed baseline: nothing to compare against',
+    );
+    console.log(table);
+  }
 
   const attribution = [OSM_ATTRIBUTION, ...(cfg.osGreenspace ? [OS_ATTRIBUTION] : [])];
   const summary = {
@@ -331,7 +339,7 @@ async function buildCountry(
   const suffix = regionName ? `${country}-${regionName}` : country;
   const pinsTiles = join(OUT, `pins-${suffix}.pmtiles`);
   const greenTiles = join(OUT, `green-${suffix}.pmtiles`);
-  // Pins: every point kept at every zoom 10..16 (no dropping), so the app can trust what it reads.
+  // Pins: every point kept (no dropping) at z12..z14; the client overzooms past z14.
   await run('tippecanoe', [
     '-o',
     pinsTiles,
@@ -340,16 +348,18 @@ async function buildCountry(
     'pins',
     '-n',
     `pins-${suffix}`,
-    '-Z10',
-    '-z16',
+    '-Z12',
+    '-z14',
     '-r1',
     '--no-feature-limit',
     '--no-tile-size-limit',
     '-q',
-    `--description=Offlead dog pins (${key}). ${attribution.join('. ')}`,
+    `--attribution=${OSM_ATTRIBUTION}`,
+    `--description=Offlead dog pins (${key}). ${OSM_ATTRIBUTION}`,
     pinsPath,
   ]);
-  // Green: simplified at low zooms, small polygons dropped as tiles fill up, full detail at z15.
+  // Green: simplified at low zooms, small polygons dropped as tiles fill up, full detail at z15;
+  // extend-zooms keeps polygons at z15 (T23 scores there) rather than dropping them.
   await run('tippecanoe', [
     '-o',
     greenTiles,
@@ -363,8 +373,10 @@ async function buildCountry(
     '--simplification=8',
     '--simplify-only-low-zooms',
     '--drop-smallest-as-needed',
+    '--extend-zooms-if-still-dropping',
     '--detect-shared-borders',
     '-q',
+    `--attribution=${attribution.join('. ')}`,
     `--description=Offlead green spaces (${key}). ${attribution.join('. ')}`,
     greenPath,
   ]);

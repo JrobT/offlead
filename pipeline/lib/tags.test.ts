@@ -11,6 +11,8 @@ describe('pinTypeFor', () => {
     [{ amenity: 'waste_basket', waste: 'trash' }, 'bin'],
     [{ leisure: 'dog_park' }, 'dog_park'],
     [{ amenity: 'pub', dog: 'yes' }, 'dog_pub'],
+    [{ amenity: 'pub', dog: 'yes;leashed' }, 'dog_pub'],
+    [{ amenity: 'pub', dog: 'leashed; yes' }, 'dog_pub'],
   ])('%j -> %s', (tags, want) => {
     expect(pinTypeFor(tags)).toBe(want);
   });
@@ -18,6 +20,7 @@ describe('pinTypeFor', () => {
   it.each([
     [{ amenity: 'pub' }],
     [{ amenity: 'pub', dog: 'no' }],
+    [{ amenity: 'pub', dog: 'leashed' }],
     [{ amenity: 'cafe', dog: 'yes' }],
     [{ leisure: 'park' }],
     [{ waste: 'dog_excrement' }], // not a waste_basket

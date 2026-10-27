@@ -3,7 +3,7 @@ import type { PinType } from '@offlead/core';
 export type Tags = Record<string, string | undefined>;
 
 /** OSM multi-values are `;`-separated, e.g. `waste=dog_excrement;trash`. */
-const hasValue = (v: string | undefined, want: string) =>
+export const hasValue = (v: string | undefined, want: string) =>
   !!v && v.split(';').some((x) => x.trim() === want);
 
 /** The one place OSM tags become a `PinType`. Returns null for non-pins. */
@@ -15,9 +15,21 @@ export function pinTypeFor(tags: Tags): PinType | null {
       : 'bin';
   }
   if (tags.leisure === 'dog_park') return 'dog_park';
-  if (tags.amenity === 'pub' && tags.dog === 'yes') return 'dog_pub';
+  if (tags.amenity === 'pub' && hasValue(tags.dog, 'yes')) return 'dog_pub';
   return null;
 }
+
+/**
+ * Green kinds an OS Open Greenspace site may be aliased to. Never grass,
+ * wood or forest: those are often big containers around a real park.
+ */
+export const ALIAS_KINDS: ReadonlySet<string> = new Set([
+  'park',
+  'common',
+  'dog_park',
+  'recreation_ground',
+  'nature_reserve',
+]);
 
 export type GreenKind =
   | 'park'

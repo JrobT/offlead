@@ -9,12 +9,20 @@ export interface CountRow {
   failed: boolean;
 }
 
+/** A drop smaller than this many features is noise, whatever the percentage. */
+export const MIN_ABS_DROP = 10;
+
 /**
  * Compare a build's counts with the baseline. A category fails when it
- * drops by more than `maxDrop` (default 20%). A category missing from the
+ * drops by more than `maxDrop` (default 20%) and by at least `minAbsDrop` features. A category missing from the
  * baseline, or with a baseline of 0, cannot fail.
  */
-export function checkDrops(baseline: Counts | null, current: Counts, maxDrop = 0.2): CountRow[] {
+export function checkDrops(
+  baseline: Counts | null,
+  current: Counts,
+  maxDrop = 0.2,
+  minAbsDrop = MIN_ABS_DROP,
+): CountRow[] {
   const categories = [...new Set([...Object.keys(baseline ?? {}), ...Object.keys(current)])];
   return categories.sort().map((category) => {
     const cur = current[category] ?? 0;
@@ -23,7 +31,10 @@ export function checkDrops(baseline: Counts | null, current: Counts, maxDrop = 0
       return { category, baseline: base ?? null, current: cur, change: null, failed: false };
     }
     const change = (cur - base) / base;
-    return { category, baseline: base, current: cur, change, failed: -change > maxDrop };
+    // Small categories (dog_pub, dog_park) wobble from week to week: a drop only
+    // counts once it is also at least `minAbsDrop` features.
+    const failed = -change > maxDrop && base - cur >= minAbsDrop;
+    return { category, baseline: base, current: cur, change, failed };
   });
 }
 

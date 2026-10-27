@@ -24,10 +24,39 @@ function planarArea(g: Poly): number {
 }
 
 /**
- * Fraction (0..1) of `inner` that lies inside `outer`: area(inner ∩ outer) /
- * area(inner). Cheap bbox maths rules most pairs out before the real
- * polygon intersection runs.
+ * Areas (m²) of `inner` ∩ `outer` and of `inner`, or null when they don't
+ * meet. Cheap bbox maths rules most pairs out before the real polygon
+ * intersection runs; `minFraction` lets callers skip pairs that can't cover
+ * that much of `inner`.
  */
+export function intersectionArea(
+  inner: Poly,
+  innerBbox: Bbox,
+  innerPlanar: number,
+  outer: Poly,
+  outerBbox: Bbox,
+  minFraction = 0,
+): { inter: number; innerArea: number } | null {
+  const w = Math.min(innerBbox[2], outerBbox[2]) - Math.max(innerBbox[0], outerBbox[0]);
+  const h = Math.min(innerBbox[3], outerBbox[3]) - Math.max(innerBbox[1], outerBbox[1]);
+  if (w <= 0 || h <= 0) return null;
+  // The intersection can't exceed the bbox overlap.
+  if ((w * h) / innerPlanar < minFraction) return null;
+  try {
+    const hit = intersect(
+      featureCollection([
+        { type: 'Feature', properties: {}, geometry: inner },
+        { type: 'Feature', properties: {}, geometry: outer },
+      ]),
+    );
+    if (!hit) return null;
+    return { inter: area(hit), innerArea: areaM2(inner) };
+  } catch {
+    return null; // invalid geometry: treat as no overlap rather than abort a weekly build
+  }
+}
+
+/** Fraction (0..1) of `inner` that lies inside `outer`. */
 export function coveredFraction(
   inner: Poly,
   innerBbox: Bbox,
@@ -36,24 +65,12 @@ export function coveredFraction(
   outerBbox: Bbox,
   threshold = 0,
 ): number {
-  const w = Math.min(innerBbox[2], outerBbox[2]) - Math.max(innerBbox[0], outerBbox[0]);
-  const h = Math.min(innerBbox[3], outerBbox[3]) - Math.max(innerBbox[1], outerBbox[1]);
-  if (w <= 0 || h <= 0) return 0;
-  // The intersection can't exceed the bbox overlap.
-  if ((w * h) / innerPlanar < threshold) return 0;
-  try {
-    const hit = intersect(
-      featureCollection([
-        { type: 'Feature', properties: {}, geometry: inner },
-        { type: 'Feature', properties: {}, geometry: outer },
-      ]),
-    );
-    if (!hit) return 0;
-    return area(hit) / area({ type: 'Feature', properties: {}, geometry: inner });
-  } catch {
-    return 0; // invalid geometry: treat as no overlap rather than abort a weekly build
-  }
+  const r = intersectionArea(inner, innerBbox, innerPlanar, outer, outerBbox, threshold);
+  return r ? r.inter / r.innerArea : 0;
 }
+
+/** Area of a polygon in m². */
+export const areaM2 = (g: Poly): number => area({ type: 'Feature', properties: {}, geometry: g });
 
 export interface IndexedSite<T> {
   item: T;
@@ -81,8 +98,20 @@ export class GridIndex<T> {
   }
 
   query(bbox: Bbox): IndexedSite<T>[] {
+    const keys = this.keys(bbox);
+    if (keys[0] === 'big') {
+      // A query this large would touch thousands of cells: scan every site instead,
+      // so a big polygon still finds the small sites inside it.
+      return this.sites.filter(
+        (s) =>
+          s.bbox[0] <= bbox[2] &&
+          s.bbox[2] >= bbox[0] &&
+          s.bbox[1] <= bbox[3] &&
+          s.bbox[3] >= bbox[1],
+      );
+    }
     const seen = new Set<IndexedSite<T>>(this.cells.get('big') ?? []);
-    for (const key of this.keys(bbox)) {
+    for (const key of keys) {
       for (const s of this.cells.get(key) ?? []) seen.add(s);
     }
     return [...seen];
