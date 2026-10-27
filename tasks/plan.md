@@ -65,7 +65,8 @@
   - The app-filtered distance (5.5 km) was inflated; re-smoothed with my quick
     method it seemed **about 4.9 km, about 6.8 km/h**; the core batch's
     tested filter (within 1.4% on synthetic walks) puts it at **about
-    3.96 km, about 5.6 km/h**, which is more trustworthy. A route of known
+    4.11 km, about 5.7 km/h** after the review fixes (detour-safe, with gap
+    bridging), which is the best estimate so far. A route of known
     length would settle it, much faster than the 4.3 km/h
     default.
   - **T12/T14 must add** an accuracy gate (≤ 20 m) and a speed gate
