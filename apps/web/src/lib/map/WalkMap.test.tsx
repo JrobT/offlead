@@ -1,0 +1,250 @@
+// <WalkMap> against a fake MapLibre (the real one needs WebGL; e2e/map.spec.ts covers it).
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { MotionConfig } from 'motion/react';
+import { StrictMode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Line } from '@offlead/core';
+import { createFakeMap } from './test-map';
+
+// vi.mock is hoisted above the imports, so what it shares has to be hoisted too.
+const shared = vi.hoisted(() => ({
+  instances: [] as unknown[],
+  pmtilesFails: false,
+}));
+
+vi.mock('maplibre-gl', async () => {
+  const { createFakeMap: make } = await import('./test-map');
+  class FakeMapLibre {
+    fake = make();
+    touchZoomRotate = { disableRotation: vi.fn() };
+    keyboard = { disableRotation: vi.fn() };
+    setStyle = vi.fn();
+    remove = vi.fn();
+    once = vi.fn();
+    constructor(public options: Record<string, unknown>) {
+      Object.assign(this, this.fake.spies);
+      this.once = vi.fn();
+      shared.instances.push(this);
+    }
+  }
+  return { Map: FakeMapLibre, setWorkerUrl: vi.fn(), addProtocol: vi.fn() };
+});
+vi.mock('pmtiles', () => {
+  if (shared.pmtilesFails) throw new Error('chunk failed');
+  return { Protocol: class {} };
+});
+
+type Fake = {
+  options: {
+    locale: Record<string, string>;
+    transformRequest: (url: string) => { url: string };
+    canvasContextAttributes: { antialias: boolean; preserveDrawingBuffer: boolean };
+  };
+  fake: ReturnType<typeof createFakeMap>;
+  keyboard: { disableRotation: ReturnType<typeof vi.fn> };
+  touchZoomRotate: { disableRotation: ReturnType<typeof vi.fn> };
+  setStyle: ReturnType<typeof vi.fn>;
+  remove: ReturnType<typeof vi.fn>;
+};
+const instances = () => shared.instances as Fake[];
+const lastMap = () => instances()[instances().length - 1] as Fake;
+
+const loop: Line = [
+  [-0.15, 51.46],
+  [-0.15, 51.4667],
+  [-0.1392, 51.4667],
+  [-0.15, 51.46],
+];
+
+const sourceError = { sourceId: 'openmaptiles', error: { message: 'Failed to fetch' } };
+const tileEvent = { sourceId: 'openmaptiles', tile: {} };
+
+beforeEach(() => {
+  shared.instances.length = 0;
+  shared.pmtilesFails = false;
+  const style = document.documentElement.style;
+  style.setProperty('--ol-route', '#c2185b');
+  style.setProperty('--ol-route-casing', '#ffffff');
+  style.setProperty('--ol-primary', '#14532d');
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  document.documentElement.removeAttribute('style');
+});
+
+async function mount(
+  props: Record<string, unknown> = {},
+  wrap: (n: React.ReactNode) => React.ReactNode = (n) => n,
+) {
+  const { default: WalkMap } = await import('./WalkMap');
+  return render(<>{wrap(<WalkMap {...props} />)}</>);
+}
+
+describe('<WalkMap> and the map it creates', () => {
+  it('names the canvas through MapLibre’s locale, and puts no second landmark around it', async () => {
+    const { container } = await mount({ 'aria-label': 'Loop map' });
+    expect(lastMap().options.locale).toEqual({ 'Map.Title': 'Loop map' });
+    expect(container.querySelector('[role="region"]')).toBeNull();
+  });
+
+  it('turns off keyboard and touch rotation', async () => {
+    await mount();
+    expect(lastMap().keyboard.disableRotation).toHaveBeenCalledTimes(1);
+    expect(lastMap().touchZoomRotate.disableRotation).toHaveBeenCalledTimes(1);
+  });
+
+  it('only lets OpenFreeMap, the fallback host and same-origin requests out', async () => {
+    await mount({ fallback: { pmtilesUrl: 'https://maps.example.org/london.pmtiles' } });
+    const { transformRequest } = lastMap().options;
+    expect(transformRequest('https://tiles.openfreemap.org/planet').url).toBe(
+      'https://tiles.openfreemap.org/planet',
+    );
+    expect(transformRequest('pmtiles://https://maps.example.org/london.pmtiles/1/2/3').url).toMatch(
+      /^pmtiles:/,
+    );
+    expect(transformRequest(`${window.location.origin}/sprite.png`).url).toContain('/sprite.png');
+    expect(transformRequest('https://evil.example.com/tile.pbf').url).toBe('data:,');
+  });
+
+  it('adds a configured extra host', async () => {
+    await mount({ allowedHosts: ['cdn.example.io'] });
+    expect(lastMap().options.transformRequest('https://cdn.example.io/g.pbf').url).toContain(
+      'cdn.example.io',
+    );
+  });
+
+  it('keeps the drawing buffer off unless asked', async () => {
+    await mount();
+    expect(lastMap().options.canvasContextAttributes.preserveDrawingBuffer).toBe(false);
+  });
+});
+
+describe('StrictMode (effects run twice)', () => {
+  it('frames and draws the first route once, with no fly on the second pass', async () => {
+    await mount({ route: loop }, (n) => <StrictMode>{n}</StrictMode>);
+    // The first map was torn down; the live one is the last.
+    expect(instances().length).toBeGreaterThanOrEqual(2);
+    expect(instances()[0]?.remove).toHaveBeenCalled();
+    const live = lastMap();
+    expect(live.remove).not.toHaveBeenCalled();
+    expect(live.fake.spies.fitBounds).toHaveBeenCalledTimes(1);
+    expect(live.fake.spies.flyTo).not.toHaveBeenCalled();
+    expect(live.fake.spies.jumpTo).not.toHaveBeenCalled();
+  });
+
+  it('still follows later route changes with a fly', async () => {
+    const { default: WalkMap } = await import('./WalkMap');
+    const { rerender } = render(
+      <StrictMode>
+        <WalkMap route={loop} reducedMotion={false} />
+      </StrictMode>,
+    );
+    const next: Line = loop.map(([x, y]) => [x + 0.1, y + 0.1]);
+    rerender(
+      <StrictMode>
+        <WalkMap route={next} reducedMotion={false} />
+      </StrictMode>,
+    );
+    expect(lastMap().fake.spies.flyTo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('reduced motion', () => {
+  const drawState = () => screen.getByTestId('walk-map').getAttribute('data-route-state');
+
+  async function drawWith(
+    motionConfig: 'always' | 'never' | 'user',
+    props: Record<string, unknown> = {},
+  ) {
+    await mount({ route: loop, ...props }, (n) => (
+      <MotionConfig reducedMotion={motionConfig}>{n}</MotionConfig>
+    ));
+    act(() => lastMap().fake.emit('style.load'));
+    return drawState();
+  }
+
+  it('honours the app’s MotionConfig: "always" draws at once', async () => {
+    expect(await drawWith('always')).toBe('drawn');
+  });
+
+  it('"never" draws over time', async () => {
+    expect(await drawWith('never')).toBe('drawing');
+  });
+
+  it('the prop overrides the MotionConfig', async () => {
+    expect(await drawWith('never', { reducedMotion: true })).toBe('drawn');
+    cleanup();
+    expect(await drawWith('always', { reducedMotion: false })).toBe('drawing');
+  });
+});
+
+describe('basemap status', () => {
+  const status = () => screen.getByTestId('walk-map').getAttribute('data-basemap');
+
+  it('is "failed" when the source fails and nothing is configured, and "primary" once a tile arrives', async () => {
+    await mount();
+    expect(status()).toBe('loading');
+    act(() => lastMap().fake.emit('error', sourceError));
+    expect(status()).toBe('failed');
+    act(() => lastMap().fake.emit('sourcedata', tileEvent));
+    expect(status()).toBe('primary');
+  });
+
+  it('can fail again after recovering', async () => {
+    await mount();
+    act(() => lastMap().fake.emit('error', sourceError));
+    act(() => lastMap().fake.emit('sourcedata', tileEvent));
+    act(() => lastMap().fake.emit('error', sourceError));
+    expect(status()).toBe('failed');
+  });
+
+  it('switches to the fallback style once, then stays there', async () => {
+    await mount({ fallback: { styleUrl: 'https://maps.example.org/{theme}.json' } });
+    act(() => lastMap().fake.emit('error', sourceError));
+    await act(async () => undefined);
+    expect(status()).toBe('fallback');
+    expect(lastMap().setStyle).toHaveBeenCalledTimes(1);
+    expect(lastMap().setStyle.mock.calls[0]?.[0]).toBe('https://maps.example.org/light.json');
+    act(() => lastMap().fake.emit('sourcedata', tileEvent));
+    expect(status()).toBe('fallback');
+  });
+
+  it('says "failed" when the PMTiles reader cannot be loaded, and does not swap the style', async () => {
+    shared.pmtilesFails = true;
+    vi.resetModules();
+    await mount({ fallback: { pmtilesUrl: 'https://maps.example.org/london.pmtiles' } });
+    act(() => lastMap().fake.emit('error', sourceError));
+    await act(async () => undefined);
+    expect(status()).toBe('failed');
+    expect(lastMap().setStyle).not.toHaveBeenCalled();
+  });
+
+  it('ignores errors about other sources', async () => {
+    await mount();
+    act(() => lastMap().fake.emit('error', { sourceId: 'offlead-route', error: { status: 500 } }));
+    act(() => lastMap().fake.emit('error', { error: { message: 'glyph' } }));
+    expect(status()).toBe('loading');
+  });
+});
+
+describe('the position dot and walked prop', () => {
+  it('passes position and walked to the route layers', async () => {
+    await mount({ route: loop, walked: 0.3, position: [-0.14, 51.465] });
+    const live = lastMap();
+    act(() => live.fake.emit('style.load'));
+    expect(live.fake.sources.get('offlead-position')?.data).toMatchObject({
+      geometry: { coordinates: [-0.14, 51.465] },
+    });
+    expect(live.fake.layer('offlead-route-line').paint['line-width']).toBe(3);
+    expect(live.fake.layer('offlead-route-line').paint['line-opacity']).toBe(0.45);
+  });
+});

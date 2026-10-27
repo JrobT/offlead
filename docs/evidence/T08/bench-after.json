@@ -1,0 +1,41 @@
+{
+  "throttle": "6x CPU, software GL (headless Chromium)",
+  "draws": [
+    {
+      "frames": 32,
+      "medianMs": 33.40000000000009,
+      "p95Ms": 50.100000000000364,
+      "maxMs": 66.59999999999991,
+      "over50msShare": 0.15625,
+      "paintCalls": 66,
+      "paintMsTotal": 17.600000016391277
+    },
+    {
+      "frames": 32,
+      "medianMs": 33.400000000000546,
+      "p95Ms": 66.60000000000036,
+      "maxMs": 66.69999999999982,
+      "over50msShare": 0.09375,
+      "paintCalls": 66,
+      "paintMsTotal": 19.700000002980232
+    },
+    {
+      "frames": 33,
+      "medianMs": 33.400000000000546,
+      "p95Ms": 50.100000000000364,
+      "maxMs": 66.60000000000036,
+      "over50msShare": 0.12121212121212122,
+      "paintCalls": 68,
+      "paintMsTotal": 17.30000001192093
+    }
+  ],
+  "pan": {
+    "frames": 49,
+    "medianMs": 33.30000000000018,
+    "p95Ms": 50,
+    "maxMs": 66.69999999999982,
+    "over50msShare": 0.04081632653061224,
+    "paintCalls": 0,
+    "paintMsTotal": 0
+  }
+}

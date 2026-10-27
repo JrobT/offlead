@@ -4,8 +4,9 @@
 //   - draw animation: `line-gradient` + `line-progress` (the source has
 //     `lineMetrics: true`), 1.2–2.0 s by length, `ease-in-out`; instant under
 //     reduced motion;
-//   - walked part: the planned loop drops to 70 % opacity and the walked part
-//     is drawn over it in full `route` colour;
+//   - while walking: the remaining loop is `route` at 45 % opacity and 3 px on the
+//     9 px casing, the walked part is full `route` at 5 px over it, and a position
+//     dot (12 px `route`, 2.5 px `route-casing`) marks the walker;
 //   - track: the recorded history line, `primary` at 4 px;
 //   - start / end marker: a 12 px `primary` dot inside a 2.5 px casing.
 //
@@ -13,7 +14,7 @@
 // is swapped (theme change, basemap fallback), because MapLibre drops custom
 // sources and layers with the old style.
 import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
-import type { Line } from '@offlead/core';
+import type { Line, Position } from '@offlead/core';
 import { lineBounds, lineFeature, lineLengthMeters, routeEnds, type Bounds } from './lines';
 import { easeInOut, routeDrawDuration } from './motion';
 import type { RouteTokens } from './tokens';
@@ -23,7 +24,11 @@ export const ROUTE_CASING_WIDTH = 9;
 export const TRACK_LINE_WIDTH = 4;
 export const MARKER_DIAMETER = 12;
 export const MARKER_CASING = 2.5;
-export const PLANNED_OPACITY_WHILE_WALKING = 0.7;
+/** While walking, the remaining loop: thinner and paler than the walked part. */
+export const REMAINING_OPACITY = 0.45;
+export const REMAINING_LINE_WIDTH = 3;
+export const POSITION_DIAMETER = 12;
+export const POSITION_CASING = 2.5;
 
 export const LAYER_IDS = {
   routeSource: 'offlead-route',
@@ -35,19 +40,41 @@ export const LAYER_IDS = {
   endDot: 'offlead-route-end-dot',
   trackSource: 'offlead-track',
   trackLine: 'offlead-track-line',
+  positionSource: 'offlead-position',
+  positionCasing: 'offlead-position-casing',
+  positionDot: 'offlead-position-dot',
 } as const;
 
 const NOTHING = 'transparent';
+/** How soft the leading edge is, as a share of the line: about one texel of the 256 px ramp. */
+export const GRADIENT_EDGE = 1e-4;
 
 /**
  * A `line-gradient` that shows `colour` for the first `progress` of the line
  * (0 → nothing, 1 → all of it). Every frame of the draw is one of these.
+ *
+ * Always an `interpolate` over `line-progress`: MapLibre bakes a gradient into a
+ * 256 px colour ramp, and a `step` forces it to a far larger texture, which is
+ * slow to rebuild every frame on a low-end GPU.
  */
 export function progressGradient(colour: string, progress: number): ExpressionSpecification {
   const p = Math.min(1, Math.max(0, progress));
-  if (p >= 1) return ['interpolate', ['linear'], ['line-progress'], 0, colour, 1, colour];
+  if (p >= 1 - GRADIENT_EDGE)
+    return ['interpolate', ['linear'], ['line-progress'], 0, colour, 1, colour];
   if (p <= 0) return ['interpolate', ['linear'], ['line-progress'], 0, NOTHING, 1, NOTHING];
-  return ['step', ['line-progress'], colour, p, NOTHING];
+  return [
+    'interpolate',
+    ['linear'],
+    ['line-progress'],
+    0,
+    colour,
+    p,
+    colour,
+    p + GRADIENT_EDGE,
+    NOTHING,
+    1,
+    NOTHING,
+  ];
 }
 
 export interface RouteControllerOptions {
@@ -79,6 +106,12 @@ export class RouteController {
   private installedOnce = false;
   /** A draw asked for before the layers existed: (animate?) or null. */
   private pendingDraw: { animate: boolean } | null = null;
+  /** Where the walker is, or null. */
+  private position: Position | null = null;
+  /** The colour tokens, read once per install / refresh / draw, never per frame. */
+  private colours: RouteTokens | null = null;
+  /** Whether the walked layer currently shows anything (so it is cleared once, not every frame). */
+  private walkedShown = false;
   private readonly now: () => number;
   private readonly raf: (cb: (time: number) => void) => number;
   private readonly cancelRaf: (id: number) => void;
@@ -101,7 +134,7 @@ export class RouteController {
   install(): void {
     if (this.disposed) return;
     const map = this.map;
-    const tokens = this.options.tokens();
+    const tokens = this.readColours();
     if (!map.getSource(LAYER_IDS.trackSource)) {
       map.addSource(LAYER_IDS.trackSource, { type: 'geojson', data: emptyLine() });
       map.addLayer({
@@ -169,10 +202,29 @@ export class RouteController {
         paint: { 'circle-radius': MARKER_DIAMETER / 2, 'circle-color': tokens.primary },
       });
     }
+    if (!map.getSource(LAYER_IDS.positionSource)) {
+      map.addSource(LAYER_IDS.positionSource, { type: 'geojson', data: emptyPoints() });
+      map.addLayer({
+        id: LAYER_IDS.positionCasing,
+        type: 'circle',
+        source: LAYER_IDS.positionSource,
+        paint: {
+          'circle-radius': POSITION_DIAMETER / 2 + POSITION_CASING,
+          'circle-color': tokens.routeCasing,
+        },
+      });
+      map.addLayer({
+        id: LAYER_IDS.positionDot,
+        type: 'circle',
+        source: LAYER_IDS.positionSource,
+        paint: { 'circle-radius': POSITION_DIAMETER / 2, 'circle-color': tokens.route },
+      });
+    }
     const first = !this.installedOnce;
     this.installedOnce = true;
     this.applyData();
-    this.applyPaint();
+    this.applyState();
+    this.applyGradients();
     if (first && this.pendingDraw) {
       const { animate } = this.pendingDraw;
       this.pendingDraw = null;
@@ -183,11 +235,13 @@ export class RouteController {
   /** Re-reads the colour tokens (after a theme change). */
   refreshColours(): void {
     if (this.disposed || !this.map.getLayer(LAYER_IDS.routeLine)) return;
-    const tokens = this.options.tokens();
+    const tokens = this.readColours();
     this.map.setPaintProperty(LAYER_IDS.trackLine, 'line-color', tokens.primary);
     this.map.setPaintProperty(LAYER_IDS.endCasing, 'circle-color', tokens.routeCasing);
     this.map.setPaintProperty(LAYER_IDS.endDot, 'circle-color', tokens.primary);
-    this.applyPaint();
+    this.map.setPaintProperty(LAYER_IDS.positionCasing, 'circle-color', tokens.routeCasing);
+    this.map.setPaintProperty(LAYER_IDS.positionDot, 'circle-color', tokens.route);
+    this.applyGradients();
   }
 
   setRoute(line: Line | null, { animate = true }: SetRouteOptions = {}): void {
@@ -197,7 +251,7 @@ export class RouteController {
     this.applyData();
     if (!this.line) {
       this.drawn = 1;
-      this.applyPaint();
+      this.applyGradients();
       this.options.onState?.('idle');
       return;
     }
@@ -221,10 +275,20 @@ export class RouteController {
     this.draw(true);
   }
 
-  /** Shows the walked part (0–1) over the planned loop, or hides it with null. */
+  /**
+   * Shows the walked part (0–1) in full colour over the remaining loop, which turns
+   * thin and pale; null goes back to the plain route.
+   */
   setWalked(fraction: number | null): void {
     this.walked = fraction === null ? null : Math.min(1, Math.max(0, fraction));
-    this.applyPaint();
+    this.applyState();
+    this.applyGradients();
+  }
+
+  /** Puts the position dot on the map, or removes it with null. */
+  setPosition(position: Position | null): void {
+    this.position = position;
+    this.applyData();
   }
 
   setTrack(line: Line | null): void {
@@ -253,19 +317,20 @@ export class RouteController {
   private draw(animate: boolean): void {
     if (!animate || this.options.reducedMotion()) {
       this.drawn = 1;
-      this.applyPaint();
+      this.applyGradients();
       this.options.onState?.('drawn');
       return;
     }
     const duration = routeDrawDuration(this.routeLengthMeters);
     const start = this.now();
     this.drawn = 0;
-    this.applyPaint();
+    this.readColours(); // once per draw (the theme may have changed), not per frame
+    this.applyGradients();
     this.options.onState?.('drawing');
     const step = (time: number) => {
       const t = Math.min(1, (time - start) / duration);
       this.drawn = easeInOut(t);
-      this.applyPaint();
+      this.applyGradients();
       if (t < 1) {
         this.frame = this.raf(step);
       } else {
@@ -292,12 +357,41 @@ export class RouteController {
     );
     const ends = this.line ? routeEnds(this.line) : null;
     setData(map.getSource(LAYER_IDS.endsSource), ends ? endFeatures(ends) : emptyPoints());
+    setData(
+      map.getSource(LAYER_IDS.positionSource),
+      this.position
+        ? {
+            type: 'Feature',
+            properties: {},
+            geometry: { type: 'Point', coordinates: this.position },
+          }
+        : emptyPoints(),
+    );
   }
 
-  private applyPaint(): void {
+  private readColours(): RouteTokens {
+    this.colours = this.options.tokens();
+    return this.colours;
+  }
+
+  /** Line width and opacity: they change only when walking starts or stops. */
+  private applyState(): void {
     const { map } = this;
     if (!map.getLayer(LAYER_IDS.routeLine)) return;
-    const tokens = this.options.tokens();
+    const walking = this.walked !== null;
+    map.setPaintProperty(
+      LAYER_IDS.routeLine,
+      'line-width',
+      walking ? REMAINING_LINE_WIDTH : ROUTE_LINE_WIDTH,
+    );
+    map.setPaintProperty(LAYER_IDS.routeLine, 'line-opacity', walking ? REMAINING_OPACITY : 1);
+  }
+
+  /** The gradients: the only paint written on every frame of the draw. */
+  private applyGradients(): void {
+    const { map } = this;
+    if (!map.getLayer(LAYER_IDS.routeLine)) return;
+    const tokens = this.colours ?? this.readColours();
     const drawn = this.line ? this.drawn : 0;
     map.setPaintProperty(
       LAYER_IDS.routeCasing,
@@ -309,18 +403,16 @@ export class RouteController {
       'line-gradient',
       progressGradient(tokens.route, drawn),
     );
-    map.setPaintProperty(
-      LAYER_IDS.routeLine,
-      'line-opacity',
-      this.walked === null ? 1 : PLANNED_OPACITY_WHILE_WALKING,
-    );
     // The walked part is never drawn further than the route itself.
     const walked = this.walked === null ? 0 : Math.min(this.walked, drawn);
-    map.setPaintProperty(
-      LAYER_IDS.routeWalked,
-      'line-gradient',
-      progressGradient(tokens.route, walked),
-    );
+    if (this.walked !== null || this.walkedShown) {
+      map.setPaintProperty(
+        LAYER_IDS.routeWalked,
+        'line-gradient',
+        progressGradient(tokens.route, walked),
+      );
+    }
+    this.walkedShown = this.walked !== null;
   }
 }
 

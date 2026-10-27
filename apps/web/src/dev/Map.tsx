@@ -1,4 +1,4 @@
-// T8 owns this file: the /dev/map page. Dev only.
+// T8 owns this file: the /dev/map page (T7's registry serves src/dev/*.tsx by file name). Dev only.
 //
 // Shows <WalkMap> with two London fixture loops (Clapham Common and Greenwich
 // Park, from packages/core/test-fixtures; never anyone's real walks) and a
@@ -10,7 +10,7 @@
 import type { Line } from '@offlead/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import loops from '../../../../packages/core/test-fixtures/loops.json';
-import { WalkMap, type BasemapStatus, type WalkMapHandle } from '../lib/map';
+import { pointAtFraction, WalkMap, type BasemapStatus, type WalkMapHandle } from '../lib/map';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
 import { Segmented } from '../ui/Segmented';
@@ -31,7 +31,7 @@ function fakeTrack(): Line {
     .map(([lng, lat]) => [lng + 0.00006, lat - 0.00003]);
 }
 
-export default function MapDev() {
+export default function MapDevPage() {
   // Read once: the page's options don't change while it is open.
   const [{ fallback, capture }] = useState(() => {
     const params = new URLSearchParams(window.location.search);
@@ -50,6 +50,11 @@ export default function MapDev() {
   const [trackOn, setTrackOn] = useState(false);
   const [basemap, setBasemap] = useState<BasemapStatus>('loading');
   const track = useMemo(() => fakeTrack(), []);
+  // The walker stands where the walked part ends.
+  const position = useMemo(
+    () => (walkedOn ? pointAtFraction(LOOPS[loop].line, walked / 100) : null),
+    [walkedOn, loop, walked],
+  );
   const fps = useFps();
 
   useEffect(() => {
@@ -98,6 +103,7 @@ export default function MapDev() {
         aria-label="Fixture loop map"
         route={LOOPS[loop].line}
         walked={walkedOn ? walked / 100 : null}
+        position={position}
         track={trackOn ? track : null}
         fallback={fallback}
         preserveDrawingBuffer={capture}

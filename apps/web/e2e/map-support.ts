@@ -140,7 +140,10 @@ export interface Snapshot {
  * later). `at` are [lng, lat] positions to sample; also returns a histogram of
  * the whole canvas.
  */
-export async function snapshot(page: Page, at: [number, number][]): Promise<Snapshot> {
+/** A [lng, lat] position, optionally with a [dx, dy] offset in CSS pixels from its screen point. */
+export type SamplePoint = [number, number] | [number, number, number, number];
+
+export async function snapshot(page: Page, at: SamplePoint[]): Promise<Snapshot> {
   return page.evaluate(async (positions) => {
     const w = window as unknown as WalkMapWindow;
     const map = w.__walkMap?.map;
@@ -155,9 +158,11 @@ export async function snapshot(page: Page, at: [number, number][]): Promise<Snap
         if (!ctx) throw new Error('No 2D context');
         ctx.drawImage(canvas, 0, 0);
         const scale = canvas.width / canvas.clientWidth;
-        const points = positions.map(([lng, lat]) => {
+        const points = positions.map(([lng, lat, dx = 0, dy = 0]) => {
           const p = map.project([lng, lat]);
-          const d = ctx.getImageData(Math.round(p.x * scale), Math.round(p.y * scale), 1, 1).data;
+          const x = Math.round((p.x + dx) * scale);
+          const y = Math.round((p.y + dy) * scale);
+          const d = ctx.getImageData(x, y, 1, 1).data;
           return [d[0] ?? 0, d[1] ?? 0, d[2] ?? 0] as [number, number, number];
         });
         const all = ctx.getImageData(0, 0, copy.width, copy.height).data;
