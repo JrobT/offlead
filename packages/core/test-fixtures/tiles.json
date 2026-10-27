@@ -19,6 +19,14 @@
       "x": 8184,
       "y": 5443,
       "area": "Hampstead Heath (north)"
+    },
+    {
+      "file": "14-8191-5450.pbf.gz",
+      "z": 14,
+      "x": 8191,
+      "y": 5450,
+      "area": "Greenwich town centre and park (Maritime Greenwich World Heritage Site)"
     }
-  ]
+  ],
+  "loops": "loops.json holds loops routed on these tiles' streets and paths by the T4 spike generator"
 }

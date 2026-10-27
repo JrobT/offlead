@@ -205,16 +205,47 @@ export interface DroppedLoop {
 }
 
 /**
+ * A loop retracing at least this share (half the walk is the same path out
+ * and back) is "mostly out-and-back". `pickBest` still ranks these by score
+ * and shows them when nothing better fits; it counts them so the UI can
+ * filter or explain them (a pending product decision).
+ */
+export const MOSTLY_OUT_AND_BACK = 0.25;
+
+export function isMostlyOutAndBack(loop: ScoredLoop): boolean {
+  return loop.metrics.outAndBack >= MOSTLY_OUT_AND_BACK;
+}
+
+/**
  * Why fewer than n loops came back:
  * - `none_in_window`: no candidate was within ±10% of the target;
- * - `too_few_in_window`: some were, but fewer than n;
- * - `too_similar`: enough were in the window, but some repeated a pick.
+ * - `too_similar`: at least one loop in the window repeated a pick, and
+ *   that is what took the count below n;
+ * - `too_few_in_window`: fewer than n were in the window and none repeated.
  */
-export type Shortfall = 'none_in_window' | 'too_few_in_window' | 'too_similar';
+export type ShortfallReason = 'none_in_window' | 'too_few_in_window' | 'too_similar';
+
+export interface PickCounts {
+  candidates: number;
+  /** Candidates within ±10% of the target. */
+  inWindow: number;
+  /** In-window candidates dropped as near-duplicates of a pick. */
+  duplicates: number;
+  /** In-window candidates that are mostly out-and-back. */
+  outAndBack: number;
+  /** Picks that are mostly out-and-back. */
+  outAndBackPicks: number;
+}
+
+export interface Shortfall extends PickCounts {
+  reason: ShortfallReason;
+}
 
 export interface PickResult {
   picks: ScoredLoop[];
   dropped: DroppedLoop[];
+  counts: PickCounts;
+  /** Null when n loops came back. */
   shortfall: Shortfall | null;
 }
 
@@ -288,11 +319,22 @@ export function pickBest(
     picks.push(loop);
   }
 
+  const counts: PickCounts = {
+    candidates: candidates.length,
+    inWindow: inWindowCount,
+    duplicates: dropped.filter((d) => d.reason === 'near_duplicate').length,
+    outAndBack: ordered.filter((l) => l.score.inWindow && isMostlyOutAndBack(l)).length,
+    outAndBackPicks: picks.filter(isMostlyOutAndBack).length,
+  };
   let shortfall: Shortfall | null = null;
   if (picks.length < n) {
-    if (inWindowCount === 0) shortfall = 'none_in_window';
-    else if (inWindowCount < n) shortfall = 'too_few_in_window';
-    else shortfall = 'too_similar';
+    const reason: ShortfallReason =
+      counts.inWindow === 0
+        ? 'none_in_window'
+        : counts.duplicates > 0
+          ? 'too_similar'
+          : 'too_few_in_window';
+    shortfall = { reason, ...counts };
   }
-  return { picks, dropped, shortfall };
+  return { picks, dropped, counts, shortfall };
 }

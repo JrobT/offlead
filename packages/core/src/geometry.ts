@@ -88,6 +88,18 @@ interface PreparedPolygon {
 }
 
 /**
+ * The edge tolerance only applies to polygons at least this big (0.5 ha): a
+ * path along a park's edge counts, a pavement beside a roadside verge
+ * doesn't. Smaller polygons still count where a line is inside them.
+ */
+export const GREEN_EDGE_MIN_AREA_M2 = 5000;
+
+export interface PrepareOptions {
+  /** Defaults to GREEN_EDGE_MIN_AREA_M2. */
+  edgeToleranceMinAreaM2?: number;
+}
+
+/**
  * Polygons indexed for fast repeated queries. Build it once per area (for
  * example per set of loaded tiles) and pass it to `greenShare` for every
  * candidate. A plain polygon array works too but is re-indexed on each call.
@@ -99,12 +111,16 @@ export class PreparedAreas {
   private readonly polygons: PreparedPolygon[] = [];
   /** Edges as [ax, ay, bx, by] in projected metres. */
   private readonly edges: number[] = [];
+  /** 1 where the edge belongs to a polygon big enough for the edge tolerance. */
+  private readonly edgeTolerant: number[] = [];
   private readonly edgeCells = new Map<number, number[]>();
   private readonly polygonCells = new Map<number, number[]>();
   private readonly edgeStamp: Uint32Array;
+  private readonly minToleranceArea: number;
   private stamp = 0;
 
-  constructor(areas: readonly AreaInput[]) {
+  constructor(areas: readonly AreaInput[], options: PrepareOptions = {}) {
+    this.minToleranceArea = options.edgeToleranceMinAreaM2 ?? GREEN_EDGE_MIN_AREA_M2;
     const parts: Polygon[] = [];
     for (const area of areas) {
       const geometry = isFeature(area) ? area.geometry : area;
@@ -142,6 +158,18 @@ export class PreparedAreas {
   private addPolygon(geometry: Polygon) {
     const outer = geometry.coordinates[0];
     if (!outer || outer.length < 4) return;
+    // Area in m²: the outer ring less its holes (shoelace on projected rings).
+    let area = 0;
+    geometry.coordinates.forEach((ring, r) => {
+      let twice = 0;
+      for (let i = 0; i + 1 < ring.length; i++) {
+        const a = ring[i]!;
+        const b = ring[i + 1]!;
+        twice += this.x(a[0]!) * this.y(b[1]!) - this.x(b[0]!) * this.y(a[1]!);
+      }
+      area += (r === 0 ? 1 : -1) * Math.abs(twice / 2);
+    });
+    const tolerant = area >= this.minToleranceArea ? 1 : 0;
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -157,6 +185,7 @@ export class PreparedAreas {
         if (ax === bx && ay === by) continue;
         const edge = this.edges.length / 4;
         this.edges.push(ax, ay, bx, by);
+        this.edgeTolerant.push(tolerant);
         const ix0 = Math.floor(Math.min(ax, bx) / EDGE_CELL_M);
         const ix1 = Math.floor(Math.max(ax, bx) / EDGE_CELL_M);
         const iy0 = Math.floor(Math.min(ay, by) / EDGE_CELL_M);
@@ -231,7 +260,63 @@ export class PreparedAreas {
     }
   }
 
-  /** Whether a position is inside (or on the edge of) any polygon. */
+  /**
+   * Whether an edge of a polygon big enough for the edge tolerance comes
+   * within `tolerance` metres of the projected point.
+   */
+  nearEdge(px: number, py: number, tolerance: number): boolean {
+    return this.anyEdgeNear(px - tolerance, py - tolerance, px + tolerance, py + tolerance, (o) => {
+      return pointSegmentDistance2(px, py, this.edges, o) <= tolerance * tolerance;
+    });
+  }
+
+  /**
+   * Whether an edge of a polygon big enough for the edge tolerance comes
+   * within `tolerance` metres of the projected segment A→B.
+   */
+  segmentNearEdge(ax: number, ay: number, bx: number, by: number, tolerance: number): boolean {
+    const t2 = tolerance * tolerance;
+    return this.anyEdgeNear(
+      Math.min(ax, bx) - tolerance,
+      Math.min(ay, by) - tolerance,
+      Math.max(ax, bx) + tolerance,
+      Math.max(ay, by) + tolerance,
+      (o) => {
+        const e = this.edges;
+        if (segmentsIntersect(ax, ay, bx, by, e[o]!, e[o + 1]!, e[o + 2]!, e[o + 3]!)) return true;
+        const pts = [ax, ay, bx, by];
+        return (
+          pointSegmentDistance2(ax, ay, e, o) <= t2 ||
+          pointSegmentDistance2(bx, by, e, o) <= t2 ||
+          pointSegmentDistance2(e[o]!, e[o + 1]!, pts, 0) <= t2 ||
+          pointSegmentDistance2(e[o + 2]!, e[o + 3]!, pts, 0) <= t2
+        );
+      },
+    );
+  }
+
+  private anyEdgeNear(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+    test: (offset: number) => boolean,
+  ): boolean {
+    if (this.size === 0) return false;
+    for (let ix = Math.floor(minX / EDGE_CELL_M); ix <= Math.floor(maxX / EDGE_CELL_M); ix++) {
+      for (let iy = Math.floor(minY / EDGE_CELL_M); iy <= Math.floor(maxY / EDGE_CELL_M); iy++) {
+        const list = this.edgeCells.get(cellKey(ix, iy));
+        if (!list) continue;
+        for (const edge of list) if (this.edgeTolerant[edge] && test(edge * 4)) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Whether a position is inside any polygon. A point exactly on an edge can
+   * go either way in floating point; `greenShare`'s edge tolerance covers it.
+   */
   contains(lng: number, lat: number): boolean {
     if (this.size === 0) return false;
     const px = this.x(lng);
@@ -250,23 +335,48 @@ export class PreparedAreas {
 }
 
 /** Indexes polygons once for repeated `greenShare` calls. */
-export function prepareAreas(areas: readonly AreaInput[]): PreparedAreas {
-  return new PreparedAreas(areas);
+export function prepareAreas(
+  areas: readonly AreaInput[],
+  options: PrepareOptions = {},
+): PreparedAreas {
+  return new PreparedAreas(areas, options);
 }
 
 // ---------------------------------------------------------------------------
 // Green share
 
 /**
- * The fraction (0–1) of the line's length that lies inside the union of the
- * polygons. Each segment is split at every polygon boundary it crosses and
- * each piece is classified by its midpoint, so a line that cuts through a
- * park between two vertices is measured exactly.
+ * Length within this distance of a green polygon's edge counts as green, so a
+ * footpath along a park's edge (often mapped just outside it) counts. Only
+ * polygons of at least GREEN_EDGE_MIN_AREA_M2 get the tolerance.
  */
-export function greenShare(line: Line, areas: PreparedAreas | readonly AreaInput[]): number {
+export const GREEN_EDGE_TOLERANCE_M = 4;
+/** Step for classifying stretches near an edge (m). */
+const EDGE_STEP_M = 1;
+
+export interface GreenShareOptions {
+  /** Defaults to GREEN_EDGE_TOLERANCE_M; 0 means strictly inside. */
+  edgeToleranceMeters?: number;
+}
+
+/**
+ * The fraction (0–1) of the line's length that lies inside the union of the
+ * polygons, or within `edgeToleranceMeters` (default 4 m) of their edges.
+ *
+ * Each segment is split at every polygon boundary it crosses and each piece
+ * is classified by its midpoint, so a line that cuts through a park between
+ * two vertices is measured exactly. Pieces outside that pass close to an edge
+ * are classified metre by metre against the tolerance.
+ */
+export function greenShare(
+  line: Line,
+  areas: PreparedAreas | readonly AreaInput[],
+  options: GreenShareOptions = {},
+): number {
   if (line.length < 2) return 0;
   const prepared = areas instanceof PreparedAreas ? areas : new PreparedAreas(areas);
   if (prepared.size === 0) return 0;
+  const tolerance = options.edgeToleranceMeters ?? GREEN_EDGE_TOLERANCE_M;
 
   let total = 0;
   let inside = 0;
@@ -277,10 +387,14 @@ export function greenShare(line: Line, areas: PreparedAreas | readonly AreaInput
     const segment = distanceMeters(a, b);
     if (segment === 0) continue;
     total += segment;
+    const ax = prepared.x(a[0]);
+    const ay = prepared.y(a[1]);
+    const bx = prepared.x(b[0]);
+    const by = prepared.y(b[1]);
 
     ts.length = 0;
     ts.push(0, 1);
-    prepared.crossings(prepared.x(a[0]), prepared.y(a[1]), prepared.x(b[0]), prepared.y(b[1]), ts);
+    prepared.crossings(ax, ay, bx, by, ts);
     if (ts.length > 2) ts.sort((p, q) => p - q);
 
     for (let k = 0; k + 1 < ts.length; k++) {
@@ -290,10 +404,41 @@ export function greenShare(line: Line, areas: PreparedAreas | readonly AreaInput
       const tm = (t0 + t1) / 2;
       if (prepared.contains(a[0] + (b[0] - a[0]) * tm, a[1] + (b[1] - a[1]) * tm)) {
         inside += (t1 - t0) * segment;
+        continue;
+      }
+      if (tolerance <= 0) continue;
+      const px0 = ax + (bx - ax) * t0;
+      const py0 = ay + (by - ay) * t0;
+      const px1 = ax + (bx - ax) * t1;
+      const py1 = ay + (by - ay) * t1;
+      if (!prepared.segmentNearEdge(px0, py0, px1, py1, tolerance)) continue;
+      const steps = Math.max(1, Math.ceil(Math.hypot(px1 - px0, py1 - py0) / EDGE_STEP_M));
+      for (let s = 0; s < steps; s++) {
+        const f = (s + 0.5) / steps;
+        if (prepared.nearEdge(px0 + (px1 - px0) * f, py0 + (py1 - py0) * f, tolerance)) {
+          inside += ((t1 - t0) * segment) / steps;
+        }
       }
     }
   }
   return total > 0 ? Math.min(1, inside / total) : 0;
+}
+
+function segmentsIntersect(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): boolean {
+  const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx);
+  const d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+  const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  const d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+  return d1 * d2 < 0 && d3 * d4 < 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -376,7 +521,10 @@ export interface OutAndBackOptions {
 }
 
 export const OUT_AND_BACK_DEFAULTS: Required<OutAndBackOptions> = {
-  radiusMeters: 15,
+  // A real retrace runs along the same way (≈ 0 m apart). 10 m leaves room
+  // for GPS and geometry noise without catching opposite pavements or the two
+  // sides of a narrow strip park (12 m or more apart).
+  radiusMeters: 10,
   stepMeters: 5,
   minSeparationMeters: 60,
   maxDirectionCos: -0.5,
@@ -386,7 +534,7 @@ export const OUT_AND_BACK_DEFAULTS: Required<OutAndBackOptions> = {
 const CLOSED_LOOP_M = 30;
 
 /**
- * The share (0–1) of the line's length that runs within ~15 m of an earlier,
+ * The share (0–1) of the line's length that runs within ~10 m of an earlier,
  * non-adjacent part of the same line in the opposite direction. Only the
  * later pass counts, so a pure out-and-back scores ≈ 0.5 (the maximum in
  * practice) and a proper loop scores ≈ 0.

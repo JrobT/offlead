@@ -39,7 +39,7 @@ export function cachedFetch(options: CachedFetchOptions): { fetch: FetchLike; st
   const stats: CacheStats = { fixture: 0, cache: 0, network: 0, missing: 0 };
   mkdirSync(options.cacheDir, { recursive: true });
 
-  const fetchFn: FetchLike = async (url) => {
+  const fetchFn: FetchLike = async (url, init) => {
     const match = TILE_PATH.exec(url);
     const key = match ? `${match[1]}-${match[2]}-${match[3]}` : null;
     const cacheFile = key
@@ -67,7 +67,8 @@ export function cachedFetch(options: CachedFetchOptions): { fetch: FetchLike; st
       return respond(new Uint8Array(0), 404);
     }
 
-    const response = await fetch(url);
+    // Pass the loader's abort signal through, so its per-tile timeout cancels the request.
+    const response = await fetch(url, { signal: init?.signal as AbortSignal | undefined });
     if (!response.ok) {
       stats.missing++;
       return respond(new Uint8Array(0), response.status);

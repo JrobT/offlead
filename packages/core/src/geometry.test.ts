@@ -1,9 +1,8 @@
-import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon';
 import type { Feature, Polygon } from 'geojson';
 import { describe, expect, it } from 'vitest';
-import type { Line } from './geo';
 import {
-  distanceMeters,
+  GREEN_EDGE_MIN_AREA_M2,
+  GREEN_EDGE_TOLERANCE_M,
   greenShare,
   lineLengthMeters,
   nearShare,
@@ -11,31 +10,11 @@ import {
   overlapWithRecent,
   prepareAreas,
   sharedShare,
-  type AreaInput,
 } from './geometry';
-import { lineM, m, multi, rect, rng } from './test-helpers';
+import { lineM, m, multi, rect, rng, sampledGreenShare } from './test-helpers';
 
-/** Brute-force reference: sample every ~0.5 m and test each point. */
-function sampledGreenShare(line: Line, areas: readonly AreaInput[]): number {
-  let total = 0;
-  let inside = 0;
-  for (let i = 0; i + 1 < line.length; i++) {
-    const a = line[i]!;
-    const b = line[i + 1]!;
-    const len = distanceMeters(a, b);
-    const n = Math.max(1, Math.ceil(len / 0.5));
-    for (let k = 0; k < n; k++) {
-      const f = (k + 0.5) / n;
-      const p: [number, number] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-      total += len / n;
-      const hit = areas.some((area) =>
-        booleanPointInPolygon(p, area.type === 'Feature' ? area.geometry : area),
-      );
-      if (hit) inside += len / n;
-    }
-  }
-  return inside / total;
-}
+/** Strict membership, for tests about exact geometry. */
+const exact = { edgeToleranceMeters: 0 };
 
 describe('lineLengthMeters', () => {
   it('measures a line in metres', () => {
@@ -53,16 +32,18 @@ describe('greenShare', () => {
 
   it('is 0.5 for a line half inside a square park, even with no vertex inside', () => {
     // Two vertices, both outside: vertex sampling would say 0.
-    expect(greenShare(lineM([-100, 50], [200, 50]), [park])).toBeCloseTo(1 / 3, 3);
-    expect(greenShare(lineM([-100, 50], [100, 50]), [park])).toBeCloseTo(0.5, 3);
+    expect(greenShare(lineM([-100, 50], [200, 50]), [park], exact)).toBeCloseTo(1 / 3, 3);
+    expect(greenShare(lineM([-100, 50], [100, 50]), [park], exact)).toBeCloseTo(0.5, 3);
   });
 
   it('is ≈ 0.5 for a loop half inside a park', () => {
     // A 200 × 60 m loop centred on the park's west edge (x = 0).
     const loop = lineM([-100, 20], [100, 20], [100, 80], [-100, 80], [-100, 20]);
     const bigPark = rect(0, 0, 200, 100);
-    // Inside: 100 + 60 + 100 = 260 of 520 m.
-    expect(greenShare(loop, [bigPark])).toBeCloseTo(0.5, 3);
+    // Inside: 100 + 60 + 100 = 260 of 520 m; the edge tolerance adds 4 m at
+    // each of the two crossings.
+    expect(greenShare(loop, [bigPark], exact)).toBeCloseTo(0.5, 3);
+    expect(greenShare(loop, [bigPark])).toBeCloseTo(268 / 520, 3);
   });
 
   it('is 1 inside, 0 outside, and 0 with no polygons or no length', () => {
@@ -76,14 +57,16 @@ describe('greenShare', () => {
   it('does not count the part of a line that passes through a hole', () => {
     // 300 m park with a 100 m hole in the middle (a pond, say).
     const withHole = rect(0, 0, 300, 100, [[100, 25, 200, 75]]);
-    expect(greenShare(lineM([0, 50], [300, 50]), [withHole])).toBeCloseTo(2 / 3, 3);
+    expect(greenShare(lineM([0, 50], [300, 50]), [withHole], exact)).toBeCloseTo(2 / 3, 3);
+    // The first and last 4 m inside the pond are within the edge tolerance.
+    expect(greenShare(lineM([0, 50], [300, 50]), [withHole])).toBeCloseTo(208 / 300, 3);
     // A line that passes the hole without entering it is all green.
     expect(greenShare(lineM([0, 10], [300, 10]), [withHole])).toBeCloseTo(1, 3);
   });
 
   it('handles MultiPolygons', () => {
     const two = multi(rect(0, 0, 100, 100), rect(200, 0, 300, 100));
-    expect(greenShare(lineM([0, 50], [300, 50]), [two])).toBeCloseTo(2 / 3, 3);
+    expect(greenShare(lineM([0, 50], [300, 50]), [two], exact)).toBeCloseTo(2 / 3, 3);
   });
 
   it('does not double count overlapping polygons', () => {
@@ -91,10 +74,12 @@ describe('greenShare', () => {
     const a = rect(0, 0, 100, 100);
     const b = rect(50, 0, 150, 100);
     const line = lineM([-50, 50], [200, 50]); // 250 m, 150 m inside the union
-    expect(greenShare(line, [a, b])).toBeCloseTo(0.6, 3);
-    expect(greenShare(line, [a, b, a, b])).toBeCloseTo(0.6, 3);
+    expect(greenShare(line, [a, b], exact)).toBeCloseTo(0.6, 3);
+    expect(greenShare(line, [a, b, a, b], exact)).toBeCloseTo(0.6, 3);
+    // With the tolerance: 4 m more at each end of the union, still no double count.
+    expect(greenShare(line, [a, b, a, b])).toBeCloseTo(158 / 250, 3);
     const wood = rect(20, 20, 80, 80);
-    expect(greenShare(lineM([-100, 50], [100, 50]), [park, wood])).toBeCloseTo(0.5, 3);
+    expect(greenShare(lineM([-100, 50], [100, 50]), [park, wood], exact)).toBeCloseTo(0.5, 3);
   });
 
   it('accepts Features and prepared polygons with the same result', () => {
@@ -104,18 +89,67 @@ describe('greenShare', () => {
       properties: { name: 'Test Common' },
     };
     const line = lineM([-100, 50], [100, 50]);
-    expect(greenShare(line, [feature])).toBeCloseTo(0.5, 3);
-    expect(greenShare(line, prepareAreas([feature]))).toBeCloseTo(0.5, 3);
+    expect(greenShare(line, [feature], exact)).toBeCloseTo(0.5, 3);
+    expect(greenShare(line, prepareAreas([feature]), exact)).toBeCloseTo(0.5, 3);
+    expect(greenShare(line, prepareAreas([feature]))).toBeCloseTo(greenShare(line, [feature]), 9);
   });
 
   it('splits a long segment that crosses many polygons', () => {
-    // Ten 20 m-wide strips 50 m apart, crossed by a single 500 m segment.
-    const strips = Array.from({ length: 10 }, (_, i) => rect(i * 50, -100, i * 50 + 20, 100));
-    expect(greenShare(lineM([0, 0], [500, 0]), strips)).toBeCloseTo(0.4, 3);
+    // Ten 20 × 300 m strips (0.6 ha) 50 m apart, crossed by a single 500 m segment.
+    const strips = Array.from({ length: 10 }, (_, i) => rect(i * 50, -150, i * 50 + 20, 150));
+    expect(greenShare(lineM([0, 0], [500, 0]), strips, exact)).toBeCloseTo(0.4, 3);
+    // 4 m either side of each strip: 28 m of every 50 m (the tolerance is
+    // classified in ~1 m steps, hence 2 decimals).
+    expect(greenShare(lineM([0, 0], [500, 0]), strips)).toBeCloseTo((10 * 28 - 4) / 500, 2);
   });
 
-  it('counts a line running along a park edge as inside', () => {
-    expect(greenShare(lineM([0, 0], [100, 0]), [park])).toBeCloseTo(1, 3);
+  describe('edge tolerance (4 m)', () => {
+    // A diamond (a rectangle turned 45°) whose north-west edge runs from
+    // (-100, 0) to (100, 200). Points exactly on a diagonal edge can fall
+    // either side in floating point, so strict point-in-polygon is unreliable.
+    const diamond: Polygon = {
+      type: 'Polygon',
+      coordinates: [[m(-100, 0), m(0, -100), m(200, 100), m(100, 200), m(-100, 0)]],
+    };
+    const along = (offset: number) => {
+      // Shift the edge line `offset` m outwards (towards the north-west).
+      const k = offset / Math.SQRT2;
+      return lineM([-100 - k, k], [0 - k, 100 + k], [100 - k, 200 + k]);
+    };
+
+    it('counts a path exactly on a diagonal park edge as green', () => {
+      expect(GREEN_EDGE_TOLERANCE_M).toBe(4);
+      expect(greenShare(lineM([-100, 0], [0, 100], [100, 200]), [diamond])).toBeCloseTo(1, 3);
+    });
+
+    it('counts a path 3 m outside the edge, not one 6 m outside', () => {
+      expect(greenShare(along(3), [diamond])).toBeCloseTo(1, 2);
+      expect(greenShare(along(6), [diamond])).toBeLessThan(0.01);
+      expect(greenShare(along(3), [diamond], exact)).toBeLessThan(0.01);
+    });
+
+    it('adds at most the tolerance where a line leaves a park', () => {
+      // Out of the park's east edge and away: 100 m inside + 4 m.
+      expect(greenShare(lineM([0, 50], [200, 50]), [park])).toBeCloseTo(104 / 200, 3);
+      // Leaving across the north edge at a shallow angle stays within 4 m for
+      // ~32 m (until just past the corner); only that stretch is added.
+      const shallow = lineM([20, 95], [220, 115]);
+      const expected = sampledGreenShare(shallow, [park], { step: 0.05, tolerance: 4 });
+      expect(expected - greenShare(shallow, [park], exact)).toBeGreaterThan(0.15);
+      expect(greenShare(shallow, [park])).toBeCloseTo(expected, 2);
+    });
+
+    it('applies only to parks, not to small verges beside the road', () => {
+      // A 4 × 100 m roadside verge (0.04 ha) with the pavement 2 m away.
+      const verge = rect(0, 0, 100, 4);
+      const pavement = lineM([0, 6], [100, 6]);
+      expect(GREEN_EDGE_MIN_AREA_M2).toBe(5000);
+      expect(greenShare(pavement, [verge])).toBe(0);
+      // Inside the verge still counts, and the threshold is configurable.
+      expect(greenShare(lineM([0, 2], [100, 2]), [verge])).toBeCloseTo(1, 3);
+      const anySize = prepareAreas([verge], { edgeToleranceMinAreaM2: 0 });
+      expect(greenShare(pavement, anySize)).toBeCloseTo(1, 2);
+    });
   });
 
   it('matches brute-force sampling on random lines over a concave park with holes', () => {
@@ -137,7 +171,11 @@ describe('greenShare', () => {
         random() * 600 - 100,
       ]);
       const line = lineM(...points);
-      expect(greenShare(line, prepared)).toBeCloseTo(sampledGreenShare(line, areas), 2);
+      expect(greenShare(line, prepared, exact)).toBeCloseTo(sampledGreenShare(line, areas), 2);
+      expect(greenShare(line, prepared)).toBeCloseTo(
+        sampledGreenShare(line, areas, { step: 0.25, tolerance: 4 }),
+        2,
+      );
     }
   });
 });
@@ -149,11 +187,11 @@ describe('outAndBackRatio', () => {
   });
 
   it('is just under 0.5 for a pure out-and-back', () => {
-    // The return leg retraces the outward leg, except within ~23 m of each
-    // end (closer than 60 m along the line counts as adjacent, and the 15 m
-    // radius reaches back a little): ≈ 455 of 1,000 m.
+    // The return leg retraces the outward leg, except within ~25 m of each
+    // end (closer than 60 m along the line counts as adjacent, and the 10 m
+    // radius reaches back a little): ≈ 450 of 1,000 m.
     const outAndBack = lineM([0, 0], [500, 0], [0, 0]);
-    expect(outAndBackRatio(outAndBack)).toBeCloseTo(0.455, 2);
+    expect(outAndBackRatio(outAndBack)).toBeCloseTo(0.45, 2);
   });
 
   it('measures the stick of a lollipop', () => {
@@ -174,10 +212,16 @@ describe('outAndBackRatio', () => {
     expect(ratio).toBeLessThan(0.31);
   });
 
-  it('counts a parallel return within 15 m but not one 30 m away', () => {
-    const narrow = lineM([0, 0], [500, 0], [500, 10], [0, 10], [0, 0]);
+  it('counts a return within 10 m (the same way, give or take noise)', () => {
+    const sameWay = lineM([0, 0], [500, 0], [500, 6], [0, 6], [0, 0]);
+    expect(outAndBackRatio(sameWay)).toBeGreaterThan(0.4);
+  });
+
+  it('does not count a loop round a narrow strip park or along opposite pavements', () => {
+    // Up one side of a 12 m-wide, 300 m-long strip park and back down the other.
+    const strip = lineM([0, 0], [300, 0], [300, 12], [0, 12], [0, 0]);
+    expect(outAndBackRatio(strip)).toBeLessThan(0.02);
     const wide = lineM([0, 0], [500, 0], [500, 30], [0, 30], [0, 0]);
-    expect(outAndBackRatio(narrow)).toBeGreaterThan(0.4);
     expect(outAndBackRatio(wide)).toBeLessThan(0.01);
   });
 

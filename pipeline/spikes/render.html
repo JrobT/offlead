@@ -8,7 +8,8 @@
       T4 spike viewer. Serve the pipeline folder and open, for example:
         python3 -m http.server 5177 --directory pipeline
         http://localhost:5177/spikes/render.html?set=hampstead-heath-40min
-      Params: set=<start>-<target>, green=0 hides the scored green polygons,
+      Params: set=<start>-<target>, dir=<folder under pipeline/out> (default spike),
+      green=0 hides the scored green polygons,
       style=liberty|positron|bright picks the OpenFreeMap basemap.
     -->
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.14.0/dist/maplibre-gl.css" />
@@ -146,6 +147,8 @@
       const params = new URLSearchParams(location.search);
       const showGreen = params.get('green') !== '0';
       const style = params.get('style') ?? 'liberty';
+      // Output folder under pipeline/out (spike runs with --out write elsewhere).
+      const dir = /^[a-z0-9-]+$/.test(params.get('dir') ?? '') ? params.get('dir') : 'spike';
       const panel = document.getElementById('panel');
       const pct = (v) => `${Math.round(v * 100)}%`;
       const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -226,13 +229,13 @@
       }
 
       async function main() {
-        const index = await getJson('../out/spike/index.json');
+        const index = await getJson(`../out/${dir}/index.json`);
         const setId = params.get('set') ?? index.sets[0]?.set;
         if (!setId) throw new Error('No sets yet: run spikes/loop-quality.ts first');
-        const data = await getJson(`../out/spike/${encodeURIComponent(setId)}.geojson`);
+        const data = await getJson(`../out/${dir}/${encodeURIComponent(setId)}.geojson`);
         const green = showGreen
           ? await getJson(
-              `../out/spike/${encodeURIComponent(data.offlead.start)}-green.geojson`,
+              `../out/${dir}/${encodeURIComponent(data.offlead.start)}-green.geojson`,
             ).catch(() => null)
           : null;
         renderPanel(index, data);

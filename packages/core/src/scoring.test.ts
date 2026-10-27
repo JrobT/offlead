@@ -4,6 +4,8 @@ import { lineLengthMeters, prepareAreas } from './geometry';
 import { goalToDistance, type Goal } from './goal';
 import {
   closenessToTarget,
+  isMostlyOutAndBack,
+  MOSTLY_OUT_AND_BACK,
   OUT_AND_BACK_SOFT_LIMIT,
   outAndBackPenalty,
   pickBest,
@@ -267,7 +269,51 @@ describe('pickBest', () => {
     expect(drop?.reason).toBe('near_duplicate');
     expect(drop?.duplicateOf).toBe(1);
     expect(drop?.shared).toBeGreaterThan(0.6);
-    expect(result.shortfall).toBe('too_similar');
+    expect(result.shortfall).toMatchObject({ reason: 'too_similar', inWindow: 3, duplicates: 1 });
+  });
+
+  it('blames duplicates, not the window, when a duplicate is what came up short', () => {
+    // Only two loops fit the window and the second repeats the first.
+    const best = rectLoop(1, 0, 0, 600, 840);
+    const nearCopy: LoopCandidate = {
+      ...rectLoop(2, 0, 0, 600, 840),
+      coordinates: lineM([0, 0], [600, 0], [600, 600], [400, 840], [0, 840], [0, 0]),
+    };
+    const loops: ScoredLoop[] = [best, nearCopy].map((candidate, i) => {
+      const m = metrics({ distanceMeters: 2880 });
+      return { candidate, metrics: m, score: { ...scoreLoop(m), total: 1 - i * 0.1 } };
+    });
+    const { picks, shortfall, counts } = pickBest(loops);
+    expect(picks).toHaveLength(1);
+    expect(shortfall).toEqual({
+      reason: 'too_similar',
+      candidates: 2,
+      inWindow: 2,
+      duplicates: 1,
+      outAndBack: 0,
+      outAndBackPicks: 0,
+    });
+    expect(counts).toEqual({
+      candidates: 2,
+      inWindow: 2,
+      duplicates: 1,
+      outAndBack: 0,
+      outAndBackPicks: 0,
+    });
+  });
+
+  it('counts mostly out-and-back loops without changing what is picked', () => {
+    const loops = [
+      scored(1, 0.9, { outAndBack: MOSTLY_OUT_AND_BACK }),
+      scored(2, 0.5, { outAndBack: 0.3 }),
+      scored(3, 0.4, { outAndBack: 0.05 }),
+      scored(4, 0.3, { outAndBack: 0.4, distanceMeters: 5000 }), // out of window: not counted
+    ];
+    const result = pickBest(loops);
+    expect(result.picks.map((p) => p.candidate.seed)).toEqual([1, 2, 3]);
+    expect(result.counts).toMatchObject({ inWindow: 3, outAndBack: 2, outAndBackPicks: 2 });
+    expect(result.picks.filter(isMostlyOutAndBack).map((p) => p.candidate.seed)).toEqual([1, 2]);
+    expect(result.shortfall).toBeNull();
   });
 
   it('keeps loops that share less than 60%', () => {
@@ -281,10 +327,18 @@ describe('pickBest', () => {
     expect(pickBest(loops).picks).toHaveLength(2);
   });
 
-  it('reports why it came up short', () => {
-    expect(pickBest([scored(1, 1, { distanceMeters: 5000 })]).shortfall).toBe('none_in_window');
-    expect(pickBest([scored(1, 1), scored(2, 0.5)]).shortfall).toBe('too_few_in_window');
-    expect(pickBest([]).shortfall).toBe('none_in_window');
+  it('reports why it came up short, with counts', () => {
+    expect(pickBest([scored(1, 1, { distanceMeters: 5000 })]).shortfall).toMatchObject({
+      reason: 'none_in_window',
+      candidates: 1,
+      inWindow: 0,
+    });
+    expect(pickBest([scored(1, 1), scored(2, 0.5)]).shortfall).toMatchObject({
+      reason: 'too_few_in_window',
+      inWindow: 2,
+      duplicates: 0,
+    });
+    expect(pickBest([]).shortfall?.reason).toBe('none_in_window');
   });
 
   it('honours n and breaks ties deterministically', () => {

@@ -1,10 +1,14 @@
 // Green polygons from OpenFreeMap vector tiles (OpenMapTiles schema).
 //
-// The loader fetches z14 tiles covering a bounding box and decodes:
-// - `park` polygons (nature reserves and similar; leisure=park itself lives
-//   in landcover since OpenMapTiles 3.14);
-// - `landcover` polygons of class `wood` or `grass` (parks, commons, woods,
-//   meadows, recreation grounds).
+// The loader fetches z14 tiles covering a bounding box and keeps only the
+// polygons in GREEN_ALLOWLIST: walkable, public green space. Everything else
+// is out, notably:
+// - `park` classes other than nature reserves. World Heritage Sites,
+//   "historic" areas, conservation areas and generic protected areas cover
+//   streets (Maritime Greenwich covers the town centre);
+// - private or restricted green: gardens, allotments, golf courses.
+// Cemeteries live in the `landuse` layer, which we don't load. Many UK
+// cemeteries ban dogs or want them on a lead, so they stay out.
 //
 // `fetch` is injectable so tests and scripts can serve saved tiles, and the
 // tile URL comes from the TileJSON because OpenFreeMap's paths are dated.
@@ -12,13 +16,43 @@ import { VectorTile } from '@mapbox/vector-tile';
 import type { Feature, Geometry, MultiPolygon, Polygon } from 'geojson';
 import { PbfReader } from 'pbf';
 import type { LatLng, Line } from './geo';
+import {
+  gunzip,
+  isGzip,
+  LruCache,
+  TimeoutError,
+  withTimeout,
+  type AbortSignalLike,
+} from './runtime';
 
 export const OPENFREEMAP_TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
 /** OpenFreeMap's max zoom, and the most detailed polygons. */
 export const GREEN_TILE_ZOOM = 14;
-export const GREEN_LANDCOVER_CLASSES: readonly string[] = ['wood', 'grass'];
-/** Park-layer classes that cover whole towns, not green space. */
-export const PARK_CLASS_DENYLIST: readonly string[] = ['national_park', 'aboriginal_lands'];
+/** Per-tile request timeout; a slow tile is skipped and reported. */
+export const TILE_TIMEOUT_MS = 3000;
+/** Decoded tiles kept in memory, so a shuffle doesn't refetch. */
+export const GREEN_TILE_CACHE_SIZE = 32;
+
+/**
+ * What counts as green, by layer. `park` is matched on `class`; `landcover`
+ * on `subclass` (the OSM tag value; `class` is just wood / grass / …).
+ * Anything not listed is not green.
+ */
+export const GREEN_ALLOWLIST = {
+  park: ['nature_reserve'],
+  landcover: [
+    'park',
+    'grass',
+    'grassland',
+    'meadow',
+    'recreation_ground',
+    'village_green',
+    'scrub',
+    'heath',
+    'wood',
+    'forest',
+  ],
+} as const satisfies Record<'park' | 'landcover', readonly string[]>;
 
 /** The slice of the Fetch API the loader needs (no DOM types in core). */
 export interface FetchResponseLike {
@@ -27,7 +61,10 @@ export interface FetchResponseLike {
   json(): Promise<unknown>;
   arrayBuffer(): Promise<ArrayBuffer>;
 }
-export type FetchLike = (url: string) => Promise<FetchResponseLike>;
+export type FetchLike = (
+  url: string,
+  init?: { signal?: AbortSignalLike },
+) => Promise<FetchResponseLike>;
 
 export interface TileId {
   z: number;
@@ -129,8 +166,10 @@ export function tileUrl(template: string, tile: TileId): string {
 
 function toBytes(data: ArrayBuffer | Uint8Array): Uint8Array {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-    throw new TileLoadError('Tile data is gzip-compressed; decompress it before decoding');
+  if (isGzip(bytes)) {
+    throw new TileLoadError(
+      'Tile data is gzip-compressed; decompress it first (loadTiles does this)',
+    );
   }
   return bytes;
 }
@@ -179,14 +218,14 @@ function cleanGeometry(geometry: Geometry): Polygon | MultiPolygon | null {
   return null;
 }
 
-/** Whether a decoded feature counts as green. */
+/** Whether a decoded feature counts as green (see GREEN_ALLOWLIST). */
 export function isGreen(layer: 'park' | 'landcover', properties: Record<string, unknown>): boolean {
-  const cls = typeof properties.class === 'string' ? properties.class : '';
-  if (layer === 'park') return !PARK_CLASS_DENYLIST.includes(cls);
-  return GREEN_LANDCOVER_CLASSES.includes(cls);
+  const allowed: readonly string[] = GREEN_ALLOWLIST[layer];
+  const key = layer === 'park' ? properties.class : properties.subclass;
+  return typeof key === 'string' && allowed.includes(key);
 }
 
-/** The green polygons in one tile. */
+/** The green polygons in one tile (uncompressed tile data). */
 export function greenPolygonsFromTile(
   data: ArrayBuffer | Uint8Array,
   tile: TileId,
@@ -225,10 +264,15 @@ export interface LoadTilesOptions {
   zoom?: number;
   /** Parallel tile requests (default 6). */
   concurrency?: number;
+  /** Per-tile timeout (default TILE_TIMEOUT_MS). */
+  timeoutMs?: number;
+  /** Use the in-memory caches (TileJSON and decoded tiles; default true). */
+  cache?: boolean;
 }
 
 export interface LoadedTile {
   tile: TileId;
+  /** Uncompressed tile data (empty for an empty tile). */
   data: Uint8Array;
 }
 
@@ -247,15 +291,22 @@ function resolveFetch(fetchFn: FetchLike | undefined): FetchLike {
   if (fetchFn) return fetchFn;
   const global = (globalThis as { fetch?: FetchLike }).fetch;
   if (!global) throw new TileLoadError('No fetch available; pass one in');
-  return (url) => global(url);
+  return (url, init) => global(url, init);
 }
 
-/** Reads the tile URL template from a TileJSON document. */
-export async function fetchTileUrlTemplate(
-  fetchFn?: FetchLike,
-  tileJsonUrl: string = OPENFREEMAP_TILEJSON_URL,
-): Promise<string> {
-  const response = await resolveFetch(fetchFn)(tileJsonUrl);
+/** TileJSON templates for this session, by TileJSON URL. */
+const templateCache = new Map<string, Promise<string>>();
+/** Decoded green polygons by tile URL (the URL carries the data version). */
+const greenTileCache = new LruCache<string, GreenFeature[]>(GREEN_TILE_CACHE_SIZE);
+
+/** Empties the session caches (tests, or after a long time in the background). */
+export function clearTileCaches(): void {
+  templateCache.clear();
+  greenTileCache.clear();
+}
+
+async function requestTemplate(fetchFn: FetchLike, tileJsonUrl: string): Promise<string> {
+  const response = await fetchFn(tileJsonUrl);
   if (!response.ok) throw new TileLoadError('TileJSON request failed', response.status);
   const body = (await response.json()) as { tiles?: unknown };
   const template = Array.isArray(body.tiles) ? body.tiles[0] : undefined;
@@ -265,68 +316,153 @@ export async function fetchTileUrlTemplate(
   return template;
 }
 
+/** Reads the tile URL template from a TileJSON document, once per session. */
+export function fetchTileUrlTemplate(
+  fetchFn?: FetchLike,
+  tileJsonUrl: string = OPENFREEMAP_TILEJSON_URL,
+  cache = true,
+): Promise<string> {
+  const run = () => requestTemplate(resolveFetch(fetchFn), tileJsonUrl);
+  if (!cache) return run();
+  let pending = templateCache.get(tileJsonUrl);
+  if (!pending) {
+    pending = run();
+    templateCache.set(tileJsonUrl, pending);
+    // Don't keep a failure: the next call retries.
+    pending.catch(() => templateCache.delete(tileJsonUrl));
+  }
+  return pending;
+}
+
+type TileResult = { ok: true; data: Uint8Array } | { ok: false; status?: number; message: string };
+
+async function fetchTile(fetchFn: FetchLike, url: string, timeoutMs: number): Promise<TileResult> {
+  try {
+    return await withTimeout(timeoutMs, async (signal) => {
+      const response = await fetchFn(url, signal ? { signal } : undefined);
+      if (response.status === 204) return { ok: true, data: new Uint8Array(0) };
+      if (!response.ok) {
+        return { ok: false, status: response.status, message: 'tile request failed' };
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      return { ok: true, data: isGzip(bytes) ? await gunzip(bytes) : bytes };
+    });
+  } catch (error) {
+    const message =
+      error instanceof TimeoutError
+        ? 'timeout'
+        : error instanceof Error
+          ? error.message
+          : String(error);
+    return { ok: false, message };
+  }
+}
+
+/** Fetches tiles with bounded concurrency; results come back in input order. */
+async function fetchTiles(
+  fetchFn: FetchLike,
+  template: string,
+  ids: readonly TileId[],
+  options: LoadTilesOptions,
+): Promise<TileResult[]> {
+  const results: TileResult[] = new Array<TileResult>(ids.length);
+  const timeoutMs = options.timeoutMs ?? TILE_TIMEOUT_MS;
+  let next = 0;
+  const worker = async () => {
+    while (next < ids.length) {
+      const i = next++;
+      results[i] = await fetchTile(fetchFn, tileUrl(template, ids[i]!), timeoutMs);
+    }
+  };
+  const workers = Math.max(1, Math.min(options.concurrency ?? 6, ids.length));
+  await Promise.all(Array.from({ length: workers }, worker));
+  return results;
+}
+
+async function resolveTemplate(fetchFn: FetchLike, options: LoadTilesOptions): Promise<string> {
+  return (
+    options.urlTemplate ??
+    (await fetchTileUrlTemplate(fetchFn, options.tileJsonUrl, options.cache ?? true))
+  );
+}
+
 /**
- * Fetches the raw tiles covering a box. Per-tile failures are returned, not
- * thrown, so callers can score with partial data; a TileJSON failure throws
- * `TileLoadError` because nothing can load without it.
+ * Fetches the raw (uncompressed) tiles covering a box. Per-tile failures and
+ * timeouts are returned, not thrown, so callers can work with partial data;
+ * a TileJSON failure throws `TileLoadError` because nothing can load without it.
  */
 export async function loadTiles(
   bbox: BBox,
   options: LoadTilesOptions = {},
 ): Promise<LoadTilesResult> {
   const fetchFn = resolveFetch(options.fetch);
-  const template =
-    options.urlTemplate ?? (await fetchTileUrlTemplate(fetchFn, options.tileJsonUrl));
+  const template = await resolveTemplate(fetchFn, options);
   const ids = tilesForBbox(bbox, options.zoom ?? GREEN_TILE_ZOOM);
+  const results = await fetchTiles(fetchFn, template, ids, options);
   const tiles: LoadedTile[] = [];
   const failed: TileFailure[] = [];
-
-  let next = 0;
-  const worker = async () => {
-    while (next < ids.length) {
-      const tile = ids[next++]!;
-      try {
-        const response = await fetchFn(tileUrl(template, tile));
-        if (response.status === 204) {
-          tiles.push({ tile, data: new Uint8Array(0) });
-        } else if (!response.ok) {
-          failed.push({ tile, status: response.status, message: 'tile request failed' });
-        } else {
-          tiles.push({ tile, data: new Uint8Array(await response.arrayBuffer()) });
-        }
-      } catch (error) {
-        failed.push({ tile, message: error instanceof Error ? error.message : String(error) });
-      }
-    }
-  };
-  const workers = Math.max(1, Math.min(options.concurrency ?? 6, ids.length));
-  await Promise.all(Array.from({ length: workers }, worker));
-  // Requests finish in any order; keep the output deterministic.
-  const order = (a: TileId, b: TileId) => a.x - b.x || a.y - b.y;
-  tiles.sort((a, b) => order(a.tile, b.tile));
-  failed.sort((a, b) => order(a.tile, b.tile));
+  results.forEach((r, i) => {
+    const tile = ids[i]!;
+    if (r.ok) tiles.push({ tile, data: r.data });
+    else failed.push({ tile, status: r.status, message: r.message });
+  });
   return { tiles, failed };
 }
 
 export interface GreenLoadResult {
   polygons: GreenFeature[];
   failed: TileFailure[];
+  /** Tiles covering the box. */
+  tileCount: number;
+  /** Share of those tiles that loaded (1 = full coverage). */
+  coverage: number;
 }
 
-/** Loads and decodes the green polygons covering a box. */
+/**
+ * Loads and decodes the green polygons covering a box. Decoded tiles are
+ * kept in a small LRU, so a shuffle over the same area doesn't refetch.
+ */
 export async function loadGreenPolygons(
   bbox: BBox,
   options: LoadTilesOptions = {},
 ): Promise<GreenLoadResult> {
-  const { tiles, failed } = await loadTiles(bbox, options);
-  const polygons: GreenFeature[] = [];
-  for (const { tile, data } of tiles) {
-    if (data.length === 0) continue;
+  const fetchFn = resolveFetch(options.fetch);
+  const useCache = options.cache ?? true;
+  const template = await resolveTemplate(fetchFn, options);
+  const ids = tilesForBbox(bbox, options.zoom ?? GREEN_TILE_ZOOM);
+
+  const byTile: (GreenFeature[] | undefined)[] = ids.map((tile) =>
+    useCache ? greenTileCache.get(tileUrl(template, tile)) : undefined,
+  );
+  const missing = ids.flatMap((tile, i) => (byTile[i] ? [] : [i]));
+  const results = await fetchTiles(
+    fetchFn,
+    template,
+    missing.map((i) => ids[i]!),
+    options,
+  );
+
+  const failed: TileFailure[] = [];
+  results.forEach((r, k) => {
+    const i = missing[k]!;
+    const tile = ids[i]!;
+    if (!r.ok) {
+      failed.push({ tile, status: r.status, message: r.message });
+      return;
+    }
     try {
-      polygons.push(...greenPolygonsFromTile(data, tile));
+      const polygons = r.data.length ? greenPolygonsFromTile(r.data, tile) : [];
+      byTile[i] = polygons;
+      if (useCache) greenTileCache.set(tileUrl(template, tile), polygons);
     } catch (error) {
       failed.push({ tile, message: error instanceof Error ? error.message : String(error) });
     }
-  }
-  return { polygons, failed };
+  });
+
+  return {
+    polygons: byTile.flatMap((p) => p ?? []),
+    failed,
+    tileCount: ids.length,
+    coverage: ids.length ? (ids.length - failed.length) / ids.length : 1,
+  };
 }

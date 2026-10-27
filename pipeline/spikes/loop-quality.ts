@@ -11,8 +11,11 @@
 //
 // Usage (from the repo root):
 //   pnpm --filter @offlead/pipeline exec tsx spikes/loop-quality.ts [--fixtures]
-//     [--starts spikes/starts.json] [--count 6] [--offline] [--delay-ms 10000]
-// Live mode calls $WORKER_URL (default http://localhost:8787).
+//     [--starts spikes/starts.json] [--count 6] [--offline] [--delay-ms 11000]
+// Live mode POSTs to $WORKER_URL/loops (default http://localhost:8787), at
+// most one request per 11 s (the Worker allows 6 a minute per IP), retrying
+// 429 and 503 with backoff. Keep real addresses out of git: put them in
+// pipeline/out/starts.json and pass --starts out/starts.json.
 import {
   bboxAround,
   bboxOfLines,
@@ -31,6 +34,7 @@ import {
   type LoopCandidate,
   type PickResult,
   type ScoredLoop,
+  type ScoreWeights,
 } from '@offlead/core';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -41,7 +45,6 @@ import { buildWalkGraph, syntheticCandidates, type WalkGraph } from './synthetic
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pipelineDir = resolve(here, '..');
-const outDir = join(pipelineDir, 'out', 'spike');
 const coreFixtures = resolve(pipelineDir, '..', 'packages', 'core', 'test-fixtures');
 
 const { values: args } = parseArgs({
@@ -51,6 +54,10 @@ const { values: args } = parseArgs({
     count: { type: 'string', default: '6' },
     offline: { type: 'boolean', default: false },
     'delay-ms': { type: 'string' },
+    /** Weight overrides as JSON, e.g. '{"outAndBackExcess":0}', for tuning runs. */
+    weights: { type: 'string' },
+    /** Output folder name under pipeline/out (default "spike"). */
+    out: { type: 'string', default: 'spike' },
   },
 });
 
@@ -75,9 +82,23 @@ const TARGETS: Target[] = [
 const mode = args.fixtures ? 'fixtures' : 'live';
 const count = Number(args.count);
 const workerUrl = (process.env.WORKER_URL ?? 'http://localhost:8787').replace(/\/$/, '');
-const delayMs = Number(args['delay-ms'] ?? (args.fixtures ? 0 : 10_000));
+// The Worker allows 6 POST /loops per minute per IP: keep ≥ 11 s between requests.
+const MIN_LIVE_DELAY_MS = 11_000;
+const delayMs = args.fixtures
+  ? 0
+  : Math.max(MIN_LIVE_DELAY_MS, Number(args['delay-ms'] ?? MIN_LIVE_DELAY_MS));
+const RETRY_STATUSES = [429, 503];
+const MAX_ATTEMPTS = 5;
+// A batch tool can wait longer per tile than the app's 3 s.
+const TILE_TIMEOUT_MS = 20_000;
 const startsFile = resolve(pipelineDir, args.starts);
 const starts = (JSON.parse(readFileSync(startsFile, 'utf8')) as { starts: Start[] }).starts;
+if (!/^[a-z0-9-]+$/.test(args.out)) throw new Error('--out must be a plain folder name');
+const outDir = join(pipelineDir, 'out', args.out);
+const weights: ScoreWeights = {
+  ...SCORE_WEIGHTS,
+  ...(args.weights ? (JSON.parse(args.weights) as Partial<ScoreWeights>) : {}),
+};
 const tileCache = cachedFetch({
   cacheDir: join(pipelineDir, 'out', 'tile-cache'),
   fixtureDirs: [coreFixtures],
@@ -86,6 +107,7 @@ const tileCache = cachedFetch({
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const round = (v: number, d = 3) => Math.round(v * 10 ** d) / 10 ** d;
+const fmt = (v: number | null) => (v === null ? '-' : String(round(v, 2)));
 function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const s = [...values].sort((a, b) => a - b);
@@ -96,6 +118,16 @@ function median(values: number[]): number | null {
 // ---------------------------------------------------------------------------
 // Candidates
 
+/** Start time of the last request, for pacing under the Worker's rate limit. */
+let lastRequestAt = 0;
+
+/** Waits until at least `delayMs` has passed since the previous request started. */
+async function pace() {
+  const wait = lastRequestAt + delayMs - Date.now();
+  if (wait > 0) await sleep(wait);
+  lastRequestAt = Date.now();
+}
+
 async function liveCandidates(start: Start, targetMeters: number): Promise<LoopCandidate[]> {
   const body = JSON.stringify({
     start: { lat: start.lat, lng: start.lng },
@@ -103,14 +135,18 @@ async function liveCandidates(start: Start, targetMeters: number): Promise<LoopC
     count,
   });
   for (let attempt = 1; ; attempt++) {
+    await pace();
+    // Node's fetch sends no Origin header, which the Worker allows.
     const response = await fetch(`${workerUrl}/loops`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body,
     });
-    if (response.status === 429 && attempt < 4) {
-      console.warn(`  429 from the Worker; waiting ${attempt * 30} s`);
-      await sleep(attempt * 30_000);
+    if (RETRY_STATUSES.includes(response.status) && attempt < MAX_ATTEMPTS) {
+      const retryAfter = Number(response.headers.get('Retry-After')) * 1000 || 0;
+      const backoff = Math.min(120_000, Math.max(retryAfter, 15_000 * 2 ** (attempt - 1)));
+      console.warn(`  ${response.status} from the Worker; retrying in ${backoff / 1000} s`);
+      await sleep(backoff);
       continue;
     }
     if (!response.ok) {
@@ -127,7 +163,10 @@ async function fixtureCandidates(start: Start, targetMeters: number): Promise<Lo
   if (!graph) {
     // Big enough for the longest target (a 4.3 km loop stays within ~1.5 km).
     const box = bboxAround(start, 2200);
-    const { tiles, failed } = await loadTiles(box, { fetch: tileCache.fetch });
+    const { tiles, failed } = await loadTiles(box, {
+      fetch: tileCache.fetch,
+      timeoutMs: TILE_TIMEOUT_MS,
+    });
     if (failed.length) console.warn(`  ${failed.length} transport tiles failed to load`);
     graph = buildWalkGraph(tiles);
     graphs.set(start.id, graph);
@@ -214,8 +253,12 @@ interface SetRow {
   medianGreenPicks: number | null;
   medianGreenDropped: number | null;
   shortfall: string;
+  duplicates: number;
+  outAndBackInWindow: number;
+  outAndBackPicks: number;
   greenPolygons: number;
   failedTiles: number;
+  tileCoverage: number;
 }
 
 function toCsv(rows: SetRow[]): string {
@@ -236,8 +279,12 @@ function toCsv(rows: SetRow[]): string {
     'medianGreenPicks',
     'medianGreenDropped',
     'shortfall',
+    'duplicates',
+    'outAndBackInWindow',
+    'outAndBackPicks',
     'greenPolygons',
     'failedTiles',
+    'tileCoverage',
   ];
   const cell = (v: unknown) => {
     const s = v === null || v === undefined ? '' : String(v);
@@ -261,7 +308,6 @@ async function main() {
   const rows: SetRow[] = [];
   const index: object[] = [];
   const t0 = Date.now();
-  let first = true;
 
   for (const start of starts) {
     console.log(`\n${start.name}`);
@@ -270,8 +316,6 @@ async function main() {
     for (const target of TARGETS) {
       const { target: targetMeters } = goalToDistance(target.goal);
       const setId = `${start.id}-${target.id}`;
-      if (mode === 'live' && !first && delayMs > 0) await sleep(delayMs);
-      first = false;
 
       let candidates: LoopCandidate[];
       try {
@@ -298,8 +342,12 @@ async function main() {
           medianGreenPicks: null,
           medianGreenDropped: null,
           shortfall: 'request_failed',
+          duplicates: 0,
+          outAndBackInWindow: 0,
+          outAndBackPicks: 0,
           greenPolygons: 0,
           failedTiles: 0,
+          tileCoverage: 0,
         });
         continue;
       }
@@ -310,7 +358,10 @@ async function main() {
             150,
           )
         : bboxAround(start, 500);
-      const { polygons, failed } = await loadGreenPolygons(box, { fetch: tileCache.fetch });
+      const { polygons, failed, coverage } = await loadGreenPolygons(box, {
+        fetch: tileCache.fetch,
+        timeoutMs: TILE_TIMEOUT_MS,
+      });
       const seen = new Set(green.keys());
       for (const p of polygons) {
         if (seen.has(p.properties.tile)) continue;
@@ -320,7 +371,11 @@ async function main() {
       }
 
       const tScore = performance.now();
-      const scored = scoreCandidates(candidates, { targetMeters, green: prepareAreas(polygons) });
+      const scored = scoreCandidates(candidates, {
+        targetMeters,
+        green: prepareAreas(polygons),
+        weights,
+      });
       const result = pickBest(scored, 3);
       const scoreMs = performance.now() - tScore;
 
@@ -351,9 +406,13 @@ async function main() {
           const d = scored.filter((s) => !picked.has(s.candidate.seed));
           return d.length ? round(median(d.map((s) => s.metrics.greenShare))!) : null;
         })(),
-        shortfall: result.shortfall ?? '',
+        shortfall: result.shortfall?.reason ?? '',
+        duplicates: result.counts.duplicates,
+        outAndBackInWindow: result.counts.outAndBack,
+        outAndBackPicks: result.counts.outAndBackPicks,
         greenPolygons: polygons.length,
         failedTiles: failed.length,
+        tileCoverage: round(coverage, 2),
       };
       rows.push(row);
 
@@ -368,8 +427,9 @@ async function main() {
             target: target.label,
             targetMeters,
             mode,
-            weights: SCORE_WEIGHTS,
-            shortfall: result.shortfall,
+            weights,
+            shortfall: result.shortfall?.reason ?? null,
+            counts: result.counts,
             generatedAt: new Date().toISOString(),
           },
           features: setFeatures(start, result, scored),
@@ -387,7 +447,7 @@ async function main() {
       });
       console.log(
         `  ${target.label.padEnd(11)} ${scored.length} candidates, ${inWindow.length} in window, picks green ${row.pickGreen || '-'}` +
-          ` (others ${row.medianGreenDropped ?? '-'})${result.shortfall ? `, short: ${result.shortfall}` : ''}` +
+          ` (others ${row.medianGreenDropped ?? '-'})${result.shortfall ? `, short: ${result.shortfall.reason}` : ''}` +
           `  [scored in ${scoreMs.toFixed(0)} ms, ${polygons.length} polygons]`,
       );
     }
@@ -407,10 +467,8 @@ async function main() {
   console.log(
     `  sets with ≥ 3 loops in the ±10% window: ${withThree} / ${rows.length} (criterion: ≥ 15 of 20)`,
   );
-  console.log(`  median green share of picks: ${round(median(pickGreens) ?? NaN, 2)}`);
-  console.log(
-    `  median of per-set median green share (all candidates): ${round(median(allGreens) ?? NaN, 2)}`,
-  );
+  console.log(`  median green share of picks: ${fmt(median(pickGreens))}`);
+  console.log(`  median of per-set median green share (all candidates): ${fmt(median(allGreens))}`);
   console.log(
     `  tiles: ${tileCache.stats.fixture} from fixtures, ${tileCache.stats.cache} cached, ${tileCache.stats.network} downloaded, ${tileCache.stats.missing} missing`,
   );

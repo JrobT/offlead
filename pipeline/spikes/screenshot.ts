@@ -30,6 +30,7 @@ const sets = positionals.length
   : [
       'hampstead-heath-40min',
       'clapham-common-60min',
+      'greenwich-park-20min',
       'greenwich-park-40min',
       'victoria-park-5000steps',
       'wandsworth-common-5000steps',
