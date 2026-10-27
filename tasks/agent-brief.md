@@ -76,3 +76,28 @@ verification from the plan.
   3. Deviations from the plan and why.
   4. Open issues and anything the founder must provide.
   5. New dependencies added.
+
+## Privacy (hard rule)
+
+- **Never** put the founder's personal data in any tracked file, commit
+  message, test, fixture or committed evidence. That covers their address,
+  postcode, home coordinates, home town or county, local place names, their
+  recorded walks, and their phone's serial.
+- **Founder-specific data lives only in git-ignored `pipeline/out/`.** For
+  example: `starts-home.json`, `walks/`, and the router spike outputs.
+- Use London starts (`pipeline/spikes/starts.json`) for anything committed.
+- **Before committing,** run
+  `git diff --cached | grep -i -E "home|<any place name you used>"` and
+  check the result.
+
+## Mascot (Teemo)
+
+The founder draws Teemo; the Rive art arrives in T25. **Never draw mascot
+art in code.** Where Teemo appears, use a neutral placeholder slot (a
+rounded box labelled "Teemo", sized and positioned as per DESIGN.md §7)
+that the real art can replace.
+
+## Dev pages
+
+`/dev/<name>` pages are discovered automatically from `src/dev/*.tsx` (a
+registry built in T7). Add your own file there; don't edit shared routing.
