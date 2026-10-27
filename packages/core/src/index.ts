@@ -4,5 +4,6 @@ export * from './geometry';
 export * from './goal';
 export * from './runtime';
 export * from './scoring';
+export * from './shape';
 export * from './tiles';
 export * from './walk';

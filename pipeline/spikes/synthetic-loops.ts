@@ -6,7 +6,9 @@
 // seeded heading, k waypoints on a circle through the start, and shortest
 // paths between them. The router is deliberately blind to green space (only a
 // mild preference for paths over busy roads, like ORS foot-walking), so any
-// green bias in the picks comes from the scorer, not the generator.
+// green bias in the picks comes from the scorer, not the generator. It
+// reports way kinds (path for OpenMapTiles `path` and `track`, road for the
+// rest) the way the Worker maps ORS's waytype extra_info.
 import {
   decodeTileLayers,
   distanceMeters,
@@ -16,6 +18,7 @@ import {
   type LoopCandidate,
   type Position,
   type TileId,
+  type WayKind,
 } from '@offlead/core';
 
 /** Cost multiplier per OpenMapTiles transportation class (missing = not walkable). */
@@ -29,6 +32,11 @@ const CLASS_COST: Record<string, number> = {
   primary: 1.3,
   trunk: 1.4,
 };
+/** Classes that are footpaths or tracks for way kinds; every other walkable class is a road. */
+const PATH_CLASSES = new Set(['path', 'track']);
+/** Way kind codes in the graph: 0 = path, 1 = road. */
+const KIND_PATH = 0;
+const KIND_ROAD = 1;
 const EXCLUDED_SUBCLASSES = new Set(['platform', 'corridor']);
 const NO_ACCESS = new Set(['no', 'private']);
 
@@ -45,6 +53,8 @@ export interface WalkGraph {
   offsets: Uint32Array;
   adj: Uint32Array;
   cost: Float64Array;
+  /** Way kind per adjacency entry: 0 = path (footpaths, tracks), 1 = road. */
+  kind: Uint8Array;
   /** Nodes in the largest connected component. */
   mainComponent: Uint8Array;
   grid: Map<string, number[]>;
@@ -108,6 +118,7 @@ export function buildWalkGraph(tiles: readonly LoadedTile[]): WalkGraph {
   const coords: number[] = [];
   const edges: number[] = []; // a, b pairs
   const costs: number[] = [];
+  const kinds: number[] = [];
 
   const node = (p: Position): number => {
     const key = `${p[0].toFixed(6)},${p[1].toFixed(6)}`;
@@ -125,8 +136,10 @@ export function buildWalkGraph(tiles: readonly LoadedTile[]): WalkGraph {
     const bounds = tileBounds(tile);
     const { transportation = [] } = decodeTileLayers(data, tile, ['transportation']);
     for (const feature of transportation) {
-      const cost = walkableCost((feature.properties ?? {}) as Record<string, unknown>);
+      const props = (feature.properties ?? {}) as Record<string, unknown>;
+      const cost = walkableCost(props);
       if (cost === null) continue;
+      const kind = PATH_CLASSES.has(String(props.class)) ? KIND_PATH : KIND_ROAD;
       const g = feature.geometry;
       const lines =
         g.type === 'LineString'
@@ -144,6 +157,7 @@ export function buildWalkGraph(tiles: readonly LoadedTile[]): WalkGraph {
           if (a === b) continue;
           edges.push(a, b);
           costs.push(cost);
+          kinds.push(kind);
         }
       }
     }
@@ -196,11 +210,11 @@ export function buildWalkGraph(tiles: readonly LoadedTile[]): WalkGraph {
     }
     remap[i] = remap[root]!;
   }
-  const merged: [number, number, number][] = [];
+  const merged: [number, number, number, number][] = [];
   for (let e = 0; e < costs.length; e++) {
     const a = remap[edges[e * 2]!]!;
     const b = remap[edges[e * 2 + 1]!]!;
-    if (a !== b) merged.push([a, b, costs[e]!]);
+    if (a !== b) merged.push([a, b, costs[e]!, kinds[e]!]);
   }
 
   // Repair T-junctions: tile simplification drops junction vertices from the
@@ -237,7 +251,7 @@ export function buildWalkGraph(tiles: readonly LoadedTile[]): WalkGraph {
     }
   });
   const splits = new Map<number, { t: number; node: number }[]>();
-  const connectors: [number, number, number][] = [];
+  const connectors: [number, number, number, number][] = [];
   for (let d = 0; d < mergedDegree.length; d++) {
     if (mergedDegree[d] !== 1) continue;
     const px = X(d);
@@ -263,10 +277,10 @@ export function buildWalkGraph(tiles: readonly LoadedTile[]): WalkGraph {
       }
     }
     if (!best) continue;
-    const [a, b, segCost] = merged[best.s]!;
+    const [a, b, segCost, segKind] = merged[best.s]!;
     const segLen = Math.hypot(X(b) - X(a), Y(b) - Y(a));
-    if (best.t * segLen < 0.5) connectors.push([d, a, segCost]);
-    else if ((1 - best.t) * segLen < 0.5) connectors.push([d, b, segCost]);
+    if (best.t * segLen < 0.5) connectors.push([d, a, segCost, segKind]);
+    else if ((1 - best.t) * segLen < 0.5) connectors.push([d, b, segCost, segKind]);
     else {
       const p = finalCoords.length / 2;
       finalCoords.push(
@@ -276,28 +290,28 @@ export function buildWalkGraph(tiles: readonly LoadedTile[]): WalkGraph {
       const list = splits.get(best.s);
       if (list) list.push({ t: best.t, node: p });
       else splits.set(best.s, [{ t: best.t, node: p }]);
-      connectors.push([d, p, segCost]);
+      connectors.push([d, p, segCost, segKind]);
     }
   }
-  const finalEdges: [number, number, number][] = [...connectors];
-  merged.forEach(([a, b, c], s) => {
+  const finalEdges: [number, number, number, number][] = [...connectors];
+  merged.forEach(([a, b, c, k], s) => {
     const list = splits.get(s);
     if (!list) {
-      finalEdges.push([a, b, c]);
+      finalEdges.push([a, b, c, k]);
       return;
     }
     const chain = [a, ...list.sort((p, q) => p.t - q.t).map((p) => p.node), b];
-    for (let i = 0; i + 1 < chain.length; i++) finalEdges.push([chain[i]!, chain[i + 1]!, c]);
+    for (let i = 0; i + 1 < chain.length; i++) finalEdges.push([chain[i]!, chain[i + 1]!, c, k]);
   });
 
   const nodeCount = finalCoords.length / 2;
   const pos = (i: number): Position => [finalCoords[i * 2]!, finalCoords[i * 2 + 1]!];
   const counts = new Uint32Array(nodeCount + 1);
-  const pairs: [number, number, number][] = [];
-  for (const [a, b, c] of finalEdges) {
+  const pairs: [number, number, number, number][] = [];
+  for (const [a, b, c, k] of finalEdges) {
     if (a === b) continue;
     const w = Math.max(0.01, distanceMeters(pos(a), pos(b))) * c;
-    pairs.push([a, b, w]);
+    pairs.push([a, b, w, k]);
     counts[a + 1]!++;
     counts[b + 1]!++;
   }
@@ -306,10 +320,13 @@ export function buildWalkGraph(tiles: readonly LoadedTile[]): WalkGraph {
   const fill = offsets.slice(0, nodeCount);
   const adj = new Uint32Array(pairs.length * 2);
   const cost = new Float64Array(pairs.length * 2);
-  for (const [a, b, w] of pairs) {
+  const kind = new Uint8Array(pairs.length * 2);
+  for (const [a, b, w, k] of pairs) {
     adj[fill[a]!] = b;
+    kind[fill[a]!] = k;
     cost[fill[a]!++] = w;
     adj[fill[b]!] = a;
+    kind[fill[b]!] = k;
     cost[fill[b]!++] = w;
   }
 
@@ -360,6 +377,7 @@ export function buildWalkGraph(tiles: readonly LoadedTile[]): WalkGraph {
     offsets,
     adj,
     cost,
+    kind,
     mainComponent,
     grid,
     gridLat,
@@ -512,6 +530,7 @@ export function syntheticLoop(
     distanceMeters: Math.round(routed.distance * 10) / 10,
     durationSeconds: Math.round(routed.distance / WALK_SPEED_MPS),
     coordinates: routed.coordinates,
+    wayKinds: routed.wayKinds,
   };
 }
 
@@ -523,7 +542,7 @@ function routeRoundTrip(
   radius: number,
   heading: number,
   waypoints: number,
-): { coordinates: Line; distance: number } | null {
+): { coordinates: Line; distance: number; wayKinds: [number, number, WayKind][] } | null {
   const sides = waypoints + 1;
   const centre = offset(origin, radius * Math.cos(heading), radius * Math.sin(heading));
   const stops = [startNode];
@@ -539,13 +558,26 @@ function routeRoundTrip(
   stops.push(startNode);
 
   const coordinates: Line = [];
+  const wayKinds: [number, number, WayKind][] = [];
+  let prevNode = -1;
   for (let i = 0; i + 1 < stops.length; i++) {
     const path = shortestPath(graph, stops[i]!, stops[i + 1]!);
     if (!path) return null;
     for (const n of path) {
       const p = position(graph, n);
       const last = coordinates[coordinates.length - 1];
-      if (!last || last[0] !== p[0] || last[1] !== p[1]) coordinates.push(p);
+      if (!last || last[0] !== p[0] || last[1] !== p[1]) {
+        coordinates.push(p);
+        if (prevNode >= 0) {
+          // Way kinds like ORS's extra_info: [from, to, kind] over vertex indices.
+          const kind = edgeKind(graph, prevNode, n);
+          const to = coordinates.length - 1;
+          const run = wayKinds[wayKinds.length - 1];
+          if (run && run[2] === kind && run[1] === to - 1) run[1] = to;
+          else wayKinds.push([to - 1, to, kind]);
+        }
+      }
+      prevNode = n;
     }
   }
   if (coordinates.length < 4) return null;
@@ -553,7 +585,19 @@ function routeRoundTrip(
   for (let i = 0; i + 1 < coordinates.length; i++) {
     distance += distanceMeters(coordinates[i]!, coordinates[i + 1]!);
   }
-  return { coordinates, distance };
+  return { coordinates, distance, wayKinds };
+}
+
+/** The way kind of the cheapest edge from a to b. */
+function edgeKind(graph: WalkGraph, a: number, b: number): WayKind {
+  let best = Infinity;
+  let kind: WayKind = 'other';
+  for (let k = graph.offsets[a]!; k < graph.offsets[a + 1]!; k++) {
+    if (graph.adj[k] !== b || graph.cost[k]! >= best) continue;
+    best = graph.cost[k]!;
+    kind = graph.kind[k] === KIND_PATH ? 'path' : 'road';
+  }
+  return kind;
 }
 
 /** `count` synthetic candidates with seeds 0..count-1 (failed seeds are skipped). */

@@ -1,0 +1,45 @@
+Loop-quality spike: fixtures mode, 5 starts × 4 targets, 6 candidates each, way kinds on, strict shape bar off
+
+Clapham Common
+  walk graph: 65778 nodes from 16 tiles
+  20 min      6 candidates, 1 in window, picks green - (others 0), short: below_quality_bar; 12 spurs cut  [scored in 9 ms, 287 polygons]
+  40 min      6 candidates, 5 in window, picks green 0.79 0.42 (others 0.058), short: below_quality_bar; picks retraced 0.14 0, touches 1 0, road 0.21 0.56, park path 0.57 0.42; 8 spurs cut  [scored in 8 ms, 287 polygons]
+  60 min      6 candidates, 6 in window, picks green 0.7 0.37 0.24 (others 0); picks retraced 0.09 0.14 0, touches 1 1 0, road 0.3 0.42 0.74, park path 0.51 0.31 0.23; 8 spurs cut  [scored in 13 ms, 463 polygons]
+  5,000 steps 6 candidates, 5 in window, picks green 0.33 0.28 0.18 (others 0); picks retraced 0.08 0.01 0.02, touches 3 1 1, road 0.64 0.64 0.58, park path 0.27 0.09 0.12; 7 spurs cut  [scored in 6 ms, 287 polygons]
+
+Hampstead Heath
+  walk graph: 58177 nodes from 16 tiles
+  20 min      6 candidates, 4 in window, picks green - (others 0.029), short: below_quality_bar; 10 spurs cut  [scored in 9 ms, 319 polygons]
+  40 min      6 candidates, 5 in window, picks green 0.8 0.57 (others 0.018), short: below_quality_bar; picks retraced 0.07 0.04, touches 1 0, road 0.17 0.42, park path 0.76 0.53; 11 spurs cut  [scored in 9 ms, 583 polygons]
+  60 min      6 candidates, 5 in window, picks green 0.68 0.42 (others 0.066), short: below_quality_bar; picks retraced 0.18 0, touches 1 0, road 0.28 0.55, park path 0.68 0.42; 14 spurs cut  [scored in 8 ms, 991 polygons]
+  5,000 steps 6 candidates, 5 in window, picks green 0.84 0.47 0.24 (others 0.033); picks retraced 0.05 0 0.17, touches 0 0 2, road 0.11 0.51 0.8, park path 0.83 0.46 0.09; 11 spurs cut  [scored in 7 ms, 991 polygons]
+
+Victoria Park
+  walk graph: 81817 nodes from 16 tiles
+  20 min      6 candidates, 2 in window, picks green 0.46 (others 0.676), short: below_quality_bar; picks retraced 0, touches 0, road 0.3, park path 0.34; 9 spurs cut  [scored in 9 ms, 891 polygons]
+  40 min      6 candidates, 2 in window, picks green 0.6 (others 0.393), short: below_quality_bar; picks retraced 0.12, touches 1, road 0.3, park path 0.52; 9 spurs cut  [scored in 8 ms, 891 polygons]
+  60 min      6 candidates, 5 in window, picks green 0.73 0.24 0.2 (others 0.367); picks retraced 0.02 0.04 0.09, touches 0 0 1, road 0.15 0.42 0.58, park path 0.67 0.22 0.17; 8 spurs cut  [scored in 9 ms, 1348 polygons]
+  5,000 steps 6 candidates, 6 in window, picks green 0.78 0.31 0.3 (others 0.279); picks retraced 0.04 0 0.06, touches 0 0 0, road 0.01 0.41 0.43, park path 0.66 0.22 0.3; 5 spurs cut  [scored in 6 ms, 891 polygons]
+
+Greenwich Park
+  walk graph: 66123 nodes from 16 tiles
+  20 min      6 candidates, 4 in window, picks green 0.42 (others 0.025), short: below_quality_bar; picks retraced 0, touches 0, road 0, park path 0.23; 9 spurs cut  [scored in 4 ms, 370 polygons]
+  40 min      6 candidates, 4 in window, picks green - (others 0.128), short: below_quality_bar; 9 spurs cut  [scored in 7 ms, 1146 polygons]
+  60 min      6 candidates, 3 in window, picks green 0.85 (others 0.126), short: below_quality_bar; picks retraced 0.06, touches 2, road 0, park path 0.7; 4 spurs cut  [scored in 9 ms, 2078 polygons]
+  5,000 steps 6 candidates, 4 in window, picks green - (others 0.012), short: below_quality_bar; 8 spurs cut  [scored in 7 ms, 1550 polygons]
+
+Wandsworth Common
+  walk graph: 60340 nodes from 16 tiles
+  20 min      6 candidates, 2 in window, picks green - (others 0), short: below_quality_bar; 10 spurs cut  [scored in 2 ms, 99 polygons]
+  40 min      6 candidates, 4 in window, picks green 0.45 0.31 (others 0.136), short: below_quality_bar; picks retraced 0.2 0.06, touches 1 0, road 0.38 0.68, park path 0.4 0.3; 4 spurs cut  [scored in 5 ms, 294 polygons]
+  60 min      6 candidates, 6 in window, picks green 0.34 0.29 0.34 (others 0.167); picks retraced 0 0 0.12, touches 0 0 1, road 0.53 0.37 0.54, park path 0.32 0.2 0.33; 9 spurs cut  [scored in 6 ms, 403 polygons]
+  5,000 steps 6 candidates, 5 in window, picks green 0.41 0.32 0.29 (others 0.461); picks retraced 0.12 0 0, touches 1 0 0, road 0.56 0.52 0.71, park path 0.39 0.22 0.28; 3 spurs cut  [scored in 5 ms, 403 polygons]
+
+20 sets in 1.4 s (fixtures mode)
+  sets with ≥ 3 loops in the ±10% window: 16 / 20 (criterion: ≥ 15 of 20)
+  median green share of picks: 0.41
+  picks: median retraced 0.04, median self-touches 0, median road 0.42, median park path 0.33
+  shown: 33 loops; spurs cut: 168
+  median of per-set median green share (all candidates): 0.18
+  tiles: 9 from fixtures, 109 cached, 0 downloaded, 0 missing
+  wrote pipeline/out/spike-after

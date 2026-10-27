@@ -1,0 +1,118 @@
+
+ RUN  v4.1.12 packages/core
+
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > a plain loop retraces nothing and never touches itself
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > a figure of eight touches itself once, at the centre
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > a lollipop reports its stem, and only the stem beyond 120 m counts as retraced
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > does not count opposite pavements 14 m apart, but does count a return 6 m away
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > counts a fold at a junction the loop passes through twice (shared vertex)
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > counts retracing in any direction, including a second lap the same way
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > counts a pure out-and-back as ≈ 0.5 less the stem allowance
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > counts separate places separately
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > is 0 for degenerate lines
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > takes a custom radius
+ ✓ src/shape.test.ts > loopShape: retraced share, stem and self-touches > runs in linear time on a long loop
+ ✓ src/shape.test.ts > loopShape on London fixture loops > finds the Clapham loop folding back where it goes in and out of a dead end
+ ✓ src/shape.test.ts > loopShape on London fixture loops > finds no retrace on the Greenwich street loop beyond its stem
+ ✓ src/shape.test.ts > loopShape on London fixture loops > does not depend on direction or vertex density
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > finds and cuts a 150 m dead end (300 m in and out)
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > cuts a spur that leaves the main route at an angle, at the junction
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > keeps the start when the walk sets off up a dead end and comes back past the door
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > leaves alone longer dead ends, the stem, a whole out-and-back and plain loops
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > ignores stubs under 15 m and sharp V turns where two paths meet
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > cuts a spur off a spur over a second round
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > trims the Clapham fixture loop’s dead end, and trimming twice changes nothing
+ ✓ src/shape.test.ts > findSpurs and trimSpurs > maps each trimmed vertex back to where it came from
+ ✓ src/shape.test.ts > way kinds > splits the length into road, path, park path and other
+ ✓ src/shape.test.ts > way kinds > does not count the pavement beside a park as a park path
+ ✓ src/shape.test.ts > way kinds > counts stretches the router left out as other, and never counts one twice
+ ✓ src/shape.test.ts > way kinds > is undefined without way kinds
+ ✓ src/shape.test.ts > way kinds > re-indexes way kinds onto a trimmed line
+ ✓ src/scoring.test.ts > withinWindow > accepts ±10% of the target, inclusive
+ ✓ src/scoring.test.ts > withinWindow > agrees with goalToDistance at the window edges
+ ✓ src/scoring.test.ts > closenessToTarget > is 1 on target, 0.5 at 5% off and 0 at or past the window edge
+ ✓ src/scoring.test.ts > scoreLoop > ranks greener loops higher
+ ✓ src/scoring.test.ts > scoreLoop > lets green dominate: 10 points of green beat a perfect hit on the target
+ ✓ src/scoring.test.ts > scoreLoop > penalises retracing, high values much more than low ones
+ ✓ src/scoring.test.ts > scoreLoop > scores the any-direction retrace, not the old opposite-direction measure
+ ✓ src/scoring.test.ts > scoreLoop > rewards park paths and penalises roads, when the router sent way kinds
+ ✓ src/scoring.test.ts > scoreLoop > allows one self-touch and charges a little for each one after
+ ✓ src/scoring.test.ts > scoreLoop > penalises overlap with recent walks, except for favourites
+ ✓ src/scoring.test.ts > scoreLoop > keeps the off-lead and pin placeholders at 0 until they are supplied
+ ✓ src/scoring.test.ts > scoreLoop > sums its parts and reports the window
+ ✓ src/scoring.test.ts > scoreLoop > clamps out-of-range inputs
+ ✓ src/scoring.test.ts > scoreLoop > takes custom weights
+ ✓ src/scoring.test.ts > scoreCandidates > measures green share, out-and-back and variety for real geometry
+ ✓ src/scoring.test.ts > scoreCandidates > ranks a loop walked in the last 7 days below an equal fresh loop
+ ✓ src/scoring.test.ts > scoreCandidates > waives the variety penalty for favourites
+ ✓ src/scoring.test.ts > scoreCandidates > feeds the off-lead and pin hooks through
+ ✓ src/scoring.test.ts > pickBest > returns the best three by score
+ ✓ src/scoring.test.ts > pickBest > drops loops outside the ±10% window and says why
+ ✓ src/scoring.test.ts > pickBest > skips near-duplicates that share more than 60% of their length
+ ✓ src/scoring.test.ts > pickBest > blames duplicates, not the window, when a duplicate is what came up short
+ ✓ src/scoring.test.ts > pickBest > hides mostly out-and-back loops and shows fewer (quality bar)
+ ✓ src/scoring.test.ts > pickBest > hides barely green loops (under 15%)
+ ✓ src/scoring.test.ts > pickBest > returns no loops, with the reason, when every fitting loop is weak
+ ✓ src/scoring.test.ts > pickBest > names the quality bar when it hid more loops than duplicates did
+ ✓ src/scoring.test.ts > pickBest > can turn the quality bar off for spike comparisons
+ ✓ src/scoring.test.ts > pickBest > keeps loops that share less than 60%
+ ✓ src/scoring.test.ts > pickBest > reports why it came up short, with counts
+ ✓ src/scoring.test.ts > pickBest > honours n and breaks ties deterministically
+ ✓ src/scoring.test.ts > trimming spurs before measuring > trimCandidate cuts the stub, recomputes distance and duration, and re-indexes way kinds
+ ✓ src/scoring.test.ts > trimming spurs before measuring > scoreCandidates measures and returns the trimmed loop, keeping the original
+ ✓ src/scoring.test.ts > trimming spurs before measuring > a spur no longer pushes a loop out of the window
+ ✓ src/scoring.test.ts > quality bar with the any-direction retrace > hides a loop that walks its lap twice, which the old measure called clean
+ ✓ src/scoring.test.ts > the proposed strict shape bar (PickOptions.strictShape) > is off by default: messy and road loops are still shown
+ ✓ src/scoring.test.ts > the proposed strict shape bar (PickOptions.strictShape) > hides more than 2 self-touches as messy_shape, and says so
+ ✓ src/scoring.test.ts > the proposed strict shape bar (PickOptions.strictShape) > hides loops over 60% road as mostly_roads, only when way kinds are known
+ ✓ src/scoring.test.ts > the proposed strict shape bar (PickOptions.strictShape) > keeps the approved bar first, and names whichever hid most
+ ✓ src/scoring.test.ts > the proposed strict shape bar (PickOptions.strictShape) > is skipped with the whole bar for spike comparisons
+ ✓ src/geometry.test.ts > lineLengthMeters > measures a line in metres
+ ✓ src/geometry.test.ts > lineLengthMeters > is 0 for fewer than two points
+ ✓ src/geometry.test.ts > greenShare > is 0.5 for a line half inside a square park, even with no vertex inside
+ ✓ src/geometry.test.ts > greenShare > is ≈ 0.5 for a loop half inside a park
+ ✓ src/geometry.test.ts > greenShare > is 1 inside, 0 outside, and 0 with no polygons or no length
+ ✓ src/geometry.test.ts > greenShare > does not count the part of a line that passes through a hole
+ ✓ src/geometry.test.ts > greenShare > handles MultiPolygons
+ ✓ src/geometry.test.ts > greenShare > does not double count overlapping polygons
+ ✓ src/geometry.test.ts > greenShare > accepts Features and prepared polygons with the same result
+ ✓ src/geometry.test.ts > greenShare > splits a long segment that crosses many polygons
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > counts a path exactly on a diagonal park edge as green
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > counts a path 3 m outside the edge, not one 6 m outside
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > adds at most the tolerance where a line leaves a park
+ ✓ src/geometry.test.ts > greenShare > edge tolerance (4 m) > applies only to parks, not to small verges beside the road
+ ✓ src/geometry.test.ts > greenShare > matches brute-force sampling on random lines over a concave park with holes
+ ✓ src/geometry.test.ts > outAndBackRatio > is ≈ 0 for a proper loop
+ ✓ src/geometry.test.ts > outAndBackRatio > is just under 0.5 for a pure out-and-back
+ ✓ src/geometry.test.ts > outAndBackRatio > measures the stick of a lollipop
+ ✓ src/geometry.test.ts > outAndBackRatio > counts a return within 10 m (the same way, give or take noise)
+ ✓ src/geometry.test.ts > outAndBackRatio > does not count a loop round a narrow strip park or along opposite pavements
+ ✓ src/geometry.test.ts > outAndBackRatio > ignores repeats in the same direction (two laps)
+ ✓ src/geometry.test.ts > outAndBackRatio > is not fooled by the start and finish meeting
+ ✓ src/geometry.test.ts > outAndBackRatio > is 0 for degenerate lines
+ ✓ src/geometry.test.ts > overlapWithRecent > is 1 for the same loop and 0 with no recent walks
+ ✓ src/geometry.test.ts > overlapWithRecent > is direction-agnostic
+ ✓ src/geometry.test.ts > overlapWithRecent > counts walks within 20 m, not 30 m
+ ✓ src/geometry.test.ts > overlapWithRecent > measures a recent walk that covers half the loop
+ ✓ src/geometry.test.ts > overlapWithRecent > adds up several walks without double counting
+ ✓ src/geometry.test.ts > overlapWithRecent > ignores walks far away, and degenerate tracks
+ ✓ src/geometry.test.ts > overlapWithRecent > nearShare takes a custom radius
+ ✓ src/geometry.test.ts > sharedShare > uses the larger one-way share, so a loop inside another counts as shared
+
+ Test Files  3 passed (3)
+      Tests  97 passed (97)
+   Start at  15:40:56
+   Duration  205ms (transform 127ms, setup 0ms, import 172ms, tests 102ms, environment 0ms)
+
+
+ RUN  v4.1.12 pipeline
+
+ ✓ spikes/synthetic-loops.test.ts > synthetic loops from a real tile > builds a mostly connected walking graph (T-junctions repaired)
+ ✓ spikes/synthetic-loops.test.ts > synthetic loops from a real tile > makes closed loops near the target, deterministically
+ ✓ spikes/synthetic-loops.test.ts > synthetic loops from a real tile > reports way kinds covering every segment, like ORS extra_info
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  15:40:57
+   Duration  206ms (transform 46ms, setup 0ms, import 108ms, tests 14ms, environment 0ms)
+
