@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Debug builds only (this source set is merged for the debug variant, never
+    release). Lets the WebView call the device rig's Worker over plain http at
+    localhost, which `adb reverse` forwards to the Mac (scripts/device-rig.sh).
+    Release builds keep Android's default of no cleartext traffic.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/network_security_config" />
+</manifest>
