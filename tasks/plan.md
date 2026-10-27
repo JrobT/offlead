@@ -350,7 +350,7 @@ Code reviewers (Opus) for each task as it finishes, so a busy wave has about
 | ---------------------------- | ------------------------------------------------------------------------------ |
 | W1 (T3 live calls, T4 spike) | openrouteservice API key in `apps/worker/.dev.vars`; the 5 London start points |
 | T5 real walk                 | A15 plugged in with USB debugging                                              |
-| T22 upload to R2             | `pnpm exec wrangler login`; R2 enabled                                         |
+| T22 upload to R2             | `pnpm --filter @offlead/worker exec wrangler login`; R2 enabled                                         |
 | T18                          | Meta App ID                                                                    |
 | T24                          | Sentry DSN                                                                     |
 | T27                          | Trademark check done; openrouteservice terms confirmed; domain decision        |

@@ -32,7 +32,7 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
       start _(Checkpoint A)_
 - [ ] Turn Samsung Auto Blocker back on after testing
 - [ ] Choose GraphHopper hosting: Oracle Always Free vs a small paid VPS _(before T3b deploy)_
-- [ ] `pnpm exec wrangler login` and R2 enabled _(T22 upload)_
+- [ ] `pnpm --filter @offlead/worker exec wrangler login` and R2 enabled _(T22 upload)_
 - [ ] Draw Teemo and build the Rive file _(from Checkpoint B; needed by T25)_
 - [ ] Recruit 12+ closed testers _(by Checkpoint D)_
 - [ ] Meta App ID _(T18)_
