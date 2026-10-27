@@ -22,7 +22,7 @@ const { values: args } = parseArgs({
     worker: { type: 'string', default: 'http://localhost:8790' },
     gh: { type: 'string', default: 'http://localhost:8991' },
     start: { type: 'string', default: 'clapham-common' },
-    targets: { type: 'string', default: '2880,4320' },
+    targets: { type: 'string', default: '1080,1440,2880,4320' },
     count: { type: 'string', default: '8' },
     out: { type: 'string' },
   },
@@ -144,8 +144,25 @@ for (const target of args.targets!.split(',').map(Number)) {
   check(withKinds === candidates.length, 'every candidate has wayKinds');
   check(mixed >= 1, 'wayKinds carry real path and road ranges (a candidate with both)');
   check(covering === candidates.length, 'wayKinds ranges run from the first to the last point');
-  check(Math.abs(median(ratios) - 1) <= 0.15, 'median length within +-15% of the target');
-  check(inBand >= 3, '>= 3 candidates within +-15% of the target');
+  if (target >= 2880) {
+    check(Math.abs(median(ratios) - 1) <= 0.15, 'median length within +-15% of the target');
+    check(inBand >= 3, '>= 3 candidates within +-15% of the target');
+  } else {
+    // Short targets (GH-CAL): a round trip is a wide draw (only about 1 in 5 lands inside +-10%
+    // at 15 to 20 minutes), so the median of what comes back says little. The Worker generates
+    // 12 loops for 8 and returns the ones inside the window first: at least one must be there,
+    // and nothing may be wildly off.
+    const inWindow = ratios.filter((r) => Math.abs(r - 1) <= 0.1).length;
+    say(`  ${inWindow} of ${ratios.length} within +-10% (the client's window)`);
+    check(
+      inWindow >= 1,
+      '>= 1 candidate within +-10% of the target (the window the client judges)',
+    );
+    check(
+      ratios.every((r) => r <= 2.5),
+      'no candidate more than 2.5x the target',
+    );
+  }
   check(
     candidates.every((c) => lineLengthMeters(c.coordinates) > 0 && c.durationSeconds > 0),
     'lengths and durations are positive',
@@ -163,7 +180,7 @@ const direct = async (heading: number) => {
       profile: 'foot_green_tuned',
       points: [[start.lng, start.lat]],
       algorithm: 'round_trip',
-      'round_trip.distance': 2149,
+      'round_trip.distance': 2160,
       'round_trip.seed': 0,
       'round_trip.points': 4,
       headings: [heading],

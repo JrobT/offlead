@@ -68,7 +68,10 @@ export function orsLoopWithWayTypes(seed: number): unknown {
  * values: that is what GraphHopper writes (pipeline/spikes/router-metrics.ts).
  */
 export function graphHopperLoop(seed: number): unknown {
-  const feature = (loopBySeed[seed] as OrsFixture).features[0]!;
+  // Seeds past the recorded ones (an oversampled GraphHopper pool reaches seed 19 and more)
+  // reuse a recorded loop: the geometry is the same, the response is for that seed.
+  const recorded = Object.keys(loopBySeed).length;
+  const feature = ((loopBySeed[seed] ?? loopBySeed[seed % recorded]) as OrsFixture).features[0]!;
   const coordinates = feature.geometry.coordinates;
   const last = coordinates.length - 1;
   const lngs = coordinates.map((c) => c[0]!);

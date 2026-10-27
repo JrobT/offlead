@@ -28,6 +28,7 @@ import {
 import { allowRequest } from './ratelimit';
 import { RouterError, createRouters, type LoopRouter, type RouterId } from './router';
 import { GRAPHHOPPER_TIMEOUT_MS } from './router/graphhopper';
+import { poolSize, selectByLength } from './select';
 
 export const DEFAULT_COUNT = 8;
 /** One deadline for the whole request: GraphHopper gets its share, ORS what is left. */
@@ -137,6 +138,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     router: 'none' as RouterId | 'mixed' | 'cache' | 'none',
     fallback: false,
     budgetExhausted: false,
+    /** Loops generated per request (more than `count` when GraphHopper oversamples). */
+    pool: count,
   };
   /** One line per request. Deliberately has no access to coordinates, hashes or the key. */
   const log = (f: {
@@ -152,6 +155,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       router: state.router,
       fallback: state.fallback,
       budgetExhausted: state.budgetExhausted,
+      pool: state.pool,
       ...f,
       latencyMs: Date.now() - startedAt,
     });
@@ -192,7 +196,10 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
   // earlier ones left fewer than MIN_CANDIDATES loops, for the seeds still missing.
   const snapped = snapStart(start);
   const found = new Map<number, LoopCandidate>();
-  let missing = pickSeeds(count, excludeSeeds);
+  // GraphHopper loops are wide draws: generate a few more than `count` (short targets only)
+  // and return the ones nearest the window. ORS keeps its own count and calibration.
+  state.pool = routers.some((r) => r.id === 'graphhopper') ? poolSize(count, targetMeters) : count;
+  let missing = pickSeeds(state.pool, excludeSeeds);
   const wanted = Math.min(MIN_CANDIDATES, count);
   const upstreamStatuses: number[] = [];
   const fetchedBy = new Set<RouterId>();
@@ -273,7 +280,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
         ? [...freshBy][0]!
         : 'mixed';
 
-  const candidates = [...found.values()].sort(bySeed);
+  const candidates = selectByLength([...found.values()], targetMeters, count).sort(bySeed);
   if (candidates.length === 0) {
     if (ipShareRetryAfter !== null) {
       log({ candidates: 0, cached: false, upstreamStatuses, status: 429 });

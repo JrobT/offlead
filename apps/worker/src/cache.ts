@@ -31,7 +31,9 @@ export function snapStart(start: LatLng): LatLng {
 
 /**
  * Synthetic per-candidate cache key, per router (a GraphHopper loop and an
- * ORS loop for the same seed are different routes). The Cache API needs a GET
+ * ORS loop for the same seed are different routes). The version changes with
+ * the length calibration (v4: GraphHopper asks for 3/4 of the target), so
+ * loops cached under an old calibration are not served for 24 hours. The Cache API needs a GET
  * request URL; this host is never fetched. Coordinates exist only here, never
  * in logs.
  */
@@ -43,7 +45,7 @@ export function candidateKey(
 ): Request {
   const { lat, lng } = snapStart(start);
   return new Request(
-    `https://cache.offlead.invalid/loops/v3?r=${router}&lat=${lat.toFixed(3)}&lng=${lng.toFixed(3)}&d=${bucket}&seed=${seed}`,
+    `https://cache.offlead.invalid/loops/v4?r=${router}&lat=${lat.toFixed(3)}&lng=${lng.toFixed(3)}&d=${bucket}&seed=${seed}`,
   );
 }
 

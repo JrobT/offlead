@@ -1,0 +1,18 @@
+{
+  "note": "Eight London starts for the GraphHopper length calibration (docs/evidence/GH-CAL): well-known parks and streets, roughly zones 1 to 4. Public places only.",
+  "starts": [
+    { "id": "clapham-common", "name": "Clapham Common", "lat": 51.4638, "lng": -0.1502 },
+    { "id": "hampstead-heath", "name": "Hampstead Heath", "lat": 51.555, "lng": -0.16 },
+    { "id": "victoria-park", "name": "Victoria Park", "lat": 51.533, "lng": -0.045 },
+    { "id": "greenwich-park", "name": "Greenwich Park", "lat": 51.4805, "lng": -0.009 },
+    { "id": "wandsworth-common", "name": "Wandsworth Common", "lat": 51.452, "lng": -0.162 },
+    { "id": "regents-park", "name": "Regent's Park", "lat": 51.5268, "lng": -0.1566 },
+    {
+      "id": "covent-garden",
+      "name": "Covent Garden (dense streets)",
+      "lat": 51.5129,
+      "lng": -0.1243
+    },
+    { "id": "crystal-palace-park", "name": "Crystal Palace Park", "lat": 51.4234, "lng": -0.071 }
+  ]
+}
