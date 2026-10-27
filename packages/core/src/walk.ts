@@ -29,6 +29,10 @@ export interface Walk {
   newParks: string[];
   loopId?: string;
   photoRef?: string;
+  /** Paused stretches (epoch ms), so the summary can be recomputed from the saved track. */
+  pauses?: { from: number; to: number }[];
+  /** Steps counted by a sensor, when available (stride calibration); `stepsEst` comes from pace. */
+  stepsCounted?: number;
   schemaVersion: number;
   syncState: 'local' | 'uploaded';
 }
@@ -82,5 +86,7 @@ export interface Settings {
   units: 'km' | 'mi';
   theme: 'system' | 'light' | 'dark';
   lastGoal?: Goal;
+  /** 'auto' calibrates pace from recent walks (T21); 'manual' keeps the user's value. */
+  paceMode?: 'auto' | 'manual';
   installId: string;
 }
