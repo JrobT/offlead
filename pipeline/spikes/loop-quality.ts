@@ -58,6 +58,12 @@ const { values: args } = parseArgs({
     weights: { type: 'string' },
     /** Output folder name under pipeline/out (default "spike"). */
     out: { type: 'string', default: 'spike' },
+    /**
+     * Ask openrouteservice for a shorter loop to correct its overshoot
+     * (live run 2026-10-27: median 1.21x, 1.40x at 1.4 km). The window is
+     * still judged against the real target.
+     */
+    calibrate: { type: 'boolean', default: false },
   },
 });
 
@@ -128,10 +134,17 @@ async function pace() {
   lastRequestAt = Date.now();
 }
 
+/** Expected ORS overshoot for a target, fitted to the first live run: ratio ≈ 1.025 + 0.54 / km. */
+export function orsOvershoot(targetMeters: number): number {
+  return 1.025 + 0.54 / (targetMeters / 1000);
+}
+
 async function liveCandidates(start: Start, targetMeters: number): Promise<LoopCandidate[]> {
   const body = JSON.stringify({
     start: { lat: start.lat, lng: start.lng },
-    targetMeters: Math.round(targetMeters),
+    targetMeters: Math.round(
+      args.calibrate ? targetMeters / orsOvershoot(targetMeters) : targetMeters,
+    ),
     count,
   });
   for (let attempt = 1; ; attempt++) {

@@ -19,17 +19,31 @@ phone in a pocket. Answer them before building any app screens.
 **Quality:** 254 unit tests, 7 JVM tests and 56 e2e tests pass. Every branch
 had an Opus code review, and all review must-fixes were made before merge.
 
-## Assumption 1: loop quality, **pending live data**
+## Assumption 1: loop quality, **passed on live data** (your walks pending)
 
-- ✅ **Fixtures mode** (synthetic candidates): picks are clearly greener than
-  the rejected loops, with a median of 29% green against 19% across all
-  candidates. The out-and-back penalty removes "walk to the park and back"
-  loops. The reviewer caught that heritage areas were counted as green
-  (Greenwich), and that is fixed.
-- ⏳ **Live run:** needs your openrouteservice key in `apps/worker/.dev.vars`
-  and your 5 start points. Then I run 20 sets against real routing and
-  send you the map renders.
-- ⏳ **You walk 3 loops** and say whether you'd choose them.
+**Live runs against real openrouteservice** (5 London parks × 20/40/60 min and
+5,000 steps = 20 sets each):
+
+| Run                          | Sets with ≥ 3 loops in ±10% | Sets showing 3 loops after the quality bar | Median pick green | Notes                                                                                          |
+| ---------------------------- | --------------------------- | ------------------------------------------ | ----------------- | ---------------------------------------------------------------------------------------------- |
+| Uncalibrated, 6 candidates   | 5 / 20 ❌                   | —                                          | 0.39              | ORS loops come back a median **1.21×** too long (1.40× for 20-min loops)                       |
+| Calibrated, 6 candidates     | 15 / 20 ✅                  | 7 / 20                                     | 0.41              | Ask for `target ÷ (1.025 + 0.54/km)`; median length now 0.99–1.06×                             |
+| **Calibrated, 8 candidates** | **18 / 20 ✅**              | **12 / 20**                                | **0.41**          | 2 sets show 2, 3 show 1, 3 show none. All the "none" sets are 20-min walks from a street start |
+
+- **Verdict:** loops are green and well-shaped, and the scoring rejects street
+  loops correctly (see renders). Length needed calibration, and that works.
+- The renders are in `docs/evidence/CPA-live/`. Clapham 40 min,
+  Hampstead 5,000 steps, Victoria Park 40 min (3 loops, all ±5%, 62% / 60% /
+  43% green, 0% retraced), Greenwich 40 min and Wandsworth 60 min.
+- **Follow-ups now scheduled** (W2 Worker batch / T10):
+  - move the overshoot calibration into the Worker;
+  - default to 8 candidates;
+  - T10's one top-up request.
+
+  Cost: 8 openrouteservice calls per uncached generation, so about 250 per
+  day on the free plan before caching. Re-check this when usage grows.
+
+- ⏳ **You walk 3 loops** and judge whether you'd choose them.
 
 ## Assumption 2: screen-off recording, **emulator passed; real phone pending**
 
