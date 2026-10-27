@@ -9,6 +9,8 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { lineLengthMeters } from '@offlead/core';
+import { routeDrawDuration } from '../src/lib/map/motion';
 import {
   blockOpenFreeMap,
   contrast,
@@ -17,7 +19,10 @@ import {
   mapEvidence,
   near,
   observedColour,
+  pauseClock,
+  SNAPSHOT_STEP_MS,
   snapshot,
+  snapshotOnClock,
   stubBasemap,
   type SamplePoint,
   stubPmtiles,
@@ -236,49 +241,64 @@ test('the credit line is always visible', async ({ page }) => {
 });
 
 test('the route draws over time, or at once with reduced motion', async ({ page }, testInfo) => {
+  // The clock is the page's own (see pauseClock): the draw lasts exactly as long as the app
+  // says, however slowly this machine paints frames.
+  await page.clock.install();
   await openMap(page);
   const colours = await palette(page);
   const early = vertex(0.05);
   const late = vertex(0.9);
+  const map = page.getByTestId('walk-map');
+  await pauseClock(page);
+  const replay = () =>
+    page.evaluate(() =>
+      (window as unknown as { __walkMap: { replayDraw(): void } }).__walkMap.replayDraw(),
+    );
 
   if (isReduced(testInfo)) {
-    // Replay: the route is complete straight away, with no frame in between.
-    const states = await page.evaluate(() => {
+    // Replay: the route is complete straight away, with no frame in between. A
+    // MutationObserver sees every route-state change, so a "drawing" phase cannot be missed.
+    await page.evaluate(() => {
       const el = document.querySelector('[data-testid="walk-map"]') as HTMLElement;
-      const seen: string[] = [];
-      const observer = new MutationObserver(() => seen.push(el.dataset.routeState ?? ''));
-      observer.observe(el, { attributes: true, attributeFilter: ['data-route-state'] });
-      (window as unknown as { __walkMap: { replayDraw(): void } }).__walkMap.replayDraw();
-      return new Promise<string[]>((resolve) =>
-        setTimeout(() => (observer.disconnect(), resolve(seen)), 300),
-      );
+      const w = window as unknown as { __states: string[] };
+      w.__states = [];
+      new MutationObserver(() => w.__states.push(el.dataset.routeState ?? '')).observe(el, {
+        attributes: true,
+        attributeFilter: ['data-route-state'],
+      });
     });
+    await replay();
+    await page.clock.fastForward(300);
+    await expect(map).toHaveAttribute('data-route-state', 'drawn');
+    const states = await page.evaluate(
+      () => (window as unknown as { __states: string[] }).__states,
+    );
     expect(states).not.toContain('drawing');
-    const snap = await snapshot(page, [early, late]);
+    const snap = await snapshotOnClock(page, [early, late]);
     expect(near(snap.points[0] as RGB, colours.route)).toBe(true);
     expect(near(snap.points[1] as RGB, colours.route)).toBe(true);
     return;
   }
 
-  // Replay, then look 0.4 s in: the start is drawn and the end is not.
-  await page.evaluate(() =>
-    (window as unknown as { __walkMap: { replayDraw(): void } }).__walkMap.replayDraw(),
-  );
-  await expect(page.getByTestId('walk-map')).toHaveAttribute('data-route-state', 'drawing');
-  const t0 = Date.now();
-  await page.waitForTimeout(400);
-  const mid = await snapshot(page, [early, late]);
+  // Replay: the draw is under way (the clock is paused, so it cannot be over yet) ...
+  await replay();
+  await expect(map).toHaveAttribute('data-route-state', 'drawing');
+  // ... and 0.4 s in, the start is drawn and the end is not.
+  await page.clock.fastForward(400);
+  const mid = await snapshotOnClock(page, [early, late]);
   expect(near(mid.points[0] as RGB, colours.route), `early ${mid.points[0]}`).toBe(true);
   expect(near(mid.points[1] as RGB, colours.route), `late ${mid.points[1]}`).toBe(false);
 
-  await expect(page.getByTestId('walk-map')).toHaveAttribute('data-route-state', 'drawn', {
-    timeout: 5000,
-  });
-  const elapsed = Date.now() - t0;
-  // About 1.3 s for this 1.6 km loop (1.2 s at 1 km, 1.6 s at 3 km), plus test overhead.
-  expect(elapsed).toBeGreaterThan(900);
-  expect(elapsed).toBeLessThan(2600);
-  const done = await snapshot(page, [late]);
+  // It lasts as long as DESIGN.md gives this loop's length (1.2 s at 1 km, 1.6 s at 3 km):
+  // still drawing 20 ms short of that, drawn 20 ms after.
+  const duration = routeDrawDuration(lineLengthMeters(clapham));
+  expect(duration, 'DESIGN.md dur-route: 1.2 to 2.0 s').toBeGreaterThanOrEqual(1200);
+  expect(duration, 'DESIGN.md dur-route: 1.2 to 2.0 s').toBeLessThanOrEqual(2000);
+  await page.clock.fastForward(duration - 400 - SNAPSHOT_STEP_MS - 20);
+  await expect(map).toHaveAttribute('data-route-state', 'drawing');
+  await page.clock.fastForward(40);
+  await expect(map).toHaveAttribute('data-route-state', 'drawn');
+  const done = await snapshotOnClock(page, [late]);
   expect(near(done.points[0] as RGB, colours.route)).toBe(true);
 });
 
@@ -289,7 +309,6 @@ test('while walking: walked 5 px full, remaining 3 px at 45%, and a position dot
   const colours = await palette(page);
   await page.getByRole('button', { name: 'Walked part' }).click();
   await page.getByRole('slider', { name: /Walked/ }).fill('30');
-  await page.waitForTimeout(150);
   await waitForIdle(page);
   await mapEvidence(page, testInfo, 'map-walked');
 
@@ -319,7 +338,6 @@ test('while walking: walked 5 px full, remaining 3 px at 45%, and a position dot
     },
     [from[0], from[1], span],
   );
-  await page.waitForTimeout(150);
   await waitForIdle(page);
   const [lng0, lat0] = from;
   const along = (f: number, dx = 0, dy = 0): SamplePoint => [lng0 + span * f, lat0, dx, dy];
@@ -368,7 +386,6 @@ test('the theme toggle restyles the map and keeps the route', async ({ page }, t
     await expect(map).toHaveAttribute('data-theme-resolved', next.toLowerCase());
     await expect(map).toHaveAttribute('data-map-loaded', 'true');
     await expect(map).toHaveAttribute('data-route-state', 'drawn');
-    await page.waitForTimeout(150);
     await waitForIdle(page);
     const colours = await palette(page);
     const snap = await snapshot(page, [vertex(0.5)]);
@@ -387,39 +404,44 @@ test('the theme toggle restyles the map and keeps the route', async ({ page }, t
 test('the map flies to a loop over 600 ms, or jumps with reduced motion', async ({
   page,
 }, testInfo) => {
+  // On the page's own clock (see pauseClock), so a slow renderer cannot stretch the fly.
+  await page.clock.install();
   await openMap(page);
-  const measured = await page.evaluate(() => {
-    const handle = (
-      window as unknown as {
-        __walkMap: {
-          map: {
-            jumpTo(o: object): void;
-            once(e: string, f: () => void): void;
-            getCenter(): { lat: number; lng: number };
-          };
-          flyToLoop(): void;
-        };
-      }
-    ).__walkMap;
-    handle.map.jumpTo({ center: [-0.3, 51.55], zoom: 11 });
-    return new Promise<{ ms: number; lat: number }>((resolve) => {
-      const t0 = performance.now();
-      setTimeout(() => {
-        handle.map.once('moveend', () =>
-          resolve({ ms: performance.now() - t0, lat: handle.map.getCenter().lat }),
-        );
-        handle.flyToLoop();
-      }, 100);
-    });
+  await pauseClock(page);
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __walkMap: {
+        map: { jumpTo(o: object): void; on(e: string, f: () => void): void };
+        flyToLoop(): void;
+      };
+      __moves: string[];
+    };
+    const { map } = w.__walkMap;
+    map.jumpTo({ center: [-0.3, 51.55], zoom: 11 });
+    w.__moves = [];
+    for (const event of ['movestart', 'moveend']) map.on(event, () => w.__moves.push(event));
+    w.__walkMap.flyToLoop();
   });
-  // Clapham Common is at about 51.46 N.
-  expect(measured.lat).toBeGreaterThan(51.45);
-  expect(measured.lat).toBeLessThan(51.47);
-  if (isReduced(testInfo)) expect(measured.ms).toBeLessThan(400);
-  else {
-    expect(measured.ms).toBeGreaterThan(650);
-    expect(measured.ms).toBeLessThan(1200);
+  const moves = () => page.evaluate(() => (window as unknown as { __moves: string[] }).__moves);
+  if (isReduced(testInfo)) {
+    // A jump: there and done before any time has passed.
+    expect(await moves()).toEqual(['movestart', 'moveend']);
+  } else {
+    // 600 ms: still flying 5 ms short of that, landed 20 ms after.
+    await page.clock.fastForward(595);
+    expect(await moves()).toEqual(['movestart']);
+    await page.clock.fastForward(25);
+    expect(await moves()).toEqual(['movestart', 'moveend']);
   }
+  const lat = await page.evaluate(
+    () =>
+      (
+        window as unknown as { __walkMap: { map: { getCenter(): { lat: number } } } }
+      ).__walkMap.map.getCenter().lat,
+  );
+  // Clapham Common is at about 51.46 N.
+  expect(lat).toBeGreaterThan(51.45);
+  expect(lat).toBeLessThan(51.47);
 });
 
 test('the canvas is one named landmark with a visible focus ring', async ({ page }) => {
@@ -450,33 +472,40 @@ test('the canvas is one named landmark with a visible focus ring', async ({ page
   expect(near(parseColour(ring.colour), hexToRgb(ring.accent), 1)).toBe(true);
 
   // Arrow keys pan the map; rotation by keyboard is off.
-  const before = await page.evaluate(() => {
-    const m = (
-      window as unknown as {
-        __walkMap: { map: { getCenter(): { lng: number }; getBearing(): number } };
-      }
-    ).__walkMap.map;
-    return { lng: m.getCenter().lng, bearing: m.getBearing() };
-  });
+  const camera = () =>
+    page.evaluate(() => {
+      const m = (
+        window as unknown as {
+          __walkMap: {
+            map: { getCenter(): { lng: number }; getBearing(): number; isMoving(): boolean };
+          };
+        }
+      ).__walkMap.map;
+      return { lng: m.getCenter().lng, bearing: m.getBearing(), moving: m.isMoving() };
+    });
+  const before = await camera();
   await page.keyboard.press('ArrowRight');
-  await page.waitForTimeout(600);
-  const moved = await page.evaluate(
-    () =>
+  // The pan is animated: wait for it to start and finish, however many frames that takes.
+  await page.waitForFunction(
+    (lng) =>
       (
         window as unknown as { __walkMap: { map: { getCenter(): { lng: number } } } }
-      ).__walkMap.map.getCenter().lng,
+      ).__walkMap.map.getCenter().lng > lng,
+    before.lng,
   );
-  expect(moved).toBeGreaterThan(before.lng);
-  await page.keyboard.press('Shift+ArrowRight'); // would rotate, if rotation were on
-  await page.waitForTimeout(600);
-  const after = await page.evaluate(() => {
-    const m = (
-      window as unknown as {
-        __walkMap: { map: { getCenter(): { lng: number }; getBearing(): number } };
-      }
-    ).__walkMap.map;
-    return { lng: m.getCenter().lng, bearing: m.getBearing() };
-  });
+  await page.waitForFunction(
+    () =>
+      !(
+        window as unknown as { __walkMap: { map: { isMoving(): boolean } } }
+      ).__walkMap.map.isMoving(),
+  );
+  const moved = await camera();
+  expect(moved.lng).toBeGreaterThan(before.lng);
+  // Shift+Arrow would rotate, if rotation were on. MapLibre may still run a (no-change)
+  // ease; wait until the camera has settled, however many frames that takes.
+  await page.keyboard.press('Shift+ArrowRight');
+  await waitForIdle(page);
+  const after = await camera();
   expect(after.bearing).toBe(before.bearing);
 });
 
