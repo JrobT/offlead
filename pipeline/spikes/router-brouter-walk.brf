@@ -1,0 +1,85 @@
+# Offlead router spike: dog-walk profile for BRouter 1.7.10.
+# Based on the access rules of hiking-mountain.brf (Poutnik), with way costs
+# that mirror the GraphHopper custom model (graphhopper/foot-green.json):
+# cost = 1 / priority, scaled so the best way costs 1.0.
+#
+#   other path 2.9 · pavement (footway=sidewalk) 4.0 · cycleway 3.3
+#   residential / service / unclassified 4.0 · tertiary 10 · primary,
+#   secondary, trunk 25 · motorway forbidden · a path in green ~1.0
+#
+# Beside a busy road (estimated_noise_class) costs up to 3x more.
+#
+# "Green" uses BRouter's estimated_forest_class pseudo-tag (share of a 62 m
+# wide band along the way inside forest, park, recreation ground, village
+# green, garden or nature reserve). Class >= 3 divides the cost by 2.8 (as
+# GraphHopper's in_green), class 1-2 by 1.7.
+
+---context:global
+
+assign validForFoot          1
+assign turnInstructionMode   0
+
+# Flat-ground walking: no elevation costs.
+assign downhillcost   0
+assign downhillcutoff 1.5
+assign uphillcost     0
+assign uphillcutoff   1.5
+
+---context:way
+
+assign issidewalk  sidewalk=left|right|both|yes
+
+assign defaultaccess switch access= not motorroad=yes switch or access=private access=no 0 1
+
+assign footaccess
+       or issidewalk
+       switch foot= defaultaccess not foot=private|no|use_sidepath
+
+assign accesspenalty switch footaccess 0 100000
+
+assign ispath  highway=footway|path|track|bridleway|pedestrian|steps
+
+assign basecost
+  if      and highway= not route=ferry       then 100000
+  else if route=ferry                        then 100000
+  else if highway=motorway|motorway_link     then 100000
+  else if highway=proposed|abandoned|construction then 100000
+  else if and ispath footway=sidewalk        then 4.0
+  else if ispath                             then 2.9
+  else if highway=cycleway                   then 3.3
+  else if highway=residential|living_street|service|unclassified|road then 4.0
+  else if highway=tertiary|tertiary_link     then 10
+  else if highway=primary|primary_link|secondary|secondary_link|trunk|trunk_link then 25
+  else 4.0
+
+assign greenfactor
+  if      estimated_forest_class=3|4|5|6 then 0.36
+  else if estimated_forest_class=1|2     then 0.6
+  else 1.0
+
+# Beside busy roads: BRouter's estimated_noise_class (share of a 64 m band
+# along the way near secondary-or-bigger roads). Catches pavements mapped
+# as separate footways.
+assign noisefactor
+  if      estimated_noise_class=4|5|6 then 3.0
+  else if estimated_noise_class=3     then 2.0
+  else if estimated_noise_class=2     then 1.4
+  else 1.0
+
+assign costfactor         max 1.0 add accesspenalty multiply noisefactor multiply basecost greenfactor
+assign uphillcostfactor   costfactor
+assign downhillcostfactor costfactor
+
+assign turncost    0
+assign initialcost 0
+
+assign priorityclassifier 0
+assign classifiermask     0
+
+---context:node
+
+assign defaultaccess switch access= 1 switch or access=private access=no 0 1
+
+assign footaccess switch foot= defaultaccess switch or foot=private foot=no 0 1
+
+assign initialcost switch footaccess 0 1000000
