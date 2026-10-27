@@ -1,0 +1,71 @@
+$ curl -s -D - -X POST http://localhost:8789/loops -H 'Content-Type: application/json' -d '{"start":{"lat":51.4638,"lng":-0.1502},"targetMeters":2880}'
+# Fresh request, 40 min at 72 m/min (London: the Clapham Common spike start)
+# time_total 1.102433s
+HTTP/1.1 200 OK
+Content-Length: 19901
+Content-Type: application/json
+Vary: Origin
+
+{"cached":false,"candidates":[{"seed":0,"distanceMeters":3409,"durationSeconds":2465.911,"points":138,"wayKinds":21},{"seed":1,"distanceMeters":3085,"durationSeconds":2221.107,"points":96,"wayKinds":5},{"seed":2,"distanceMeters":2508,"durationSeconds":1808.56,"points":83,"wayKinds":9},{"seed":3,"distanceMeters":3149,"durationSeconds":2267.515,"points":110,"wayKinds":11},{"seed":4,"distanceMeters":2163,"durationSeconds":1557.689,"points":60,"wayKinds":5},{"seed":5,"distanceMeters":3549,"durationSeconds":2561.779,"points":122,"wayKinds":9},{"seed":6,"distanceMeters":2733,"durationSeconds":1967.753,"points":87,"wayKinds":9},{"seed":7,"distanceMeters":2847,"durationSeconds":2057.695,"points":122,"wayKinds":19}]}
+
+$ curl -s -D - -X POST http://localhost:8789/loops -H 'Content-Type: application/json' -d '{"start":{"lat":51.4638,"lng":-0.1502},"targetMeters":2880,"excludeSeeds":[0,1,2,3,4,5,6,7]}'
+# Top-up / shuffle: every seed received so far excluded, so the Worker routes seeds 8-15
+# time_total 0.767112s
+HTTP/1.1 200 OK
+Content-Length: 21269
+Content-Type: application/json
+Vary: Origin
+
+{"cached":false,"candidates":[{"seed":8,"distanceMeters":3344,"durationSeconds":2417.345,"points":165,"wayKinds":21},{"seed":9,"distanceMeters":2113,"durationSeconds":1521.199,"points":59,"wayKinds":3},{"seed":10,"distanceMeters":3190,"durationSeconds":2305.348,"points":127,"wayKinds":19},{"seed":11,"distanceMeters":2541,"durationSeconds":1829.75,"points":72,"wayKinds":5},{"seed":12,"distanceMeters":2946,"durationSeconds":2125.739,"points":117,"wayKinds":13},{"seed":13,"distanceMeters":3066,"durationSeconds":2212.847,"points":115,"wayKinds":13},{"seed":14,"distanceMeters":3232,"durationSeconds":2326.834,"points":115,"wayKinds":9},{"seed":15,"distanceMeters":3552,"durationSeconds":2562.495,"points":106,"wayKinds":9}]}
+
+$ curl -s -D - -X POST http://localhost:8789/loops -H 'Content-Type: application/json' -d '{"start":{"lat":51.4638,"lng":-0.1502},"targetMeters":2880}'
+# Request 3 within the same minute (LOOPS_LIMITER allows 6 a minute)
+# time_total 0.005700s
+HTTP/1.1 200 OK
+Content-Length: 19900
+Content-Type: application/json
+Vary: Origin
+
+{"cached":true,"candidates":[{"seed":0,"distanceMeters":3409,"durationSeconds":2465.911,"points":138,"wayKinds":21},{"seed":1,"distanceMeters":3085,"durationSeconds":2221.107,"points":96,"wayKinds":5},{"seed":2,"distanceMeters":2508,"durationSeconds":1808.56,"points":83,"wayKinds":9},{"seed":3,"distanceMeters":3149,"durationSeconds":2267.515,"points":110,"wayKinds":11},{"seed":4,"distanceMeters":2163,"durationSeconds":1557.689,"points":60,"wayKinds":5},{"seed":5,"distanceMeters":3549,"durationSeconds":2561.779,"points":122,"wayKinds":9},{"seed":6,"distanceMeters":2733,"durationSeconds":1967.753,"points":87,"wayKinds":9},{"seed":7,"distanceMeters":2847,"durationSeconds":2057.695,"points":122,"wayKinds":19}]}
+
+$ curl -s -D - -X POST http://localhost:8789/loops -H 'Content-Type: application/json' -d '{"start":{"lat":51.4638,"lng":-0.1502},"targetMeters":2880}'
+# Request 4 within the same minute (LOOPS_LIMITER allows 6 a minute)
+# time_total 0.005433s
+HTTP/1.1 200 OK
+Content-Length: 19900
+Content-Type: application/json
+Vary: Origin
+
+{"cached":true,"candidates":[{"seed":0,"distanceMeters":3409,"durationSeconds":2465.911,"points":138,"wayKinds":21},{"seed":1,"distanceMeters":3085,"durationSeconds":2221.107,"points":96,"wayKinds":5},{"seed":2,"distanceMeters":2508,"durationSeconds":1808.56,"points":83,"wayKinds":9},{"seed":3,"distanceMeters":3149,"durationSeconds":2267.515,"points":110,"wayKinds":11},{"seed":4,"distanceMeters":2163,"durationSeconds":1557.689,"points":60,"wayKinds":5},{"seed":5,"distanceMeters":3549,"durationSeconds":2561.779,"points":122,"wayKinds":9},{"seed":6,"distanceMeters":2733,"durationSeconds":1967.753,"points":87,"wayKinds":9},{"seed":7,"distanceMeters":2847,"durationSeconds":2057.695,"points":122,"wayKinds":19}]}
+
+$ curl -s -D - -X POST http://localhost:8789/loops -H 'Content-Type: application/json' -d '{"start":{"lat":51.4638,"lng":-0.1502},"targetMeters":2880}'
+# Request 5 within the same minute (LOOPS_LIMITER allows 6 a minute)
+# time_total 0.007435s
+HTTP/1.1 200 OK
+Content-Length: 19900
+Content-Type: application/json
+Vary: Origin
+
+{"cached":true,"candidates":[{"seed":0,"distanceMeters":3409,"durationSeconds":2465.911,"points":138,"wayKinds":21},{"seed":1,"distanceMeters":3085,"durationSeconds":2221.107,"points":96,"wayKinds":5},{"seed":2,"distanceMeters":2508,"durationSeconds":1808.56,"points":83,"wayKinds":9},{"seed":3,"distanceMeters":3149,"durationSeconds":2267.515,"points":110,"wayKinds":11},{"seed":4,"distanceMeters":2163,"durationSeconds":1557.689,"points":60,"wayKinds":5},{"seed":5,"distanceMeters":3549,"durationSeconds":2561.779,"points":122,"wayKinds":9},{"seed":6,"distanceMeters":2733,"durationSeconds":1967.753,"points":87,"wayKinds":9},{"seed":7,"distanceMeters":2847,"durationSeconds":2057.695,"points":122,"wayKinds":19}]}
+
+$ curl -s -D - -X POST http://localhost:8789/loops -H 'Content-Type: application/json' -d '{"start":{"lat":51.4638,"lng":-0.1502},"targetMeters":2880}'
+# Request 6 within the same minute (LOOPS_LIMITER allows 6 a minute)
+# time_total 0.006717s
+HTTP/1.1 200 OK
+Content-Length: 19900
+Content-Type: application/json
+Vary: Origin
+
+{"cached":true,"candidates":[{"seed":0,"distanceMeters":3409,"durationSeconds":2465.911,"points":138,"wayKinds":21},{"seed":1,"distanceMeters":3085,"durationSeconds":2221.107,"points":96,"wayKinds":5},{"seed":2,"distanceMeters":2508,"durationSeconds":1808.56,"points":83,"wayKinds":9},{"seed":3,"distanceMeters":3149,"durationSeconds":2267.515,"points":110,"wayKinds":11},{"seed":4,"distanceMeters":2163,"durationSeconds":1557.689,"points":60,"wayKinds":5},{"seed":5,"distanceMeters":3549,"durationSeconds":2561.779,"points":122,"wayKinds":9},{"seed":6,"distanceMeters":2733,"durationSeconds":1967.753,"points":87,"wayKinds":9},{"seed":7,"distanceMeters":2847,"durationSeconds":2057.695,"points":122,"wayKinds":19}]}
+
+$ curl -s -D - -X POST http://localhost:8789/loops -H 'Content-Type: application/json' -d '{"start":{"lat":51.4638,"lng":-0.1502},"targetMeters":2880}'
+# Request 7 within the same minute (LOOPS_LIMITER allows 6 a minute)
+# time_total 0.003699s
+HTTP/1.1 429 Too Many Requests
+Content-Length: 72
+Content-Type: application/json
+Retry-After: 60
+Vary: Origin
+
+{"error":"rate_limited","message":"Too many requests. Try again later."}
+

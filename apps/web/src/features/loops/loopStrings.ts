@@ -3,8 +3,6 @@
 // file adds what the screen needs around them.
 import { strings } from '../../strings';
 
-const WORDS = ['No', 'One', 'Two', 'Three'] as const;
-
 export const loopStrings = {
   title: 'Loops',
   mapLabel: 'Map of your loops',
@@ -12,21 +10,11 @@ export const loopStrings = {
   handleLabel: 'Resize loop options',
   carouselLabel: 'Loop options',
 
-  /** "Three loops ready." (the §9 line without its made-up pond). */
-  ready: (count: number) => `${WORDS[count] ?? count} ${count === 1 ? 'loop' : 'loops'} ready.`,
-  loading: strings.loops.loading,
-  onlyTwo: strings.loops.onlyTwo,
-  onlyOne: strings.loops.weakHidden,
-  none: strings.loops.noneGood,
-  offline: strings.errors.noSignal,
-  busy: strings.errors.routingBusy,
-  error: "Couldn't find loops just now. Try again in a moment.",
-  noDogData: strings.loops.noDogData,
-
-  shuffle: 'Shuffle',
-  shuffling: 'Shuffling loops',
+  shuffle: strings.loops.shuffle,
+  retry: strings.loops.retry,
+  /** The Worker said when to try again; the button counts down. */
+  retryIn: (seconds: number) => `Try again in ${seconds} s`,
   start: strings.home.start,
-  retry: 'Try again',
   changeTime: 'Change time',
 
   slide: (position: number, count: number, name: string) => `Loop ${position} of ${count}: ${name}`,
@@ -37,8 +25,13 @@ export const loopStrings = {
   timeLabel: 'Walk time',
   minutes: (m: number) => `${m} min`,
   green: (percent: number) => `${percent}% green`,
-  offLead: strings.loops.offLeadBadge,
-  offLeadReported: 'Off-lead likely, from walkers’ reports',
+  offLead: {
+    likely: strings.loops.offLeadBadge,
+    unlikely: strings.loops.offLeadUnlikely,
+    unknown: strings.loops.offLeadUnknown,
+  },
+  /** A verdict from walkers' reports rather than our estimate. */
+  fromReports: (verdict: string) => `${verdict}, from walkers’ reports`,
   offLeadWhy: strings.loops.offLeadTooltip,
   pins: (n: number) => `${n} dog ${n === 1 ? 'spot' : 'spots'}`,
   passes: (parks: string[]) => `Passes ${list(parks)}`,

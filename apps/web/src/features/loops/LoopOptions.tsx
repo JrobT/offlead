@@ -1,7 +1,7 @@
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { Shuffle } from '@phosphor-icons/react/dist/csr/Shuffle';
 import type { Goal, Loop } from '@offlead/core';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { useDocumentTitle } from '../../app/Screen';
 import { useGoBack } from '../../app/back';
@@ -16,10 +16,12 @@ import { useMediaQuery, WIDE_QUERY } from '../../ui/useMediaQuery';
 import { WALKING_PATH } from '../walking/paths';
 import { type LoopQuery, type LoopsState, type UseLoopsResult } from './contract';
 import { LoopCarousel } from './LoopCarousel';
+import { MapCredits } from './MapCredits';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
 import { contains, useMapSignals } from './useMapSignals';
 import { useLoops } from './useLoopsSource';
+import { loopsStateCopy } from './useLoops';
 
 const EMPTY: Loop[] = [];
 
@@ -55,26 +57,50 @@ export function LoopOptions() {
   const query = readLoopQuery(useLocation().state);
   const result = useLoops(query);
   if (!query) return <Navigate to="/" replace />;
-  return <LoopOptionsView query={query} result={result} />;
+  // Keyed by the query, so a new goal starts with nothing left over from the last.
+  return <LoopOptionsView key={JSON.stringify(query)} query={query} result={result} />;
 }
 
-function statusText(state: LoopsState): string {
-  switch (state.status) {
-    case 'loading':
-      return loopStrings.loading;
-    case 'ready':
-      return loopStrings.ready(state.loops.length);
-    case 'partial':
-      return state.loops.length === 1 ? loopStrings.onlyOne : loopStrings.onlyTwo;
-    case 'none':
-      return loopStrings.none;
-    case 'offline':
-      return loopStrings.offline;
-    case 'busy':
-      return loopStrings.busy;
-    case 'error':
-      return loopStrings.error;
-  }
+type WithLoops = Extract<LoopsState, { loops: Loop[] }>;
+
+const keyOf = (loops: readonly Loop[]) => loops.map((l) => l.id).join('|');
+
+/**
+ * "Try again", counting down when the Worker said how long to wait (a 429 carries
+ * Retry-After), so quick repeats don't just bounce off the limit. It remounts for each
+ * failure, so each one starts its own count.
+ */
+function RetryButton({
+  seconds,
+  onPress,
+  variant = 'primary',
+  className,
+  icon,
+}: {
+  seconds?: number;
+  onPress: () => void;
+  variant?: 'primary' | 'secondary';
+  className?: string;
+  icon?: ReactNode;
+}) {
+  const [left, setLeft] = useState(seconds ?? 0);
+  useEffect(() => {
+    if (!seconds) return;
+    const id = window.setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
+    return () => window.clearInterval(id);
+  }, [seconds]);
+  return (
+    <Button
+      variant={variant}
+      onPress={onPress}
+      isDisabled={left > 0}
+      data-testid="loop-retry"
+      className={className}
+    >
+      {icon}
+      {left > 0 ? loopStrings.retryIn(left) : loopStrings.retry}
+    </Button>
+  );
 }
 
 export interface LoopOptionsViewProps {
@@ -91,21 +117,34 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
   const docked = useMediaQuery(WIDE_QUERY);
   const { settings } = useSettings();
   const mapRef = useRef<WalkMapHandle>(null);
-  const signals = useMapSignals(mapRef);
   const [snap, setSnap] = useState<SheetSnap>('half');
   const [sheetHeight, setSheetHeight] = useState(0);
+  const signals = useMapSignals(mapRef, docked ? 0 : sheetHeight);
 
-  const loops = 'loops' in state ? state.loops : EMPTY;
-  const loopsKey = loops.map((l) => l.id).join('|');
+  // The last loops we had. A shuffle that fails (the Worker allows 6 /loops a minute and a
+  // shuffle can use 2) replaces the state with busy, offline or error; the loops are still
+  // good, so they stay on the cards and the message goes in the header.
+  const fresh = state.status === 'ready' || state.status === 'partial' ? state : null;
+  const [kept, setKept] = useState<WithLoops | null>(null);
+  if (fresh && (!kept || keyOf(kept.loops) !== keyOf(fresh.loops))) setKept(fresh);
+  const failed = state.status === 'busy' || state.status === 'offline' || state.status === 'error';
+  const holding = !fresh && kept !== null && (failed || state.status === 'loading');
+  const shown: WithLoops | null = fresh ?? (holding ? kept : null);
+  const busyShuffle = shuffling || (holding && state.status === 'loading');
+
+  const loops = shown?.loops ?? EMPTY;
+  const loopsKey = keyOf(loops);
   // Which card is showing, reset to the first whenever the set of loops changes.
   const [pick, setPick] = useState({ key: loopsKey, index: 0 });
   const index = Math.min(pick.key === loopsKey ? pick.index : 0, Math.max(loops.length - 1, 0));
   const selected = loops[index] ?? null;
-  const line = selected ? decodeLoopLine(selected.geometry) : null;
+  const routeLine = selected ? decodeLoopLine(selected.geometry) : null;
+  const line = routeLine && routeLine.length >= 2 ? routeLine : null;
   const framed = contains(signals.view, line ? lineBounds(line) : null) ? selected?.id : '';
 
   const units = settings?.units ?? 'km';
-  const text = statusText(state);
+  const text = loopsStateCopy(holding && state.status === 'loading' ? kept : state);
+  const retryAfter = state.status === 'busy' ? state.retryAfterSec : undefined;
 
   function start() {
     if (!selected) return;
@@ -114,17 +153,32 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
 
   const padding = docked
     ? { top: 48, right: 48, bottom: 48, left: 48 }
-    : { top: 72, right: 32, bottom: sheetHeight + 24, left: 32 };
+    : { top: 72, right: 32, bottom: sheetHeight + 48, left: 32 };
 
-  const ready = state.status === 'ready' || state.status === 'partial';
+  const shuffleIcon = <Shuffle size={20} weight="regular" aria-hidden />;
   let actions: ReactNode;
-  if (ready) {
+  if (shown) {
     actions = (
       <>
-        <Button variant="secondary" onPress={shuffle} isLoading={shuffling} className="shrink-0">
-          <Shuffle size={20} weight="regular" aria-hidden />
-          {loopStrings.shuffle}
-        </Button>
+        {holding && failed ? (
+          <RetryButton
+            variant="secondary"
+            onPress={retry}
+            seconds={retryAfter}
+            icon={shuffleIcon}
+            className="shrink-0"
+          />
+        ) : (
+          <Button
+            variant="secondary"
+            onPress={shuffle}
+            isLoading={busyShuffle}
+            className="shrink-0"
+          >
+            {shuffleIcon}
+            {loopStrings.shuffle}
+          </Button>
+        )}
         <Button onPress={start} className="min-w-0 flex-1">
           {loopStrings.start}
         </Button>
@@ -136,7 +190,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
     actions = (
       <>
         <Button variant="secondary" onPress={shuffle} isLoading={shuffling} className="shrink-0">
-          <Shuffle size={20} weight="regular" aria-hidden />
+          {shuffleIcon}
           {loopStrings.retry}
         </Button>
         <Button onPress={goBack} className="min-w-0 flex-1">
@@ -150,9 +204,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
         <Button variant="secondary" onPress={goBack} className="shrink-0">
           {loopStrings.changeTime}
         </Button>
-        <Button onPress={retry} className="min-w-0 flex-1">
-          {loopStrings.retry}
-        </Button>
+        <RetryButton onPress={retry} seconds={retryAfter} className="min-w-0 flex-1" />
       </>
     );
   }
@@ -161,7 +213,8 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
     <main
       data-testid="loop-options"
       data-loops-state={state.status}
-      data-shuffling={shuffling ? 'true' : 'false'}
+      data-holding={holding ? 'true' : 'false'}
+      data-shuffling={busyShuffle ? 'true' : 'false'}
       data-selected-loop={selected?.id ?? ''}
       data-selected-index={selected ? index : ''}
       data-framed-loop={framed ?? ''}
@@ -171,7 +224,8 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
       data-map-idle={signals.idle ? 'true' : 'false'}
       className="relative flex h-dvh flex-col overflow-hidden bg-bg text-text md:flex-row"
     >
-      <div className="absolute inset-0 md:static md:min-w-0 md:flex-1">
+      {/* Under the sheet the map's own credit line is hidden; MapCredits rides on the sheet's edge. */}
+      <div className="absolute inset-0 md:static md:min-w-0 md:flex-1 max-md:[&_[data-testid=map-credits]]:hidden">
         <WalkMap
           ref={mapRef}
           className="size-full"
@@ -210,8 +264,8 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
             >
               {text}
             </h1>
-            {ready && selected && selected.pins.length === 0 && (
-              <p className="m-0 text-small text-text-muted">{loopStrings.noDogData}</p>
+            {shown && !holding && selected && selected.pins.length === 0 && (
+              <p className="m-0 text-small text-text-muted">{strings.loops.noDogData}</p>
             )}
           </div>
         }
@@ -223,8 +277,9 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
           )
         }
         expanded={selected && <LoopDetails loop={selected} />}
+        aboveEdge={<MapCredits />}
       >
-        {ready ? (
+        {shown ? (
           <LoopCarousel
             key={loopsKey}
             loops={loops}

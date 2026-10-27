@@ -19,6 +19,11 @@ import { WALKING_PATH } from '../src/features/walking/paths';
 import { strings } from '../src/strings';
 import { pauseClock, stubBasemap } from './map-support';
 
+// Not imported from useLoops.fake.ts: that file reads Vite's env, which Playwright's Node lacks.
+const FAKE_SHUFFLE_MS = 350;
+/** Longer than the fly (600 ms) and the longest draw (2 s) put together. */
+const MOVE_AND_DRAW_MS = 3000;
+
 // A London start (never a personal location): Clapham Common.
 const LONDON = { latitude: 51.4618, longitude: -0.1384 };
 test.use({ geolocation: LONDON, permissions: ['geolocation'] });
@@ -41,7 +46,7 @@ const attr = (page: Page, name: string) => screen(page).getAttribute(name);
 
 /** Opens Walk (optionally forcing a fake state) and taps the 40-minute chip. */
 async function tapChip(page: Page, state?: ForcedState) {
-  await page.goto(state ? `/?state=${state}` : '/');
+  await page.goto(`/?state=${state ?? 'ready'}`);
   await page.getByRole('radio', { name: strings.goal.minutes(40), exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${LOOPS_PATH}$`));
 }
@@ -70,9 +75,15 @@ async function swipe(page: Page, direction: 'next' | 'previous' = 'next') {
   await client.detach();
 }
 
-async function noAxeViolations(page: Page) {
+async function noAxeViolations(page: Page, { afterPendingButton = false } = {}) {
   await page.evaluate(() => document.fonts.ready);
-  const { violations } = await new AxeBuilder({ page }).analyze();
+  const builder = new AxeBuilder({ page });
+  // react-aria's pending Button (the shuffle's three dots) announces "loading" through its
+  // live-announcer, and leaves `<div role="log"><div role="img" aria-labelledby=gone>` behind,
+  // which axe flags as an image with no name. It is the library's node, not ours: a ui/Button
+  // issue (T6) reported in docs/evidence/T11/README.md. Only the tests that pressed one skip it.
+  if (afterPendingButton) builder.exclude('[role="log"][aria-live]');
+  const { violations } = await builder.analyze();
   expect(violations).toEqual([]);
 }
 
@@ -106,7 +117,7 @@ test('3 taps from opening the app: chip, choose a card, Start walk', async ({ pa
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const taps: string[] = [];
 
-  await page.goto('/');
+  await page.goto('/?state=ready');
   await page.getByRole('radio', { name: strings.goal.minutes(40), exact: true }).click();
   taps.push('chip');
   await expect(page).toHaveURL(new RegExp(`${LOOPS_PATH}$`));
@@ -200,20 +211,67 @@ test('dots, arrow keys and the buttons choose a card without a gesture', async (
 });
 
 test('shuffle brings new loops and starts again from the first', async ({ page }) => {
+  // The fake's shuffle takes FAKE_SHUFFLE_MS on the page's clock; paused, "shuffling" can be
+  // seen for as long as the test likes (see pauseClock).
+  await page.clock.install();
   await tapChip(page);
   await waitForLoops(page);
+  await pauseClock(page);
   await page.getByRole('button', { name: loopStrings.showLoop(2, 3) }).click();
   await expect(screen(page)).toHaveAttribute('data-selected-index', '1');
+  await page.clock.fastForward(MOVE_AND_DRAW_MS);
   const before = await attr(page, 'data-selected-loop');
 
   await page.getByRole('button', { name: loopStrings.shuffle }).click();
   await expect(screen(page)).toHaveAttribute('data-shuffling', 'true');
   // The old loops stay up while the new ones come.
   await expect(cards(page)).toHaveCount(3);
+  expect(await attr(page, 'data-selected-loop')).toBe(before);
+  await page.clock.fastForward(FAKE_SHUFFLE_MS + 20);
   await expect(screen(page)).toHaveAttribute('data-shuffling', 'false');
   await expect(screen(page)).toHaveAttribute('data-selected-index', '0');
-  expect(await attr(page, 'data-selected-loop')).not.toBe(before);
+  const after = await attr(page, 'data-selected-loop');
+  expect(after).not.toBe(before);
+  // The map flies to the new first loop, draws it, and ends with all of it in view.
+  await page.clock.fastForward(MOVE_AND_DRAW_MS);
+  await expect(map(page)).toHaveAttribute('data-route-state', 'drawn');
+  await expect(screen(page)).toHaveAttribute('data-map-moving', 'false');
+  await expect(screen(page)).toHaveAttribute('data-framed-loop', after ?? '');
+});
+
+test('a shuffle the Worker refuses keeps the loops, says so, and counts down before Try again', async ({
+  page,
+}, testInfo) => {
+  await tapChip(page, 'shuffle-busy');
   await waitForLoops(page);
+  const ids = await cards(page).evaluateAll((els) =>
+    els.map((e) => e.getAttribute('data-loop-id')),
+  );
+  await page.getByRole('button', { name: loopStrings.shuffle }).click();
+
+  // The state is now "busy", but the three loops stay, and Start still works.
+  await expect(screen(page)).toHaveAttribute('data-loops-state', 'busy');
+  await expect(
+    page.getByRole('heading', { level: 1, name: strings.errors.routingBusy }),
+  ).toBeVisible();
+  await expect(cards(page)).toHaveCount(3);
+  expect(
+    await cards(page).evaluateAll((els) => els.map((e) => e.getAttribute('data-loop-id'))),
+  ).toEqual(ids);
+  await expect(page.getByRole('button', { name: loopStrings.start })).toBeEnabled();
+  // Quick repeats are held back until the Worker's Retry-After has passed.
+  const retry = page.getByTestId('loop-retry');
+  await expect(retry).toBeDisabled();
+  await expect(retry).toContainText(/Try again in \d s/);
+  await noAxeViolations(page, { afterPendingButton: true });
+  await shot(page, testInfo, 'loops-busy-after-shuffle');
+
+  await expect(retry).toBeEnabled();
+  await expect(retry).toHaveText(loopStrings.retry);
+  await retry.click();
+  await expect(screen(page)).toHaveAttribute('data-loops-state', 'ready');
+  await waitForLoops(page);
+  expect(await attr(page, 'data-selected-loop')).not.toBe(ids[0]);
 });
 
 test('a deep link with no goal goes back to Walk', async ({ page }) => {
@@ -233,49 +291,49 @@ interface StateCase {
 const CASES: StateCase[] = [
   {
     state: 'loading',
-    heading: loopStrings.loading,
+    heading: strings.loops.loading,
     buttons: [],
     cards: 0,
   },
   {
     state: 'ready',
-    heading: loopStrings.ready(3),
+    heading: strings.loops.ready,
     buttons: [loopStrings.shuffle, loopStrings.start],
     cards: 3,
   },
   {
     state: 'partial',
-    heading: loopStrings.onlyTwo,
+    heading: strings.loops.onlyTwo,
     buttons: [loopStrings.shuffle, loopStrings.start],
     cards: 2,
   },
   {
     state: 'partial-one',
-    heading: loopStrings.onlyOne,
+    heading: strings.loops.weakHidden,
     buttons: [loopStrings.shuffle, loopStrings.start],
     cards: 1,
   },
   {
     state: 'none',
-    heading: loopStrings.none,
+    heading: strings.loops.noneGood,
     buttons: [loopStrings.retry, loopStrings.changeTime],
     cards: 0,
   },
   {
     state: 'offline',
-    heading: loopStrings.offline,
+    heading: strings.errors.noSignal,
     buttons: [loopStrings.changeTime, loopStrings.retry],
     cards: 0,
   },
   {
     state: 'busy',
-    heading: loopStrings.busy,
+    heading: strings.errors.routingBusy,
     buttons: [loopStrings.changeTime, loopStrings.retry],
     cards: 0,
   },
   {
     state: 'error',
-    heading: loopStrings.error,
+    heading: strings.loops.error,
     buttons: [loopStrings.changeTime, loopStrings.retry],
     cards: 0,
   },
@@ -284,7 +342,10 @@ const CASES: StateCase[] = [
 test.describe('every state', () => {
   // The fake has a case for every state of the real hook; if one is added, so is a test.
   test('the cases cover every forced state', () => {
-    expect(CASES.map((c) => c.state).sort()).toEqual([...FORCED_STATES].sort());
+    // `shuffle-busy` starts as `ready` and has its own test (above).
+    expect([...CASES.map((c) => c.state), 'shuffle-busy'].sort()).toEqual(
+      [...FORCED_STATES].sort(),
+    );
   });
 
   for (const c of CASES) {
@@ -339,11 +400,20 @@ test('on a phone the loops are on a bottom sheet you can resize; wide, a panel b
     await expect(sheet).toHaveAttribute('data-sheet-mode', 'panel');
     await expect(page.getByTestId('sheet-handle')).toHaveCount(0);
     expect((await sheet.boundingBox())?.width).toBe(420);
+    // The map's own credit line is visible beside the panel.
+    await expect(page.getByTestId('map-credits')).toBeVisible();
     await shot(page, testInfo, 'loops-panel');
     return;
   }
   await expect(sheet).toHaveAttribute('data-sheet-mode', 'sheet');
   await expect(sheet).toHaveAttribute('data-snap', 'half');
+  // The sheet covers the map's own credit line, so the same credits ride on its top edge.
+  const credits = page.getByTestId('sheet-credits');
+  await expect(credits).toContainText('© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles');
+  await expect(page.getByTestId('map-credits')).toBeHidden();
+  const edge = await credits.boundingBox();
+  const top = (await sheet.boundingBox())?.y ?? 0;
+  expect(edge && edge.y + edge.height).toBeLessThanOrEqual(top + 1);
   const handle = page.getByTestId('sheet-handle');
   const heightAt = async () => (await sheet.boundingBox())?.height ?? 0;
   await expect(sheet).toHaveAttribute('data-settled', 'true');

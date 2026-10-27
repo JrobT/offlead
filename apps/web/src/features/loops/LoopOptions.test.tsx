@@ -1,13 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import type { Line, Loop } from '@offlead/core';
+import { decodePolyline, type Line, type Loop } from '@offlead/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOOPS_PATH, type LoopsState, type UseLoopsResult } from './contract';
 import { LONDON_QUERY, makeLoops } from './fixtures';
 import { mostVisible } from './LoopCarousel';
 import { LoopOptions, LoopOptionsView, readLoopQuery } from './LoopOptions';
 import { loopStrings } from './loopStrings';
-import { decodePolyline } from './polyline';
 import { contains } from './useMapSignals';
 import { WALKING_PATH } from '../walking/paths';
 
@@ -85,7 +84,7 @@ describe('route options: every state', () => {
 
   it('ready: three cards, the shuffle and Start buttons, the first loop on the map', () => {
     view(result({ status: 'ready', loops }));
-    expect(h1()).toBe('Three loops ready.');
+    expect(h1()).toBe('Three loops ready. Swipe to compare.');
     expect(screen.getAllByTestId('loop-card')).toHaveLength(3);
     names('Shuffle', 'Start walk');
     expect(screen.getByTestId('loop-options').getAttribute('data-selected-loop')).toBe(
@@ -123,15 +122,11 @@ describe('route options: every state', () => {
       { status: 'offline' } as LoopsState,
       "No signal. Teemo can't sniff out loops offline. Try again when you're connected.",
     ],
-    [
-      'busy',
-      { status: 'busy', retryAfterSec: 60 } as LoopsState,
-      'Busy morning. Try again in a minute.',
-    ],
+    ['busy', { status: 'busy' } as LoopsState, 'Busy morning. Try again in a minute.'],
     [
       'error',
       { status: 'error' } as LoopsState,
-      "Couldn't find loops just now. Try again in a moment.",
+      "Teemo couldn't fetch loops just now. Try again in a moment.",
     ],
   ])('%s: the copy, with Try again that calls retry', (_, state, copy) => {
     const r = result(state);
@@ -200,6 +195,89 @@ describe('route options: choosing and starting', () => {
     view(result({ status: 'error' }));
     fireEvent.click(screen.getByRole('button', { name: 'Change time' }));
     expect(screen.getByText('Walk')).toBeTruthy();
+  });
+});
+
+describe('route options: a refused or failed shuffle', () => {
+  const loopsReady: LoopsState = { status: 'ready', loops };
+
+  function withState(initial: LoopsState) {
+    const r = result(initial);
+    const utils = render(
+      <MemoryRouter>
+        <LoopOptionsView query={LONDON_QUERY} result={r} />
+      </MemoryRouter>,
+    );
+    const to = (state: LoopsState, over: Partial<UseLoopsResult> = {}) =>
+      utils.rerender(
+        <MemoryRouter>
+          <LoopOptionsView query={LONDON_QUERY} result={{ ...r, state, ...over }} />
+        </MemoryRouter>,
+      );
+    return { r, to };
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it('keeps the loops, with the message in the header, when a shuffle comes back busy', () => {
+    const { to } = withState(loopsReady);
+    to({ status: 'busy' });
+    expect(h1()).toBe('Busy morning. Try again in a minute.');
+    expect(screen.getAllByTestId('loop-card')).toHaveLength(3);
+    expect(screen.getByTestId('loop-options').getAttribute('data-holding')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Start walk' })).toBeTruthy();
+    expect(screen.getByTestId('walk-map').getAttribute('data-has-route')).toBe('true');
+  });
+
+  it.each([
+    ['offline', { status: 'offline' } as LoopsState],
+    ['error', { status: 'error' } as LoopsState],
+  ])('does the same when it comes back %s', (_, failed) => {
+    const { to } = withState(loopsReady);
+    to(failed);
+    expect(screen.getAllByTestId('loop-card')).toHaveLength(3);
+    expect(screen.getByTestId('loop-retry')).toBeTruthy();
+  });
+
+  it('counts down the Worker’s Retry-After before Try again can be pressed', () => {
+    vi.useFakeTimers();
+    const { r, to } = withState(loopsReady);
+    to({ status: 'busy', retryAfterSec: 3 });
+    const retry = screen.getByTestId('loop-retry') as HTMLButtonElement;
+    expect(retry.textContent).toBe('Try again in 3 s');
+    expect(retry.disabled).toBe(true);
+    fireEvent.click(retry);
+    expect(r.retry).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(retry.textContent).toBe('Try again in 1 s');
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(retry.textContent).toBe('Try again');
+    expect(retry.disabled).toBe(false);
+    fireEvent.click(retry);
+    expect(r.retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the retry in flight as a shuffle in progress, still on the same cards', () => {
+    const { to } = withState(loopsReady);
+    to({ status: 'busy' });
+    to({ status: 'loading' });
+    expect(screen.getAllByTestId('loop-card')).toHaveLength(3);
+    expect(h1()).toBe('Three loops ready. Swipe to compare.');
+    expect(screen.getByTestId('loop-options').getAttribute('data-shuffling')).toBe('true');
+    expect(screen.queryByTestId('loop-teemo')).toBeNull();
+  });
+
+  it('a failure with no loops yet is the plain failure state', () => {
+    withState({ status: 'busy', retryAfterSec: 30 });
+    expect(screen.queryByTestId('loop-card')).toBeNull();
+    expect(screen.getByTestId('loop-teemo')).toBeTruthy();
+    expect((screen.getByTestId('loop-retry') as HTMLButtonElement).textContent).toBe(
+      'Try again in 30 s',
+    );
   });
 });
 

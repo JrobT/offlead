@@ -8,5 +8,6 @@ export const FORCED_STATES = [
   'offline',
   'busy',
   'error',
+  'shuffle-busy',
 ] as const;
 export type ForcedState = (typeof FORCED_STATES)[number];

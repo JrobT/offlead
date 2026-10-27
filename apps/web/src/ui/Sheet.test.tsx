@@ -49,6 +49,7 @@ function sheet(snap: SheetSnap, onSnapChange = vi.fn()) {
         header={<h1>Three loops ready.</h1>}
         footer={<button type="button">Start walk</button>}
         expanded={<p>More about this loop</p>}
+        aboveEdge={<p>Credits</p>}
       >
         <p>The cards</p>
       </Sheet>
@@ -123,6 +124,19 @@ describe('Sheet', () => {
     expect(screen.getByRole('heading', { name: 'Three loops ready.' })).toBeTruthy();
     expect(screen.getByText('The cards')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Start walk' })).toBeTruthy();
+  });
+
+  it('puts the above-edge content outside the clipped sheet, visible at every snap', () => {
+    for (const snap of ['peek', 'half', 'full'] as const) {
+      sheet(snap);
+      const credits = screen.getByText('Credits');
+      expect(credits.closest('[inert]')).toBeNull();
+      expect(credits.closest('.overflow-hidden')).toBeNull();
+      cleanup();
+    }
+    setWide(true);
+    sheet('half');
+    expect(screen.queryByText('Credits')).toBeNull();
   });
 
   it('shows the extra body only when full', () => {

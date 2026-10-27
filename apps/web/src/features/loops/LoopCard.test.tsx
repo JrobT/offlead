@@ -1,9 +1,8 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
-import type { Loop } from '@offlead/core';
+import { decodePolyline, type Loop } from '@offlead/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LONDON_QUERY, makeLoops } from './fixtures';
 import { greenPercent, LoopCard, loopMinutes, thumbnailPoints } from './LoopCard';
-import { decodePolyline } from './polyline';
 
 afterEach(cleanup);
 
@@ -52,9 +51,20 @@ describe('LoopCard', () => {
     expect(within(el).getByText('Estimate')).toBeTruthy();
   });
 
-  it('has no off-lead badge when off-lead is unlikely', () => {
+  it('says unlikely, still as an estimate', () => {
     const el = card(loop({ offLead: { score: 0.2, confidence: 0.5, source: 'estimate' } }));
-    expect(within(el).queryByText('Off-lead likely')).toBeNull();
+    expect(
+      within(el)
+        .getByText('Off-lead unlikely')
+        .closest('[data-variant]')
+        ?.getAttribute('data-variant'),
+    ).toBe('estimate');
+    expect(within(el).getByText('Estimate')).toBeTruthy();
+  });
+
+  it('says unknown, without an Estimate label, when there is too little to go on', () => {
+    const el = card(loop({ offLead: { score: 0.5, confidence: 0.05, source: 'estimate' } }));
+    expect(within(el).getByText('Off-lead unknown')).toBeTruthy();
     expect(within(el).queryByText('Estimate')).toBeNull();
   });
 

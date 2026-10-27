@@ -88,6 +88,11 @@ export interface SheetProps {
   children: ReactNode;
   /** More body, shown only at `full` (it doesn't count towards `half`). */
   expanded?: ReactNode;
+  /**
+   * Rides on the sheet's top edge, outside it (not clipped, always visible whatever the snap).
+   * For what the sheet would otherwise cover, like the map's credit line. Bottom sheet only.
+   */
+  aboveEdge?: ReactNode;
   /** Fires when the sheet is at rest (first layout, after a snap or a window resize). */
   onSettled?: (info: SheetSettled) => void;
   className?: string;
@@ -112,6 +117,7 @@ export function Sheet({
   footer,
   children,
   expanded,
+  aboveEdge,
   onSettled,
   className,
 }: SheetProps) {
@@ -278,38 +284,38 @@ export function Sheet({
       data-sheet-mode="sheet"
       data-snap={snap}
       style={measured ? { height } : undefined}
-      className={cx(
-        'absolute inset-x-0 bottom-0 z-10 flex flex-col overflow-hidden rounded-t-lg bg-bg text-text shadow-sheet',
-        className,
-      )}
+      className={cx('absolute inset-x-0 bottom-0 z-10', className)}
     >
-      <motion.button
-        type="button"
-        aria-label={handleLabel}
-        aria-expanded={snap !== 'peek'}
-        data-testid="sheet-handle"
-        onPointerDown={() => {
-          panned.current = false;
-        }}
-        onPanStart={onPanStart}
-        onPan={onPan}
-        onPanEnd={onPanEnd}
-        onClick={onClick}
-        onKeyDown={onKeyDown}
-        style={{ height: SHEET_HANDLE_HEIGHT, touchAction: 'none' }}
-        className={cx(
-          'relative flex w-full shrink-0 cursor-grab items-center justify-center bg-transparent',
-          'before:absolute before:inset-x-0 before:-top-space-2 before:bottom-0 before:content-[""]',
-          focusRing,
-        )}
-      >
-        <span aria-hidden="true" className="h-1 w-9 rounded-pill bg-border-subtle" />
-      </motion.button>
-      <div ref={headerRef}>{header}</div>
-      <div inert={snap === 'peek'} className="min-h-0 flex-1 overflow-y-auto">
-        {body}
+      {aboveEdge && <div className="absolute inset-x-0 bottom-full">{aboveEdge}</div>}
+      <div className="flex h-full flex-col overflow-hidden rounded-t-lg bg-bg text-text shadow-sheet">
+        <motion.button
+          type="button"
+          aria-label={handleLabel}
+          aria-expanded={snap !== 'peek'}
+          data-testid="sheet-handle"
+          onPointerDown={() => {
+            panned.current = false;
+          }}
+          onPanStart={onPanStart}
+          onPan={onPan}
+          onPanEnd={onPanEnd}
+          onClick={onClick}
+          onKeyDown={onKeyDown}
+          style={{ height: SHEET_HANDLE_HEIGHT, touchAction: 'none' }}
+          className={cx(
+            'relative flex w-full shrink-0 cursor-grab items-center justify-center bg-transparent',
+            'before:absolute before:inset-x-0 before:-top-space-2 before:bottom-0 before:content-[""]',
+            focusRing,
+          )}
+        >
+          <span aria-hidden="true" className="h-1 w-9 rounded-pill bg-border-subtle" />
+        </motion.button>
+        <div ref={headerRef}>{header}</div>
+        <div inert={snap === 'peek'} className="min-h-0 flex-1 overflow-y-auto">
+          {body}
+        </div>
+        <div ref={footerRef}>{footer}</div>
       </div>
-      <div ref={footerRef}>{footer}</div>
     </motion.section>
   );
 }

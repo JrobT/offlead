@@ -368,9 +368,10 @@ describe('POST /events', () => {
       );
       expect(pre.status).toBeLessThan(300);
       expect(pre.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-      expect((await post(batch([ev('app_open')]))).headers.get('access-control-allow-origin')).toBe(
-        ORIGIN,
-      );
+      const res = await post(batch([ev('app_open')]));
+      expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+      // The app reads Retry-After to say how long "Busy morning" lasts.
+      expect(res.headers.get('access-control-expose-headers')).toContain('Retry-After');
     });
 
     it('answers a generic 500 without a database, and for a database error', async () => {

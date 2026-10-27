@@ -32,7 +32,15 @@ export function forcedStateFromSearch(search: string): ForcedState | null {
  */
 const bootState = forcedStateFromSearch(window.location.search);
 
-type Phase = ForcedState | 'resolving';
+/** The forced state this page load asked for (useLoopsSource picks the fake when there is one). */
+export function forcedStateOnLoad(): ForcedState | null {
+  return bootState;
+}
+
+/** The cool-down `shuffle-busy` reports, in seconds: short, so a test can wait it out. */
+export const FAKE_BUSY_RETRY_SEC = 3;
+
+type Phase = ForcedState | 'resolving' | 'shuffle-busy-after';
 
 function stateFor(phase: Phase, loops: Loop[]): LoopsState {
   switch (phase) {
@@ -40,6 +48,7 @@ function stateFor(phase: Phase, loops: Loop[]): LoopsState {
     case 'loading':
       return { status: 'loading' };
     case 'ready':
+    case 'shuffle-busy':
       return { status: 'ready', loops };
     case 'partial':
       return { status: 'partial', loops: loops.slice(0, 2), reason: 'too_few_in_window' };
@@ -50,7 +59,9 @@ function stateFor(phase: Phase, loops: Loop[]): LoopsState {
     case 'offline':
       return { status: 'offline' };
     case 'busy':
-      return { status: 'busy', retryAfterSec: 60 };
+      return { status: 'busy' };
+    case 'shuffle-busy-after':
+      return { status: 'busy', retryAfterSec: FAKE_BUSY_RETRY_SEC };
     case 'error':
       return { status: 'error' };
   }
@@ -90,17 +101,23 @@ export const useLoopsFake: UseLoops = (query: LoopQuery | null): UseLoopsResult 
   const shuffle = useCallback(() => {
     setShuffling(true);
     later(() => {
+      setShuffling(false);
+      // The Worker's limit: this shuffle is refused, and the loops are gone from the state.
+      if (forced === 'shuffle-busy') return setPhase('shuffle-busy-after');
       setSeed((s) => s + 1);
       // New seeds can find loops where none passed the bar.
       setPhase((p) => (p === 'none' ? 'ready' : p));
-      setShuffling(false);
     }, FAKE_SHUFFLE_MS);
-  }, [later]);
+  }, [later, forced]);
 
   const retry = useCallback(() => {
     setPhase('loading');
-    later(() => setPhase('ready'), FAKE_LOADING_MS);
-  }, [later]);
+    // Back to ready, and (for shuffle-busy) on new loops: the retry repeats the shuffle.
+    later(() => {
+      setSeed((s) => s + (forced === 'shuffle-busy' ? 1 : 0));
+      setPhase(forced === 'shuffle-busy' ? 'shuffle-busy' : 'ready');
+    }, FAKE_LOADING_MS);
+  }, [later, forced]);
 
   return { state: stateFor(phase, loops), shuffle, shuffling, retry };
 };

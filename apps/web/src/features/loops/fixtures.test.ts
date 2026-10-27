@@ -1,34 +1,19 @@
-import { distanceMeters, goalToDistance } from '@offlead/core';
+import { decodePolyline, distanceMeters, encodePolyline, goalToDistance } from '@offlead/core';
 import { describe, expect, it } from 'vitest';
 import { LONDON_QUERY, LONDON_START, makeLoops } from './fixtures';
-import { decodeLoopLine, decodePolyline, encodePolyline } from './polyline';
+import { decodeLoopLine } from './polyline';
 
-describe('polyline', () => {
-  it('decodes the documented example', () => {
-    // From Google's polyline documentation.
-    const line = decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
-    expect(line).toEqual([
-      [-120.2, 38.5],
-      [-120.95, 40.7],
-      [-126.453, 43.252],
-    ]);
-  });
-
-  it('round-trips', () => {
-    const line: [number, number][] = [
-      [-0.1428, 51.4606],
-      [-0.1391, 51.4633],
-      [-0.1428, 51.4606],
-    ];
-    expect(decodePolyline(encodePolyline(line))).toEqual(line);
-  });
-
+describe('decodeLoopLine', () => {
   it('hands the same array back for the same geometry', () => {
     const geometry = encodePolyline([
       [0, 0],
       [0.001, 0.001],
     ]);
     expect(decodeLoopLine(geometry)).toBe(decodeLoopLine(geometry));
+  });
+
+  it('turns a malformed geometry into an empty line instead of throwing', () => {
+    expect(decodeLoopLine('~')).toEqual([]);
   });
 });
 

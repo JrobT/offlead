@@ -4,6 +4,8 @@
 // Nothing here is anyone's recorded walk. Names are public London parks.
 import {
   DEFAULT_PACE,
+  encodePolyline,
+  loopId,
   goalToDistance,
   lineLengthMeters,
   type LatLng,
@@ -12,7 +14,6 @@ import {
   type Pin,
 } from '@offlead/core';
 import type { LoopQuery } from './contract';
-import { encodePolyline } from './polyline';
 
 /** Where the dev page and the e2e tests start from (Clapham Common, London). */
 export const LONDON_START: LatLng = { lat: 51.4606, lng: -0.1428 };
@@ -76,15 +77,6 @@ const ALT_NAMES: [name: string, park: string][] = [
   ['Peckham Rye ramble', 'Peckham Rye Park'],
 ];
 
-function fnv1a(text: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(16).padStart(8, '0');
-}
-
 /** A closed, lopsided loop through `start`, `targetM` long, turned by `turnDeg`. */
 export function smoothLoop(
   start: LatLng,
@@ -139,7 +131,7 @@ export function makeLoops(query: LoopQuery, seed = 0, count = 3): Loop[] {
     // After a shuffle the loops are new: new names, slightly different scores.
     const alt = seed > 0 ? ALT_NAMES[(seed * 3 + k) % ALT_NAMES.length] : undefined;
     return {
-      id: fnv1a(geometry),
+      id: loopId(geometry),
       geometry,
       distanceM,
       estDurationSec: Math.round((distanceM / pace.metresPerMinute) * 60),

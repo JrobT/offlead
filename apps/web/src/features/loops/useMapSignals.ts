@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Bounds, WalkMapHandle } from '../../lib/map';
 
 /**
@@ -9,7 +9,8 @@ import type { Bounds, WalkMapHandle } from '../../lib/map';
  * - `lastMoveMs`: how long the last one took by the page's clock, about 600 for
  *   a fly (DESIGN.md §5) and 0 for a jump;
  * - `moving`: a move is under way;
- * - `view`: the camera's bounds after the last move, which says whether a loop is in view;
+ * - `view`: the part of the map the sheet doesn't cover, as bounds, after the last move: a loop
+ *   inside it is really in view, not hidden under the sheet;
  * - `idle`: MapLibre has drawn everything it has (tiles in, no move under way).
  */
 export interface MapSignals {
@@ -39,8 +40,16 @@ export function contains(outer: Bounds | null, inner: Bounds | null): boolean {
  * a time until the handle has one. (A map `onReady` callback would remove the
  * wait; `WalkMap` is T8's, so the screen doesn't ask for one.)
  */
-export function useMapSignals(handle: RefObject<WalkMapHandle | null>): MapSignals {
+export function useMapSignals(
+  handle: RefObject<WalkMapHandle | null>,
+  /** How much of the map's bottom edge a sheet covers, in px. */
+  coveredBottom = 0,
+): MapSignals {
   const [signals, setSignals] = useState<MapSignals>(IDLE);
+  const covered = useRef(coveredBottom);
+  useEffect(() => {
+    covered.current = coveredBottom;
+  });
 
   useEffect(() => {
     let frame = 0;
@@ -53,10 +62,12 @@ export function useMapSignals(handle: RefObject<WalkMapHandle | null>): MapSigna
       }
       let startedAt = 0;
       const bounds = (): Bounds => {
-        const b = map.getBounds();
+        const box = map.getContainer();
+        const sw = map.unproject([0, Math.max(0, box.clientHeight - covered.current)]);
+        const ne = map.unproject([box.clientWidth, 0]);
         return [
-          [b.getWest(), b.getSouth()],
-          [b.getEast(), b.getNorth()],
+          [sw.lng, sw.lat],
+          [ne.lng, ne.lat],
         ];
       };
       const onStart = () => {

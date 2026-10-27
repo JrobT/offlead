@@ -1,12 +1,9 @@
-import { formatDistance, type Loop, type Units } from '@offlead/core';
+import { formatDistance, offLeadVerdict, type Loop, type Units } from '@offlead/core';
 import type { Line } from '@offlead/core';
 import { Badge } from '../../ui/Badge';
 import { cx } from '../../ui/cx';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
-
-/** At or above this estimate the loop gets the "Off-lead likely" badge. */
-export const OFF_LEAD_LIKELY = 0.5;
 
 /** Whole minutes, at least 1. */
 export function loopMinutes(loop: Loop): number {
@@ -102,8 +99,9 @@ export interface LoopCardProps {
 export function LoopCard({ loop, units, position, count, className }: LoopCardProps) {
   const percent = greenPercent(loop);
   const pins = loop.pins.length;
-  const offLeadLikely = loop.offLead.score >= OFF_LEAD_LIKELY;
+  const verdict = offLeadVerdict(loop.offLead);
   const fromReports = loop.offLead.source === 'reports';
+  const verdictText = loopStrings.offLead[verdict];
   return (
     <div
       role="group"
@@ -129,11 +127,10 @@ export function LoopCard({ loop, units, position, count, className }: LoopCardPr
       </dl>
       <div className="flex flex-wrap gap-space-2">
         <Badge variant="green">{loopStrings.green(percent)}</Badge>
-        {offLeadLikely && (
-          <Badge variant={fromReports ? 'pins' : 'estimate'}>
-            {fromReports ? loopStrings.offLeadReported : loopStrings.offLead}
-          </Badge>
-        )}
+        {/* Our estimate always carries its "Estimate" label; walkers' reports and "unknown" don't. */}
+        <Badge variant={fromReports || verdict === 'unknown' ? 'pins' : 'estimate'}>
+          {fromReports ? loopStrings.fromReports(verdictText) : verdictText}
+        </Badge>
         {pins > 0 && <Badge variant="pins">{loopStrings.pins(pins)}</Badge>}
       </div>
     </div>
