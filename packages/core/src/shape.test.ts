@@ -9,11 +9,13 @@ import {
   remapWayKinds,
   retracedShare,
   selfTouches,
+  SPUR_DEFAULTS,
+  SPUR_MAX_RETURN_M,
   STEM_ALLOWANCE_M,
   trimSpurs,
   wayKindShares,
 } from './shape';
-import { lineM, m, rect } from './test-helpers';
+import { lineM, m, rect, rng } from './test-helpers';
 
 /** Loops routed on real London streets and paths (T4 fixtures). */
 const fixtureLoops = JSON.parse(
@@ -34,6 +36,60 @@ function densify(line: Line): Line {
     const next = line[i + 1];
     return next ? [p, [(p[0] + next[0]) / 2, (p[1] + next[1]) / 2] as Position] : [p];
   });
+}
+
+/** A line through `corners` (metres) with a vertex every `spacing` metres. */
+function resampled(corners: [number, number][], spacing: number, jitter?: () => number): Line {
+  const pts: [number, number][] = [];
+  for (let c = 0; c + 1 < corners.length; c++) {
+    const [ax, ay] = corners[c]!;
+    const [bx, by] = corners[c + 1]!;
+    const len = Math.hypot(bx - ax, by - ay);
+    // Unit normal, for sideways jitter.
+    const nx = -(by - ay) / len;
+    const ny = (bx - ax) / len;
+    for (let s = 0; s < len; s += spacing) {
+      const j = jitter?.() ?? 0;
+      pts.push([ax + ((bx - ax) * s) / len + nx * j, ay + ((by - ay) * s) / len + ny * j]);
+    }
+  }
+  pts.push(corners[corners.length - 1]!);
+  return lineM(...pts);
+}
+
+/** A lap of a 400 m square, then a second lap `offset` m outside it with ±2 m jitter every 10 m. */
+function offsetLaps(offset: number, seed: number): Line {
+  const random = rng(seed);
+  const d = offset;
+  const first = lineM([0, 0], [400, 0], [400, 400], [0, 400], [0, 0]);
+  const second = resampled(
+    [
+      [-d, -d],
+      [400 + d, -d],
+      [400 + d, 400 + d],
+      [-d, 400 + d],
+      [-d, -d],
+    ],
+    10,
+    () => (random() * 2 - 1) * 2,
+  );
+  return [...first, ...second, m(0, 0)];
+}
+
+/** A 2.4 km loop whose second half crosses its first leg once, mid-segment, at (300, 0). */
+function crossingLoop(spacing: number): Line {
+  return resampled(
+    [
+      [0, 0],
+      [600, 0],
+      [600, 300],
+      [300, 300],
+      [300, -300],
+      [0, -300],
+      [0, 0],
+    ],
+    spacing,
+  );
 }
 
 // Hand-made shapes (metres east/north of a Clapham origin).
@@ -128,6 +184,45 @@ describe('loopShape: retraced share, stem and self-touches', () => {
     expect(retracedShare(lollipop, { stemAllowanceMeters: 0 })).toBeGreaterThan(0.27);
   });
 
+  it('makes the first 120 m of stem free, and charges only what is beyond (decision 42 threshold)', () => {
+    // Lollipops with a 400 m lap and a stem of S m of street. The measured
+    // stem runs ~8 m into the junction, so streets up to ~112 m cost nothing
+    // and a longer stem is charged for (stem − 120 m), its way back only.
+    const lolly = (S: number) =>
+      lineM([0, 0], [S, 0], [S, -50], [S + 100, -50], [S + 100, 50], [S, 50], [S, 0], [0, 0]);
+    for (const S of [60, 100]) {
+      const shape = loopShape(lolly(S));
+      expect(shape.stemMeters).toBeCloseTo(S + 8, -1);
+      expect(shape.retracedShare).toBe(0);
+      expect(shape.selfTouches).toBe(0);
+    }
+    for (const S of [200, 300]) {
+      const shape = loopShape(lolly(S));
+      const charged = shape.retracedShare * shape.lengthMeters;
+      expect(charged).toBeCloseTo(shape.stemMeters - STEM_ALLOWANCE_M, -1);
+      expect(shape.selfTouches).toBe(0);
+    }
+  });
+
+  it('counts a pass running alongside an earlier one as one touch, at any offset near the radius', () => {
+    // The reviewer's case: a second lap ~8.5 m outside the first with ±2 m
+    // jitter flickered in and out of the 8 m radius and gave 24 touches.
+    for (const offset of [5, 7, 8.5, 10]) {
+      for (const seed of [1, 2, 3, 4, 5]) {
+        expect(loopShape(offsetLaps(offset, seed)).selfTouches).toBe(1);
+      }
+    }
+  });
+
+  it('counts a single crossing once, however densely the line is drawn', () => {
+    for (const spacing of [5, 37, 50]) {
+      const shape = loopShape(crossingLoop(spacing));
+      expect(shape.selfTouches).toBe(1);
+      const [x, y] = toM(shape.touches[0]!.at);
+      expect(Math.hypot(x - 300, y)).toBeLessThan(6);
+    }
+  });
+
   it('does not count opposite pavements 14 m apart, but does count a return 6 m away', () => {
     expect(retracedShare(oppositePavements)).toBe(0);
     expect(selfTouches(oppositePavements)).toBe(0);
@@ -190,9 +285,13 @@ describe('loopShape: retraced share, stem and self-touches', () => {
     // Crossings of the x = 0 street at y = 300 and y = 450, and the walk back
     // up x = 200 from y = 450 to 600 (one place, however long).
     expect(shape.selfTouches).toBe(3);
+    // Positions are the middle of each touch, which starts within 8 m and ends
+    // 12 m out (hysteresis), so they sit a few metres off the crossing.
     const at = shape.touches.map((t) => toM(t.at).map(Math.round));
-    expect(at[0]).toEqual([0, 300]);
-    expect(at[1]).toEqual([0, 450]);
+    expect(Math.abs(at[0]![0]!)).toBeLessThan(6);
+    expect(at[0]![1]).toBe(300);
+    expect(Math.abs(at[1]![0]!)).toBeLessThan(6);
+    expect(at[1]![1]).toBe(450);
     expect(at[2]![0]).toBe(200);
     expect(at[2]![1]).toBeGreaterThan(450);
     expect(at[2]![1]).toBeLessThan(610);
@@ -307,18 +406,77 @@ describe('findSpurs and trimSpurs', () => {
     expect(trimmed.line.some((p) => toM(p)[0] < -1)).toBe(false);
   });
 
-  it('leaves alone longer dead ends, the stem, a whole out-and-back and plain loops', () => {
-    // 300 m deep: 600 m in and out is more than a spur; retrace scores it.
-    const longSpur = lineM(
+  /** A 600 m square with a dead end `depth` m long off its east side. */
+  const deadEnd = (depth: number) =>
+    lineM(
       [0, 0],
       [600, 0],
       [600, 300],
-      [900, 300],
+      [600 + depth, 300],
       [600, 300],
       [600, 600],
       [0, 600],
       [0, 0],
     );
+
+  it('cuts dead ends up to SPUR_MAX_RETURN_M (600 m) in and out, and the limit is a parameter', () => {
+    expect(SPUR_MAX_RETURN_M).toBe(600);
+    expect(SPUR_DEFAULTS.maxReturnTripMeters).toBe(SPUR_MAX_RETURN_M);
+    // 290 m deep: 580 m in and out.
+    expect(trimSpurs(deadEnd(290)).trimmedMeters).toBeCloseTo(580, -1);
+    expect(findSpurs(deadEnd(290), { maxReturnTripMeters: 400 })).toEqual([]);
+  });
+
+  it('cuts a cul-de-sac that ends in a turning circle', () => {
+    // East along y = 0, 150 m north up a cul-de-sac at x = 300, once round a
+    // 9 m-radius turning circle, back down, then round the block. No vertex
+    // turns sharply: the heading reverses over the circle.
+    const circle: [number, number][] = [];
+    for (let deg = 0; deg <= 360; deg += 15) {
+      const a = ((deg - 90) * Math.PI) / 180; // start at the circle's bottom
+      circle.push([300 + 9 * Math.cos(a), 159 + 9 * Math.sin(a)]);
+    }
+    const line = lineM(
+      [0, 0],
+      [300, 0],
+      [300, 150],
+      ...circle,
+      [300, 150],
+      [300, 0],
+      [600, 0],
+      [600, 400],
+      [0, 400],
+      [0, 0],
+    );
+    const spurs = findSpurs(line);
+    expect(spurs).toHaveLength(1);
+    expect(distanceMeters(spurs[0]!.entry, m(300, 0))).toBeLessThan(2);
+    expect(distanceMeters(spurs[0]!.exit, m(300, 0))).toBeLessThan(2);
+    const trimmed = trimSpurs(line);
+    // 150 m up, 2π × 9 ≈ 57 m round, 150 m down.
+    expect(trimmed.trimmedMeters).toBeCloseTo(357, -1);
+    expect(trimmed.line.some((p) => toM(p)[1] > 1 && toM(p)[1] < 399)).toBe(false);
+  });
+
+  it('does not take a switchback onto a parallel path 20 m away for a turning circle', () => {
+    // Up one path, round a hairpin, back down another 20 m to the side.
+    const switchback = lineM(
+      [0, 0],
+      [300, 0],
+      [300, 400],
+      [320, 400],
+      [320, 0],
+      [600, 0],
+      [600, -300],
+      [0, -300],
+      [0, 0],
+    );
+    expect(findSpurs(switchback)).toEqual([]);
+  });
+
+  it('leaves alone longer dead ends, the stem, a whole out-and-back and plain loops', () => {
+    // 400 m deep: 800 m in and out is more than a spur; retrace scores it.
+    const longSpur = deadEnd(400);
     expect(findSpurs(longSpur)).toEqual([]);
     expect(retracedShare(longSpur)).toBeGreaterThan(0.08);
     expect(findSpurs(lollipop)).toEqual([]);

@@ -228,6 +228,28 @@ class PieceGrid {
     }
     return false;
   }
+
+  /** The nearest added piece within `radius` of the point, or -1, and its distance. */
+  nearest(px: number, py: number, radius: number): { k: number; distance: number } {
+    let best2 = radius * radius;
+    let best = -1;
+    const cx = Math.floor(px / this.cell);
+    const cy = Math.floor(py / this.cell);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        const list = this.cells.get(cellKey(gx, gy));
+        if (!list) continue;
+        for (const k of list) {
+          const d2 = pieceDistance2(this.pieces, k, px, py);
+          if (d2 <= best2) {
+            best2 = d2;
+            best = k;
+          }
+        }
+      }
+    }
+    return { k: best, distance: best < 0 ? Infinity : Math.sqrt(best2) };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -248,6 +270,12 @@ export interface LoopShapeOptions {
   homeZoneMeters?: number;
   /** Returns closer than this along the line are one place (m). */
   touchMergeMeters?: number;
+  /**
+   * Hysteresis for self-touches (m): a touch starts within `radiusMeters` and
+   * only ends beyond `radiusMeters` + this, so a pass running ~8 m from an
+   * earlier one with a little jitter is one touch, not dozens.
+   */
+  touchReleaseMeters?: number;
 }
 
 /** Up to this much of the street from your door, out and back, is free. */
@@ -263,6 +291,7 @@ export const LOOP_SHAPE_DEFAULTS: Required<LoopShapeOptions> = {
   stemAllowanceMeters: STEM_ALLOWANCE_M,
   homeZoneMeters: STEM_ALLOWANCE_M,
   touchMergeMeters: 20,
+  touchReleaseMeters: 4,
 };
 
 export interface SelfTouch {
@@ -310,22 +339,31 @@ export function loopShape(line: Line, options: LoopShapeOptions = {}): LoopShape
   if (L === 0) return empty;
   const pc = cutPieces(p, opts.stepMeters);
   const r = opts.radiusMeters;
-  const cell = Math.max(r, opts.stepMeters);
+  const release = r + opts.touchReleaseMeters;
+  const cell = Math.max(release, opts.stepMeters);
   const mid = (k: number): [number, number] => [
     (pc.x[k]! + pc.x[k + 1]!) / 2,
     (pc.y[k]! + pc.y[k + 1]!) / 2,
   ];
+  const midS = (k: number) => (pc.s[k]! + pc.s[k + 1]!) / 2;
 
-  // 1. Which pieces come back within r of a piece ≥ minGap earlier.
-  const matched = new Uint8Array(pc.count);
+  // 1. For each piece, the nearest piece ≥ minGap earlier (within the release
+  // radius): how far it is and where it was walked. Within r is retraced.
+  const distance = new Float64Array(pc.count).fill(Infinity);
+  const partnerAt = new Float64Array(pc.count);
   const grid = new PieceGrid(pc, cell);
   let added = 0;
   for (let k = 0; k < pc.count; k++) {
-    const sk = (pc.s[k]! + pc.s[k + 1]!) / 2;
+    const sk = midS(k);
     while (added < k && pc.s[added + 1]! <= sk - opts.minGapMeters) grid.add(added++);
     const [mx, my] = mid(k);
-    if (grid.any(mx, my, r)) matched[k] = 1;
+    const near = grid.nearest(mx, my, release);
+    if (near.k >= 0) {
+      distance[k] = near.distance;
+      partnerAt[k] = midS(near.k);
+    }
   }
+  const matched = (k: number) => distance[k]! <= r;
 
   // 2. The stem: walking back from the finish, how far each piece lies on the
   // corresponding stretch of the start (within the first half of the line).
@@ -346,35 +384,74 @@ export function loopShape(line: Line, options: LoopShapeOptions = {}): LoopShape
   const freeFrom = L - Math.min(stemMeters, opts.stemAllowanceMeters);
   let retraced = 0;
   for (let k = 0; k < pc.count; k++) {
-    if (!matched[k]) continue;
+    if (!matched(k)) continue;
     const s0 = pc.s[k]!;
     const s1 = pc.s[k + 1]!;
     retraced += Math.max(0, Math.min(s1, freeFrom) - s0);
   }
 
-  // 4. Touches: runs of matched pieces (gaps under touchMerge join), outside
-  // the home zone at either end.
+  // 4. Touches. A run starts at a piece within r and carries on through
+  // pieces within r + release (hysteresis); gaps under touchMerge join.
+  interface Run {
+    from: number;
+    to: number;
+    /** Where on the earlier pass the run's first and last pieces matched. */
+    partnerFrom: number;
+    partnerTo: number;
+  }
+  const runs: Run[] = [];
+  let run: Run | null = null;
+  for (let k = 0; k < pc.count; k++) {
+    const open = run !== null && pc.s[k]! - run.to <= opts.touchMergeMeters;
+    if (!(open ? distance[k]! <= release : matched(k))) continue;
+    if (open) {
+      run!.to = pc.s[k + 1]!;
+      run!.partnerTo = partnerAt[k]!;
+    } else {
+      run = {
+        from: pc.s[k]!,
+        to: pc.s[k + 1]!,
+        partnerFrom: partnerAt[k]!,
+        partnerTo: partnerAt[k]!,
+      };
+      runs.push(run);
+    }
+  }
+  // Runs that pick up where the last one left off along the earlier pass are
+  // one place: the later pass ran alongside and briefly drifted out of range.
+  // Two crossings of the same street aren't: the walk between them is much
+  // longer than the stretch of street between them, or goes away from it.
+  const nearby = 2 * release;
+  const alongside = (a: Run, b: Run) => {
+    const laterGap = b.from - a.to;
+    const earlierGap = Math.abs(b.partnerFrom - a.partnerTo);
+    if (earlierGap > laterGap + nearby || laterGap > 1.25 * earlierGap + nearby) return false;
+    const lo = Math.min(a.partnerTo, b.partnerFrom) - nearby;
+    const hi = Math.max(a.partnerTo, b.partnerFrom) + nearby;
+    for (let at = a.to; at < b.from; at += opts.stepMeters) {
+      const [qx, qy] = pointAt(p, at);
+      if (nearestInRange(p, qx, qy, lo, hi).distance > nearby) return false;
+    }
+    return true;
+  };
+  const merged: Run[] = [];
+  for (const next of runs) {
+    const last = merged[merged.length - 1];
+    if (last && alongside(last, next)) {
+      last.to = next.to;
+      last.partnerTo = next.partnerTo;
+      continue;
+    }
+    merged.push({ ...next });
+  }
+  // Outside the home zone at either end.
   const zone = Math.max(opts.homeZoneMeters, stemMeters);
   const touches: SelfTouch[] = [];
-  let runStart = -1;
-  let runEnd = -1;
-  const closeRun = () => {
-    if (runStart < 0) return;
-    const from = pc.s[runStart]!;
-    const to = pc.s[runEnd + 1]!;
-    if (to > zone && from < L - zone) {
-      const [mx, my] = pointAt(p, (from + to) / 2);
-      touches.push({ at: unproject(p, mx, my), fromMeters: from, toMeters: to });
-    }
-    runStart = -1;
-  };
-  for (let k = 0; k < pc.count; k++) {
-    if (!matched[k]) continue;
-    if (runStart >= 0 && pc.s[k]! - pc.s[runEnd + 1]! > opts.touchMergeMeters) closeRun();
-    if (runStart < 0) runStart = k;
-    runEnd = k;
+  for (const { from, to } of merged) {
+    if (to <= zone || from >= L - zone) continue;
+    const [mx, my] = pointAt(p, (from + to) / 2);
+    touches.push({ at: unproject(p, mx, my), fromMeters: from, toMeters: to });
   }
-  closeRun();
 
   return {
     lengthMeters: L,
@@ -417,8 +494,15 @@ export interface SpurOptions {
   stepMeters?: number;
 }
 
+/**
+ * Longest dead end cut as a spur, in and back out (m). The founder strongly
+ * objects to stubs, so this is generous: 300 m up a cul-de-sac and back is
+ * still cut. Longer dead ends stay on the loop and are charged as retrace.
+ */
+export const SPUR_MAX_RETURN_M = 600;
+
 export const SPUR_DEFAULTS: Required<SpurOptions> = {
-  maxReturnTripMeters: 400,
+  maxReturnTripMeters: SPUR_MAX_RETURN_M,
   // A 15 m stub is ~4 px on the map at street zoom. Shallower reversals are
   // geometry noise or a sharp V where two paths meet, which shouldn't be cut.
   minDepthMeters: 15,
@@ -439,17 +523,44 @@ export interface Spur {
   lengthMeters: number;
 }
 
-/** A turn sharper than this (cosine of the angle between the two headings)
- * can be the tip of a spur. −0.7 ≈ a 135° turn. */
+/** A heading change sharper than this (cosine) can be the tip of a spur.
+ * −0.7 ≈ a 135° turn. */
 const TIP_COS = -0.7;
-/** Headings around a tip are taken over this much line either side (m). */
+/** Headings at a vertex are taken over this much line either side (m). */
 const TIP_LOOK_M = 10;
+/**
+ * Turning circles and loops at the end of a cul-de-sac have no sharp vertex:
+ * the heading reverses over the length of the circle. So the line is also
+ * scanned every TURN_STEP_M with headings taken over TURN_LOOK_M either side.
+ */
+const TURN_LOOK_M = 30;
+const TURN_STEP_M = 5;
+/**
+ * Around such a turn the two legs are a circle's width apart, so they only
+ * have to start matching this far from the tip (m): half the circumference
+ * of a turning circle up to ~11 m in radius.
+ */
+const TURN_GRACE_M = 35;
+
+/** Cosine of the heading change at along-distance t, over `look` m either side. */
+function headingCos(p: Projected, t: number, look: number): number {
+  const [bx, by] = pointAt(p, t - look);
+  const [tx, ty] = pointAt(p, t);
+  const [ax, ay] = pointAt(p, t + look);
+  const inX = tx - bx;
+  const inY = ty - by;
+  const outX = ax - tx;
+  const outY = ay - ty;
+  const norm = Math.hypot(inX, inY) * Math.hypot(outX, outY);
+  return norm === 0 ? 1 : (inX * outX + inY * outY) / norm;
+}
 
 /**
  * Dead-end excursions: the line goes in and comes back out the same way
- * (within ~8 m), for a return trip of at most ~400 m. A spur that runs back
- * to the very start or end of the line is cut there; an out-and-back that is
- * the whole walk isn't a spur. Returned in order along the line, without
+ * (within ~8 m), for a return trip of at most SPUR_MAX_RETURN_M (600 m),
+ * including those that end in a turning circle. A spur that runs back to the
+ * very start or end of the line is cut there; an out-and-back that is the
+ * whole walk isn't a spur. Returned in order along the line, without
  * overlaps. Of nested spurs only the innermost is found; `trimSpurs` finds
  * the outer one once that is cut.
  */
@@ -463,30 +574,49 @@ export function findSpurs(line: Line, options: SpurOptions = {}): Spur[] {
   const step = opts.stepMeters;
   const maxLeg = opts.maxReturnTripMeters + 2 * r;
 
-  const found: Spur[] = [];
+  // Tips: sharp vertices, then turns spread along the line (turning
+  // circles), away from any sharp vertex.
+  const tips: { t: number; tip: Position; grace: number }[] = [];
   let lastTip = -Infinity;
   for (let i = 1; i + 1 < line.length; i++) {
     const t = p.s[i]!;
     if (t - lastTip < 1 || t <= 0 || t >= L) continue;
-    const [bx, by] = pointAt(p, t - TIP_LOOK_M);
-    const [ax, ay] = pointAt(p, t + TIP_LOOK_M);
-    const tx = p.x[i]!;
-    const ty = p.y[i]!;
-    const inX = tx - bx;
-    const inY = ty - by;
-    const outX = ax - tx;
-    const outY = ay - ty;
-    const norm = Math.hypot(inX, inY) * Math.hypot(outX, outY);
-    if (norm === 0 || (inX * outX + inY * outY) / norm > TIP_COS) continue;
+    if (headingCos(p, t, TIP_LOOK_M) > TIP_COS) continue;
     lastTip = t;
+    tips.push({ t, tip: line[i]!, grace: 0 });
+  }
+  const sharp = tips.map((tip) => tip.t);
+  let previous = { t: -Infinity, cos: 1 };
+  let current = { t: 0, cos: headingCos(p, 0, TURN_LOOK_M) };
+  for (let t = TURN_STEP_M; t <= L + TURN_STEP_M; t += TURN_STEP_M) {
+    const next = { t, cos: t <= L ? headingCos(p, t, TURN_LOOK_M) : 1 };
+    // A local minimum of the heading cosine: the middle of the turn.
+    if (
+      current.cos <= TIP_COS &&
+      current.cos <= previous.cos &&
+      current.cos < next.cos &&
+      current.t > 0 &&
+      current.t < L &&
+      sharp.every((s) => Math.abs(s - current.t) > TURN_LOOK_M)
+    ) {
+      const [x, y] = pointAt(p, current.t);
+      tips.push({ t: current.t, tip: unproject(p, x, y), grace: TURN_GRACE_M });
+    }
+    previous = current;
+    current = next;
+  }
 
+  const found: Spur[] = [];
+  for (const { t, tip, grace } of tips) {
     // Expand each leg away from the tip while it stays within r of the other.
-    const legIn = expandLeg(p, t, -1, maxLeg, step, r);
-    const legOut = expandLeg(p, t, 1, maxLeg, step, r);
+    const legIn = expandLeg(p, t, -1, maxLeg, step, r, grace);
+    const legOut = expandLeg(p, t, 1, maxLeg, step, r, grace);
     if (legIn.end === 'running' || legOut.end === 'running') continue; // not a dead end
     if (legIn.end === 'line' && legOut.end === 'line') continue; // the whole walk
     const depthIn = legIn.depth;
     const depthOut = legOut.depth;
+    // Round a turn, the legs must match again beyond it.
+    if (grace > 0 && (depthIn <= grace || depthOut <= grace)) continue;
     const reachedStart = legIn.end === 'line';
     const reachedEnd = legOut.end === 'line';
 
@@ -519,7 +649,7 @@ export function findSpurs(line: Line, options: SpurOptions = {}): Spur[] {
     if (join > 2 * r) continue;
     const lengthMeters = to - from - join;
     found.push({
-      tip: line[i]!,
+      tip,
       entry: unproject(p, fx, fy),
       exit: unproject(p, ex, ey),
       fromMeters: from,
@@ -543,9 +673,10 @@ export function findSpurs(line: Line, options: SpurOptions = {}): Spur[] {
  * Walks one leg of a possible spur away from the tip at `t` (direction −1:
  * back towards the start; +1: on towards the end) while each point stays
  * within `r` of the other leg (anything up to `maxLeg` the other side of the
- * tip, so a branch on one leg doesn't throw the legs out of step). Ends when
- * the legs part ('diverged', with the last matching depth), at the line's own
- * start or end ('line'), or not within `maxLeg` ('running').
+ * tip, so a branch on one leg doesn't throw the legs out of step). Within
+ * `grace` of the tip the legs may be apart (round a turning circle). Ends
+ * when the legs part ('diverged', with the last matching depth), at the
+ * line's own start or end ('line'), or not within `maxLeg` ('running').
  */
 function expandLeg(
   p: Projected,
@@ -554,6 +685,7 @@ function expandLeg(
   maxLeg: number,
   step: number,
   r: number,
+  grace: number,
 ): { depth: number; end: 'diverged' | 'line' | 'running' } {
   const L = p.length;
   const [from, to] = direction < 0 ? [t, Math.min(L, t + maxLeg)] : [Math.max(0, t - maxLeg), t];
@@ -562,7 +694,10 @@ function expandLeg(
     const edge = direction < 0 ? t - x <= 0 : t + x >= L;
     const at = edge ? (direction < 0 ? 0 : L) : t + direction * x;
     const [qx, qy] = pointAt(p, at);
-    if (nearestInRange(p, qx, qy, from, to).distance > r) return { depth, end: 'diverged' };
+    if (nearestInRange(p, qx, qy, from, to).distance > r) {
+      if (x <= grace && !edge) continue;
+      return { depth, end: 'diverged' };
+    }
     if (edge) return { depth: Math.abs(at - t), end: 'line' };
     depth = x;
     if (depth > maxLeg) break;
