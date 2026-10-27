@@ -283,9 +283,11 @@ test.describe('tab bar (DESIGN.md §6)', () => {
     const want = expected[scheme(testInfo)];
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    // Tab order: Settings gear, then the tab bar.
+    // Tab order: Settings gear, the goal controls (T9), then the tab bar.
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: strings.nav.settings })).toBeFocused();
+    await tab(page, 'Walk').focus();
+    await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     await expect(tab(page, 'Walk')).toBeFocused();
     await page.keyboard.press('Tab');

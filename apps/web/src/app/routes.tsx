@@ -1,4 +1,6 @@
 import { Route, Routes } from 'react-router';
+import { LOOPS_PATH } from '../features/loops/contract';
+import { LoopsPlaceholder } from '../features/loops/LoopsPlaceholder';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { StatsScreen } from '../features/stats/StatsScreen';
 import { WalkScreen } from '../features/walk/WalkScreen';
@@ -24,6 +26,8 @@ export function AppRoutes() {
         <Route path="stats" element={<StatsScreen />} />
       </Route>
       <Route path="settings" element={<SettingsScreen />} />
+      {/* T11 replaces this */}
+      <Route path={LOOPS_PATH} element={<LoopsPlaceholder />} />
       {devPagesEnabled && (
         <>
           <Route path="dev" element={<DevIndex />} />

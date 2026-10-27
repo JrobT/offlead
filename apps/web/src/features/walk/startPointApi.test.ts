@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GeoError } from '../../lib/platform/geoError';
+import { getFix, lookupPostcode } from './startPointApi';
+
+const POINT = { lat: 51.5, lng: -0.12 };
+
+function reply(status: number, body: unknown, headers: Record<string, string> = {}) {
+  return vi.fn(async () => new Response(JSON.stringify(body), { status, headers }));
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('lookupPostcode', () => {
+  it('returns the point and sends the postcode as an encoded query', async () => {
+    const fetchMock = reply(200, { label: 'SW4 0AA', point: POINT });
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await lookupPostcode(' SW4 0AA ')).toEqual({ ok: true, point: POINT });
+    const url = String((fetchMock.mock.calls[0] as unknown[])[0]);
+    expect(url).toMatch(/\/geocode\?q=SW4%200AA$/);
+  });
+
+  it('says empty without calling the Worker', async () => {
+    const fetchMock = reply(200, {});
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await lookupPostcode('   ')).toEqual({ ok: false, reason: 'empty' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([400, 404])('treats a %i as an invalid postcode', async (status) => {
+    vi.stubGlobal('fetch', reply(status, { error: 'invalid_request', message: 'no' }));
+    expect(await lookupPostcode('XX')).toEqual({ ok: false, reason: 'invalid' });
+  });
+
+  it('reports a busy Worker', async () => {
+    vi.stubGlobal(
+      'fetch',
+      reply(429, { error: 'rate_limited', message: 'slow' }, { 'Retry-After': '60' }),
+    );
+    expect(await lookupPostcode('SW4 0AA')).toEqual({ ok: false, reason: 'busy' });
+  });
+
+  it('reports no connection', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    expect(await lookupPostcode('SW4 0AA')).toEqual({ ok: false, reason: 'offline' });
+  });
+
+  it('reports a server error and a malformed answer as a plain error', async () => {
+    vi.stubGlobal('fetch', reply(502, { error: 'upstream_error', message: 'x' }));
+    expect(await lookupPostcode('SW4 0AA')).toEqual({ ok: false, reason: 'error' });
+    vi.stubGlobal('fetch', reply(200, { nope: true }));
+    expect(await lookupPostcode('SW4 0AA')).toEqual({ ok: false, reason: 'error' });
+  });
+});
+
+describe('getFix', () => {
+  it('returns the position', async () => {
+    const fix = await getFix(async () => ({ ...POINT, t: 1, accuracy: 5 }));
+    expect(fix).toEqual({ ok: true, point: POINT });
+  });
+
+  it('maps a refusal and any other failure', async () => {
+    expect(await getFix(() => Promise.reject(new GeoError('denied', 'no')))).toEqual({
+      ok: false,
+      reason: 'refused',
+    });
+    expect(await getFix(() => Promise.reject(new GeoError('timeout', 'slow')))).toEqual({
+      ok: false,
+      reason: 'unavailable',
+    });
+  });
+});
