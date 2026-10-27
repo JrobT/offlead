@@ -46,6 +46,8 @@ spurs are cut first, then the trimmed loop is measured.
 | `router-loops.ts` | Generates and scores loops for every method and target. It logs each round trip's first attempt separately from the retried one. |
 | `router-compare.html`, `router-screenshot.ts` | Side-by-side maps, one row per method, and full-page PNGs. Served on :8995. |
 | `router-summary.ts` | The tables below, from the stored JSON. Needs no servers. |
+| `graphhopper/foot-green-tuned.json`, `graphhopper/tuning-water-estates.json` | The tuned model (profile `foot_green_tuned`) and the same rules as a per-request delta (see [Tuning](#tuning)). |
+| `router-tuning.ts`, `router-tuning-table.ts` | Before and after pages, and the one-row-per-run tuning table. |
 
 ## How to run it
 
@@ -57,7 +59,7 @@ cd pipeline
 zsh spikes/router-setup.sh tools
 zsh spikes/router-setup.sh segment W5_N50
 zsh spikes/router-setup.sh extract europe/united-kingdom/england/greater-london
-zsh spikes/router-setup.sh import greater-london        # green and busy areas, then the graph
+zsh spikes/router-setup.sh import greater-london        # green, busy, water and residential areas, then the graph
 
 # Servers (ports from out/router-local.json; default London :8992/:8993, BRouter :8994).
 zsh spikes/router-servers.sh start
@@ -245,6 +247,7 @@ pooled over 40 min, 5,000 steps and 60 min:
 | [`hampstead-heath-40m.png`](hampstead-heath-40m.png) | 40 min from Gospel Oak | GraphHopper: three Heath loops (73–84%). One is a hairpin (0.01), and one has the opposite-pavement tail noted above. BRouter round trip finds a good pond loop (52%). ORS today: 51%, 54% and 20%. | The tail is a core limitation (8 m radius), recorded above. |
 | [`hampstead-heath-60m.png`](hampstead-heath-60m.png) | 60 min | The greenest page. GraphHopper has one clean Heath circuit (88%, roundness 0.28), a hairpin (0.12) and a figure-eight (0.01). GraphHopper waypoints: two good Heath loops (79–89%, roundness 0.37–0.39). BRouter round trip and waypoints: Heath loops at 77–89% once their spurs are cut. ORS today: one loop (47%). | — |
 | [`london-loops.csv`](london-loops.csv) | Every generated London loop and its metrics | — | `roundness`, `rawDistanceM` and first-attempt rows added; header built from the metrics. |
+| [`tuning/clapham-common-40m.png`](tuning/clapham-common-40m.png), [`tuning/clapham-common-60m.png`](tuning/clapham-common-60m.png), [`tuning/hampstead-heath-40m.png`](tuning/hampstead-heath-40m.png), [`tuning/hampstead-heath-60m.png`](tuning/hampstead-heath-60m.png) | GraphHopper before (top row) and after tuning (bottom row) | See [Tuning](#tuning): rounder Heath circuits, the ladders and figure-eights gone, park paths kept | The tuning pages draw the reference walk last; London pages have none. |
 
 ## Router configuration
 
@@ -315,6 +318,138 @@ with 20 GB of disk.
 - **Both:** this is Offlead's first always-on server, with ORS as the
   fallback.
 
+## Tuning
+
+**Goal.** Round circuits along water, brooks and green corridors, rather than
+"out to one big green space and back" or zig-zags through housing.
+
+GraphHopper was tuned against a recorded reference walk in a private test
+area. That walk and every number from that area stay in git-ignored files.
+London is the guard: **a change that made London worse was rejected.**
+
+**What was tried** (`router-loops.ts` options; models in `graphhopper/`):
+
+- **Round-trip shape.** `round_trip.points` N makes N − 1 waypoints, each
+  360/N degrees on from the last, so 2 (GraphHopper's default for short
+  loops) is out and back.
+  - Tried N = 3, 4 and 5, with the first heading spread by the golden angle
+    over the seeds (`--gh-rt-points`, `--gh-rt-headings`).
+  - Recalibrated on London for each N (`--gh-rt-ratio`). For N = 4,
+    actual ÷ requested ≈ 1.25 + 0.26/km.
+- **Water and estates.** Two new custom areas (`router-setup.sh water|residential`):
+  - a 25 m band along rivers, streams and canals and round lake and pond
+    edges (`in_water`);
+  - `landuse=residential` (`in_residential`).
+
+  Paths by the water were multiplied by 1.6, 2.2 or 3. Anything in housing
+  and not green or by water was multiplied by 0.6, 0.45 or 0.35.
+- **Corridor loops** (`gh-cc`). Our own N − 1 waypoints on a circle through
+  the start, each moved to the nearest green-area or water-band edge within
+  300 m, routed with `pass_through`.
+- **Selection.** A 0.12 roundness floor, and a roundness term in the rank
+  (`--min-roundness`, `--roundness-weight`).
+
+**London guard** (Clapham Common + Hampstead Heath, 40 min, 60 min and 5,000
+steps pooled; seeds 0–7; best 3 shown per start; core metrics):
+
+| Run | Pass (seeds 0–7) | Shown | Park paths | Green | Roads | Retraced | Touches | Roundness |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: |
+| Baseline (foot_green, default points = 2) | 32/48 (67%) | 18 | 64% | 66% | 32% | 5% | 1.0 | 0.18 |
+| points 3, spread headings | 27/48 (56%) | 18 | 55% | 57% | 36% | 3% | 1.0 | 0.23 |
+| points 4, spread headings | 32/48 (67%) | 17 | 48% | 48% | 37% | 1% | 1.0 | 0.25 |
+| points 5, spread headings | 32/48 (67%) | 18 | 38% | 41% | 53% | 1% | 1.0 | 0.33 |
+| points 3 + water ×1.6, estates ×0.6 | 29/48 (60%) | 17 | 67% | 68% | 33% | 3% | 1.0 | 0.19 |
+| points 4 + water ×1.6, estates ×0.6 | 31/48 (65%) | 18 | 56% | 58% | 34% | 3% | 1.0 | 0.25 |
+| **points 4 + water ×2.2, estates ×0.45 (tuned)** | **33/48 (69%)** | 18 | **65%** | 67% | **31%** | 4% | 1.0 | **0.24** |
+| points 3 + water ×2.2, estates ×0.45 | 27/48 (56%) | 18 | 55% | 57% | 38% | 2% | 1.0 | 0.21 |
+| points 4 + water ×3, estates ×0.35 | 29/48 (60%) | 17 | 37% | 38% | 56% | 2% | 1.0 | 0.31 |
+| Corridor loop, 4 points | 20/48 (42%) | 17 | 55% | 58% | 43% | 5% | 1.0 | 0.30 |
+| Corridor loop, 4 points, water edges + water/estates ×1.6/0.6 | 18/48 (38%) | 15 | 31% | 33% | 54% | 4% | 1.0 | 0.29 |
+| Corridor loop, 3 points, water edges + water/estates ×1.6/0.6 | 16/48 (33%) | 14 | 64% | 66% | 35% | 6% | 0.5 | 0.30 |
+
+The tuned run with a 0.12 roundness floor: 31/48 (65%) pass, 58% park
+paths, 37% roads, roundness 0.25. The baseline with the same floor: 52%
+pass, 62% park paths, 32% roads.
+
+**Reading it:**
+
+- **More points alone trade green for shape.** Four points take London
+  roundness from 0.18 to 0.25 but drop park paths from 64% to 48%: the
+  extra waypoints land in streets.
+- **The water and estate weights win the green back.** At ×2.2 and ×0.45,
+  London, pooled over the six sets, matches the baseline on park paths (65% vs 64%), roads (31% vs
+  32%) and pass rate (69% vs 67%), with rounder loops (0.24 vs 0.18) and
+  less retrace (4% vs 5%).
+- **Pushing harder breaks London.** At ×3 and ×0.35 the router detours
+  along canals and streets and park paths fall to 37%.
+- **In the private area** the tuned run's shown loops follow the reference
+  walk much more closely and cover more of it, with more park paths and no
+  more road. The numbers stay in the git-ignored output.
+- **Our own corridor loops were rounder** (0.30) but passed less often (33–42%),
+  and need the corridor search in the Worker. Not adopted.
+- **A roundness term in the rank** (weight 0.25–0.5) pushed London towards
+  round street loops (park paths 44%). Not adopted.
+- **The 0.12 floor** costs the tuned run 7 points of London park paths, so
+  it's optional. Four points already removed most slivers.
+
+**By eye** (`tuning/*.png`, baseline row above tuned row):
+
+- *Hampstead Heath 60 min:* the tuned first loop is a round Heath circuit
+  past the ponds (90% park paths, roundness 0.35). It replaces the
+  baseline's hairpin (0.12) and figure-eight (0.01).
+- *Hampstead Heath 40 min, the one set that got worse:* the tuned first
+  loop is a round pond circuit (83%). But the other two picks fall from the
+  baseline's 82% and 73% to 54% and a street loop (15%). At 40 min, four
+  waypoints often land off the Heath.
+- *Clapham Common 60 min:* better. Two tuned loops go round the Common
+  (73% and 75% park paths), against the baseline's 40–46% and a ladder
+  (0.03).
+- *Clapham Common 40 min:* the tuned loops still cross the Common (61–68%).
+  The baseline's ladder (0.06) is gone. One tuned loop is mostly streets
+  (37%), and one is still thin (0.13).
+- *In the private area* (local pages): tuned loops head for the lakes and
+  the water corridors the reference walk uses, and are rounder. Near the
+  start they still zig-zag through estate footpaths, and one of three
+  crosses itself.
+
+**Opposite-pavement tails are common enough to fix in core.**
+
+- Re-trimming every tuned loop with a 14 m spur radius instead of core's
+  8 m cuts more than 30 m from 18% of London loops (about 150 m each) and
+  8% of private-area loops (about 250 m each).
+- Proposal for core: `SPUR_DEFAULTS.radiusMeters` 8 → 14. The cases are
+  pinned in `router-metrics.test.ts`:
+  - a tail back on the opposite pavement, 13 m away: the 8 m default keeps
+    it, 14 m cuts it;
+  - two different paths 20 m apart: 14 m leaves them alone.
+- Not changed here: `shape.ts` belongs to scoring.
+
+**The tuned model** is `graphhopper/foot-green-tuned.json`, profile
+`foot_green_tuned`.
+
+- `foot_green` plus `in_water` paths × 2.2 and `in_residential` (not green,
+  not water) × 0.45.
+- Use it with `round_trip.points: 4`, `headings: [(seed × 137.5) mod 360]`
+  and request length = target ÷ (1.25 + 0.26/km), calibrated on London.
+- `graphhopper/tuning-water-estates.json` holds the same two rules as a
+  per-request delta (GraphHopper merges a request's `custom_model` into the
+  profile's).
+- With the two new areas the London import takes 121 s, up from 48 s.
+
+```sh
+# Reproduce (after router-setup.sh water/residential/import and router-servers.sh start):
+pnpm exec tsx spikes/router-loops.ts --ids clapham-common,hampstead-heath --targets 40m,60m,5000s \
+  --methods gh-rt --gh http://localhost:8992 --roads out/tools/work/roads-greater-london.geojsonseq \
+  --gh-profile foot_green_tuned --gh-rt-points 4 --gh-rt-headings --gh-rt-ratio 1.25,0.26 \
+  --out out/router-spike/tune-final-london
+pnpm exec tsx spikes/router-tuning-table.ts out/router-spike/tune-base-london:Baseline \
+  out/router-spike/tune-final-london:Tuned
+pnpm exec tsx spikes/router-tuning.ts --out out/router-spike/tuning-london \
+  out/router-spike/tune-base-london:Baseline out/router-spike/tune-final-london:Tuned
+pnpm exec tsx spikes/router-screenshot.ts --dir tuning-london --out ../docs/evidence/ROUTER/tuning \
+  clapham-common-40m clapham-common-60m hampstead-heath-40m hampstead-heath-60m
+```
+
 ## Recommendation
 
 What the evidence supports after the review fixes:
@@ -327,12 +462,16 @@ What the evidence supports after the review fixes:
      Without it the rates are similar.
    - Generate 8–20 candidates per request on the server and keep ORS as
      the fallback.
-2. **Fix shape before shipping.** The default round trip (one waypoint, out
-   and back) makes thin loops (roundness ≈ 0.2).
+2. **Use the tuned profile for shape and setting.** The default round trip
+   (one waypoint, out and back) makes thin loops (roundness ≈ 0.2).
+   - `foot_green_tuned` with `round_trip.points: 4` and spread headings
+     keeps London as green as before (65% park paths, 31% roads) with
+     rounder loops (0.24). It also follows water and avoids estates where
+     that matters (see [Tuning](#tuning)).
    - Don't use a 0.25 roundness floor: it removes almost every green loop.
-   - Use about 0.12 to drop slivers and figure-eights.
-   - Generate rounder candidates (`round_trip.points` ≥ 3, headings spread
-     round the compass, a roundness term in the rank). See Tuning.
+     A 0.12 floor is optional.
+   - Recalibrate the Worker's GraphHopper length for 4 points:
+     actual ÷ requested ≈ 1.25 + 0.26/km.
 3. **Park waypoints through GraphHopper** are the greenest passing loops at
    5,000 steps and 60 min (80–82% park paths). But they pass only a third
    of the time, never at 20–40 min, and need the waypoint search. They're
@@ -345,7 +484,8 @@ What the evidence supports after the review fixes:
 - the first always-on server, with a weekly rebuild;
 - the UK-wide green area must be built per region;
 - calibration was fitted on the test starts;
-- core's 8 m radius misses opposite-pavement tails;
+- core's 8 m radius misses opposite-pavement tails (proposed: 14 m);
+- the estate zig-zags near a start aren't fully gone;
 - GraphHopper is Apache-2.0 and the data ODbL (attributed).
 
 ## Deviations from the brief

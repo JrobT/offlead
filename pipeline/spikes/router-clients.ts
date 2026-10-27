@@ -67,7 +67,7 @@ export function ghRoundTrip(
   start: Position,
   distance: number,
   seed: number,
-  opts: { points?: number; profile?: string; heading?: number } = {},
+  opts: { points?: number; profile?: string; heading?: number; customModel?: object } = {},
 ) {
   // round_trip.points N makes N - 1 waypoints, each a leg of distance / (N + 1)
   // and 360 / N degrees on from the last: 2 (the default for short loops) is
@@ -80,6 +80,8 @@ export function ghRoundTrip(
     ...(opts.points ? { 'round_trip.points': opts.points } : {}),
     ...(opts.heading !== undefined ? { headings: [Math.round(opts.heading)] } : {}),
     ...(opts.profile ? { profile: opts.profile } : {}),
+    // Merged into the profile's model by GraphHopper (flexible mode only).
+    ...(opts.customModel ? { custom_model: opts.customModel } : {}),
   });
 }
 
@@ -87,12 +89,13 @@ export function ghRoundTrip(
 export function ghVia(
   base: string,
   coords: Position[],
-  opts: { passThrough?: boolean; profile?: string } = {},
+  opts: { passThrough?: boolean; profile?: string; customModel?: object } = {},
 ) {
   return ghPost(base, {
     points: coords,
     ...(opts.passThrough ? { pass_through: true } : {}),
     ...(opts.profile ? { profile: opts.profile } : {}),
+    ...(opts.customModel ? { custom_model: opts.customModel } : {}),
   });
 }
 

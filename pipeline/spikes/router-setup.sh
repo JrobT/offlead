@@ -98,12 +98,36 @@ roads() {
     $TOOLS/work/roads-$region.geojsonseq $TOOLS/gh/areas-$region/busy.geojson
 }
 
+# Waterways and lake edges (the "by the water" band) and residential
+# landuse, for the tuned custom model (graphhopper/foot-green-tuned.json).
+water() {
+  local region=$1 pbf=$2
+  mkdir -p $TOOLS/work $TOOLS/gh/areas-$region
+  osmium tags-filter -O -o $TOOLS/work/water-$region.osm.pbf $pbf \
+    w/waterway=river,stream,canal,brook a/natural=water a/landuse=reservoir,basin
+  osmium export -O -o $TOOLS/work/water-$region.geojson $TOOLS/work/water-$region.osm.pbf
+  $JAVA -cp $GH_JAR $SPIKES/graphhopper/areas.java water \
+    $TOOLS/work/water-$region.geojson $TOOLS/gh/areas-$region/water.geojson
+}
+
+residential() {
+  local region=$1 pbf=$2
+  mkdir -p $TOOLS/work $TOOLS/gh/areas-$region
+  osmium tags-filter -O -o $TOOLS/work/residential-$region.osm.pbf $pbf a/landuse=residential
+  osmium export -O -o $TOOLS/work/residential-$region.geojson --geometry-types=polygon \
+    $TOOLS/work/residential-$region.osm.pbf
+  $JAVA -cp $GH_JAR $SPIKES/graphhopper/areas.java residential \
+    $TOOLS/work/residential-$region.geojson $TOOLS/gh/areas-$region/residential.geojson
+}
+
 # Timed GraphHopper import; /usr/bin/time -l reports peak RSS.
 import_region() {
   local region=$1 pbf=${2:-$TOOLS/osm/$1-latest.osm.pbf} heap=${3:-4g}
   local graph=$TOOLS/gh/graph-$region
   [[ -f $TOOLS/gh/areas-$region/green.geojson ]] || green $region $pbf
   [[ -f $TOOLS/gh/areas-$region/busy.geojson ]] || roads $region $pbf
+  [[ -f $TOOLS/gh/areas-$region/water.geojson ]] || water $region $pbf
+  [[ -f $TOOLS/gh/areas-$region/residential.geojson ]] || residential $region $pbf
   rm -rf $graph
   /usr/bin/time -l $JAVA -Xmx$heap -Xms1g \
     -Ddw.graphhopper.datareader.file=$pbf \
@@ -122,10 +146,12 @@ case ${1:-} in
   extract) extract $2 ;;
   green) green $2 ${3:-$TOOLS/osm/$2-latest.osm.pbf} ;;
   roads) roads $2 ${3:-$TOOLS/osm/$2-latest.osm.pbf} ;;
+  water) water $2 ${3:-$TOOLS/osm/$2-latest.osm.pbf} ;;
+  residential) residential $2 ${3:-$TOOLS/osm/$2-latest.osm.pbf} ;;
   import) import_region $2 ${3:-} ${4:-} ;;
   *)
     echo "usage: $0 tools | segment <tile> | extract <geofabrik path> |" \
-      "green|roads <region> [pbf] | import <region> [pbf] [heap]" >&2
+      "green|roads|water|residential <region> [pbf] | import <region> [pbf] [heap]" >&2
     exit 2
     ;;
 esac
