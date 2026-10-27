@@ -1,0 +1,10 @@
+{
+  "note": "Placeholder start points on streets near five London green spaces. The founder replaces them with real addresses; keep private addresses out of git by putting them in pipeline/out/starts.json and running with --starts out/starts.json.",
+  "starts": [
+    { "id": "clapham-common", "name": "Clapham Common", "lat": 51.4638, "lng": -0.1502 },
+    { "id": "hampstead-heath", "name": "Hampstead Heath", "lat": 51.555, "lng": -0.16 },
+    { "id": "victoria-park", "name": "Victoria Park", "lat": 51.533, "lng": -0.045 },
+    { "id": "greenwich-park", "name": "Greenwich Park", "lat": 51.4805, "lng": -0.009 },
+    { "id": "wandsworth-common", "name": "Wandsworth Common", "lat": 51.452, "lng": -0.162 }
+  ]
+}

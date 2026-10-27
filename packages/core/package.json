@@ -8,12 +8,20 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "3.0.0",
+    "@turf/boolean-point-in-polygon": "7.4.0",
+    "@turf/distance": "7.4.0",
+    "@turf/helpers": "7.4.0",
+    "@turf/length": "7.4.0",
+    "@types/geojson": "7946.0.16",
+    "pbf": "5.1.2",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@types/node": "24.19.2",
     "typescript": "6.0.3",
     "vitest": "4.1.12"
   }

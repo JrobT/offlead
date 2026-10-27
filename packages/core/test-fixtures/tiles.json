@@ -1,0 +1,24 @@
+{
+  "source": "https://tiles.openfreemap.org/planet",
+  "tileUrlTemplate": "https://tiles.openfreemap.org/planet/20261025_080012_pt/{z}/{x}/{y}.pbf",
+  "fetchedAt": "2026-10-27",
+  "attribution": "OpenFreeMap, © OpenMapTiles, data © OpenStreetMap contributors (ODbL)",
+  "encoding": "Mapbox Vector Tile, gzip-compressed on disk (gunzip before decoding)",
+  "tiles": [
+    { "file": "14-8185-5451.pbf.gz", "z": 14, "x": 8185, "y": 5451, "area": "Clapham Common" },
+    {
+      "file": "14-8184-5444.pbf.gz",
+      "z": 14,
+      "x": 8184,
+      "y": 5444,
+      "area": "Hampstead Heath (south)"
+    },
+    {
+      "file": "14-8184-5443.pbf.gz",
+      "z": 14,
+      "x": 8184,
+      "y": 5443,
+      "area": "Hampstead Heath (north)"
+    }
+  ]
+}
