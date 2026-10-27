@@ -177,6 +177,26 @@ Code reviewers (Opus) for each task as it finishes, so a busy wave has about
   top. The waves above are the default; the Orchestrator reduces them if a
   wave's tasks turn out to be blocked on each other.
 
+### Local environment (set up 2026-10-27)
+- **Node and pnpm:** Node 22.23 and pnpm 12.15 (corepack).
+- **Java:** OpenJDK 21 from Homebrew. Always build Android with
+  `JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`,
+  never Android Studio's Java 25.
+- **Android SDK:** `~/Library/Android/sdk`, with platforms 36 and 37 and
+  build-tools 36.0.0. `adb` is at `~/Library/Android/sdk/platform-tools/adb`
+  (not on PATH).
+- **Emulators:** `A15_like_API35` (Android 15, 4 GB RAM, 1080×2400) and
+  `Medium_Phone_API_37.0`. Both boot headless with
+  `emulator -avd <name> -no-window -no-audio`.
+- **Tools:** ffmpeg 9, osmium 1.19, tippecanoe 2.79, pmtiles.
+- **Repo:** `github.com/JrobT/offlead` (private). Commits use the GitHub
+  no-reply email as the repo-local identity, so the founder's work email
+  isn't published.
+- **Agent limit:** the session's workflow size guideline is "medium" (under
+  10 agents per workflow). The founder can raise it with "Dynamic workflow
+  size" in `/config` from an interactive `claude` terminal if a wave needs
+  more.
+
 ### When the founder is asked for things
 | Before | Ask for |
 | --- | --- |

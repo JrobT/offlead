@@ -1,67 +1,83 @@
 # Offlead release 1: To-do
 
 Details, acceptance criteria and verification for each task are in
-[`plan.md`](plan.md). Tick a task only when its verification passes.
+[`plan.md`](plan.md). Tick a task only when its **verification and evidence**
+pass (screenshots or video in `docs/evidence/T<nn>/`, reviewed, lessons
+logged).
 
-## Founder (outside the code)
-- [ ] openrouteservice key, Cloudflare account and GitHub repo *(before T2/T3)*
-- [ ] Samsung A15 in developer mode with USB debugging *(before T5)*
+The tag on each task is **wave · builder model · effort**. Every task also
+gets a Haiku evidence runner, a Sonnet visual reviewer (for UI tasks) and an
+Opus code reviewer (plus an Opus security auditor for Worker tasks).
+
+## Done
+- [x] T00 Toolchain installed and evidence workflow checked (emulator
+      screenshot and recording)
+- [x] Private repo `JrobT/offlead` created; spec, design and plan pushed
+
+## Founder (outside the code). Prompted when needed
+- [ ] openrouteservice key in `apps/worker/.dev.vars` and 5 London start
+      points *(before W1: T3 live calls, T4 spike)*
+- [ ] Samsung A15 plugged in with USB debugging *(T5 real walk)*
+- [ ] `pnpm exec wrangler login` and R2 enabled *(T22 upload)*
 - [ ] Draw Teemo and build the Rive file *(from Checkpoint B; needed by T25)*
 - [ ] Recruit 12+ closed testers *(by Checkpoint D)*
-- [ ] Meta developer app and Facebook App ID *(before T18)*
-- [ ] UK IPO trademark search for "Offlead" *(before T27)*
-- [ ] Confirm openrouteservice's commercial-use terms *(before T27)*
-- [ ] Domain decision and Play listing assets *(before T28)*
-- [ ] Answer the open questions: one-year goal; walk export in release 1?
+- [ ] Meta App ID *(T18)*
+- [ ] Sentry DSN *(T24)*
+- [ ] UK IPO trademark search; confirm openrouteservice's commercial terms;
+      domain decision *(before T27)*
+- [ ] Play listing assets and testers' emails *(T28)*
+- [ ] Open questions: the one-year goal; a walk export in release 1?
 
 ## Phase 0: Setup and spikes
-- [ ] T1 Workspace and tooling (M)
-- [ ] T2 CI on pull requests (S)
-- [ ] T3 Worker `POST /loops` proxy (M)
-- [ ] T4 Loop scoring in core, plus the quality spike (M)
-- [ ] T5 Android screen-off recording spike (M)
+- [ ] T1 Workspace and tooling, plus the shared contracts · W0 · Opus · high (Orchestrator)
+- [ ] T2 CI on pull requests · W0 · Haiku · low
+- [ ] T3 Worker `POST /loops` proxy · W1 · Sonnet · high
+- [ ] T4 Loop scoring in core, plus the quality spike · W1 · **Opus · xhigh**
+- [ ] T5 Android screen-off recording spike · W1 · **Opus · xhigh**
 - [ ] **Checkpoint A: go / no-go** on loop quality and screen-off recording
 
 ## Phase 1: App foundation
-- [ ] T6 Design tokens, fonts and base UI components (M)
-- [ ] T7 App shell, navigation and local database (M)
-- [ ] T8 Map component (M)
-- [ ] **Checkpoint B: foundation reviewed** (Teemo art and T22 can start)
+- [ ] T6 Design tokens, fonts and base UI components · W1 · Sonnet · medium
+- [ ] T7 App shell, navigation and local database · W2 · Sonnet · medium
+- [ ] T8 Map component · W2 · Sonnet · high
+- [ ] Core batch: progress, off-route, summary and new parks, stats, pace and units · W2 · Opus · high
+- [ ] Worker batch: `/geocode`, `/route-home`, `/reports` + migration, `/events` + migration · W2 · Sonnet · medium
+- [ ] **Checkpoint B: foundation reviewed** (Teemo art can start)
 
 ## Phase 2: Find a loop (J1)
-- [ ] T9 Goal screen and start point (M)
-- [ ] T10 Loop fetching and scoring (M)
-- [ ] T11 Loop cards and map sync (M)
+- [ ] T9 Goal screen and start point · W3 · Sonnet · medium
+- [ ] T10 Loop fetching and scoring · W3 · Opus · high
+- [ ] T11 Loop cards and map sync · W3 · Sonnet · high
 - [ ] **Checkpoint C: J1 works end to end on the A15**
 
 ## Phase 3: Walk it (J2)
-- [ ] T12 Walking screen (web recording) (M)
-- [ ] T13 Off-route nudge and "Find a way home" (M)
-- [ ] T14 Android walking integration (M)
+- [ ] T12 Walking screen (web recording) · W4 · Sonnet · high
+- [ ] T13 Off-route nudge and "Find a way home" (UI) · W5 · Sonnet · medium
+- [ ] T14 Android walking integration · W5 · **Opus · xhigh**
 - [ ] **Checkpoint D: real screen-off walk; testers recruited**
 
 ## Phase 4: Summary and share (J3)
-- [ ] T15 Walk summary and favourites (M)
-- [ ] T16 Off-lead reports end to end (M)
-- [ ] T17 Share card renderer (M)
-- [ ] T18 Share delivery (Instagram sticker, share sheet, web) (M)
+- [ ] T15 Walk summary and favourites · W5 · Sonnet · medium
+- [ ] T16 Off-lead reports (client) · W6 · Sonnet · medium
+- [ ] T17 Share card renderer · W2 · Sonnet · high
+- [ ] T18 Share delivery (Instagram sticker, share sheet, web) · W4 · Opus · high
 - [ ] **Checkpoint E: walk → summary → report → Story**
 
 ## Phase 5: History, stats and settings (J4)
-- [ ] T19 Walks tab and walk detail (M)
-- [ ] T20 Stats tab (M)
-- [ ] T21 Settings and data controls (M)
+- [ ] T19 Walks tab and walk detail · W3 · Sonnet · medium
+- [ ] T20 Stats tab (UI) · W4 · Sonnet · medium
+- [ ] T21 Settings and data controls (UI) · W3 · Sonnet · medium
 - [ ] **Checkpoint F: all four journeys work; 3 days of real use**
 
 ## Phase 6: Data, telemetry and polish
-- [ ] T22 Dog-data pipeline (GB) (M), *parallel from Checkpoint B*
-- [ ] T23 Dog pins and off-lead estimate in the app (M)
-- [ ] T24 Anonymous counters and Sentry (M)
-- [ ] T25 Teemo in Rive (S–M)
-- [ ] T26 Accessibility and performance pass (M)
+- [ ] T22 Dog-data pipeline (GB) · W1 · Sonnet · medium
+- [ ] T23 Dog pins and off-lead estimate in the app · W4 · Sonnet · high
+- [ ] T24 Counters (client) and Sentry · W6 · Sonnet · medium
+- [ ] T25 Teemo in Rive · W6 · Sonnet · high
+- [ ] T26 Accessibility and performance pass · W7 · Sonnet · high auditors + Sonnet · medium fixers
 - [ ] **Checkpoint G: feature-complete against SPEC §8**
 
 ## Phase 7: Launch
-- [ ] T27 Production deploys, landing and legal pages (M)
-- [ ] T28 Play release and closed test (M)
+- [ ] T27 Production deploys, landing and legal pages · W8 · Sonnet · medium + release engineer (Sonnet · high)
+- [ ] T28 Play release and closed test · W8 · Orchestrator + founder
 - [ ] **Checkpoint H: launched**
