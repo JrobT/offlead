@@ -89,8 +89,11 @@ large text, icons, borders and the route line need ≥ 3:1.
 
 - **Route:** 5px line in `route`, drawn on a 9px `route-casing`, with round
   caps and joins. Start/end marker: a 12px `primary` dot with a 2.5px casing.
-- **Recorded track** (history): `primary` at 4px. **Planned loop while
-  walking:** `route` at 70% opacity, with the walked part in full `route`.
+- **Recorded track** (history): `primary` at 4px.
+- **While walking** (revised after the T8 review): the **remaining** loop is
+  `route` at **45% opacity, 3px** on the 9px casing; the **walked** part is full
+  `route` at 5px; a **position dot** (12px `route` with a 2.5px `route-casing`)
+  marks the walker. Progress must be readable at a glance in both themes.
 - Keep the map quiet: labels in `map-label`, no POI icons except our dog pins.
 
 ### Rules
