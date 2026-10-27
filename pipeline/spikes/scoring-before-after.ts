@@ -105,10 +105,17 @@ interface Shown {
   green: number;
   retraced: number;
   touches: number;
-  stubMeters: number;
+  /** Spurs cut out (after only). */
+  cutMeters: number;
+  /** Dead ends of any length (up to 2 km in and out) left on the line as shown. */
+  shownStubMeters: number;
   road: number | undefined;
   parkPath: number | undefined;
 }
+
+/** Dead ends on a line as shown, of any length up to 2 km in and out. */
+const visibleStubs = (line: Line) =>
+  findSpurs(line, { maxReturnTripMeters: 2000 }).reduce((sum, s) => sum + s.lengthMeters, 0);
 
 /** A loop as the old app showed it: untrimmed, measured with the new metrics. */
 function asShownBefore(c: LoopCandidate, green: PreparedAreas): Shown {
@@ -120,7 +127,8 @@ function asShownBefore(c: LoopCandidate, green: PreparedAreas): Shown {
     green: greenShare(line, green),
     retraced: shape.retracedShare,
     touches: shape.selfTouches,
-    stubMeters: findSpurs(line).reduce((sum, s) => sum + s.lengthMeters, 0),
+    cutMeters: 0,
+    shownStubMeters: visibleStubs(line),
     road: ways?.road,
     parkPath: ways?.parkPath,
   };
@@ -138,9 +146,10 @@ const median = (values: number[]) => {
 async function main() {
   const all = { before: [] as Shown[], after: [] as Shown[] };
   let changedSets = 0;
+  let trimmedOut = 0;
   const rows: string[] = [
-    '| Set | Before: picks (seed) | green % | retraced % | touches | stubs m | road % | park path % | After: picks (seed) | green % | retraced % | touches | spurs cut m | road % | park path % |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| Set | Before: picks (seed) | green % | retraced % | touches | stubs shown m | road % | park path % | After: picks (seed) | green % | retraced % | touches | spurs cut m | stubs still shown m | road % | park path % |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   for (const start of starts) {
     const { tiles } = await loadTiles(bboxAround(start, 2200), {
@@ -161,7 +170,8 @@ async function main() {
       );
       const green = prepareAreas(polygons);
       const scored = scoreCandidates(candidates, { targetMeters, green });
-      const { picks } = pickBest(scored, 3, { strictShape: args['strict-shape'] });
+      const { picks, counts } = pickBest(scored, 3, { strictShape: args['strict-shape'] });
+      trimmedOut += counts.trimmedOutOfWindow;
 
       const before = (beforeSeeds.get(set) ?? []).map((seed) =>
         asShownBefore(
@@ -174,7 +184,8 @@ async function main() {
         green: p.metrics.greenShare,
         retraced: p.metrics.retraced,
         touches: p.metrics.selfTouches,
-        stubMeters: p.metrics.spurMeters,
+        cutMeters: p.metrics.spurMeters,
+        shownStubMeters: visibleStubs(p.candidate.coordinates as Line),
         road: p.metrics.roadShare,
         parkPath: p.metrics.parkPathShare,
       }));
@@ -182,19 +193,18 @@ async function main() {
       all.after.push(...after);
       const changed = before.map((b) => b.seed).join(' ') !== after.map((a) => a.seed).join(' ');
       if (changed) changedSets++;
-      const half = (loops: Shown[], stubLabel: (s: Shown) => string) =>
+      const half = (loops: Shown[], withCut: boolean) =>
         [
           cell(loops, (s) => String(s.seed)),
           cell(loops, (s) => pct(s.green)),
           cell(loops, (s) => pct(s.retraced)),
           cell(loops, (s) => String(s.touches)),
-          cell(loops, stubLabel),
+          ...(withCut ? [cell(loops, (s) => String(Math.round(s.cutMeters)))] : []),
+          cell(loops, (s) => String(Math.round(s.shownStubMeters))),
           cell(loops, (s) => pct(s.road)),
           cell(loops, (s) => pct(s.parkPath)),
         ].join(' | ');
-      rows.push(
-        `| ${set}${changed ? ' *' : ''} | ${half(before, (s) => String(Math.round(s.stubMeters)))} | ${half(after, (s) => String(Math.round(s.stubMeters)))} |`,
-      );
+      rows.push(`| ${set}${changed ? ' *' : ''} | ${half(before, false)} | ${half(after, true)} |`);
     }
   }
   console.log(rows.join('\n'));
@@ -208,12 +218,14 @@ async function main() {
       `${loops.filter((l) => l.retraced >= 0.15).length} retraced ≥ 15%`,
       `${loops.filter((l) => l.touches > 1).length} with > 1 self-touch`,
       `${loops.filter((l) => l.touches > 2).length} with > 2`,
-      `${loops.filter((l) => l.stubMeters > 0).length} with spurs (${Math.round(loops.reduce((s, l) => s + l.stubMeters, 0))} m)`,
+      `${loops.filter((l) => l.cutMeters > 0).length} had spurs cut (${Math.round(loops.reduce((s, l) => s + l.cutMeters, 0))} m)`,
+      `${loops.filter((l) => l.shownStubMeters > 0).length} still show a dead end (${Math.round(loops.reduce((s, l) => s + l.shownStubMeters, 0))} m)`,
       `${loops.filter((l) => (l.road ?? 0) > 0.6).length} over 60% road`,
     ].join(', ');
   console.log(`\nBefore: ${summary(all.before)}`);
   console.log(`After:  ${summary(all.after)}`);
   console.log(`Sets whose picks changed: ${changedSets} of ${starts.length * TARGETS.length}`);
+  console.log(`Candidates in the window as sent but short once trimmed: ${trimmedOut}`);
 }
 
 main().catch((error: unknown) => {

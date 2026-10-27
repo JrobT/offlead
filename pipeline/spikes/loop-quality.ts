@@ -29,6 +29,7 @@ import {
   LoopsResponseSchema,
   pickBest,
   prepareAreas,
+  outAndBackRatio,
   SCORE_WEIGHTS,
   scoreCandidates,
   type BBox,
@@ -109,10 +110,18 @@ const startsFile = resolve(pipelineDir, args.starts);
 const starts = (JSON.parse(readFileSync(startsFile, 'utf8')) as { starts: Start[] }).starts;
 if (!/^[a-z0-9-]+$/.test(args.out)) throw new Error('--out must be a plain folder name');
 const outDir = join(pipelineDir, 'out', args.out);
-const weights: ScoreWeights = {
-  ...SCORE_WEIGHTS,
-  ...(args.weights ? (JSON.parse(args.weights) as Partial<ScoreWeights>) : {}),
-};
+const weightOverrides = (args.weights ? JSON.parse(args.weights) : {}) as Record<string, unknown>;
+for (const [key, value] of Object.entries(weightOverrides)) {
+  if (!(key in SCORE_WEIGHTS)) {
+    console.warn(
+      `Warning: --weights key "${key}" is not a weight and is ignored (weights: ${Object.keys(SCORE_WEIGHTS).join(', ')})`,
+    );
+    delete weightOverrides[key];
+  } else if (typeof value !== 'number') {
+    throw new Error(`--weights ${key} must be a number`);
+  }
+}
+const weights: ScoreWeights = { ...SCORE_WEIGHTS, ...(weightOverrides as Partial<ScoreWeights>) };
 const tileCache = cachedFetch({
   cacheDir: join(pipelineDir, 'out', 'tile-cache'),
   fixtureDirs: [coreFixtures],
@@ -236,7 +245,8 @@ function setFeatures(start: Start, result: PickResult, scored: ScoredLoop[]) {
           selfTouches: s.metrics.selfTouches,
           spursTrimmed: s.metrics.spursTrimmed,
           spurMeters: Math.round(s.metrics.spurMeters),
-          outAndBack: round(s.metrics.outAndBack),
+          // The T4 opposite-direction measure, for continuity (not scored).
+          outAndBack: round(outAndBackRatio(s.candidate.coordinates)),
           roadShare: roundOrNull(s.metrics.roadShare),
           pathShare: roundOrNull(s.metrics.pathShare),
           parkPathShare: roundOrNull(s.metrics.parkPathShare),
@@ -315,6 +325,7 @@ interface SetRow {
   outAndBackInWindow: number;
   outAndBackPicks: number;
   belowBar: number;
+  trimmedOutOfWindow: number;
   messyShape: number;
   mostlyRoads: number;
   spursTrimmed: number;
@@ -352,6 +363,7 @@ function toCsv(rows: SetRow[]): string {
     'outAndBackInWindow',
     'outAndBackPicks',
     'belowBar',
+    'trimmedOutOfWindow',
     'messyShape',
     'mostlyRoads',
     'spursTrimmed',
@@ -427,6 +439,7 @@ async function main() {
           outAndBackInWindow: 0,
           outAndBackPicks: 0,
           belowBar: 0,
+          trimmedOutOfWindow: 0,
           messyShape: 0,
           mostlyRoads: 0,
           spursTrimmed: 0,
@@ -491,7 +504,9 @@ async function main() {
         picks: result.picks.length,
         pickSeeds: result.picks.map((p) => p.candidate.seed).join(' '),
         pickGreen: result.picks.map((p) => round(p.metrics.greenShare, 2)).join(' '),
-        pickOutAndBack: result.picks.map((p) => round(p.metrics.outAndBack, 2)).join(' '),
+        pickOutAndBack: result.picks
+          .map((p) => round(outAndBackRatio(p.candidate.coordinates), 2))
+          .join(' '),
         pickRetraced: list(result.picks.map((p) => p.metrics.retraced)),
         pickTouches: list(result.picks.map((p) => p.metrics.selfTouches)),
         pickSpurMeters: list(
@@ -513,6 +528,7 @@ async function main() {
         outAndBackInWindow: result.counts.outAndBack,
         outAndBackPicks: result.counts.outAndBackPicks,
         belowBar: result.counts.belowBar,
+        trimmedOutOfWindow: result.counts.trimmedOutOfWindow,
         messyShape: result.counts.messyShape,
         mostlyRoads: result.counts.mostlyRoads,
         spursTrimmed: scored.reduce((n, s) => n + s.metrics.spursTrimmed, 0),
@@ -600,7 +616,8 @@ async function main() {
       `median road ${fmt(median(pickValues('pickRoad')))}, median park path ${fmt(median(pickValues('pickParkPath')))}`,
   );
   console.log(
-    `  shown: ${rows.reduce((n, r) => n + r.picks, 0)} loops; spurs cut: ${rows.reduce((n, r) => n + r.spursTrimmed, 0)}`,
+    `  shown: ${rows.reduce((n, r) => n + r.picks, 0)} loops; spurs cut: ${rows.reduce((n, r) => n + r.spursTrimmed, 0)}; ` +
+      `in the window as sent but short once trimmed: ${rows.reduce((n, r) => n + r.trimmedOutOfWindow, 0)}`,
   );
   console.log(`  median of per-set median green share (all candidates): ${fmt(median(allGreens))}`);
   console.log(

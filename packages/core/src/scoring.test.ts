@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LoopCandidate } from './api';
-import { lineLengthMeters, prepareAreas } from './geometry';
+import { lineLengthMeters, outAndBackRatio, prepareAreas } from './geometry';
 import { goalToDistance, type Goal } from './goal';
 import {
   closenessToTarget,
@@ -15,6 +15,7 @@ import {
   SCORE_WEIGHTS,
   scoreCandidates,
   scoreLoop,
+  SELF_TOUCH_CAP,
   STRICT_MAX_ROAD_SHARE,
   STRICT_MAX_SELF_TOUCHES,
   trimCandidate,
@@ -34,7 +35,6 @@ function metrics(overrides: Partial<LoopMetrics> = {}): LoopMetrics {
     selfTouches: 0,
     spursTrimmed: 0,
     spurMeters: 0,
-    outAndBack: 0,
     recentOverlap: 0,
     offLead: 0,
     pinCount: 0,
@@ -154,9 +154,13 @@ describe('scoreLoop', () => {
     expect(scoreLoop(metrics({ greenShare: 0.8, retraced: 0.25 })).total).toBeLessThan(loop.total);
   });
 
-  it('scores the any-direction retrace, not the old opposite-direction measure', () => {
-    // outAndBack is still reported for continuity, but no longer costs points.
-    expect(scoreLoop(metrics({ outAndBack: 0.4 })).total).toBeCloseTo(scoreLoop(metrics()).total);
+  it('no longer measures the old opposite-direction out-and-back while scoring', () => {
+    // outAndBackRatio is spike output only now (it was the slowest step).
+    const [s] = scoreCandidates([rectLoop(1, 0, 0, 600, 840)], {
+      targetMeters: 2880,
+      green: [],
+    });
+    expect('outAndBack' in s!.metrics).toBe(false);
   });
 
   it('rewards park paths and penalises roads, when the router sent way kinds', () => {
@@ -188,6 +192,16 @@ describe('scoreLoop', () => {
     expect(messy.parts.selfTouches).toBeCloseTo(-3 * SCORE_WEIGHTS.selfTouch);
     // Small: 3 extra touches cost about 12 points of green.
     expect(clean.total - messy.total).toBeLessThan(0.15);
+  });
+
+  it('caps the self-touch penalty at 5 touches', () => {
+    expect(SELF_TOUCH_CAP).toBe(5);
+    const atCap = scoreLoop(metrics({ selfTouches: SELF_TOUCH_CAP }));
+    expect(atCap.parts.selfTouches).toBeCloseTo(-4 * SCORE_WEIGHTS.selfTouch);
+    // The reviewer's 24-touch loop cost −0.92; now at most −0.16.
+    expect(scoreLoop(metrics({ selfTouches: 24 })).parts.selfTouches).toBeCloseTo(
+      atCap.parts.selfTouches,
+    );
   });
 
   it('penalises overlap with recent walks, except for favourites', () => {
@@ -247,7 +261,7 @@ describe('scoreCandidates', () => {
     const [a, b] = scoreCandidates([inPark, onStreets], { targetMeters: target, green: park });
     expect(a!.metrics.greenShare).toBeGreaterThan(0.5);
     expect(b!.metrics.greenShare).toBe(0);
-    expect(a!.metrics.outAndBack).toBeLessThan(0.01);
+    expect(outAndBackRatio(a!.candidate.coordinates)).toBeLessThan(0.01);
     expect(a!.metrics.retraced).toBe(0);
     expect(a!.metrics.selfTouches).toBe(0);
     expect(a!.metrics.spursTrimmed).toBe(0);
@@ -362,6 +376,7 @@ describe('pickBest', () => {
       messyShape: 0,
       mostlyRoads: 0,
       outAndBackPicks: 0,
+      trimmedOutOfWindow: 0,
     });
     expect(counts).toEqual({
       candidates: 2,
@@ -372,6 +387,7 @@ describe('pickBest', () => {
       messyShape: 0,
       mostlyRoads: 0,
       outAndBackPicks: 0,
+      trimmedOutOfWindow: 0,
     });
   });
 
@@ -379,8 +395,7 @@ describe('pickBest', () => {
     const loops = [
       scored(1, 0.9, { retraced: MOSTLY_OUT_AND_BACK }),
       scored(2, 0.5, { retraced: 0.3 }),
-      // The old opposite-direction measure no longer hides anything.
-      scored(3, 0.4, { retraced: 0.05, outAndBack: 0.4 }),
+      scored(3, 0.4, { retraced: 0.05 }),
       scored(4, 0.3, { retraced: 0.4, distanceMeters: 5000 }), // out of window: not counted
     ];
     const result = pickBest(loops);
@@ -542,6 +557,29 @@ describe('trimming spurs before measuring', () => {
     const [s] = scoreCandidates([withSpur], { targetMeters: 2880, green: park });
     expect(pickBest([s!], 1).picks).toHaveLength(1);
   });
+
+  it('counts loops that cutting spurs took out of the window, and names it in the shortfall', () => {
+    // Sent at 2,950 m (in the window for 3,000), really 2,650 m without its stub.
+    const padded: LoopCandidate = { ...withSpur, seed: 8, distanceMeters: 2950 };
+    const [s] = scoreCandidates([padded], { targetMeters: 3000, green: park });
+    expect(s!.score.inWindow).toBe(false);
+    const result = pickBest([s!]);
+    expect(result.counts.trimmedOutOfWindow).toBe(1);
+    expect(result.dropped[0]).toMatchObject({ reason: 'out_of_window' });
+    expect(result.dropped[0]!.detail).toContain('(2950 m before cutting spurs)');
+    // Nothing else fitted, so that's the reason rather than none_in_window.
+    expect(result.shortfall).toMatchObject({ reason: 'shortened_by_trim', inWindow: 0 });
+    // With a good loop in the window, the trim is still blamed if it hid most.
+    const good = scored(9, 0.5, { distanceMeters: 3000, targetMeters: 3000 });
+    expect(pickBest([s!, good]).shortfall?.reason).toBe('shortened_by_trim');
+    // A loop that was never in the window isn't counted.
+    const [far] = scoreCandidates([{ ...withSpur, seed: 10, distanceMeters: 4000 }], {
+      targetMeters: 3000,
+      green: park,
+    });
+    expect(pickBest([far!]).counts.trimmedOutOfWindow).toBe(0);
+    expect(pickBest([far!]).shortfall?.reason).toBe('none_in_window');
+  });
 });
 
 describe('quality bar with the any-direction retrace', () => {
@@ -563,7 +601,7 @@ describe('quality bar with the any-direction retrace', () => {
       targetMeters: 5760,
       green: [rect(-100, -100, 700, 1000)],
     });
-    expect(s!.metrics.outAndBack).toBeLessThan(0.01);
+    expect(outAndBackRatio(s!.candidate.coordinates)).toBeLessThan(0.01);
     expect(s!.metrics.retraced).toBeGreaterThan(0.45);
     expect(isMostlyOutAndBack(s!)).toBe(true);
     expect(pickBest([s!]).dropped[0]).toMatchObject({ reason: 'below_quality_bar' });

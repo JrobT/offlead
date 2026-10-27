@@ -103,7 +103,7 @@ async function main() {
     shape: [] as number[],
     wayKinds: [] as number[],
     green: [] as number[],
-    outAndBack: [] as number[],
+    'outAndBack (spike output only, not in the total)': [] as number[],
     pick: [] as number[],
   };
   for (let run = 0; run < runs + 3; run++) {
@@ -131,13 +131,13 @@ async function main() {
     parts.green.push(performance.now() - t);
     t = performance.now();
     for (const line of trimmed) outAndBackRatio(line);
-    parts.outAndBack.push(performance.now() - t);
+    parts['outAndBack (spike output only, not in the total)'].push(performance.now() - t);
     t = performance.now();
     pickBest(scored, 3);
     parts.pick.push(performance.now() - t);
   }
   console.log(`prepare + scoreCandidates + pickBest, ${runs} runs: ${stats(total)}`);
-  for (const [name, ms] of Object.entries(parts)) console.log(`  ${name.padEnd(10)} ${stats(ms)}`);
+  for (const [name, ms] of Object.entries(parts)) console.log(`  ${name}: ${stats(ms)}`);
 }
 
 main().catch((error: unknown) => {
