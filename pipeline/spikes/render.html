@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loop spike viewer</title>
+    <!--
+      T4 spike viewer. Serve the pipeline folder and open, for example:
+        python3 -m http.server 5177 --directory pipeline
+        http://localhost:5177/spikes/render.html?set=hampstead-heath-40min
+      Params: set=<start>-<target>, dir=<folder under pipeline/out> (default spike),
+      green=0 hides the scored green polygons,
+      style=liberty|positron|bright picks the OpenFreeMap basemap.
+    -->
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.14.0/dist/maplibre-gl.css" />
+    <style>
+      :root {
+        --text: #122117;
+        --muted: #4d5c52;
+        --surface: #f4f7f2;
+        --border: #dce5dd;
+        --route: #c2185b;
+        --primary: #14532d;
+        --rejected: #69766e;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #ffffff;
+        color: var(--text);
+        font:
+          13px/1.4 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+      }
+      #map {
+        position: absolute;
+        inset: 0;
+      }
+      #panel {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        width: 340px;
+        max-height: calc(100% - 24px);
+        overflow: auto;
+        box-sizing: border-box;
+        padding: 12px 14px;
+        background: rgba(255, 255, 255, 0.96);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        box-shadow: 0 2px 10px rgba(18, 33, 23, 0.12);
+      }
+      h1 {
+        margin: 0 0 2px;
+        font-size: 16px;
+      }
+      .sub {
+        color: var(--muted);
+        margin-bottom: 8px;
+      }
+      select {
+        width: 100%;
+        margin-bottom: 8px;
+        font: inherit;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        padding: 3px 4px;
+        text-align: right;
+        border-bottom: 1px solid var(--border);
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      tr.pick td {
+        color: var(--route);
+        font-weight: 700;
+      }
+      tr.dropped td {
+        color: var(--rejected);
+      }
+      .why {
+        display: block;
+        font-size: 11px;
+        font-weight: 400;
+      }
+      .legend {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 8px 0 0;
+        color: var(--muted);
+      }
+      .swatch {
+        display: inline-block;
+        width: 18px;
+        height: 4px;
+        vertical-align: middle;
+        margin-right: 4px;
+        border-radius: 2px;
+      }
+      .rank {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--route);
+        color: #fff;
+        border: 2px solid #fff;
+        font:
+          700 12px/20px system-ui,
+          sans-serif;
+        text-align: center;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      }
+      .error {
+        color: #b42318;
+      }
+      @media (max-width: 600px) {
+        #panel {
+          left: 16px;
+          right: 16px;
+          width: auto;
+          max-height: 45%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div id="panel"><p class="sub">Loading…</p></div>
+    <script type="module">
+      import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.14.0/dist/maplibre-gl.mjs';
+
+      const params = new URLSearchParams(location.search);
+      const showGreen = params.get('green') !== '0';
+      const style = params.get('style') ?? 'liberty';
+      // Output folder under pipeline/out (spike runs with --out write elsewhere).
+      const dir = /^[a-z0-9-]+$/.test(params.get('dir') ?? '') ? params.get('dir') : 'spike';
+      const panel = document.getElementById('panel');
+      const pct = (v) => `${Math.round(v * 100)}%`;
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+      async function getJson(url) {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`${url}: ${response.status}`);
+        return response.json();
+      }
+
+      function pointAlong(coords, fraction) {
+        let total = 0;
+        const seg = [];
+        for (let i = 0; i + 1 < coords.length; i++) {
+          const [a, b] = [coords[i], coords[i + 1]];
+          const d = Math.hypot((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]);
+          seg.push(d);
+          total += d;
+        }
+        let want = total * fraction;
+        for (let i = 0; i < seg.length; i++) {
+          if (want <= seg[i]) {
+            const t = seg[i] ? want / seg[i] : 0;
+            const [a, b] = [coords[i], coords[i + 1]];
+            return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+          }
+          want -= seg[i];
+        }
+        return coords[coords.length - 1];
+      }
+
+      function renderPanel(index, data) {
+        const meta = data.offlead;
+        const loops = data.features
+          .filter((f) => f.properties.kind === 'candidate')
+          .sort((a, b) => b.properties.score - a.properties.score);
+        const options = index.sets
+          .map(
+            (s) =>
+              `<option value="${esc(s.set)}" ${s.set === meta.set ? 'selected' : ''}>${esc(s.startName)} · ${esc(s.target)}</option>`,
+          )
+          .join('');
+        const rows = loops
+          .map((f) => {
+            const p = f.properties;
+            const off = ((p.distanceMeters - p.targetMeters) / p.targetMeters) * 100;
+            const label = p.status === 'pick' ? `#${p.rank}` : '–';
+            const why = p.dropReason ? `<span class="why">${esc(p.dropDetail)}</span>` : '';
+            return `<tr class="${p.status}"><td>${label} <small>seed ${p.seed}</small>${why}</td>
+              <td>${(p.distanceMeters / 1000).toFixed(2)} km<span class="why">${off >= 0 ? '+' : ''}${off.toFixed(0)}%</span></td>
+              <td>${pct(p.greenShare)}</td><td>${pct(p.outAndBack)}</td><td>${p.score.toFixed(2)}</td></tr>`;
+          })
+          .join('');
+        const w = meta.weights;
+        panel.innerHTML = `
+          <h1>${esc(meta.startName)} · ${esc(meta.target)}</h1>
+          <div class="sub">${esc(meta.mode)} mode · target ${(meta.targetMeters / 1000).toFixed(2)} km ±10%${
+            meta.shortfall ? ` · short: ${esc(meta.shortfall)}` : ''
+          }</div>
+          <select id="sets" aria-label="Loop set">${options}</select>
+          <table>
+            <thead><tr><th>Loop</th><th>Length</th><th>Green</th><th>Back</th><th>Score</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+          <div class="legend">
+            <span><span class="swatch" style="background:var(--route);box-shadow:0 0 0 2px #fff, 0 0 0 3px #ccc"></span>pick</span>
+            <span><span class="swatch" style="background:var(--rejected)"></span>rejected</span>
+            <span><span class="swatch" style="width:10px;height:10px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 2px #fff, 0 0 0 3px #ccc"></span>start</span>
+            ${showGreen ? '<span><span class="swatch" style="background:#a9dcb0;box-shadow:0 0 0 1px #3f8f52"></span>scored as green</span>' : ''}
+          </div>
+          <div class="sub" style="margin-top:6px">Weights: green ${w.green}, out-and-back −${w.outAndBack}${
+            w.outAndBackExcess ? ` (−${w.outAndBack + w.outAndBackExcess} above 15%)` : ''
+          }, variety −${w.variety}, closeness ${w.closeness}. “Back” is the share of the walk retracing itself.</div>`;
+        document.getElementById('sets').addEventListener('change', (e) => {
+          params.set('set', e.target.value);
+          location.search = params.toString();
+        });
+      }
+
+      async function main() {
+        const index = await getJson(`../out/${dir}/index.json`);
+        const setId = params.get('set') ?? index.sets[0]?.set;
+        if (!setId) throw new Error('No sets yet: run spikes/loop-quality.ts first');
+        const data = await getJson(`../out/${dir}/${encodeURIComponent(setId)}.geojson`);
+        const green = showGreen
+          ? await getJson(
+              `../out/${dir}/${encodeURIComponent(data.offlead.start)}-green.geojson`,
+            ).catch(() => null)
+          : null;
+        renderPanel(index, data);
+
+        const candidates = data.features.filter((f) => f.properties.kind === 'candidate');
+        const bounds = new maplibregl.LngLatBounds();
+        for (const f of candidates) for (const c of f.geometry.coordinates) bounds.extend(c);
+        const wide = window.innerWidth > 600;
+
+        const map = new maplibregl.Map({
+          container: 'map',
+          style: `https://tiles.openfreemap.org/styles/${style}`,
+          bounds,
+          fitBoundsOptions: {
+            padding: wide
+              ? { top: 40, bottom: 40, left: 380, right: 40 }
+              : { top: 40, bottom: window.innerHeight * 0.5, left: 24, right: 24 },
+          },
+          attributionControl: { compact: true },
+        });
+
+        map.on('load', () => {
+          if (green) {
+            // Opaque and without outlines, under the basemap's water, roads and
+            // labels: polygons are clipped per tile and overlap at the edges, so a
+            // translucent fill or an outline would draw the tile seams.
+            const below = map
+              .getStyle()
+              .layers.find(
+                (l) => l['source-layer'] === 'water' || l['source-layer'] === 'transportation',
+              )?.id;
+            map.addSource('green', { type: 'geojson', data: green });
+            map.addLayer(
+              {
+                id: 'green-fill',
+                type: 'fill',
+                source: 'green',
+                paint: { 'fill-color': '#a9dcb0' },
+              },
+              below,
+            );
+          }
+          map.addSource('loops', { type: 'geojson', data });
+          const lineLayout = { 'line-cap': 'round', 'line-join': 'round' };
+          map.addLayer({
+            id: 'rejected',
+            type: 'line',
+            source: 'loops',
+            filter: ['==', ['get', 'status'], 'dropped'],
+            layout: lineLayout,
+            paint: {
+              'line-color': '#69766e',
+              'line-width': 3,
+              'line-opacity': 0.75,
+              'line-dasharray': [2, 1.5],
+            },
+          });
+          map.addLayer({
+            id: 'pick-casing',
+            type: 'line',
+            source: 'loops',
+            filter: ['==', ['get', 'status'], 'pick'],
+            layout: lineLayout,
+            paint: { 'line-color': '#ffffff', 'line-width': 9 },
+          });
+          map.addLayer({
+            id: 'pick',
+            type: 'line',
+            source: 'loops',
+            filter: ['==', ['get', 'status'], 'pick'],
+            layout: lineLayout,
+            paint: { 'line-color': '#c2185b', 'line-width': 5 },
+          });
+          map.addLayer({
+            id: 'start',
+            type: 'circle',
+            source: 'loops',
+            filter: ['==', ['get', 'kind'], 'start'],
+            paint: {
+              'circle-radius': 6,
+              'circle-color': '#14532d',
+              'circle-stroke-color': '#ffffff',
+              'circle-stroke-width': 2.5,
+            },
+          });
+          for (const f of candidates.filter((c) => c.properties.status === 'pick')) {
+            const el = document.createElement('div');
+            el.className = 'rank';
+            el.textContent = f.properties.rank;
+            const at = pointAlong(f.geometry.coordinates, 0.2 + 0.2 * f.properties.rank);
+            new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map);
+          }
+          map.once('idle', () => {
+            window.__ready = true;
+          });
+        });
+        window.__map = map;
+        map.on('error', (e) => console.error(e.error?.message ?? e.error ?? e));
+      }
+
+      main().catch((error) => {
+        panel.innerHTML = `<p class="error">${esc(error.message)}</p>`;
+        window.__error = error.message;
+        window.__ready = true;
+      });
+    </script>
+  </body>
+</html>
