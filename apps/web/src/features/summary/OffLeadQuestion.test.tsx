@@ -70,7 +70,9 @@ describe('OffLeadQuestion', () => {
     vi.stubGlobal('fetch', async () => new Response('{}', { status: 500 }));
     render(<OffLeadQuestion parkIds={[PARK]} />);
     fireEvent.click(screen.getByRole('button', { name: 'No' }));
-    expect(await screen.findByText("Couldn't send that. Try again.")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByTestId('report-live').textContent).toBe("Couldn't send that. Try again."),
+    );
     expect(screen.getByRole('button', { name: 'No' })).toBeTruthy();
   });
 
@@ -78,7 +80,7 @@ describe('OffLeadQuestion', () => {
     render(<OffLeadQuestion parkIds={[PARK]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
     const thanks = await screen.findByTestId('report-thanks');
-    await waitFor(() => expect(document.activeElement).toBe(thanks));
+    await waitFor(() => expect(document.activeElement).toBe(thanks.parentElement));
   });
 
   it('does not disable the answers while sending, so focus stays put', () => {

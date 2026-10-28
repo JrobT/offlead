@@ -140,7 +140,12 @@ describe('ShareComposer', () => {
     expect(screen.queryByRole('radio', { name: 'Graphic' })).toBeNull();
     expect(screen.queryByTestId('photo-input')).toBeNull();
     expect(screen.queryByRole('button', { name: /photo/i })).toBeNull();
-    expect(screen.getByText('No photo access. The graphic card works without one.')).toBeTruthy();
+    expect(screen.getByTestId('share-live-photo').textContent).toBe(
+      'No photo access. The graphic card works without one.',
+    );
+    expect(
+      screen.getAllByText('No photo access. The graphic card works without one.'),
+    ).toHaveLength(2);
     expect(lastOptions()).toMatchObject({ style: 'graphic', photo: null });
     // The layouts and saving still work.
     fireEvent.keyDown(slider(), { key: 'ArrowRight' });
@@ -199,7 +204,12 @@ describe('ShareComposer', () => {
     fireEvent(screen.getByTestId('photo-input'), new Event('cancel'));
     await waitFor(() => expect(screen.queryByRole('radio', { name: 'Photo' })).toBeNull());
     expect(onChange).toHaveBeenCalledWith('refused');
-    expect(screen.getByText('No photo access. The graphic card works without one.')).toBeTruthy();
+    expect(screen.getByTestId('share-live-photo').textContent).toBe(
+      'No photo access. The graphic card works without one.',
+    );
+    expect(
+      screen.getAllByText('No photo access. The graphic card works without one.'),
+    ).toHaveLength(2);
     await waitFor(() => expect(lastOptions()).toMatchObject({ style: 'graphic' }));
   });
 

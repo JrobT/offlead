@@ -63,6 +63,9 @@ export interface WalkMapHandle {
   setPosition(position: Position | null): void;
   /** The recorded track (history), drawn in `primary`. */
   setTrack(track: LineInput | null): void;
+  /** One zoom level in or out, for the on-screen zoom buttons (no-ops before the map exists). */
+  zoomIn(options?: { duration: number }): void;
+  zoomOut(options?: { duration: number }): void;
 }
 
 export interface WalkMapProps {
@@ -119,6 +122,12 @@ export interface WalkMapProps {
   description?: string;
   /** Zoom in and out buttons, on wide screens (a pinch has no single-pointer alternative). */
   zoomControls?: boolean;
+  /**
+   * Pixels of the map's bottom edge that a sheet covers. While the canvas has keyboard focus
+   * a ring is drawn round the part that is still visible, so the focus indicator is never
+   * hidden under the sheet (M10, WCAG 2.4.11).
+   */
+  coveredBottom?: number;
 }
 
 export default function WalkMap({
@@ -142,7 +151,9 @@ export default function WalkMap({
   'aria-label': ariaLabel = 'Map',
   description,
   zoomControls = false,
+  coveredBottom = 0,
 }: WalkMapProps) {
+  const [canvasFocused, setCanvasFocused] = useState(false);
   const descriptionId = useId();
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -525,6 +536,12 @@ export default function WalkMap({
       setTrack(next) {
         controllerRef.current?.setTrack(next ? toLine(next) : null);
       },
+      zoomIn(options) {
+        mapRef.current?.zoomIn(options ?? (isReduced() ? { duration: 0 } : undefined));
+      },
+      zoomOut(options) {
+        mapRef.current?.zoomOut(options ?? (isReduced() ? { duration: 0 } : undefined));
+      },
     }),
     [],
   );
@@ -539,7 +556,12 @@ export default function WalkMap({
       data-map-loaded={loaded ? 'true' : 'false'}
       data-pins={pins.state}
       data-pins-rendered={pins.rendered}
+      onFocus={(event) => setCanvasFocused(isKeyboardFocusOnCanvas(event.target))}
+      onBlur={() => setCanvasFocused(false)}
     >
+      {/* First in the page, so Tab meets the credit links before the canvas and the canvas is
+          followed directly by whatever comes after the map (the sheet): no jump back (M6). */}
+      <Credits ref={creditsRef} attribution={attribution} extra={extraAttribution} />
       {/* Inline style: maplibre-gl.css (unlayered) outranks Tailwind's layered utilities and
           would make this position: relative with no height, so the canvas would be clipped. */}
       <div ref={container} style={{ position: 'absolute', inset: 0 }} />
@@ -555,9 +577,28 @@ export default function WalkMap({
           onZoomOut={() => mapRef.current?.zoomOut(isReduced() ? { duration: 0 } : undefined)}
         />
       )}
-      <Credits ref={creditsRef} attribution={attribution} extra={extraAttribution} />
+      {canvasFocused && coveredBottom > 0 && (
+        <div
+          aria-hidden="true"
+          data-testid="map-focus-ring"
+          className="pointer-events-none absolute inset-x-0 top-0 z-[2] border-2 border-solid border-accent"
+          style={{ bottom: coveredBottom }}
+        />
+      )}
     </div>
   );
+}
+
+/** True when the focus is on the map canvas and is a keyboard focus (what draws a ring). */
+function isKeyboardFocusOnCanvas(target: EventTarget): boolean {
+  if (!(target instanceof HTMLElement) || !target.classList.contains('maplibregl-canvas')) {
+    return false;
+  }
+  try {
+    return target.matches(':focus-visible');
+  } catch {
+    return true;
+  }
 }
 
 function hostsOf(url: string | null | undefined): string[] {
@@ -624,7 +665,7 @@ function Credits({
     <p
       ref={ref}
       data-testid="map-credits"
-      className="pointer-events-none absolute right-0 bottom-0 left-0 m-0 flex flex-wrap justify-end gap-x-space-2 px-space-2 py-[2px] text-right font-body text-caption font-semibold text-text-muted"
+      className="pointer-events-none absolute right-0 bottom-0 left-0 z-[1] m-0 flex flex-wrap justify-end gap-x-space-2 px-space-2 py-[2px] text-right font-body text-caption font-semibold text-text-muted"
     >
       <span className="pointer-events-auto rounded-sm bg-bg/80 px-space-1">
         {parts.map((part, i) => {

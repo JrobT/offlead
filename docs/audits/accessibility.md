@@ -332,7 +332,7 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### S6. Status messages are inserted with their text, and the way-home offer is silent
 
-> **Fixed** in `f73ef57`: the weak-GPS and screen-on text is written into two live regions that stay mounted; the nudge's one pre-mounted region now says off route, then the offer (once, new copy), then looking and the way home; the cards' own `role=status` are gone. Tests: `OffRouteNudge.test.tsx`, `ActiveWalk.test.tsx`, `e2e/j2-off-route.spec.ts`. Audit re-run: no `region-inserted-with-text` on any Walking state except the `role=alert` ones the audit calls fine. **Left (not in my files):** the off-lead thank-you and the share composer's photo-refused line; `PowerNotice`'s `role=status` (Android only). The Loops h1 being `aria-live` and focused is still a TalkBack check.
+> **Fixed** in `f73ef57`: the weak-GPS and screen-on text is written into two live regions that stay mounted; the nudge's one pre-mounted region now says off route, then the offer (once, new copy), then looking and the way home; the cards' own `role=status` are gone. Tests: `OffRouteNudge.test.tsx`, `ActiveWalk.test.tsx`, `e2e/j2-off-route.spec.ts`. Audit re-run: no `region-inserted-with-text` on any Walking state except the `role=alert` ones the audit calls fine. **Leftovers fixed** (`task/a11y-leftovers`): `PowerNotice` is always mounted with one hidden `role=status` region (the saver text is written into it; `suppressed` hides the cards, not the region), its cards are plain boxes; the off-lead thank-you and its failure line are written into one persistent region in `OffLeadQuestion` (focus moves to the persistent wrapper); the share composer's photo-refused line is written into a persistent region (its notice line already was). The Loops h1 is static and a separate hidden live region says the status (below). Tests: `PowerNotice.test.tsx`, `OffLeadQuestion.test.tsx`, `ShareComposer.test.tsx`, `LoopOptions.test.tsx`. **Still a TalkBack check:** that the Loops h1 plus its region speak once on the A15.
 
 - **SC:** 4.1.3 Status Messages.
 - **What happens:** the audit logged every live region as the page changes. Several are created at the moment they
@@ -344,6 +344,7 @@ Not reachable in a browser, or not built yet (so not covered here):
   text is set once per episode, so when the card turns into the "Find a way home from here" offer nothing is
   announced. (`role="alert"` regions, such as the location-lost banner and the way-home error, are fine.)
   The Loops `<h1>` is itself `aria-live="polite"` and is also focused on arrival: see TalkBack.
+  (Now static; a hidden `role=status` region carries the status. Fixed in `task/a11y-leftovers`.)
 - **Likely files:** `features/walking/ActiveWalk.tsx` (`Banner`, near line 405), `features/walking/OffRouteNudge.tsx:99,150,221`,
   `features/summary/OffLeadQuestion.tsx:72`, `features/share/ShareComposer.tsx` (photo-refused `role="status"`).
 - **Fix:** mount one `role="status"` container per screen (like `off-route-live`) and write into it. Add
@@ -416,7 +417,7 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M6. Tab order on map screens
 
-> **Fixed** in `f73ef57` and `9221fec`: on Loops, Back and the map controls come before the map in the page; on Walking the map comes last (on top on screen), so Tab reaches Pause and End walk before the canvas. **Left:** on a wide screen the map's three credit links still sit between the canvas and the sheet; they must stay reachable.
+> **Fixed** in `f73ef57` and `9221fec`: on Loops, Back and the map controls come before the map in the page; on Walking the map comes last (on top on screen), so Tab reaches Pause and End walk before the canvas. **Leftover fixed** (`task/a11y-leftovers`): the credit line is now first in the map's DOM (above the canvas on screen by `z-index`), so on a wide screen Tab goes Back, controls, credit links, canvas, then the sheet; nothing sits between the canvas and the sheet. The links stay reachable. Test: `WalkMap.test.tsx`.
 
 - **SC:** 2.4.3 Focus Order.
 - **What happens:** on Loops and Walking the first Tab stop is the map, and on desktop the next three are the map's
@@ -469,7 +470,7 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M10. The map for assistive technology and for pointer-only users
 
-> **Partly fixed** in `a65fb24`, `f73ef57`, `9221fec`: the canvas has a description ("Route of 2.9 km, 84% green.", and the walk's progress), and the light `map-label` is `#47554B` (4.9:1 on wood; DESIGN.md noted). Zoom in and out buttons on wide screens. **Left:** no on-screen zoom or pan buttons on a phone (the strip of map there is covered by the sheet or the cards at large text; pinch and double tap work), and the canvas's keyboard focus ring is reported as covered at its centre because the sheet sits over it.
+> **Partly fixed** in `a65fb24`, `f73ef57`, `9221fec`: the canvas has a description ("Route of 2.9 km, 84% green.", and the walk's progress), and the light `map-label` is `#47554B` (4.9:1 on wood; DESIGN.md noted). Zoom in and out buttons on wide screens. **Leftovers** (`task/a11y-leftovers`): **zoom in and out buttons on phones** (48 px, side by side, named group "Map zoom"): on Loops in the top-right row beside Re-centre and the credits "i" (the sheet never rises into that row); on Walking at the bottom right beside Centre on me, opposite the credits "i". Wide screens keep the pair down the map's right edge. They are in the page before the map, so Tab reaches them before the canvas. **Focus ring:** while the canvas has keyboard focus and a sheet covers its bottom (`coveredBottom`), a 2 px accent ring is drawn round the visible strip. **Pan buttons: not added**; a drag has a single-pointer form, arrow keys pan the focused map, and 2.5.7 is advisory here. The audit's centre-point probe still reports the canvas's centre as covered by the sheet, which is by design; the ring is what is now visible.
 
 - **SC:** 2.5.1 Pointer Gestures and 2.5.7 Dragging Movements (advisory: map pan and pinch are probably essential),
   1.4.3.
@@ -490,6 +491,10 @@ Not reachable in a browser, or not built yet (so not covered here):
   TalkBack) swipes all work, but the instruction names one gesture, and TalkBack users swipe to move between items, which is not what the sentence means.
 - **File:** `apps/web/src/strings.ts:62`.
 - **Fix:** "Three loops ready. Pick one to compare." or similar; a separate visible hint can keep the swipe.
+
+### Re-run for `task/a11y-leftovers`
+
+`A11Y_AUDIT=1 e2e/a11y-audit.spec.ts --project=mobile-light`: 65 of 65 passed, **axe found nothing on any state in any of the 10 settings**; no touch target under 44 px (the zoom buttons are 48). Tab order, Loops 375 px: Back, Zoom in, Zoom out, Map credits, the map, the sheet. Loops 1280 px: Back, the three credit links, the map, Zoom in, Zoom out, then the sheet (nothing between the canvas and the sheet). Walking 1280 px: Pause, End walk, the credit links, the map, Zoom in, Zoom out. No `region-inserted-with-text` for the off-lead thank-you or its failure line. What is still reported: the new hidden regions that exist when a screen opens already holding text (`loop-status-live`, `share-live-photo` in the forced "refused" state), as for every screen's loading line; the dialogs' Dismiss probe and the credits panel over the sheet handle in `loops-credits-open` (both were there before). Not re-run: desktop and dark projects.
 
 ## What passed
 

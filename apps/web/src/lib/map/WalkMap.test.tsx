@@ -133,6 +133,35 @@ describe('<WalkMap> and the map it creates', () => {
     expect(lastMap().zoomOut).toHaveBeenCalledTimes(1);
   });
 
+  it('puts the credit links before the canvas in the page, so Tab leaves the map for what follows it (M6)', async () => {
+    const { container } = await mount();
+    const credits = container.querySelector('[data-testid=map-credits]');
+    const canvasBox = container.querySelector('[data-testid=walk-map] > div:not([data-testid])');
+    expect(credits).toBeTruthy();
+    expect(canvasBox).toBeTruthy();
+    expect(credits?.compareDocumentPosition(canvasBox as Node)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('draws a focus ring round the visible part of the map when a sheet covers its bottom (M10)', async () => {
+    const { container } = await mount({ coveredBottom: 300 });
+    expect(container.querySelector('[data-testid=map-focus-ring]')).toBeNull();
+    // MapLibre gives its canvas this class; the fake one has to be told.
+    lastMap().canvas.classList.add('maplibregl-canvas');
+    lastMap().canvas.tabIndex = 0;
+    container
+      .querySelector('[data-testid=walk-map] > div:not([data-testid])')
+      ?.append(lastMap().canvas);
+    // jsdom does not know a canvas takes :focus-visible; a browser does for the keyboard.
+    vi.spyOn(lastMap().canvas, 'matches').mockReturnValue(true);
+    act(() => lastMap().canvas.focus());
+    const ring = container.querySelector<HTMLElement>('[data-testid=map-focus-ring]');
+    expect(ring?.style.bottom).toBe('300px');
+    act(() => lastMap().canvas.blur());
+    expect(container.querySelector('[data-testid=map-focus-ring]')).toBeNull();
+  });
+
   it('has no pins layer, and reads no pins archive, unless it is given one', async () => {
     const { container } = await mount();
     expect(container.querySelector('[data-testid=walk-map]')?.getAttribute('data-pins')).toBe(

@@ -54,10 +54,10 @@ export function OffLeadQuestion({
   const parkId = reportablePark(parkIds);
   const [status, setStatus] = useState<Status>('asking');
   const [failed, setFailed] = useState(false);
-  const thanksRef = useRef<HTMLParagraphElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   // The question is replaced by the thank-you line; keep focus on the page.
   useEffect(() => {
-    if (status === 'thanked') thanksRef.current?.focus();
+    if (status === 'thanked') wrapRef.current?.focus();
   }, [status]);
   if (!parkId || status === 'gone') return null;
 
@@ -74,45 +74,47 @@ export function OffLeadQuestion({
     }
   };
 
-  if (status === 'thanked') {
-    return (
-      <p
-        ref={thanksRef}
-        tabIndex={-1}
-        role="status"
-        data-testid="report-thanks"
-        className="rounded-lg outline-none bg-primary-soft p-space-3 text-body font-semibold text-primary"
-      >
-        {t.thanks}
-      </p>
-    );
-  }
-
+  // One wrapper and one live region stay mounted through every state, so what they say (thanks,
+  // or "didn't send") is written into a region that already exists and is spoken. The visible
+  // lines are plain text. Focus goes to the wrapper when the question is replaced.
+  const live = status === 'thanked' ? t.thanks : failed ? t.failed : '';
   return (
-    <section
-      aria-labelledby="off-lead-question"
-      data-testid="off-lead-question"
-      className="flex flex-col gap-space-2 rounded-lg bg-surface p-space-3"
-    >
-      <h2 id="off-lead-question" className="font-display text-subtitle font-extrabold">
-        {t.question(parkName)}
-      </h2>
-      <div role="group" aria-label={t.groupLabel} className="flex flex-wrap gap-space-2">
-        {ANSWERS.map((a) => (
-          <Button
-            key={a}
-            variant="secondary"
-            // aria-disabled keeps focus on the pressed answer while it sends.
-            aria-disabled={status === 'sending' || undefined}
-            onPress={() => void answer(a)}
-          >
-            {t[a]}
-          </Button>
-        ))}
-      </div>
-      <p role="status" className="min-h-6 text-body text-text-muted">
-        {failed ? t.failed : ''}
+    <div ref={wrapRef} tabIndex={-1} className="outline-none">
+      <p role="status" className="sr-only" data-testid="report-live">
+        {live}
       </p>
-    </section>
+      {status === 'thanked' ? (
+        <p
+          data-testid="report-thanks"
+          className="rounded-lg bg-primary-soft p-space-3 text-body font-semibold text-primary"
+        >
+          {t.thanks}
+        </p>
+      ) : (
+        <section
+          aria-labelledby="off-lead-question"
+          data-testid="off-lead-question"
+          className="flex flex-col gap-space-2 rounded-lg bg-surface p-space-3"
+        >
+          <h2 id="off-lead-question" className="font-display text-subtitle font-extrabold">
+            {t.question(parkName)}
+          </h2>
+          <div role="group" aria-label={t.groupLabel} className="flex flex-wrap gap-space-2">
+            {ANSWERS.map((a) => (
+              <Button
+                key={a}
+                variant="secondary"
+                // aria-disabled keeps focus on the pressed answer while it sends.
+                aria-disabled={status === 'sending' || undefined}
+                onPress={() => void answer(a)}
+              >
+                {t[a]}
+              </Button>
+            ))}
+          </div>
+          <p className="min-h-6 text-body text-text-muted">{failed ? t.failed : ''}</p>
+        </section>
+      )}
+    </div>
   );
 }

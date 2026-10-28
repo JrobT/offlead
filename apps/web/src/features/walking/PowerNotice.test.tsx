@@ -50,6 +50,7 @@ describe('PowerNotice', () => {
     });
     await renderNotice();
     expect(screen.getByRole('status').textContent).toContain(powerStrings.saverTitle);
+    expect(screen.getByTestId('power-notice').textContent).toContain(powerStrings.saverTitle);
     fireEvent.click(screen.getByRole('button', { name: powerStrings.saverAction }));
     expect(native.openPowerSettings).toHaveBeenCalledWith({ target: 'batterySaver' });
   });
@@ -114,7 +115,8 @@ describe('PowerNotice', () => {
       deviceIdleMode: false,
     });
     await renderNotice();
-    expect(screen.queryByRole('status')).toBeNull();
+    // The live region is always mounted, and empty until there is something to say.
+    expect(screen.getByRole('status').textContent).toBe('');
 
     native.powerStatus.mockResolvedValue({
       ignoringBatteryOptimizations: true,
@@ -125,6 +127,22 @@ describe('PowerNotice', () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
     expect(screen.getByRole('status').textContent).toContain(powerStrings.saverTitle);
+  });
+
+  it('keeps its live region when the cards are suppressed, and says nothing then', async () => {
+    native.powerStatus.mockResolvedValue({
+      ignoringBatteryOptimizations: true,
+      powerSaveMode: true,
+      deviceIdleMode: false,
+    });
+    const view = render(<PowerNotice />);
+    await act(async () => {});
+    const region = screen.getByRole('status');
+    expect(region.textContent).toContain(powerStrings.saverTitle);
+    view.rerender(<PowerNotice suppressed />);
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region.textContent).toBe('');
+    expect(screen.queryByTestId('power-notice')).toBeNull();
   });
 
   it('stays quiet if the phone cannot say', async () => {
