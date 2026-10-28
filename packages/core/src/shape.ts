@@ -841,12 +841,15 @@ const DETOUR_STEP_M = 2;
  *
  * - **crossing** (or a rejoin that carries on the same way): the second pass
  *   comes back across, or onto, the first and leaves the same way as the
- *   first did, after at most `maxDetourMeters` (200 m) of line. Cut at the
- *   closest pair of points across the two passes, so a crossing is cut at the
- *   crossing;
+ *   first did, after at most `maxDetourMeters` (200 m) of line, plus the
+ *   `DETOUR_SEARCH_M` (20 m) either side that the cut points are searched
+ *   over: a loop part is accepted up to `maxDetourMeters + 2 * DETOUR_SEARCH_M`
+ *   (240 m). Cut at the closest pair of points across the two passes, so a
+ *   crossing is cut at the crossing;
  * - **lollipop**: the second pass walks the first back (a fold, the stem of a
  *   dead end) and the loop at the end of the stem is at most
- *   `maxDetourMeters` round: a little loop on a short stem. Both the stem and
+ *   `maxDetourMeters` round (the same 240 m with the search margin): a
+ *   little loop on a short stem. Both the stem and
  *   the loop are cut, back to where the stem leaves the route, up to
  *   `maxLollipopMeters`. (A dead end with no loop is a spur: `findSpurs`.)
  *

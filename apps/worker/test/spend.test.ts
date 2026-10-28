@@ -141,7 +141,7 @@ const globalCount = async (scope: string) =>
 /** A launch day (review M1): a few hundred walkers, each loading loops about 10 times. */
 const LAUNCH_LOADS = 250 * 10;
 
-/** testEnv with the spend variables (kill switches, caps) that only limits.ts reads. */
+/** testEnv with the spend variables (kill switches, caps) that only src/limits/ reads. */
 const spendEnv = (over: Partial<Env>) => testEnv(over);
 const reportsEnv = (db: D1Database) => testEnv({ DB: db });
 

@@ -1,4 +1,5 @@
-import { dogGreenFromTile, encodeMvtTile, lngLatToTile, type BBox } from '@offlead/core';
+import { dogGreenFromTile, lngLatToTile, type BBox } from '@offlead/core';
+import { encodeMvtTile } from '@offlead/core/mvt';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DogDataUrls } from './config';

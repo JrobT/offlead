@@ -17,7 +17,12 @@ export const DEFAULT_RESERVE = 90_000;
 /** The lowest reserve the loader accepts, whatever the flag says. */
 export const MIN_RESERVE = 20_000;
 
-/** Default cap per run, in D1 rows written (worst case, 3 a park: about 3,300 parks). */
+/**
+ * Default cap per run, in D1 rows written (worst case, D1_WRITES_PER_ROW = 2 a
+ * park: 5,000 parks). It is the margin the app's caps leave (100k − 90k), so
+ * it is also the per-day ceiling the runbook gives for a load on a day of full
+ * traffic (docs/runbook.md, "Loading parks").
+ */
 export const DEFAULT_MAX_WRITES = 10_000;
 
 /**

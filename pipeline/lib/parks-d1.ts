@@ -4,9 +4,10 @@
 //
 // Why batches and a filter (docs/evidence/PARKS/README.md): D1's free plan
 // allows 100k rows written a day, the app itself may write up to 90k at its
-// caps, and every new park costs 3 rows written. So only parks a report can be
-// about are loaded, a few thousand rows at a time, and a weekly rebuild loads
-// only what changed.
+// caps, and every new park costs 2 rows written (the row and its primary-key
+// index, since migration 0007 dropped `parks_position`). So only parks a report
+// can be about are loaded, a few thousand rows at a time, and a weekly rebuild
+// loads only what changed.
 import { createHash } from 'node:crypto';
 import { ALIAS_KINDS } from './tags';
 import { sqlString, type ParkRow } from './parks-sql';
@@ -72,7 +73,8 @@ const valuesOf = (r: ParkRow) =>
 /**
  * One upsert for up to ROWS_PER_STATEMENT parks. Idempotent and cheap to
  * repeat: a park whose position and name are unchanged is not touched (0 rows
- * written), unlike `INSERT OR REPLACE`, which deletes and re-inserts (3).
+ * written), unlike `INSERT OR REPLACE`, which deletes and re-inserts every row
+ * it meets (review M2). A new park writes 2 rows, a changed one 1.
  */
 export function upsertSql(rows: readonly ParkRow[]): string {
   if (rows.length === 0 || rows.length > ROWS_PER_STATEMENT) {

@@ -310,9 +310,17 @@ export class OffLeadEstimator {
     let dogPark: 'none' | 'inside' | 'own' = 'none';
     for (const part of this.parts) {
       if (x < part.minX || x > part.maxX || y < part.minY || y > part.maxY) continue;
+      // Skip the ring test when this part can improve neither the area nor the dog-park state.
+      const area = this.groupArea[part.group]!;
+      const own = this.groupIsDogPark[part.group];
+      const canImprove =
+        area > best ||
+        (own && dogPark !== 'own') ||
+        (this.groupDogPark[part.group] && dogPark === 'none');
+      if (!canImprove) continue;
       if (!(inRing(part.outer, x, y) && !part.holes.some((h) => inRing(h, x, y)))) continue;
-      best = Math.max(best, this.groupArea[part.group]!);
-      if (this.groupIsDogPark[part.group]) dogPark = 'own';
+      best = Math.max(best, area);
+      if (own) dogPark = 'own';
       else if (this.groupDogPark[part.group] && dogPark === 'none') dogPark = 'inside';
     }
     return { area: best, dogPark };

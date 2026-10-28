@@ -4,6 +4,11 @@
 D1 only. Nothing has run against production. The orchestrator runs the first
 remote batch after review.
 
+**Update (Worker review leftovers):** migration 0007 dropped `parks_position`,
+so a new park now costs **2** rows written, not 3, and `D1_WRITES_PER_ROW` is
+2. The figures below are restated at 2. The "Local test" section at the end
+is the record of a run made at 3 a park, before 0007, and is left as it was.
+
 ## The problem
 
 - The production `parks` table is empty. `POST /reports` accepts only a
@@ -33,10 +38,10 @@ remote batch after review.
 
 |                                      | Parks     | Worst-case D1 rows written | Days at the default budget (10k) | Days at 40k (`--reserve 50000 --max-writes 40000`) |
 | ------------------------------------ | --------- | -------------------------- | -------------------------------- | -------------------------------------------------- |
-| **GB, reportable (what we load)**    | 25,893    | 77,679                     | **9**                            | **2**                                              |
-| London bbox, reportable              | 3,212     | 9,636                      | 1                                | 1                                                  |
-| London bbox, every green feature     | 68,428    | 205,284                    | 23                               | 6                                                  |
-| GB, every green feature (not loaded) | 1,412,822 | 4,238,466                  | 424                              | 106                                                |
+| **GB, reportable (what we load)**    | 25,893    | 51,786                     | **6**                            | **2**                                              |
+| London bbox, reportable              | 3,212     | 6,424                      | 1                                | 1                                                  |
+| London bbox, every green feature     | 68,428    | 136,856                    | 14                               | 4                                                  |
+| GB, every green feature (not loaded) | 1,412,822 | 2,825,644                  | 283                              | 71                                                 |
 
 The full breakdown by source, kind and name is in `gb-counts.txt`. It holds
 counts only.
@@ -53,7 +58,7 @@ counts only.
    `DATA_SERVING=on` (production ships `off`), and publishing to R2 needs the
    owner's OK. Reports would depend on both. The D1 path depends on neither.
 3. **The filter shrinks the problem 55 times,** from 1.41M rows to 25.9k. The
-   whole GB set then takes 9 days within the strict budget, or 2 days on the
+   whole GB set then takes 6 days within the strict budget, or 2 days on the
    pre-launch budget.
 4. **Nothing else changes.** There is no migration, no Worker or client
    change and no new R2 object. The schema (0004) and the queries (0006)
@@ -71,13 +76,13 @@ matches the library.
 
 | Statement                                                        | Rows written per park                                       |
 | ---------------------------------------------------------------- | ----------------------------------------------------------- |
-| New park (the row, the primary-key index and `parks_position`)   | **3**                                                       |
+| New park (the row and its primary-key index)                     | **2** (3 before 0007, with `parks_position`)                |
 | Same park again (a resumed or repeated batch)                    | **0** (the upsert's `WHERE` skips unchanged rows)           |
-| Moved or renamed                                                 | 2                                                           |
-| Delete                                                           | 1 (the loader charges 3)                                    |
-| `INSERT OR REPLACE` (the old exporter's SQL, not used for loads) | 3, every time, because it deletes and inserts the row again |
+| Moved or renamed                                                 | 1                                                           |
+| Delete                                                           | 1 (the loader charges 2)                                    |
+| `INSERT OR REPLACE` (the old exporter's SQL, not used for loads) | 2 or more, every time, because it deletes and inserts again |
 
-The loader charges **3 per row before it runs**. That is the worst case, so a
+The loader charges **2 per row before it runs** (`D1_WRITES_PER_ROW`). That is the worst case, so a
 run never writes more than it planned.
 
 ## The budget: why it can't take the app down
@@ -88,8 +93,9 @@ app's own caps can use about 86.6k to 87.4k of D1's 100k free writes a day.
 (Routing is being changed to fail open in a separate task.) So the loader
 has three limits, and the smallest one wins:
 
-- **`--max-writes`, default 10,000** worst-case rows written per run (about
-  3,300 parks). It can be set up to 60,000.
+- **`--max-writes`, default 10,000** worst-case rows written per run (5,000
+  parks). It can be set up to 60,000. This is the margin the app's caps leave,
+  so it is also the most a load should write on a day of full traffic.
 - **The 60k ceiling.** Rows written in the last 24 h, plus the loader's own
   charges today, plus this run must stay **at or under 60,000**. No flag
   lifts it (`LOAD_CEILING`). If the day's usage is already near or over 60k,
@@ -121,7 +127,7 @@ has three limits, and the smallest one wins:
 **What the defaults give:**
 
 - Budget = min(10,000, 100,000 − 90,000 − used, 60,000 − used). With no
-  traffic that is **10,000 a day: 6 batches, 3,000 parks**. GB takes **9
+  traffic that is **10,000 a day: 10 batches, 5,000 parks**. GB takes **6
   days**.
 - To go faster while there is no traffic: `--reserve 50000 --max-writes
 40000` gives 40k a day, so GB takes 2 days. That still stops at 60k in
@@ -246,7 +252,8 @@ with no positions or names.
 
 ## Migrations
 
-**None needed, and none added.**
+**None needed, and none added by this task.** (0007, by the Worker review,
+drops `parks_position`; apply it before the first remote batch.)
 
 - **Optional, approval-first, not written:** `DROP INDEX parks_position`.
   - Nothing has queried it since 0006: `/park-scores` reads
@@ -254,6 +261,8 @@ with no positions or names.
   - Dropping it makes a new park cost 2 writes instead of 3, a third fewer.
     GB would then take 6 days instead of 9 at the strict budget.
   - It is only worth doing if loading every green feature is ever wanted.
+  - **Done since:** migration 0007 drops it (Worker review S5), and the loader
+    charges 2.
 - **The schema has no size column, and none is added.** Nothing reads a
   park's size from D1 (the off-lead estimate takes area from the tiles).
   Adding one would be a migration with no reader.
@@ -275,5 +284,5 @@ with no positions or names.
 - **The 24 h analytics window is rolling,** so it can include yesterday
   evening's writes. That is conservative.
 - **`parks-export.ts`** (the old one-file exporter) is still used for the
-  Worker's test fixture. Its `INSERT OR REPLACE` costs 3 writes even for an
-  unchanged park, so use it for local fixtures only.
+  Worker's test fixture. Its `INSERT OR REPLACE` rewrites every park it
+  meets, even an unchanged one, so use it for local fixtures only.

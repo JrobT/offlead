@@ -5,7 +5,6 @@ export * from './geo';
 export * from './geometry';
 export * from './goal';
 export * from './ids';
-export * from './mvt';
 export * from './naming';
 export * from './offLead';
 export * from './offRoute';

@@ -51,13 +51,13 @@ export interface Env {
   DATA_R2_DAILY_IP_SHARE?: string;
   /** D1 database (reports, parks, counters, limits). */
   DB?: D1Database;
-  /** Kill switch for POST /loops and POST /route-home: `off` answers 503 before any D1 or upstream call (src/limits.ts). */
+  /** Kill switch for POST /loops and POST /route-home: `off` answers 503 before any D1 or upstream call (src/limits/). */
   ROUTING_SERVING?: string;
   /** Kill switch for POST /reports and GET /park-scores. */
   REPORTS_SERVING?: string;
   /** Kill switch for POST /events. */
   EVENTS_SERVING?: string;
-  /** Lower-only overrides of the global daily caps in LIMITS (src/limits.ts, docs/runbook.md). */
+  /** Lower-only overrides of the global daily caps in LIMITS (src/limits/, docs/runbook.md). */
   LOOPS_DAILY_ROWS?: string;
   ROUTE_HOME_DAILY_ROWS?: string;
   REPORTS_DAILY_WRITES?: string;
