@@ -231,9 +231,9 @@ journal again first.
 
 - **C6 decided (decision 48):** 10% green bar up to 45 min, greener loops
   first (`minGreenShareFor`, `pickBest` tiers).
-- `navigator.onLine` is always true in the Android app, so offline states
-  never show there. Needs `ACCESS_NETWORK_STATE` and a `MainActivity`
-  change (ask first: a new permission).
+- Fixed on `task/android-offline`: `navigator.onLine` is always true in the
+  Android app, so `lib/platform/network.ts` asks `OffleadNativePlugin`
+  (`ACCESS_NETWORK_STATE`, validated network only) instead.
 - Debug builds log coordinates through Capacitor's bridge: keep A15 logcat
   out of git; check release logging before T28.
 - At 130% the map strip above the half sheet is ~190 px; moving "Dog spots

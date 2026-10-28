@@ -43,6 +43,7 @@ import {
   walkToGeoJSON,
   withTrack,
 } from '../spike/track';
+import { isOnline } from '../lib/platform/network';
 
 const isNative = Capacitor.isNativePlatform();
 const SAVE_EVERY_MS = 5_000;
@@ -423,7 +424,7 @@ export default function WalkNative() {
     tileCacheStats.failed = 0;
     tileCacheStats.failures = {};
     setMapKey((k) => k + 1);
-    note(`Map reloaded (online=${navigator.onLine})`);
+    note(`Map reloaded (online=${isOnline()})`);
   };
 
   const position = track.at(-1);

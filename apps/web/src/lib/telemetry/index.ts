@@ -18,6 +18,7 @@ import { installHash } from '../installHash';
 import { loadSettings } from '../settings';
 import { completionPct, durationBucket, latencyBucket } from './buckets';
 import { Emitter, STORAGE_KEY, type SendResult, type TelemetryEvent } from './emitter';
+import { isOnline } from '../platform/network';
 
 export { completionPct, durationBucket, latencyBucket } from './buckets';
 export { Emitter } from './emitter';
@@ -106,7 +107,7 @@ function get(): Emitter | null {
   emitter ??= new Emitter({
     send: (events, opts) => sendBatch(events, opts),
     storage: safeStorage(),
-    isOnline: () => navigator.onLine !== false,
+    isOnline: isOnline,
   });
   return emitter;
 }

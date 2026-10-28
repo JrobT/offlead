@@ -332,4 +332,89 @@ public class OffleadNativePlugin extends Plugin {
         }
         return ok ? deleted : -1;
     }
+
+    // ---- Network status ----------------------------------------------------------
+    // Self-contained (fully qualified names, no new imports). The WebView's
+    // navigator.onLine is always true in the app, so the page asks here instead.
+    // "online" needs a validated network: a captive Wi-Fi that has not let the
+    // phone through counts as offline.
+
+    private android.net.ConnectivityManager.NetworkCallback networkCallback;
+    private boolean lastOnline = true;
+    private boolean lastValidated = true;
+
+    /** Online means the default network can reach the internet and Android has validated it. */
+    static boolean isOnline(boolean hasInternet, boolean validated) {
+        return hasInternet && validated;
+    }
+
+    private JSObject networkState(boolean hasInternet, boolean validated) {
+        JSObject result = new JSObject();
+        result.put("online", isOnline(hasInternet, validated));
+        result.put("validated", validated);
+        return result;
+    }
+
+    private JSObject currentNetwork() {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.NetworkCapabilities caps = null;
+        if (cm != null) {
+            android.net.Network active = cm.getActiveNetwork();
+            if (active != null) caps = cm.getNetworkCapabilities(active);
+        }
+        boolean internet = caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        boolean validated = caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        return networkState(internet, validated);
+    }
+
+    @Override
+    public void load() {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return;
+        networkCallback = new android.net.ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onCapabilitiesChanged(android.net.Network network, android.net.NetworkCapabilities caps) {
+                publishNetwork(
+                    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET),
+                    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                );
+            }
+
+            @Override
+            public void onLost(android.net.Network network) {
+                publishNetwork(false, false);
+            }
+        };
+        try {
+            cm.registerDefaultNetworkCallback(networkCallback);
+        } catch (RuntimeException e) {
+            networkCallback = null; // networkStatus() still answers on demand
+        }
+    }
+
+    private synchronized void publishNetwork(boolean hasInternet, boolean validated) {
+        boolean online = isOnline(hasInternet, validated);
+        if (online == lastOnline && validated == lastValidated) return;
+        lastOnline = online;
+        lastValidated = validated;
+        notifyListeners("networkChange", networkState(hasInternet, validated));
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (networkCallback == null) return;
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        try {
+            if (cm != null) cm.unregisterNetworkCallback(networkCallback);
+        } catch (RuntimeException e) {
+            // Already unregistered.
+        }
+        networkCallback = null;
+    }
+
+    /** Resolves {@code {online, validated}} for the current default network. */
+    @PluginMethod
+    public void networkStatus(PluginCall call) {
+        call.resolve(currentNetwork());
+    }
 }

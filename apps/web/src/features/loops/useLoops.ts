@@ -52,6 +52,7 @@ import type { LoopsState, UseLoops, UseLoopsResult } from './contract';
 import { withParkScores } from './parkScores';
 import { rankLoops, type ShownLoop } from './rankLoops';
 import { trackLoopsShown } from '../../lib/telemetry';
+import { isOnline } from '../../lib/platform/network';
 
 /** The Worker accepts at most this many excluded seeds (`LoopsRequestSchema`). */
 export const MAX_EXCLUDED_SEEDS = 64;
@@ -130,7 +131,7 @@ export function failureState(error: unknown): LoopsState {
     }
     return { status: 'error' };
   }
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { status: 'offline' };
+  if (!isOnline()) return { status: 'offline' };
   return { status: 'error' };
 }
 

@@ -1,7 +1,7 @@
 // Bridge to the app's own Android plugin
 // (android/app/src/main/java/app/offlead/OffleadNativePlugin.java).
 // Native only: on the web every call rejects as unimplemented.
-import { registerPlugin, type PermissionState } from '@capacitor/core';
+import { registerPlugin, type PermissionState, type PluginListenerHandle } from '@capacitor/core';
 import type { TrackPoint } from '@offlead/core';
 
 export interface NotificationPermissionState {
@@ -22,7 +22,21 @@ export interface DeviceInfo {
   sdkInt: number;
 }
 
+export interface NetworkStatus {
+  /** True when the default network reaches the internet and Android has validated it. */
+  online: boolean;
+  /** Android's NET_CAPABILITY_VALIDATED: false on a captive Wi-Fi that has not let the phone through. */
+  validated: boolean;
+}
+
 export interface OffleadNativePlugin {
+  /** Whether the phone has a working connection (`navigator.onLine` is always true in the app WebView). */
+  networkStatus(): Promise<NetworkStatus>;
+  /** Fires when `online` or `validated` changes. */
+  addListener(
+    eventName: 'networkChange',
+    listener: (status: NetworkStatus) => void,
+  ): Promise<PluginListenerHandle>;
   notificationPermission(): Promise<NotificationPermissionState>;
   requestNotificationPermission(): Promise<NotificationPermissionState>;
   powerStatus(): Promise<PowerStatus>;
