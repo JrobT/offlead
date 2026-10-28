@@ -323,6 +323,7 @@ never removed.
 | Off route            | "Back this way"                                                                                                                      |
 | Way home             | "Find a way home from here"                                                                                                          |
 | Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                             |
+| Save loop            | "Save loop" · after saving "Saved to favourites." · under 5 min "Save anyway?" with "Save anyway" / "Not now" · "Done" returns home  |
 | Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                        |
 | Report thanks        | "Thanks, that helps the next walker."                                                                                                |
 | Share                | "Share to Stories" · "Save image"                                                                                                    |
