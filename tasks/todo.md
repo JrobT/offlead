@@ -35,7 +35,7 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [x] `pnpm --filter @offlead/worker exec wrangler login` _(done 2026-10-28)_
 - [x] R2 enabled in the Cloudflare dashboard _(2026-10-28; publishing stays off until T33's guards and your OK)_
 - [ ] **Google Play developer account** (identity checks take days; then a 14-day closed test) _(T28)_
-- [ ] Approve the history rewrite removing the phone serial from commit `5fb621e`
+- [x] Approve the history rewrite removing the phone serial from commit `5fb621e` _(done 2026-10-28)_
 - [ ] Approve the CI change: gitleaks `pull-requests: read`, e2e in two shards
 - [ ] Review the home loops for Checkpoint C (C8)
 - [ ] Draw Teemo and build the Rive file _(from Checkpoint B; needed by T25)_

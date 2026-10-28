@@ -180,8 +180,11 @@ founder's area stay in the git-ignored `pipeline/out/checkpoint-c/`.
 
 **Waiting on the founder:**
 
-- Approve a **history rewrite** to remove the phone's adb serial from commit
-  `5fb621e` (`tasks/plan.md`); it is removed from the current file.
+- ~~History rewrite~~ done 2026-10-28: the phone serial is gone from every
+  commit on `main` (filter-branch over `5fb621e..`, force-pushed), and the
+  merged `ci/stable-map-e2e` branch is deleted. GitHub still keeps PR #1's
+  own ref (`refs/pull/1/head`) with the old commits; only GitHub Support can
+  purge it (private repo).
 - Approve the **CI workflow change:** `pull-requests: read` for gitleaks (it
   fails on PRs) and sharding e2e into two jobs (about 17 → 8–9 min).
 - Review the home loops (C8).
