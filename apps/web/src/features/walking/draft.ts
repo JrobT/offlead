@@ -1,7 +1,7 @@
 // The walk draft: a `Walk` with `recording: true` that holds raw fixes only
 // (lat, lng, t, accuracy), never the filter's kept points (CORE-W2). The
 // summary re-filters the saved raw track, so the filter can improve later.
-import { SCHEMA_VERSION, type Loop, type TrackPoint, type Walk } from '@offlead/core';
+import { SCHEMA_VERSION, type LatLng, type Loop, type TrackPoint, type Walk } from '@offlead/core';
 import { isValidPoint, uuidv7 } from './trackUtils';
 
 export type Pause = NonNullable<Walk['pauses']>[number];
@@ -9,7 +9,7 @@ export type Pause = NonNullable<Walk['pauses']>[number];
 /** A pause that has begun but not ended is stored with `to === from`. */
 export const isOpenPause = (p: Pause) => p.to === p.from;
 
-export function newDraft(startedAt: number, loop: Loop | null): Walk {
+export function newDraft(startedAt: number, loop: Loop | null, startPoint?: LatLng | null): Walk {
   const minutes = loop ? Math.max(1, Math.round(loop.estDurationSec / 60)) : 40;
   return {
     id: uuidv7(startedAt),
@@ -25,6 +25,7 @@ export function newDraft(startedAt: number, loop: Loop | null): Walk {
     parksPassed: [],
     newParks: [],
     ...(loop ? { loopId: loop.id } : {}),
+    ...(startPoint ? { startPoint } : {}),
     pauses: [],
     schemaVersion: SCHEMA_VERSION,
     syncState: 'local',

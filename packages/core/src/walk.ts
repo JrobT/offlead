@@ -41,6 +41,8 @@ export interface Walk {
    * past walks must skip drafts.
    */
   recording?: boolean;
+  /** Where the walk began, kept on a draft so a resume aims at the same point. Dropped on finish. */
+  startPoint?: LatLng;
 }
 
 export interface OffLeadScore {

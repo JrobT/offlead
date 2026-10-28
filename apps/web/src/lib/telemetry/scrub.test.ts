@@ -43,6 +43,23 @@ describe('scrubString', () => {
   });
 });
 
+describe('scrubEvent numbers', () => {
+  it('redacts bare coordinates but keeps integers, small decimals and timestamps', () => {
+    const out = scrubEvent({
+      extra: { x: 51.4617, y: -0.1234, n: 3, ms: 12.5, big: 1730123456.789 },
+      timestamp: 1730123456.789,
+    }) as { extra: Record<string, unknown>; timestamp: number };
+    expect(out.extra).toEqual({
+      x: '[position]',
+      y: '[position]',
+      n: 3,
+      ms: 12.5,
+      big: 1730123456.789,
+    });
+    expect(out.timestamp).toBe(1730123456.789);
+  });
+});
+
 describe('scrubEvent', () => {
   const thrown = (() => {
     try {

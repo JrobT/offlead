@@ -195,7 +195,7 @@ export class WalkRecorder {
     if (!(await this.locationAllowed())) return this.failToIdle('denied');
     // The walker left while the permission prompt was up: no walk was started.
     if (this.disposed) return;
-    const draft = this.draft ?? newDraft(this.deps.now(), this.options.loop);
+    const draft = this.draft ?? newDraft(this.deps.now(), this.options.loop, this.options.start);
     // The hint goes first, so a draft is never hidden behind an earlier "no draft" (S11).
     setDraftHint(draft.id);
     try {

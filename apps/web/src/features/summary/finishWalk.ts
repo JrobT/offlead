@@ -70,6 +70,7 @@ export async function finishWalk(
       newParks,
     };
     delete walk.recording;
+    delete walk.startPoint;
     await db.walks.put(walk);
     return { walk, loopM: loop?.distanceM, didFinish: true };
   });

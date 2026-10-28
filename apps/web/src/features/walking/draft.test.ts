@@ -25,6 +25,14 @@ describe('newDraft', () => {
     });
     expect(draft.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
     expect(draft.loopId).toBeUndefined();
+    expect(draft.startPoint).toBeUndefined();
+  });
+
+  it('stores the start point so a resume aims at the same place', () => {
+    expect(newDraft(5_000, null, { lat: 51.5, lng: -0.1 }).startPoint).toEqual({
+      lat: 51.5,
+      lng: -0.1,
+    });
   });
 });
 

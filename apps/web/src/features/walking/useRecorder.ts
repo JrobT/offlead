@@ -24,7 +24,7 @@ function createRecorder(plan: RecordingPlan): WalkRecorder {
     {
       loop,
       line: lineOf(loop),
-      start: plan.kind === 'start' ? plan.start : (loop?.start ?? null),
+      start: plan.kind === 'start' ? plan.start : (plan.draft.startPoint ?? loop?.start ?? null),
     },
     {
       db,
