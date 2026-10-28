@@ -47,26 +47,24 @@ A15, and the Play release.
 Decided, but not started until the owner says go. Decision numbers are from
 the SPEC.
 
-1. **Sentry IP address:** the fix is merged (`50accde`, no user id or IP).
-   Redeploy Pages if the live build predates it (runbook, "Deploy").
-2. **Parks:** the last 8 batches, then 0007's position backfill once more.
+1. **Parks:** the last 8 batches, then 0007's position backfill once more.
    Both run after 00:00 UTC (runbook, "Loading parks" and "Load parks into
    the production D1").
-3. **`/privacy`:** contact `jacktrute@gmail.com` (51); daily counters kept
+2. **`/privacy`:** contact `jacktrute@gmail.com` (51); daily counters kept
    13 months, with the daily cron deleting older ones (52). Remove the
    matching `[OWNER: …]` notes in `apps/web/src/legal/content.ts`.
-4. **Sentry native crash reports on**, with a Java `BeforeSendCallback`
+3. **Sentry native crash reports on**, with a Java `BeforeSendCallback`
    that scrubs coordinates (53). Update the policy's Sentry wording and the
    data safety answers to match.
-5. **GPX export** of one walk, and of all walks from Settings (55).
-6. **CI security hardening** (56): pin actions to SHAs, `persist-credentials:
+4. **GPX export** of one walk, and of all walks from Settings (55).
+5. **CI security hardening** (56): pin actions to SHAs, `persist-credentials:
 false`, a weekly full-history gitleaks run, `pnpm audit` at `moderate`
    (security audit C-1 to C-4).
-7. **Strict loop-shape filter on**, road limit 50% (57):
+6. **Strict loop-shape filter on**, road limit 50% (57):
    `PickOptions.strictShape`.
-8. **Dexie index on `walks.recording`** (58), with a schema version bump
+7. **Dexie index on `walks.recording`** (58), with a schema version bump
    (walking review S11).
-9. **Low-priority clean-up:**
+8. **Low-priority clean-up:**
    - the open low security findings (L-6, L-8, L-10's `_headers` check,
      L-11; L-5 is item 6, L-9 is accepted);
    - Worker review nits N5 and N6 (deferred because both change

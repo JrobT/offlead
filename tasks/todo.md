@@ -5,8 +5,8 @@ detail. Done work is in `docs/audits/` and `docs/reviews/`.
 
 ## Unblocked, queued (start when the owner says go)
 
-- [ ] Sentry IP fix (merged in `50accde`): redeploy Pages if the live build
       predates it
+
 - [ ] Parks: last 8 batches, then 0007's backfill (after 00:00 UTC)
 - [ ] `/privacy`: contact `jacktrute@gmail.com`; counters kept 13 months,
       deleted by the cron (decisions 51, 52)
