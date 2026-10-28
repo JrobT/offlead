@@ -243,4 +243,13 @@ export const androidGeo: GeoProvider = {
   async updateNotification(title, text, pausedMs) {
     await WalkRecorder.updateNotification({ title, text, pausedMs });
   },
+
+  async recordingStatus() {
+    const { recording, walkId } = await WalkRecorder.status();
+    return walkId === undefined ? { recording } : { recording, walkId };
+  },
+
+  async locationEnabled() {
+    return (await OffleadNative.locationEnabled()).enabled;
+  },
 };

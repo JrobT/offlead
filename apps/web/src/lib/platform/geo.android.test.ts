@@ -44,6 +44,7 @@ const native = {
   journalClear: vi.fn<(options: { walkId: string }) => Promise<{ deleted: boolean }>>(async () => ({
     deleted: true,
   })),
+  locationEnabled: vi.fn(async () => ({ enabled: true })),
 };
 
 vi.mock('@capacitor/core', () => ({
@@ -279,6 +280,20 @@ describe('androidGeo.updateNotification', () => {
       title: 'Walk paused',
       text: 'Tap to go back to your walk.',
     });
+  });
+});
+
+describe('androidGeo.recordingStatus and locationEnabled', () => {
+  it('says which walk the native recorder is recording, if any', async () => {
+    expect(await androidGeo.recordingStatus!()).toEqual({ recording: false });
+    recorder.status.mockResolvedValueOnce(recordingStatus('w1'));
+    expect(await androidGeo.recordingStatus!()).toEqual({ recording: true, walkId: 'w1' });
+  });
+
+  it('reads the phone’s Location switch', async () => {
+    expect(await androidGeo.locationEnabled!()).toBe(true);
+    native.locationEnabled.mockResolvedValueOnce({ enabled: false });
+    expect(await androidGeo.locationEnabled!()).toBe(false);
   });
 });
 

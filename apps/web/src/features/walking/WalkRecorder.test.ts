@@ -49,6 +49,8 @@ interface Rig {
   /** The last fix time in each draft write: how far the saved track reached. */
   saves: number[];
   stopped: () => boolean;
+  /** What the native recorder says it is doing (Android); not recording by default. */
+  native: { recording: boolean; walkId?: string };
 }
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -66,11 +68,15 @@ function rig(
   let onPoint: (fix: TrackPoint) => void = () => {};
   let stopped = false;
   const saves: number[] = [];
-  const realPut = db.walks.put.bind(db.walks);
-  vi.spyOn(db.walks, 'put').mockImplementation(((walk: Walk) => {
-    if (walk.recording && walk.track.length) saves.push(walk.track.at(-1)!.t);
-    return realPut(walk);
-  }) as typeof db.walks.put);
+  const native: Rig['native'] = { recording: false };
+  // A second rig on the same database (a relaunch) must not wrap the first one's spy.
+  if (!vi.isMockFunction(db.walks.put)) {
+    const realPut = db.walks.put.bind(db.walks);
+    vi.spyOn(db.walks, 'put').mockImplementation(((walk: Walk) => {
+      if (walk.recording && walk.track.length) saves.push(walk.track.at(-1)!.t);
+      return realPut(walk);
+    }) as typeof db.walks.put);
+  }
   const watch = vi.fn(async (_options: unknown, point: (fix: TrackPoint) => void) => {
     if (options.watchError) throw options.watchError;
     onPoint = point;
@@ -90,6 +96,8 @@ function rig(
       },
     },
     updateNotification: async () => {},
+    recordingStatus: async () => ({ ...native }),
+    locationEnabled: async () => true,
   };
   const deps: RecorderDeps = {
     db,
@@ -118,6 +126,7 @@ function rig(
     journal,
     watch,
     saves,
+    native,
     stopped: () => stopped,
     feed: async (fixes, lockstep = false) => {
       let i = 0;
@@ -262,6 +271,81 @@ describe('reloading mid-walk', () => {
     expect(end.distanceM).toBeLessThan(truth * 1.02);
     expect(end.progress?.share).toBeGreaterThan(0.9);
   }, 60_000);
+});
+
+describe('resuming after a swipe-away (the service kept recording)', () => {
+  it('folds the journal and adds no pause when the native session is still recording', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 100));
+    await r.recorder.save();
+    await r.recorder.settled();
+    const id = r.recorder.getSnapshot().walkId!;
+    // The prompt's snapshot: the draft as it was when the app was relaunched.
+    const snapshot = (await db.walks.get(id))!;
+    const T = snapshot.track.at(-1)!.t;
+    // While the prompt was open the service went on recording: fixes from T+1 s to T+60 s.
+    const later = Array.from({ length: 60 }, (_, i) => ({
+      ...walk.fixes[100 + i]!,
+      t: T + (i + 1) * 1000,
+    }));
+    const r2 = rig({ startAt: T + 60_000 });
+    r2.journal.set(id, [...snapshot.track, ...later]);
+    r2.native.recording = true;
+    r2.native.walkId = id;
+    await r2.recorder.resume(snapshot);
+    const view = r2.recorder.getSnapshot();
+    expect(view.status).toBe('recording');
+    expect(view.fixCount).toBe(snapshot.track.length + 60);
+    expect(view.lastFix?.t).toBe(T + 60_000);
+    expect(view.pauses).toEqual(snapshot.pauses);
+    // Saved like that, and folding the journal again keeps every fix.
+    await r2.recorder.save();
+    const stored = (await db.walks.get(id))!;
+    expect(stored.track).toHaveLength(snapshot.track.length + 60);
+    expect(mergeFixes(stored.track, r2.journal.get(id)!, stored.pauses).added).toBe(0);
+  });
+
+  it('adds the gap as a pause after the journal when the recording really stopped', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 100));
+    await r.recorder.save();
+    await r.recorder.settled();
+    const id = r.recorder.getSnapshot().walkId!;
+    const snapshot = (await db.walks.get(id))!;
+    const T = snapshot.track.at(-1)!.t;
+    // Killed 30 s later: the journal has those 30 s, then nothing until Resume at T+10 min.
+    const later = Array.from({ length: 30 }, (_, i) => ({
+      ...walk.fixes[100 + i]!,
+      t: T + (i + 1) * 1000,
+    }));
+    const r2 = rig({ startAt: T + 600_000 });
+    r2.journal.set(id, [...snapshot.track, ...later]);
+    await r2.recorder.resume(snapshot);
+    const view = r2.recorder.getSnapshot();
+    expect(view.fixCount).toBe(snapshot.track.length + 30);
+    expect(view.pauses).toEqual([{ from: T + 30_001, to: T + 600_000 }]);
+  });
+
+  it('resumes the draft as it is in Dexie, not the prompt’s older copy', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 50));
+    await r.recorder.save();
+    await r.recorder.settled();
+    const id = r.recorder.getSnapshot().walkId!;
+    const stale = (await db.walks.get(id))!;
+    await r.feed(walk.fixes.slice(50, 80));
+    await r.recorder.save();
+    await r.recorder.settled();
+    const r2 = rig({ startAt: walk.fixes[79]!.t + 2_000 });
+    await r2.recorder.resume(stale);
+    expect(r2.recorder.getSnapshot().fixCount).toBe(80);
+  });
 });
 
 describe('pause and resume', () => {

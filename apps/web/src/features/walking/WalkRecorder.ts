@@ -37,7 +37,13 @@ import { walkingStrings } from './walkingStrings';
 /** The slice of the platform's GeoProvider the recorder uses. */
 export type RecorderGeo = Pick<
   Required<GeoProvider>,
-  'requestPermission' | 'permission' | 'watch' | 'journal' | 'updateNotification'
+  | 'requestPermission'
+  | 'permission'
+  | 'watch'
+  | 'journal'
+  | 'updateNotification'
+  | 'recordingStatus'
+  | 'locationEnabled'
 >;
 
 export interface RecorderDeps {
@@ -183,26 +189,56 @@ export class WalkRecorder {
     await this.begin();
   }
 
-  /** Continues a draft: replays its raw fixes into the filter, then watches again. */
-  async resume(draft: Walk): Promise<void> {
+  /**
+   * Continues a draft: folds in what the native service journaled since, replays the raw
+   * fixes into the filter, then watches again.
+   *
+   * On Android the service goes on recording after the app is swiped away, and while the
+   * "Resume or save" prompt is open. So the draft is read again from Dexie (the prompt's
+   * copy can be minutes old), the journal is folded in with the draft's own pauses, and the
+   * time since the last fix counts as a pause only if the recording really stopped (a kill,
+   * or Back). A walk that never stopped recording has no gap to pause.
+   */
+  async resume(snapshot: Walk): Promise<void> {
     if (this.status !== 'idle') return;
-    this.draft = draft;
-    this.resumeSource = draft;
+    this.status = 'starting';
     this.failure = null;
-    this.track = [...mergeFixes([], draft.track).track];
-    this.pauses = (draft.pauses ?? []).map((p) => ({ ...p }));
+    this.resumeSource = snapshot;
+    this.publish();
+    let draft: Walk;
+    try {
+      draft = (await this.deps.db.walks.get(snapshot.id)) ?? snapshot;
+    } catch (error) {
+      console.warn('[walking] could not read the draft', error);
+      draft = snapshot;
+    }
+    if (this.disposed) return;
+    // Finished meanwhile (another tab): resuming it would turn it back into a draft.
+    if (!draft.recording) return this.failToIdle('storage');
+    const pauses = (draft.pauses ?? []).map((p) => ({ ...p }));
+    const journaled = await this.deps.geo.journal.read(draft.id).catch(() => []);
+    const native = await this.deps.geo
+      .recordingStatus()
+      .catch(() => ({ recording: false, walkId: undefined }));
+    if (this.disposed) return;
+    const stillRecording = native.recording && native.walkId === draft.id;
+    this.draft = draft;
+    this.track = mergeFixes(mergeFixes([], draft.track).track, journaled, pauses).track;
+    this.pauses = pauses;
     this.rebuild();
     const now = this.deps.now();
     const open = this.pauses.find(isOpenPause);
     const lastT = this.track.at(-1)?.t ?? draft.startedAt;
     if (open) open.to = Math.max(now, open.from + 1);
-    else if (now - lastT > RESUME_GAP_MS) this.pauses.push({ from: lastT + 1, to: now });
-    this.filter.breakSegment();
-    this.savedCount = this.track.length;
+    else if (!stillRecording && now - lastT > RESUME_GAP_MS) {
+      this.pauses.push({ from: lastT + 1, to: now });
+    }
+    if (open || !stillRecording) this.filter.breakSegment();
+    this.savedCount = draft.track.length;
     this.dirty = true;
-    this.status = 'starting';
     this.publish();
     if (!(await this.locationAllowed())) return this.failToIdle('denied');
+    if (this.disposed) return;
     await this.begin();
   }
 

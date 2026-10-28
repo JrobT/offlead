@@ -35,4 +35,7 @@ export const geo: Required<GeoProvider> = {
   updateNotification: async (title, text, pausedMs) => {
     await (await loadGeoProvider()).updateNotification?.(title, text, pausedMs);
   },
+  recordingStatus: async () =>
+    (await (await loadGeoProvider()).recordingStatus?.()) ?? { recording: false },
+  locationEnabled: async () => (await (await loadGeoProvider()).locationEnabled?.()) ?? true,
 };
