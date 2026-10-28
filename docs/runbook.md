@@ -197,6 +197,25 @@ unknown or too large.
 5. Look at the Worker's logs for `"route":"GET /data"` lines. They give the
    status and `r2Reads` per request; there are no IPs in them.
 
+## Load parks into the production D1
+
+`POST /reports` only accepts parks in the `parks` table. Load it with the
+budgeted loader, never with `d1 execute --file` (an import blocks D1 while it
+runs). The full reasoning is in `docs/evidence/PARKS/README.md`.
+
+1. `pnpm --filter @offlead/pipeline parks:batches -- --country gb`. It prints
+   the manifest path.
+2. `pnpm --filter @offlead/pipeline parks:load -- --manifest <path>
+--remote --i-understand-this-writes-to-production --dry-run`, then the same
+   command without `--dry-run`.
+   - Run it once a day until it says "load complete" (GB: about 9 days).
+   - It reads the day's rows written first. It applies at most 10k a run and
+     never takes the day past 60k.
+3. Weekly: run `parks:batches -- --country gb --since <last completed
+manifest>`, then `parks:load` as in step 2.
+4. If a run fails, re-run the same command: it resumes. Exit 2 means
+   today's budget is used up; try again after 00:30 UTC.
+
 ## Deploy (free Cloudflare addresses, until a domain is bought)
 
 - **Worker:** `https://offlead-worker-production.offlead-worker.workers.dev`

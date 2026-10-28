@@ -1,0 +1,31 @@
+Green features with a park id in pipeline/out/work/gb/green.geojsonseq (OSM 2026-10-25, OS Greenspace 2026-04),
+by source | kind | named. Columns: GB, and those whose first vertex is in the greater-london bbox (rough).
+Reportable = osm, kind park/common/dog_park/recreation_ground/nature_reserve, named: 25,893 GB, 3,212 London.
+
+{"n":1412822,"unique":1412822,"dup":0,"geom":{"MultiPolygon":1339819,"Polygon":73003}}
+osm|wood|unnamed                                      653412    18043
+osm|grass|unnamed                                     449085    35835
+osm|forest|unnamed                                    113478     1723
+osm|wood|named                                         42195     1028
+os|play_space|unnamed                                  24158     2350
+os|religious_grounds|named                             20869      963
+osm|park|unnamed                                       20686     1621
+osm|recreation_ground|unnamed                          16159     1478
+osm|park|named                                         14873     2269
+osm|forest|named                                       11542      109
+os|public_park_or_garden|unnamed                        9230      554
+os|playing_field|unnamed                                7563      230
+osm|recreation_ground|named                             7126      691
+os|cemetery|unnamed                                     6210      124
+os|public_park_or_garden|named                          3812      411
+osm|nature_reserve|named                                3434      223
+osm|grass|named                                         2920      248
+os|cemetery|named                                       1449      150
+os|religious_grounds|unnamed                            1447       77
+os|playing_field|named                                  1182       83
+os|play_space|named                                      456       42
+osm|nature_reserve|unnamed                               421       58
+osm|common|unnamed                                       411       18
+osm|dog_park|named                                       262       27
+osm|dog_park|unnamed                                     244       57
+osm|common|named                                         198        2

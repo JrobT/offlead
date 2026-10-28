@@ -24,6 +24,7 @@ and a counts table. Region runs name their files `pins-gb-greater-london.pmtiles
 | `lib/drop-check.ts`                                  | The 20% sanity check and the counts table.                                 |
 | `baselines/`                                         | Committed counts the next build is compared with.                          |
 | `preview.html`, `preview-server.ts`, `screenshot.ts` | Map preview on port 5178 and a Playwright screenshot of it.                |
+| `parks-batches.ts`, `scripts/load-parks.ts`          | The D1 `parks` table: sorted batches + manifest, and the budgeted loader.  |
 
 **Baselines.** `baselines/` holds committed counts for **local runs only**. CI
 builds with `--skip-check`; its baseline is `counts-gb.json` in R2, checked by
@@ -31,3 +32,10 @@ builds with `--skip-check`; its baseline is `counts-gb.json` in R2, checked by
 upload. Locally the build exits non-zero, before building tiles, if any
 category is more than 20% (and 10+ features) below its baseline. See `docs/evidence/T22/README.md` for decisions and
 open items.
+
+**D1 parks.** `pnpm --filter @offlead/pipeline parks:batches -- --country gb`
+writes the reportable parks as SQL batches (`out/parks-d1/`), and `parks:load`
+applies them a budget at a time (10k D1 rows written a run by default, never
+past 60k for the day; `--remote` needs `--i-understand-this-writes-to-production`).
+Weekly: `parks:batches -- --since <last manifest>` loads only what changed. See
+`docs/evidence/PARKS/README.md`.
