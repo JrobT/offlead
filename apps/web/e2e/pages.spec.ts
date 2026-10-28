@@ -55,8 +55,8 @@ test('sitemap.xml lists only public pages and robots.txt points at it', async ({
   const sitemap = await (await page.request.get('/sitemap.xml')).text();
   expect([...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => new URL(m[1]!).pathname)).toEqual([
     '/landing/',
-    '/privacy',
-    '/terms',
+    '/privacy/',
+    '/terms/',
   ]);
   expect(await (await page.request.get('/robots.txt')).text()).toContain('Sitemap:');
 });
@@ -68,4 +68,20 @@ test('Settings links reach the in-app legal routes, not NotFound', async ({ page
   await page.goBack();
   await page.getByRole('link', { name: 'Terms' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Terms of use' })).toBeVisible();
+});
+
+test('the landing page has one h1, valid structured data and working internal links', async ({
+  page,
+}) => {
+  await page.goto('/landing/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  const ld = JSON.parse(
+    (await page.locator('script[type="application/ld+json"]').textContent()) ?? '',
+  );
+  expect(ld['@type']).toBe('SoftwareApplication');
+  for (const href of await page
+    .locator('a[href^="/"]')
+    .evaluateAll((a) => a.map((el) => el.getAttribute('href') ?? ''))) {
+    expect((await page.request.get(href)).status(), href).toBe(200);
+  }
 });

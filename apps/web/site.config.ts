@@ -12,8 +12,8 @@ export const SITE_URL = 'https://offlead.example';
 /** Where the landing page lives. `/` is the app, so the landing page has a path of its own. */
 export const LANDING_PATH = '/landing/';
 
-/** The legal pages: indexable, and also routes inside the app (`src/legal`). */
-export const LEGAL_PATHS = ['/privacy', '/terms'] as const;
+/** The legal pages (trailing slash, as Pages serves a folder): indexable, and also routes inside the app (`src/legal`). */
+export const LEGAL_PATHS = ['/privacy/', '/terms/'] as const;
 
 /** Every public, indexable page, for the sitemap. App routes are never listed. */
 export const PUBLIC_PATHS = [LANDING_PATH, ...LEGAL_PATHS] as const;
