@@ -8,7 +8,7 @@ export interface FieldProps {
   onChange: (value: string) => void;
   error?: string;
   placeholder?: string;
-  inputMode?: 'text' | 'numeric';
+  inputMode?: 'text' | 'numeric' | 'decimal';
   autoComplete?: string;
   inputRef?: Ref<HTMLInputElement>;
   className?: string;

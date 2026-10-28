@@ -269,6 +269,20 @@ export function useTheme(): readonly [ThemeChoice, (theme: ThemeChoice) => Promi
   return [theme, setTheme] as const;
 }
 
+/**
+ * After "Delete all data": reads the (now empty) database again, which creates
+ * first-run settings with a new installId, and shows them to every screen with
+ * the default theme. The settings table must already be cleared.
+ */
+export async function reloadSettings(db?: OffleadDB): Promise<Settings> {
+  const { settings } = await loadSettings(db);
+  booting = null;
+  themeChosen = false;
+  applyTheme(settings.theme);
+  publish({ status: 'ready', settings, theme: settings.theme });
+  return settings;
+}
+
 /** Test helper: forgets the in-memory store (not the database). */
 export function resetSettingsStoreForTests(): void {
   booting = null;
