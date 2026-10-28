@@ -34,7 +34,7 @@ const PALETTES = {
     water: '#CDE2F0',
     road: '#FFFFFF',
     roadCasing: '#E2E6E0',
-    label: '#4D5C52',
+    label: '#47554B',
   },
   dark: {
     land: '#121916',

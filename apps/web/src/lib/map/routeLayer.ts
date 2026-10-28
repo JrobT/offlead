@@ -4,7 +4,7 @@
 //   - draw animation: `line-gradient` + `line-progress` (the source has
 //     `lineMetrics: true`), 1.2–2.0 s by length, `ease-in-out`; instant under
 //     reduced motion;
-//   - while walking: the remaining loop is `route` at 45 % opacity and 3 px on the
+//   - while walking: the remaining loop is `route` at 65 % opacity and 3 px on the
 //     9 px casing, the walked part is full `route` at 5 px over it, and a position
 //     dot (12 px `route`, 2.5 px `route-casing`) marks the walker;
 //   - track: the recorded history line, `primary` at 4 px;
@@ -25,7 +25,7 @@ export const TRACK_LINE_WIDTH = 4;
 export const MARKER_DIAMETER = 12;
 export const MARKER_CASING = 2.5;
 /** While walking, the remaining loop: thinner and paler than the walked part. */
-export const REMAINING_OPACITY = 0.45;
+export const REMAINING_OPACITY = 0.65;
 export const REMAINING_LINE_WIDTH = 3;
 export const POSITION_DIAMETER = 12;
 export const POSITION_CASING = 2.5;

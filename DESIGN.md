@@ -85,15 +85,21 @@ large text, icons, borders and the route line need ≥ 3:1.
 | `map-water`       | `#CDE2F0` | `#1C2B35` |
 | `map-road`        | `#FFFFFF` | `#2A342E` |
 | `map-road-casing` | `#E2E6E0` | `#1E2722` |
-| `map-label`       | `#4D5C52` | `#A2B3A8` |
+| `map-label`       | `#47554B` | `#A2B3A8` |
 
+- **`map-label` (light)** was `#4D5C52`, 4.43:1 on `map-wood`; it is now
+  `#47554B` (4.9 on wood, 5.8 on park, 7.0 on land) so every label clears 4.5:1
+  (T26, M10). The dark value is unchanged.
 - **Route:** 5px line in `route`, drawn on a 9px `route-casing`, with round
   caps and joins. Start/end marker: a 12px `primary` dot with a 2.5px casing.
 - **Recorded track** (history): `primary` at 4px.
-- **While walking** (revised after the T8 review): the **remaining** loop is
-  `route` at **45% opacity, 3px** on the 9px casing; the **walked** part is full
+- **While walking** (revised after the T8 review, and again after the T26
+  accessibility audit, S2): the **remaining** loop is `route` at **65%
+  opacity, 3px** on the 9px casing (3.3:1 against the casing in both themes;
+  45% was 2.2:1, under the 3:1 a graphic needs); the **walked** part is full
   `route` at 5px; a **position dot** (12px `route` with a 2.5px `route-casing`)
-  marks the walker. Progress must be readable at a glance in both themes.
+  marks the walker. Progress must be readable at a glance in both themes, and
+  by more than colour: the walked part is also thicker.
 - Keep the map quiet: labels in `map-label`, no POI icons except our dog pins.
 
 ### Rules

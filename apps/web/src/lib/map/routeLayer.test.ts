@@ -1,4 +1,6 @@
 import type { Line } from '@offlead/core';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { easeInOut, routeDrawDuration } from './motion';
 import {
@@ -299,7 +301,7 @@ describe('route data and markers', () => {
 });
 
 describe('while walking', () => {
-  it('draws the walked part in full 5 px route colour over a 3 px, 45% remaining loop', () => {
+  it('draws the walked part in full 5 px route colour over a 3 px, 65% remaining loop', () => {
     const { layer, controller } = setup();
     controller.setRoute(loop, { animate: false });
     expect(layer(LAYER_IDS.routeLine).paint['line-opacity']).toBe(1);
@@ -307,9 +309,9 @@ describe('while walking', () => {
     expect(shown(layer(LAYER_IDS.routeWalked).paint['line-gradient'])).toBe(0);
 
     controller.setWalked(0.4);
-    expect(REMAINING_OPACITY).toBe(0.45);
+    expect(REMAINING_OPACITY).toBe(0.65);
     expect(REMAINING_LINE_WIDTH).toBe(3);
-    expect(layer(LAYER_IDS.routeLine).paint['line-opacity']).toBe(0.45);
+    expect(layer(LAYER_IDS.routeLine).paint['line-opacity']).toBe(0.65);
     expect(layer(LAYER_IDS.routeLine).paint['line-width']).toBe(3);
     // The casing stays 9 px and full, under both.
     expect(layer(LAYER_IDS.routeCasing).paint['line-width']).toBe(9);
@@ -423,7 +425,7 @@ describe('style swaps (theme change, basemap fallback)', () => {
     expect(layers.map((l) => l.id)).toContain(LAYER_IDS.routeLine);
     expect(shown(layer(LAYER_IDS.routeLine).paint['line-gradient'])).toBe(1);
     expect(shown(layer(LAYER_IDS.routeWalked).paint['line-gradient'])).toBe(0.5);
-    expect(layer(LAYER_IDS.routeLine).paint['line-opacity']).toBe(0.45);
+    expect(layer(LAYER_IDS.routeLine).paint['line-opacity']).toBe(0.65);
     expect(layer(LAYER_IDS.routeLine).paint['line-width']).toBe(3);
   });
 
@@ -448,5 +450,55 @@ describe('style swaps (theme change, basemap fallback)', () => {
     const { controller, spies } = setup();
     controller.dispose();
     expect(spies.off).toHaveBeenCalledWith('style.load', expect.any(Function));
+  });
+});
+
+// -- S2 (accessibility audit): the remaining loop is a graphic the walker follows, so it needs
+// 3:1 (WCAG 1.4.11) against what it sits on: the `route-casing` halo, in both themes.
+
+const tokensCss = readFileSync(
+  path.resolve(import.meta.dirname, '../../styles/tokens.css'),
+  'utf8',
+);
+
+/** The value of `--ol-<name>` in the light `:root` block, or in the forced dark block. */
+function tokenHex(name: string, theme: 'light' | 'dark'): string {
+  const block =
+    theme === 'light'
+      ? tokensCss.split(":root[data-theme='dark']")[0]!
+      : tokensCss.split(":root[data-theme='dark']")[1]!.split(":root[data-theme='light']")[0]!;
+  const hit = new RegExp(`--ol-${name}:\\s*(#[0-9a-fA-F]{6});`).exec(block);
+  if (!hit) throw new Error(`--ol-${name} not found for ${theme}`);
+  return hit[1]!;
+}
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const luminance = ([r, g, b]: number[]) => {
+  const lin = (c: number) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r!) + 0.7152 * lin(g!) + 0.0722 * lin(b!);
+};
+const contrast = (a: number[], b: number[]) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+};
+
+describe('the remaining loop is readable (S2, WCAG 1.4.11)', () => {
+  for (const theme of ['light', 'dark'] as const) {
+    it(`${theme}: route at the remaining opacity is 3:1 against its casing`, () => {
+      const route = rgb(tokenHex('route', theme));
+      const casing = rgb(tokenHex('route-casing', theme));
+      const shown = route.map(
+        (c, i) => c * REMAINING_OPACITY + casing[i]! * (1 - REMAINING_OPACITY),
+      );
+      expect(contrast(shown, casing)).toBeGreaterThanOrEqual(3);
+    });
+  }
+
+  it('is still paler and thinner than the walked part, so the two differ by more than colour', () => {
+    expect(REMAINING_OPACITY).toBeLessThan(1);
+    expect(REMAINING_LINE_WIDTH).toBeLessThan(5);
   });
 });

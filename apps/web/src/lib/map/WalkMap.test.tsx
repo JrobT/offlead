@@ -350,7 +350,7 @@ describe('the position dot and walked prop', () => {
       geometry: { coordinates: [-0.14, 51.465] },
     });
     expect(live.fake.layer('offlead-route-line').paint['line-width']).toBe(3);
-    expect(live.fake.layer('offlead-route-line').paint['line-opacity']).toBe(0.45);
+    expect(live.fake.layer('offlead-route-line').paint['line-opacity']).toBe(0.65);
   });
 });
 
