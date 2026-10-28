@@ -1,26 +1,223 @@
+import {
+  favouriteSpots,
+  formatDistance,
+  newParksDiscovered,
+  periodOf,
+  periodStats,
+  shiftPeriod,
+  walkStreak,
+  type Period,
+  type Walk,
+} from '@offlead/core';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
+import { useSettings } from '../../lib/settings';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
+import { Segmented } from '../../ui/Segmented';
+import { AllWalksMap } from './AllWalksMap';
+import { statsStrings as t } from './statsStrings';
+import { formatDuration, parkName, periodLabel } from './statsView';
+import { useFinishedWalks } from './useFinishedWalks';
 
-/** Placeholder until T20 adds the totals and averages; empty until the first walk. */
+const PERIODS: Period[] = ['week', 'month', 'year'];
+
+/** J4: totals and averages by week, month and year, a map of all walks, favourite spots, new parks. */
 export function StatsScreen() {
   useDocumentTitle(strings.stats.title);
   const navigate = useNavigate();
+  const state = useFinishedWalks();
   return (
     <Screen>
       <h1 className="font-display text-display-l font-black">{strings.stats.title}</h1>
-      <EmptyState
-        className="mt-space-6"
-        title={strings.stats.emptyTitle}
-        body={strings.stats.emptyBody}
-        action={
-          <Button onPress={() => navigate('/', { replace: true })}>
-            {strings.stats.emptyAction}
-          </Button>
-        }
-      />
+      {state.status === 'loading' && (
+        <p role="status" className="mt-space-6 text-body text-text-muted">
+          {t.loading}
+        </p>
+      )}
+      {state.status === 'error' && (
+        <p role="alert" className="mt-space-6 text-body">
+          {t.loadFailed}
+        </p>
+      )}
+      {state.status === 'ready' && state.walks.length === 0 && (
+        <EmptyState
+          className="mt-space-6"
+          title={strings.stats.emptyTitle}
+          body={strings.stats.emptyBody}
+          action={
+            <Button onPress={() => navigate('/', { replace: true })}>
+              {strings.stats.emptyAction}
+            </Button>
+          }
+        />
+      )}
+      {state.status === 'ready' && state.walks.length > 0 && <Dashboard walks={state.walks} />}
     </Screen>
+  );
+}
+
+export function Dashboard({ walks, now }: { walks: Walk[]; now?: number }) {
+  const { settings } = useSettings();
+  const units = settings?.units ?? 'km';
+  const [period, setPeriod] = useState<Period>('week');
+  const [offset, setOffset] = useState(0);
+  const [clock] = useState(() => now ?? Date.now());
+
+  const range = useMemo(
+    () => shiftPeriod(periodOf(clock, period), offset),
+    [clock, period, offset],
+  );
+  const stats = useMemo(() => periodStats(walks, range), [walks, range]);
+  const streak = useMemo(() => walkStreak(walks, clock), [walks, clock]);
+  const favourites = useMemo(() => favouriteSpots(walks), [walks]);
+  const newParks = useMemo(() => newParksDiscovered(walks).reverse(), [walks]);
+  const label = periodLabel(range);
+  const dist = (m: number) => formatDistance(m, units, { nbsp: true });
+  const steps = (n: number) => Math.round(n).toLocaleString('en-GB');
+
+  const tiles = [
+    { id: 'walks', label: t.tiles.walks, value: String(stats.walks) },
+    { id: 'steps', label: t.tiles.steps, value: steps(stats.steps) },
+    { id: 'distance', label: t.tiles.distance, value: dist(stats.distanceM) },
+    { id: 'time', label: t.tiles.time, value: formatDuration(stats.durationSec) },
+  ];
+  const averages = [
+    { id: 'steps', label: t.averages.steps, value: steps(stats.average.steps) },
+    { id: 'distance', label: t.averages.distance, value: dist(stats.average.distanceM) },
+    { id: 'time', label: t.averages.time, value: formatDuration(stats.average.durationSec) },
+  ];
+
+  return (
+    <div className="mt-space-4 flex flex-col gap-space-5">
+      {streak.current > 0 && (
+        <p data-testid="streak" aria-label={t.streakLabel} className="text-body text-text-muted">
+          {t.streak(streak.current)}
+        </p>
+      )}
+
+      <section aria-label={t.periodLabel} className="flex flex-col gap-space-3">
+        <Segmented
+          aria-label={t.periodLabel}
+          value={period}
+          onChange={(v) => {
+            setPeriod(v as Period);
+            setOffset(0);
+          }}
+          options={PERIODS.map((p) => ({ value: p, label: t.periods[p] }))}
+          className="w-full"
+        />
+        <div className="flex items-center justify-between gap-space-2">
+          <Button variant="quiet" aria-label={t.previous} onPress={() => setOffset((o) => o - 1)}>
+            <span aria-hidden="true">‹</span>
+          </Button>
+          <h2 data-testid="period-label" className="text-center text-subtitle font-extrabold">
+            {label}
+          </h2>
+          <Button
+            variant="quiet"
+            aria-label={t.next}
+            isDisabled={offset >= 0}
+            onPress={() => setOffset((o) => Math.min(0, o + 1))}
+          >
+            <span aria-hidden="true">›</span>
+          </Button>
+        </div>
+
+        <dl
+          aria-label={t.totalsLabel(label)}
+          className="m-0 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-space-3"
+        >
+          {tiles.map((tile) => (
+            <Tile key={tile.id} {...tile} />
+          ))}
+        </dl>
+        {stats.walks === 0 ? (
+          <p className="text-body text-text-muted">{t.noWalksInPeriod}</p>
+        ) : (
+          <>
+            <h3 className="text-body font-semibold text-text-muted">{t.averagesLabel}</h3>
+            <dl
+              aria-label={t.averagesLabel}
+              className="m-0 grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-space-3"
+            >
+              {averages.map((a) => (
+                <Tile key={a.id} small id={`avg-${a.id}`} label={a.label} value={a.value} />
+              ))}
+            </dl>
+          </>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-space-3">
+        <h2 className="text-subtitle font-extrabold">{t.mapTitle}</h2>
+        <AllWalksMap walks={walks} />
+      </section>
+
+      <section className="flex flex-col gap-space-2" aria-labelledby="favourites-h">
+        <h2 id="favourites-h" className="text-subtitle font-extrabold">
+          {t.favouritesTitle}
+        </h2>
+        {favourites.length === 0 ? (
+          <p className="text-body text-text-muted">{t.newParksNone}</p>
+        ) : (
+          <ol data-testid="favourites" className="m-0 flex list-none flex-col gap-space-2 p-0">
+            {favourites.map((f) => (
+              <li
+                key={f.parkId}
+                className="flex items-baseline justify-between gap-space-3 rounded-md bg-surface px-space-3 py-space-2"
+              >
+                <span className="text-body font-semibold">{parkName(f.parkId)}</span>
+                <span className="text-body tabular-nums text-text-muted">{t.visits(f.visits)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-space-2" aria-labelledby="new-parks-h">
+        <h2 id="new-parks-h" className="text-subtitle font-extrabold">
+          {t.newParksTitle}
+        </h2>
+        <p data-testid="new-parks-count" className="text-body text-text-muted">
+          {t.newParksCount(newParks.length)}
+        </p>
+        {newParks.length > 0 && (
+          <ul data-testid="new-parks" className="m-0 flex list-none flex-col gap-space-2 p-0">
+            {newParks.map((p) => (
+              <li key={p.parkId} className="rounded-md bg-surface px-space-3 py-space-2 text-body">
+                {parkName(p.parkId)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Tile({
+  id,
+  label,
+  value,
+  small = false,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  small?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-space-1 rounded-lg bg-surface p-space-3">
+      <dt className="text-small text-text-muted">{label}</dt>
+      <dd
+        data-testid={`stat-${id}`}
+        className={`m-0 font-display font-black tabular-nums [font-variant-numeric:tabular-nums] [overflow-wrap:anywhere] ${small ? 'text-title' : 'text-display-l'}`}
+      >
+        {value}
+      </dd>
+    </div>
   );
 }
