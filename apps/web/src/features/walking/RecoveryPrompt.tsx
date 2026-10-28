@@ -8,6 +8,7 @@ import { useSettings } from '../../lib/settings';
 import { Button } from '../../ui/Button';
 import { finishWalk } from '../summary/finishWalk';
 import { ConfirmDialog } from './ConfirmDialog';
+import { recoverJournals } from './recovery';
 import { walkingStrings } from './walkingStrings';
 
 export interface RecoveryPromptProps {
@@ -48,8 +49,12 @@ export function RecoveryPrompt({
     setBusy('save');
     setFailed(false);
     try {
+      // On Android the service may have kept recording since the prompt opened:
+      // fold the journal again so the saved walk has every fix.
+      await recoverJournals(db, geo.journal).catch(() => undefined);
+      const latest = (await db.walks.get(draft.id)) ?? draft;
       // The walk ended when its last fix was taken, not when the walker came back to the app.
-      const endedAt = Math.max(draft.track.at(-1)?.t ?? 0, draft.startedAt);
+      const endedAt = Math.max(latest.track.at(-1)?.t ?? 0, latest.startedAt);
       await finishWalk(draft.id, endedAt);
       await geo.journal.clear(draft.id).catch(() => {});
       onSaved(draft.id);

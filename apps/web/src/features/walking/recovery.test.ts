@@ -27,25 +27,22 @@ function fakeJournal(files: Record<string, TrackPoint[]>) {
 }
 
 describe('recoverJournals', () => {
-  it('folds a journal into its draft by time and clears it after the commit', async () => {
+  it('folds a journal into its draft by time and keeps the journal (the recording may still run)', async () => {
     const draft = { ...newDraft(1_000, null), track: [fix(1_000), fix(2_000)] };
     await db.walks.put(draft);
     const { journal, files, order } = fakeJournal({
       [draft.id]: [fix(1_000), fix(2_000), fix(3_000), fix(4_000)],
     });
-    // The journal may only be cleared once the draft in Dexie holds every fix.
-    const clear = journal.clear.bind(journal);
-    journal.clear = async (id) => {
-      expect((await db.walks.get(id))!.track).toHaveLength(4);
-      return clear(id);
-    };
     const result = await recoverJournals(db, journal);
     expect(result).toEqual({ recovered: 2, cleared: 0 });
     expect((await db.walks.get(draft.id))!.track.map((p) => p.t)).toEqual([
       1_000, 2_000, 3_000, 4_000,
     ]);
-    expect(files).toEqual({});
-    expect(order).toEqual([`clear ${draft.id}`]);
+    // Clearing an unwatched journal on Android stops its recording; the recorder clears it at the end.
+    expect(Object.keys(files)).toEqual([draft.id]);
+    expect(order).toEqual([]);
+    // Folding again adds nothing.
+    expect(await recoverJournals(db, journal)).toEqual({ recovered: 0, cleared: 0 });
   });
 
   it('is idempotent: folding the same journal twice adds nothing', async () => {

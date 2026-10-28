@@ -248,11 +248,13 @@ const tiles = [
     `${(s.gaps.screenOffSeconds / 60).toFixed(1)} min`,
     `${s.gaps.screenOffFixes} fixes recorded`,
   ],
+  // T14 (PLOT_T14=1): the recorder journals each fix in the callback that
+  // receives it, so this is the location provider's own delivery delay.
   [
-    'Longest unsaved',
+    process.env.PLOT_T14 === '1' ? 'Fix time to journal' : 'Longest unsaved',
     `${s.durable.maxUnsavedFixS.toFixed(1)} s`,
     s.journal.writes
-      ? `Dexie alone: ${s.dexie.maxIntervalS.toFixed(0)} s`
+      ? `${process.env.PLOT_T14 === '1' ? 'provider delay incl. · ' : ''}Dexie alone: ${s.dexie.maxIntervalS.toFixed(0)} s`
       : 'Dexie only (no journal)',
   ],
 ]

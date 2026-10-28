@@ -40,6 +40,10 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    implementation "androidx.core:core:$androidxCoreVersion"
+    // Fused location for WalkRecorderService. The same version the
+    // background-geolocation plugin brought in before T14 replaced it.
+    implementation "com.google.android.gms:play-services-location:$playServicesLocationVersion"
     testImplementation "junit:junit:$junitVersion"
     // android.jar's org.json is a stub in local unit tests; WalkJournalTest needs the real one.
     testImplementation "org.json:json:20250517"

@@ -42,9 +42,14 @@ export async function recoverJournals(
         // The Dexie write commits before the journal is cleared.
         if (merged.added) await db.walks.put({ ...walk, track: merged.track });
         result.recovered += merged.added;
+        // Keep a draft's journal: on Android the recording may still be running
+        // (app swiped away), and clearing an unwatched journal stops it. The
+        // recorder clears it once the walk is finished; folding again is safe
+        // because mergeFixes dedupes by time.
+        continue;
       }
       await journal.clear(id);
-      result.cleared += walk?.recording ? 0 : 1;
+      result.cleared += 1;
     } catch (error) {
       // Leave the journal for the next launch: it is the only copy of those fixes.
       console.warn('[recovery] could not recover a journal', error);

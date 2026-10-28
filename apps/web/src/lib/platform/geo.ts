@@ -1,5 +1,6 @@
-// Picks the GeoProvider for the platform: the background-geolocation plugin
-// in the Android app (the only native platform), the browser API elsewhere.
+// Picks the GeoProvider for the platform: the app's own walk recorder in the
+// Android app (the only native platform; geo.android.ts), the browser API
+// elsewhere.
 // The Android module is a dynamic import, so the web bundle never carries it.
 import { Capacitor } from '@capacitor/core';
 import { webGeo } from './geo.web';
