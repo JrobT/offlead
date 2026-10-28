@@ -29,6 +29,6 @@ Scope: the built site (`pnpm --filter @offlead/web build`, served with `vite pre
 - `SITE_URL` in `site.config.ts` is `https://offlead.example`. Change it, rebuild; canonicals, OG URLs, JSON-LD, sitemap and robots follow. Then submit the sitemap in Search Console and Bing Webmaster Tools, and re-check the OG image with a link debugger.
 - Confirm on the deployed Pages site that `/privacy` redirects to `/privacy/` and that nothing else serves a duplicate.
 - Add the Google Play URL to the JSON-LD (`downloadUrl`/`installUrl`) and the landing page when the listing exists; switch to `MobileApplication` if the web app is dropped.
-- There is no favicon: `/favicon.ico` is a 404. Needs the founder's brand mark.
+- ~~There is no favicon: `/favicon.ico` is a 404.~~ Fixed (ICONS): `favicon.svg`, `favicon.ico`, the apple-touch icon and a web manifest are in `apps/web/public/` and linked from the app, landing, privacy and terms pages. Check `/favicon.ico` returns 200 on the deployed site after the next deploy.
 - The landing page is at `/landing/`, not `/`, because `/` is the app (noindex). Once the domain is chosen, consider serving the landing page at the root, which is the page search engines weigh most.
 - Dev-server only: `/privacy` there is the in-app route (noindex), not the static page.
