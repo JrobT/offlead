@@ -119,7 +119,7 @@ export function Segmented({ options, className, demo, ref, ...rest }: SegmentedP
                   demo === 'focus' && state.selectedValue === o.value ? 'focus' : undefined
                 }
                 className={cx(
-                  'relative z-10 flex min-h-[3rem] min-w-0 cursor-pointer items-center justify-center rounded-pill px-[0.5rem] py-[0.25rem]',
+                  'relative z-10 flex min-h-[3rem] min-w-[3rem] cursor-pointer items-center justify-center rounded-pill px-[0.5rem] py-[0.25rem]',
                   'font-body font-semibold text-body text-center leading-tight select-none [overflow-wrap:break-word]',
                   'before:absolute before:inset-x-0 before:-inset-y-space-1 before:content-[""]',
                   'text-text-muted data-[selected]:text-text',

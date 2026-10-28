@@ -60,3 +60,34 @@ describe('RouteFocus', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Other' }));
   });
 });
+
+describe('RouteFocus with a replaced heading', () => {
+  it('refocuses when the focused h1 is swapped for another', async () => {
+    function Swap() {
+      const navigate = useNavigate();
+      const [second, setSecond] = useState(false);
+      return (
+        <>
+          <RouteFocus />
+          <button type="button" onClick={() => void navigate('/next')}>
+            Go
+          </button>
+          <button type="button" onClick={() => setSecond(true)}>
+            Swap
+          </button>
+          {second ? <h1>Real screen</h1> : <h1>Loading</h1>}
+        </>
+      );
+    }
+    render(
+      <MemoryRouter>
+        <Swap />
+      </MemoryRouter>,
+    );
+    press('Go');
+    expect(document.activeElement?.textContent).toBe('Loading');
+    press('Swap');
+    await flush();
+    expect(document.activeElement?.textContent).toBe('Real screen');
+  });
+});

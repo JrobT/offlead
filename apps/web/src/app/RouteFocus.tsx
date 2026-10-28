@@ -25,23 +25,24 @@ export function RouteFocus() {
       heading.style.outline = 'none';
       heading.focus({ preventScroll: true });
     };
-    const found = document.querySelector<HTMLElement>('h1');
-    if (found) {
-      focusHeading(found);
-      return;
-    }
-    // Walking, Summary and Walk detail render their h1 only after a lazy chunk
-    // or a database read. Wait for it, but give up after a few seconds, and
-    // never take focus back from a user who has already moved on.
-    const observer = new MutationObserver(() => {
+    // Walking, Summary and Walk detail render their h1 only after a lazy chunk or
+    // a database read, and some swap one h1 for another (a loading line, then the
+    // screen). So keep watching for a few seconds: focus the first h1, and again
+    // the next one if the focused h1 is replaced. Never take focus back from a
+    // user who has already moved on to another control.
+    let focused: HTMLElement | null = null;
+    const settle = (force = false) => {
       const heading = document.querySelector<HTMLElement>('h1');
-      if (!heading) return;
-      observer.disconnect();
-      window.clearTimeout(timer);
+      if (!heading || heading === focused) return;
       const active = document.activeElement;
-      if (active && active !== document.body && document.contains(active)) return;
+      const onBody = !active || active === document.body || !document.contains(active);
+      if (!force && (focused ? focused.isConnected || !onBody : !onBody)) return;
+      focused = heading;
       focusHeading(heading);
-    });
+    };
+    settle(true);
+    if (typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => settle());
     const timer = window.setTimeout(() => observer.disconnect(), HEADING_WAIT_MS);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => {
