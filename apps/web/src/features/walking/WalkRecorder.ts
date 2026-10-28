@@ -30,6 +30,8 @@ import type { OffleadDB } from '../../lib/db/schema';
 import { GeoError } from '../../lib/platform/geoError';
 import type { GeoProvider } from '../../lib/platform/types';
 import { isOpenPause, mergeFixes, newDraft, type Pause } from './draft';
+import { markWalkDeleted, setDraftHint } from './draftHints';
+import { requestPersistence } from '../../lib/settings';
 import { trackWalkStarted } from '../../lib/telemetry';
 import { isValidPoint } from './trackUtils';
 import { walkingStrings } from './walkingStrings';
@@ -37,7 +39,13 @@ import { walkingStrings } from './walkingStrings';
 /** The slice of the platform's GeoProvider the recorder uses. */
 export type RecorderGeo = Pick<
   Required<GeoProvider>,
-  'requestPermission' | 'permission' | 'watch' | 'journal' | 'updateNotification'
+  | 'requestPermission'
+  | 'permission'
+  | 'watch'
+  | 'journal'
+  | 'updateNotification'
+  | 'recordingStatus'
+  | 'locationEnabled'
 >;
 
 export interface RecorderDeps {
@@ -54,6 +62,17 @@ export interface RecorderDeps {
 }
 
 export const SAVE_EVERY_MS = 5_000;
+/**
+ * On Android the native journal is the durable copy of every fix, so Dexie is written far
+ * less often (review S10): each save clones the whole track. Saves still happen on pause,
+ * resume and whenever the page is hidden.
+ */
+export const NATIVE_SAVE_EVERY_MS = 30_000;
+/** How often raw fixes are saved to Dexie on this platform. */
+export const saveCadenceMs = (native: boolean): number =>
+  native ? NATIVE_SAVE_EVERY_MS : SAVE_EVERY_MS;
+/** With the page hidden, fixes are published to the screen at most this often (review S13). */
+export const HIDDEN_PUBLISH_MS = 5_000;
 /** Accuracy worse than this for `WEAK_GPS_SEC` is "GPS is weak here" (SPEC J2). */
 export const WEAK_ACCURACY_M = 50;
 export const WEAK_GPS_SEC = 15;
@@ -127,6 +146,8 @@ export class WalkRecorder {
   private weakGps = false;
   private position: Position | null = null;
   private lastFixAt = 0;
+  private publishedAt = 0;
+  private publishPending = false;
   private stopWatch: (() => Promise<void>) | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
   private saveChain: Promise<void> = Promise.resolve();
@@ -137,6 +158,8 @@ export class WalkRecorder {
   private lastSaveAt = 0;
   private closed = false;
   private disposed = false;
+  /** Set once `deps.finish` has committed, and never reset: nothing may write the draft again. */
+  private finished = false;
   private ending: Promise<string> | undefined;
   private detach: (() => void) | undefined;
 
@@ -170,7 +193,11 @@ export class WalkRecorder {
     this.failure = null;
     this.publish();
     if (!(await this.locationAllowed())) return this.failToIdle('denied');
+    // The walker left while the permission prompt was up: no walk was started.
+    if (this.disposed) return;
     const draft = this.draft ?? newDraft(this.deps.now(), this.options.loop);
+    // The hint goes first, so a draft is never hidden behind an earlier "no draft" (S11).
+    setDraftHint(draft.id);
     try {
       // The draft goes in first: a journal with no walk means the walk was deleted.
       await this.deps.db.walks.put(draft);
@@ -178,31 +205,67 @@ export class WalkRecorder {
       console.warn('[walking] could not write the draft', error);
       return this.failToIdle('storage');
     }
+    if (this.disposed) {
+      this.closed = true;
+      await this.dropDraft(draft.id);
+      return;
+    }
     this.draft = draft;
-    trackWalkStarted();
-    await this.begin();
+    // Ask the browser to keep this walk when storage is tight (S5). Start is a user action.
+    void requestPersistence({ afterUserAction: true });
+    if (await this.begin()) trackWalkStarted();
   }
 
-  /** Continues a draft: replays its raw fixes into the filter, then watches again. */
-  async resume(draft: Walk): Promise<void> {
+  /**
+   * Continues a draft: folds in what the native service journaled since, replays the raw
+   * fixes into the filter, then watches again.
+   *
+   * On Android the service goes on recording after the app is swiped away, and while the
+   * "Resume or save" prompt is open. So the draft is read again from Dexie (the prompt's
+   * copy can be minutes old), the journal is folded in with the draft's own pauses, and the
+   * time since the last fix counts as a pause only if the recording really stopped (a kill,
+   * or Back). A walk that never stopped recording has no gap to pause.
+   */
+  async resume(snapshot: Walk): Promise<void> {
     if (this.status !== 'idle') return;
-    this.draft = draft;
-    this.resumeSource = draft;
+    this.status = 'starting';
     this.failure = null;
-    this.track = [...mergeFixes([], draft.track).track];
-    this.pauses = (draft.pauses ?? []).map((p) => ({ ...p }));
+    this.resumeSource = snapshot;
+    this.publish();
+    let draft: Walk;
+    try {
+      draft = (await this.deps.db.walks.get(snapshot.id)) ?? snapshot;
+    } catch (error) {
+      console.warn('[walking] could not read the draft', error);
+      draft = snapshot;
+    }
+    if (this.disposed) return;
+    // Finished meanwhile (another tab): resuming it would turn it back into a draft.
+    if (!draft.recording) return this.failToIdle('storage');
+    const pauses = (draft.pauses ?? []).map((p) => ({ ...p }));
+    const journaled = await this.deps.geo.journal.read(draft.id).catch(() => []);
+    const native = await this.deps.geo
+      .recordingStatus()
+      .catch(() => ({ recording: false, walkId: undefined }));
+    if (this.disposed) return;
+    const stillRecording = native.recording && native.walkId === draft.id;
+    this.draft = draft;
+    this.track = mergeFixes(mergeFixes([], draft.track).track, journaled, pauses).track;
+    this.pauses = pauses;
     this.rebuild();
     const now = this.deps.now();
     const open = this.pauses.find(isOpenPause);
     const lastT = this.track.at(-1)?.t ?? draft.startedAt;
     if (open) open.to = Math.max(now, open.from + 1);
-    else if (now - lastT > RESUME_GAP_MS) this.pauses.push({ from: lastT + 1, to: now });
-    this.filter.breakSegment();
-    this.savedCount = this.track.length;
+    else if (!stillRecording && now - lastT > RESUME_GAP_MS) {
+      this.pauses.push({ from: lastT + 1, to: now });
+    }
+    if (open || !stillRecording) this.filter.breakSegment();
+    this.savedCount = draft.track.length;
     this.dirty = true;
-    this.status = 'starting';
     this.publish();
     if (!(await this.locationAllowed())) return this.failToIdle('denied');
+    if (this.disposed) return;
     await this.begin();
   }
 
@@ -239,8 +302,10 @@ export class WalkRecorder {
   async resumeFromPause(): Promise<void> {
     if (this.status !== 'paused') return;
     if (this.locationLost) {
-      // Still switched off? Stay paused and keep saying why.
-      if (!(await this.locationAllowed())) return;
+      // Still switched off, or still not allowed? Stay paused and keep saying why.
+      const locationOn = await this.deps.geo.locationEnabled().catch(() => true);
+      if (!locationOn || !(await this.locationAllowed())) return;
+      if (this.status !== 'paused') return;
       this.locationLost = false;
     }
     const open = this.pauses.find(isOpenPause);
@@ -254,6 +319,8 @@ export class WalkRecorder {
 
   /** Stops watching, folds the journal, finishes the walk and returns its id. */
   end(): Promise<string> {
+    // Already finished: a second caller gets the same walk, and nothing runs again.
+    if (this.finished && this.draft) return Promise.resolve(this.draft.id);
     this.ending ??= this.finishWalk().finally(() => {
       this.ending = undefined;
     });
@@ -262,7 +329,7 @@ export class WalkRecorder {
 
   /** Leaves the screen without finishing: the draft stays for the recovery prompt. */
   dispose(): void {
-    if (this.status === 'ended' || this.disposed) return;
+    if (this.finished || this.status === 'ended' || this.disposed) return;
     this.disposed = true;
     this.teardown();
     // One last save of whatever arrived, then no more.
@@ -312,13 +379,15 @@ export class WalkRecorder {
     this.lastFixAt = this.deps.now();
     this.trackWeakness(fix);
     this.ingest(fix, true);
-    this.publish();
+    this.publishFix();
     if (this.dirty && this.lastFixAt - this.lastSaveAt >= this.deps.saveEveryMs) void this.save();
   };
 
   private onGeoError = (error: Error): void => {
-    // Weak signal errors repeat every second; only a revoked permission matters.
-    if (error instanceof GeoError && error.code === 'denied' && this.status === 'recording') {
+    // Weak signal errors repeat every second; only Location switched off (Android's
+    // `off`) or a revoked permission (`denied`) pauses the walk.
+    const lost = error instanceof GeoError && (error.code === 'off' || error.code === 'denied');
+    if (lost && this.status === 'recording') {
       this.locationLost = true;
       this.pause();
     }
@@ -333,7 +402,8 @@ export class WalkRecorder {
     if (!live) return;
     const phase = this.progress?.state.phase;
     if (this.detector && phase && phase !== 'locating') {
-      const update = this.detector.update(fix, this.deps.now());
+      // The fix's own time: a fix folded in from the journal was taken minutes ago.
+      const update = this.detector.update(fix, fix.t);
       this.offRoute = update;
       if (update.event === 'offerWayHome' && !this.wayHomeLine) this.offerWayHome = true;
       else if (update.event === 'backOnRoute') this.offerWayHome = false;
@@ -379,7 +449,8 @@ export class WalkRecorder {
 
   // -- the watcher ---------------------------------------------------------------------
 
-  private async begin(): Promise<void> {
+  /** Starts watching; resolves true once the watcher runs for this (still open) screen. */
+  private async begin(): Promise<boolean> {
     const draft = this.draft!;
     const { loop } = this.options;
     this.status = 'recording';
@@ -403,26 +474,45 @@ export class WalkRecorder {
       this.stopWatch = undefined;
       // Nothing was recorded; don't leave a draft that would prompt for a resume.
       if (!this.resumeSource) {
-        await this.deps.db.walks.delete(draft.id).catch(() => {});
+        await this.dropDraft(draft.id);
         this.draft = null;
       }
-      return this.failToIdle(
+      this.failToIdle(
         error instanceof GeoError && error.code === 'denied' ? 'denied' : 'unavailable',
       );
+      return false;
     }
-    if (this.closed) {
+    if (this.disposed) {
+      // The screen went away while the watcher started: stop it again. A new walk
+      // recorded nothing, so its draft goes too; a resumed one keeps its draft.
       await this.stopWatcher();
-      return;
+      if (!this.resumeSource) {
+        this.closed = true;
+        await this.dropDraft(draft.id);
+      }
+      return false;
     }
     this.attach();
     if (this.dirty) void this.save();
     if (loop) void this.deps.prefetch(loop).catch(() => {});
+    return true;
+  }
+
+  /** Deletes a new walk's draft that recorded nothing (its journal, if any, goes on launch). */
+  private async dropDraft(walkId: string): Promise<void> {
+    markWalkDeleted(walkId);
+    await this.deps.db.walks.delete(walkId).catch(() => {});
   }
 
   private attach(): void {
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') void this.save();
-      else void this.reconcileJournal();
+      if (document.visibilityState === 'hidden') {
+        void this.save();
+        return;
+      }
+      if (this.publishPending) this.publish();
+      // Only the fixes after the last one the page has (review S12).
+      void this.reconcileJournal({ after: this.track.at(-1)?.t });
     };
     const onHide = () => void this.save();
     document.addEventListener('visibilitychange', onVisibility);
@@ -440,20 +530,23 @@ export class WalkRecorder {
     };
   }
 
-  private async stopWatcher(): Promise<void> {
+  /** Stops the watcher; resolves false if the stop failed (the platform may still record). */
+  private async stopWatcher(): Promise<boolean> {
     const stop = this.stopWatch;
     this.stopWatch = undefined;
     try {
       await stop?.();
+      return true;
     } catch (error) {
       console.warn('[walking] could not stop watching', error);
+      return false;
     }
   }
 
-  private teardown(): void {
+  private teardown(): Promise<boolean> {
     this.detach?.();
     this.detach = undefined;
-    void this.stopWatcher();
+    return this.stopWatcher();
   }
 
   // -- persistence -----------------------------------------------------------------------
@@ -462,7 +555,7 @@ export class WalkRecorder {
   save(): Promise<void> {
     const run = async () => {
       const draft = this.draft;
-      if (!draft || this.closed) return;
+      if (!draft || this.closed || this.finished) return;
       const track = this.track.slice();
       const pauses = this.pauses.map((p) => ({ ...p }));
       this.dirty = false;
@@ -499,12 +592,12 @@ export class WalkRecorder {
    * received because its WebView was frozen). A fix that falls before the last
    * one means a replay of the filter; later ones are just fed on.
    */
-  async reconcileJournal(): Promise<number> {
+  async reconcileJournal(options: { after?: number } = {}): Promise<number> {
     const draft = this.draft;
     if (!draft || this.closed) return 0;
     let points: TrackPoint[];
     try {
-      points = await this.deps.geo.journal.read(draft.id);
+      points = await this.deps.geo.journal.read(draft.id, options.after);
     } catch {
       return 0;
     }
@@ -526,8 +619,11 @@ export class WalkRecorder {
     this.status = 'ending';
     this.failure = null;
     this.publish();
-    this.teardown();
     const endedAt = this.deps.now();
+    // Wait for the stop, so the journal is complete when it is folded in. If the stop failed
+    // the platform may still be recording: `journal.clear` below stops a recording that no
+    // watch is attached to before it deletes the file (geo.android.ts).
+    await this.teardown();
     const open = this.pauses.find(isOpenPause);
     if (open) open.to = Math.max(endedAt, open.from + 1);
     await this.saveChain;
@@ -539,9 +635,11 @@ export class WalkRecorder {
       if (this.dirty) throw new Error('The draft could not be saved');
       this.closed = true;
       await this.deps.finish(draft.id, endedAt);
+      this.finished = true;
     } catch (error) {
       console.warn('[walking] could not finish the walk', error);
-      this.closed = false;
+      // Only a finish that did not commit may write the draft again.
+      if (!this.finished) this.closed = false;
       this.failure = 'save';
       this.publish();
       throw error instanceof Error ? error : new Error(String(error));
@@ -562,7 +660,22 @@ export class WalkRecorder {
     this.publish();
   }
 
+  /**
+   * A fix's publish. Each one re-renders the walking screen; with the page hidden nobody
+   * sees it, so it waits (at most HIDDEN_PUBLISH_MS) and goes out when the page is back.
+   */
+  private publishFix(): void {
+    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    if (hidden && this.deps.now() - this.publishedAt < HIDDEN_PUBLISH_MS) {
+      this.publishPending = true;
+      return;
+    }
+    this.publish();
+  }
+
   private publish(): void {
+    this.publishedAt = this.deps.now();
+    this.publishPending = false;
     this.view = this.build();
     for (const listener of this.listeners) listener();
   }

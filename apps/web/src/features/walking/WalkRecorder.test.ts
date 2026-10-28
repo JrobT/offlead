@@ -8,13 +8,19 @@ import {
 } from '@offlead/core';
 import { syntheticWalk } from '../../../../../packages/core/src/syntheticWalk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const telemetry = vi.hoisted(() => ({ walkStarted: vi.fn() }));
+vi.mock('../../lib/telemetry', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/telemetry')>()),
+  trackWalkStarted: telemetry.walkStarted,
+}));
 import { OffleadDB } from '../../lib/db/schema';
 import { GeoError } from '../../lib/platform/geoError';
 import type { GeoPermission } from '../../lib/platform/types';
 import { finishWalk } from '../summary/finishWalk';
 import { LONDON_START, makeLoops } from '../loops/fixtures';
 import { mergeFixes } from './draft';
-import { WalkRecorder, type RecorderDeps, type RecorderGeo } from './WalkRecorder';
+import { saveCadenceMs, WalkRecorder, type RecorderDeps, type RecorderGeo } from './WalkRecorder';
 
 // A London 40-minute loop from the fixtures (never anyone's real route).
 const loop: Loop = makeLoops({
@@ -32,9 +38,16 @@ let db: OffleadDB;
 beforeEach(() => {
   db = new OffleadDB(`recorder-${n++}`);
 });
+/** Recorders made by `rig`, disposed after each test so their page listeners go too. */
+const live: WalkRecorder[] = [];
 afterEach(async () => {
+  for (const recorder of live.splice(0)) {
+    recorder.dispose();
+    await recorder.settled();
+  }
   db.close();
   vi.restoreAllMocks();
+  telemetry.walkStarted.mockClear();
 });
 
 interface Rig {
@@ -49,6 +62,10 @@ interface Rig {
   /** The last fix time in each draft write: how far the saved track reached. */
   saves: number[];
   stopped: () => boolean;
+  /** What the native recorder says it is doing (Android); not recording by default. */
+  native: { recording: boolean; walkId?: string };
+  /** The phone's Location switch. */
+  location: { on: boolean };
 }
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -59,6 +76,8 @@ function rig(
     watchError?: Error;
     startAt?: number;
     withLoop?: boolean;
+    /** Replaces the watcher's stop (it resolves at once by default). */
+    stop?: () => Promise<void>;
   } = {},
 ): Rig {
   const clock = { now: options.startAt ?? Date.UTC(2026, 9, 27, 7, 0, 0) };
@@ -66,15 +85,21 @@ function rig(
   let onPoint: (fix: TrackPoint) => void = () => {};
   let stopped = false;
   const saves: number[] = [];
-  const realPut = db.walks.put.bind(db.walks);
-  vi.spyOn(db.walks, 'put').mockImplementation(((walk: Walk) => {
-    if (walk.recording && walk.track.length) saves.push(walk.track.at(-1)!.t);
-    return realPut(walk);
-  }) as typeof db.walks.put);
+  const native: Rig['native'] = { recording: false };
+  const location: Rig['location'] = { on: true };
+  // A second rig on the same database (a relaunch) must not wrap the first one's spy.
+  if (!vi.isMockFunction(db.walks.put)) {
+    const realPut = db.walks.put.bind(db.walks);
+    vi.spyOn(db.walks, 'put').mockImplementation(((walk: Walk) => {
+      if (walk.recording && walk.track.length) saves.push(walk.track.at(-1)!.t);
+      return realPut(walk);
+    }) as typeof db.walks.put);
+  }
   const watch = vi.fn(async (_options: unknown, point: (fix: TrackPoint) => void) => {
     if (options.watchError) throw options.watchError;
     onPoint = point;
     return async () => {
+      if (options.stop) await options.stop();
       stopped = true;
     };
   });
@@ -84,12 +109,15 @@ function rig(
     watch: watch as unknown as RecorderGeo['watch'],
     journal: {
       list: async () => [...journal.keys()],
-      read: async (id) => journal.get(id) ?? [],
+      read: async (id, afterT) =>
+        (journal.get(id) ?? []).filter((p) => afterT === undefined || p.t > afterT),
       clear: async (id) => {
         journal.delete(id);
       },
     },
     updateNotification: async () => {},
+    recordingStatus: async () => ({ ...native }),
+    locationEnabled: async () => location.on,
   };
   const deps: RecorderDeps = {
     db,
@@ -106,6 +134,7 @@ function rig(
       : { loop, line, start: LONDON_START },
     deps,
   );
+  live.push(recorder);
   const emit = (fix: TrackPoint) => {
     clock.now = Math.max(clock.now, fix.t);
     onPoint(fix);
@@ -118,6 +147,8 @@ function rig(
     journal,
     watch,
     saves,
+    native,
+    location,
     stopped: () => stopped,
     feed: async (fixes, lockstep = false) => {
       let i = 0;
@@ -167,6 +198,47 @@ describe('starting', () => {
     await r.recorder.start();
     expect(r.recorder.getSnapshot()).toMatchObject({ status: 'idle', failure: 'unavailable' });
     expect(await db.walks.count()).toBe(0);
+  });
+
+  it('counts walk_started only once the watcher is running', async () => {
+    const failing = rig({ watchError: new GeoError('unavailable', 'No geolocation.') });
+    await failing.recorder.start();
+    expect(telemetry.walkStarted).not.toHaveBeenCalled();
+    await rig().recorder.start();
+    expect(telemetry.walkStarted).toHaveBeenCalledOnce();
+  });
+
+  it('leaving during the location prompt writes no draft and starts nothing (S2)', async () => {
+    const r = rig();
+    let answer: (p: GeoPermission) => void = () => {};
+    r.geo.permission = async () => 'prompt';
+    r.geo.requestPermission = () => new Promise((resolve) => (answer = resolve));
+    const starting = r.recorder.start();
+    await tick();
+    r.recorder.dispose();
+    answer('granted');
+    await starting;
+    await r.recorder.settled();
+    expect(r.watch).not.toHaveBeenCalled();
+    expect(await db.walks.count()).toBe(0);
+    expect(telemetry.walkStarted).not.toHaveBeenCalled();
+  });
+
+  it('leaving while the watcher starts stops it and removes the empty draft', async () => {
+    const r = rig();
+    let release: () => void = () => {};
+    r.watch.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return async () => {};
+    });
+    const starting = r.recorder.start();
+    await vi.waitFor(() => expect(r.watch).toHaveBeenCalled());
+    r.recorder.dispose();
+    release();
+    await starting;
+    await r.recorder.settled();
+    expect(await db.walks.count()).toBe(0);
+    expect(telemetry.walkStarted).not.toHaveBeenCalled();
   });
 
   it('can be started again after a refusal', async () => {
@@ -264,6 +336,81 @@ describe('reloading mid-walk', () => {
   }, 60_000);
 });
 
+describe('resuming after a swipe-away (the service kept recording)', () => {
+  it('folds the journal and adds no pause when the native session is still recording', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 100));
+    await r.recorder.save();
+    await r.recorder.settled();
+    const id = r.recorder.getSnapshot().walkId!;
+    // The prompt's snapshot: the draft as it was when the app was relaunched.
+    const snapshot = (await db.walks.get(id))!;
+    const T = snapshot.track.at(-1)!.t;
+    // While the prompt was open the service went on recording: fixes from T+1 s to T+60 s.
+    const later = Array.from({ length: 60 }, (_, i) => ({
+      ...walk.fixes[100 + i]!,
+      t: T + (i + 1) * 1000,
+    }));
+    const r2 = rig({ startAt: T + 60_000 });
+    r2.journal.set(id, [...snapshot.track, ...later]);
+    r2.native.recording = true;
+    r2.native.walkId = id;
+    await r2.recorder.resume(snapshot);
+    const view = r2.recorder.getSnapshot();
+    expect(view.status).toBe('recording');
+    expect(view.fixCount).toBe(snapshot.track.length + 60);
+    expect(view.lastFix?.t).toBe(T + 60_000);
+    expect(view.pauses).toEqual(snapshot.pauses);
+    // Saved like that, and folding the journal again keeps every fix.
+    await r2.recorder.save();
+    const stored = (await db.walks.get(id))!;
+    expect(stored.track).toHaveLength(snapshot.track.length + 60);
+    expect(mergeFixes(stored.track, r2.journal.get(id)!, stored.pauses).added).toBe(0);
+  });
+
+  it('adds the gap as a pause after the journal when the recording really stopped', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 100));
+    await r.recorder.save();
+    await r.recorder.settled();
+    const id = r.recorder.getSnapshot().walkId!;
+    const snapshot = (await db.walks.get(id))!;
+    const T = snapshot.track.at(-1)!.t;
+    // Killed 30 s later: the journal has those 30 s, then nothing until Resume at T+10 min.
+    const later = Array.from({ length: 30 }, (_, i) => ({
+      ...walk.fixes[100 + i]!,
+      t: T + (i + 1) * 1000,
+    }));
+    const r2 = rig({ startAt: T + 600_000 });
+    r2.journal.set(id, [...snapshot.track, ...later]);
+    await r2.recorder.resume(snapshot);
+    const view = r2.recorder.getSnapshot();
+    expect(view.fixCount).toBe(snapshot.track.length + 30);
+    expect(view.pauses).toEqual([{ from: T + 30_001, to: T + 600_000 }]);
+  });
+
+  it('resumes the draft as it is in Dexie, not the prompt’s older copy', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 50));
+    await r.recorder.save();
+    await r.recorder.settled();
+    const id = r.recorder.getSnapshot().walkId!;
+    const stale = (await db.walks.get(id))!;
+    await r.feed(walk.fixes.slice(50, 80));
+    await r.recorder.save();
+    await r.recorder.settled();
+    const r2 = rig({ startAt: walk.fixes[79]!.t + 2_000 });
+    await r2.recorder.resume(stale);
+    expect(r2.recorder.getSnapshot().fixCount).toBe(80);
+  });
+});
+
 describe('pause and resume', () => {
   it('stops counting while paused and records the pause', async () => {
     const r = rig();
@@ -310,7 +457,25 @@ describe('pause and resume', () => {
     expect(pause!.to - pause!.from).toBeGreaterThanOrEqual(90_000);
   });
 
-  it('pauses when location is switched off, and stays paused until it is back', async () => {
+  it('pauses when Location is switched off (Android), and stays paused until it is on (S1)', async () => {
+    const r = rig();
+    let onError: (e: Error) => void = () => {};
+    r.watch.mockImplementationOnce(async (_o: unknown, _p: unknown, e?: (x: Error) => void) => {
+      onError = e!;
+      return async () => {};
+    });
+    await r.recorder.start();
+    r.location.on = false;
+    onError(new GeoError('off', 'Location is switched off.'));
+    expect(r.recorder.getSnapshot()).toMatchObject({ status: 'paused', locationLost: true });
+    await r.recorder.resumeFromPause();
+    expect(r.recorder.getSnapshot().status).toBe('paused');
+    r.location.on = true;
+    await r.recorder.resumeFromPause();
+    expect(r.recorder.getSnapshot()).toMatchObject({ status: 'recording', locationLost: false });
+  });
+
+  it('pauses when the location permission is revoked, and stays paused until it is back', async () => {
     let permission: GeoPermission = 'granted';
     const r = rig();
     r.geo.requestPermission = async () => permission;
@@ -392,6 +557,42 @@ describe('the native journal', () => {
   });
 });
 
+describe('performance and battery (S10, S12, S13)', () => {
+  it('saves to Dexie every 30 s on Android, where the journal is the durable copy, and 5 s on the web', () => {
+    expect(saveCadenceMs(true)).toBe(30_000);
+    expect(saveCadenceMs(false)).toBe(5_000);
+  });
+
+  it('catches up from the journal on screen-on with only the fixes after its last one', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 100));
+    const id = r.recorder.getSnapshot().walkId!;
+    r.journal.set(id, walk.fixes.slice(0, 130));
+    const read = vi.spyOn(r.geo.journal, 'read');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(r.recorder.getSnapshot().fixCount).toBe(130));
+    expect(read).toHaveBeenCalledWith(id, walk.fixes[99]!.t);
+  });
+
+  it('publishes at most every 5 s while the page is hidden, and at once when it is back', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 10));
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const listener = vi.fn();
+    r.recorder.subscribe(listener);
+    await r.feed(walk.fixes.slice(10, 40));
+    expect(listener.mock.calls.length).toBeGreaterThan(0);
+    expect(listener.mock.calls.length).toBeLessThanOrEqual(10);
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(r.recorder.getSnapshot().fixCount).toBe(40);
+  });
+});
+
 describe('ending', () => {
   it('finishes the walk, clears the journal after the commit and returns the id', async () => {
     const r = rig();
@@ -431,6 +632,53 @@ describe('ending', () => {
     await r.recorder.retry();
     expect((await db.walks.get(id))!.recording).toBeUndefined();
     expect(r.journal.has(id)).toBe(false);
+  });
+
+  it('a second end() after the finish changes nothing, and dispose() keeps the walk finished (S3)', async () => {
+    const r = rig();
+    await r.recorder.start();
+    await r.feed(walkOf().fixes.slice(0, 200));
+    const id = r.recorder.getSnapshot().walkId!;
+    const finish = vi.fn((walkId: string, endedAt: number) => finishWalk(walkId, endedAt, db));
+    (r.recorder as unknown as { deps: RecorderDeps }).deps.finish = finish;
+    expect(await r.recorder.end()).toBe(id);
+    expect(await r.recorder.end()).toBe(id);
+    expect(finish).toHaveBeenCalledOnce();
+    expect(r.recorder.getSnapshot()).toMatchObject({ status: 'ended', failure: null });
+    r.recorder.dispose();
+    await r.recorder.settled();
+    await tick();
+    const stored = (await db.walks.get(id))!;
+    expect(stored.recording).toBeUndefined();
+    expect(stored.endedAt).toBeGreaterThan(0);
+  });
+
+  it('waits for the native stop before folding and clearing the journal, even when it fails (S6)', async () => {
+    const order: string[] = [];
+    const r = rig({
+      stop: async () => {
+        await tick();
+        order.push('stop failed');
+        throw new Error('timed out');
+      },
+    });
+    await r.recorder.start();
+    await r.feed(walkOf().fixes.slice(0, 50));
+    const id = r.recorder.getSnapshot().walkId!;
+    r.journal.set(id, walkOf().fixes.slice(0, 60));
+    vi.spyOn(r.geo.journal, 'read').mockImplementation(async (walkId) => {
+      order.push('read');
+      return r.journal.get(walkId) ?? [];
+    });
+    vi.spyOn(r.geo.journal, 'clear').mockImplementation(async (walkId) => {
+      order.push('clear');
+      r.journal.delete(walkId);
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await r.recorder.end()).toBe(id);
+    expect(warn).toHaveBeenCalledWith('[walking] could not stop watching', expect.any(Error));
+    expect(order).toEqual(['stop failed', 'read', 'clear']);
+    expect((await db.walks.get(id))!.track).toHaveLength(60);
   });
 
   it('a free walk (no loop) records and ends without progress', async () => {

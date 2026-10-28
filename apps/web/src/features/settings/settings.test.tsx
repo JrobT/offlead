@@ -27,7 +27,14 @@ vi.mock('../../lib/platform/geo', () => ({
   geo: { journal: { list: journal.list, clear: journal.clear, read: vi.fn(async () => []) } },
 }));
 
-import { deleteAllData } from './deleteAllData';
+// jsdom can't navigate: the screen's hard reload goes to a spy instead.
+const reload = vi.hoisted(() => vi.fn());
+vi.mock('./deleteAllData', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./deleteAllData')>();
+  return { ...real, reloadAfterDelete: () => real.reloadAfterDelete({ replace: reload }) };
+});
+
+import { DELETE_DONE_KEY, deleteAllData } from './deleteAllData';
 import { parseManualPace, recalibrate } from './paceSettings';
 import { SettingsScreen } from './SettingsScreen';
 import { settingsStrings as t } from './settingsStrings';
@@ -135,11 +142,22 @@ describe('deleteAllData', () => {
     expect(currentSettings()).toEqual(fresh);
   });
 
-  it('puts usage counts back to their default (on) and removes the mirror', async () => {
+  it('keeps the walker’s usage-counts choice: off stays off (S7, PRIV-06)', async () => {
     const { setUsageCounts, usageCountsEnabled } = await import('../../lib/telemetry');
     await initSettings(db);
     await updateSettings({ shareUsageCounts: false }, db);
     setUsageCounts(false);
+    await deleteAllData(db);
+    expect(usageCountsEnabled()).toBe(false);
+    expect(localStorage.getItem('offlead.usageCounts')).toBe('off');
+    expect((await db.settings.get('app'))!.shareUsageCounts).toBe(false);
+    expect(currentSettings()?.shareUsageCounts).toBe(false);
+    setUsageCounts(true);
+  });
+
+  it('keeps usage counts on when they were on', async () => {
+    const { usageCountsEnabled } = await import('../../lib/telemetry');
+    await initSettings(db);
     await deleteAllData(db);
     expect(usageCountsEnabled()).toBe(true);
     expect(localStorage.getItem('offlead.usageCounts')).toBeNull();
@@ -233,5 +251,12 @@ describe('SettingsScreen', () => {
     expect(await screen.findByText(t.deleteAll.done)).toBeTruthy();
     expect(await appDb.walks.count()).toBe(0);
     expect(journal.clear).toHaveBeenCalledWith('j1');
+    // A hard reload follows (S8), and the reloaded screen says it is done.
+    expect(reload).toHaveBeenCalledWith('/settings');
+    expect(sessionStorage.getItem(DELETE_DONE_KEY)).toBe('1');
+    cleanup();
+    await open();
+    expect(screen.getByText(t.deleteAll.done)).toBeTruthy();
+    expect(sessionStorage.getItem(DELETE_DONE_KEY)).toBeNull();
   });
 });

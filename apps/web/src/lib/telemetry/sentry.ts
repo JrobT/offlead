@@ -3,8 +3,16 @@
 // live in a lazy chunk that is never requested. With one, every event and
 // breadcrumb goes through `scrubEvent` before it leaves the device.
 //
-// On a phone (Capacitor) `@sentry/capacitor` adds native crash capture; on the
-// web `@sentry/react` runs. Only one of them is ever initialised.
+// On a phone (Capacitor) `@sentry/capacitor` runs; on the web `@sentry/react`.
+// Only one of them is ever initialised.
+//
+// The native Android SDK is off (review S9, privacy audit PRIV-01). Its events
+// (Java crashes, ANRs, NDK) and its own breadcrumbs never pass through
+// `scrubEvent`: @sentry/capacitor 4.4 doesn't hand `beforeSend` to the native
+// SDK, and it also drops `enableNativeCrashHandling` from the options it passes
+// across, so that switch can't be used. With `enableNative: false` the JS SDK
+// sends every event itself, scrubbed. Native crashes go unreported until there
+// is a native scrubber.
 import { keepBreadcrumb, scrubEvent } from './scrub';
 
 export interface SentryConfig {
@@ -60,7 +68,7 @@ export async function initSentry(
     if (Capacitor.isNativePlatform()) {
       // Alone, on purpose: @sentry/capacitor 4.4 is built on Sentry JS 10.69 and its
       // sibling init (react's) would be 11.9, two majors in one client.
-      (await import('@sentry/capacitor')).init(options);
+      (await import('@sentry/capacitor')).init({ ...options, enableNative: false });
     } else {
       (await import('@sentry/react')).init(options);
     }

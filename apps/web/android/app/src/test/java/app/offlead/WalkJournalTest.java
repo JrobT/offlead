@@ -45,6 +45,18 @@ public class WalkJournalTest {
     }
 
     @Test
+    public void readAfterTSkipsWhatThePageAlreadyHas() throws Exception {
+        File file = tmp.newFile("walk.jsonl");
+        write(file, line(51.46, -0.14, 1000, 5) + "\n" + line(51.47, -0.14, 2000, 5) + "\n" + line(51.48, -0.14, 3000, 5) + "\n");
+
+        JSONArray points = WalkJournal.read(file, 2000);
+
+        assertEquals(1, points.length());
+        assertEquals(3000L, points.getJSONObject(0).getLong("t"));
+        assertEquals(3, WalkJournal.read(file, Double.NEGATIVE_INFINITY).length());
+    }
+
+    @Test
     public void appendAfterATornLineStartsANewLine() throws Exception {
         File file = tmp.newFile("walk.jsonl");
         write(file, line(51.46, -0.14, 1000, 5) + "\n{\"lat\":51.4");

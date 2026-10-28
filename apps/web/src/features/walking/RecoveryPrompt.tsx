@@ -8,6 +8,7 @@ import { useSettings } from '../../lib/settings';
 import { Button } from '../../ui/Button';
 import { finishWalk } from '../summary/finishWalk';
 import { ConfirmDialog } from './ConfirmDialog';
+import { markWalkDeleted } from './draftHints';
 import { recoverJournals } from './recovery';
 import { walkingStrings } from './walkingStrings';
 
@@ -70,6 +71,8 @@ export function RecoveryPrompt({
     setBusy('discard');
     setFailed(false);
     try {
+      // A tombstone first: if the journal can't be cleared now, the next launch deletes it.
+      markWalkDeleted(draft.id);
       await db.walks.delete(draft.id);
       await geo.journal.clear(draft.id).catch(() => {});
       onDiscarded();

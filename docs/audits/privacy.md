@@ -229,6 +229,17 @@ Not in the app's power (**Founder**, PRIV-08): the Sentry project's "Prevent
 storing of IP addresses" and server-side scrubbing switches, and the EU region.
 The three PRIV-01 tests are on.
 
+**Decision (2026-10-28, walking review S9): the native Android Sentry SDK is
+off.** `@sentry/capacitor` 4.4 never hands `beforeSend` or `beforeBreadcrumb`
+to the native SDK, so Java crashes, ANRs, NDK events and native
+auto-breadcrumbs would leave without `scrubEvent`. Its
+`enableNativeCrashHandling: false` switch doesn't help: the library drops it
+from the options it passes to Java. So the app starts `@sentry/capacitor` with
+`enableNative: false`: the JS SDK sends every event itself, scrubbed, and
+native crashes are not reported. Turn it back on only with a native
+`BeforeSendCallback` and `BeforeBreadcrumbCallback` that drop app data and
+non-lifecycle breadcrumbs. Test: `lib/telemetry/sentry.test.ts`.
+
 Requirements for `apps/web/src/lib/sentry.ts`:
 
 - `sendDefaultPii: false`, and the Sentry project's "Prevent storing of IP

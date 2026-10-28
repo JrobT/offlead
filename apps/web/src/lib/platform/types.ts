@@ -24,7 +24,8 @@ export interface GeoWatchOptions {
 export interface WalkJournal {
   /** Walk ids that have a journal on disk. */
   list(): Promise<string[]>;
-  read(walkId: string): Promise<TrackPoint[]>;
+  /** The walk's points; with `afterT`, only those after it (what the page doesn't have yet). */
+  read(walkId: string, afterT?: number): Promise<TrackPoint[]>;
   clear(walkId: string): Promise<void>;
 }
 
@@ -48,6 +49,14 @@ export interface GeoProvider {
    * current with the screen off; `pausedMs` (time paused so far) is left out of `{time}`.
    */
   updateNotification?(title: string, text: string, pausedMs?: number): Promise<void>;
+  /**
+   * What the native recorder is doing (Android): it outlives the page, so a walk
+   * can still be recording when the app is relaunched. The web has no such
+   * recorder: never recording.
+   */
+  recordingStatus?(): Promise<{ recording: boolean; walkId?: string }>;
+  /** Whether the phone's Location switch is on (Android); browsers can't tell, so true. */
+  locationEnabled?(): Promise<boolean>;
 }
 
 export interface ShareImage {

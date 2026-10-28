@@ -2,6 +2,7 @@ import type { Loop, Settings, Walk } from '@offlead/core';
 import { useCallback, useEffect, useState } from 'react';
 import type { OffleadDB } from '../../lib/db/schema';
 import { routeSegments } from '../summary/useWalkSummary';
+import { markWalkDeleted } from '../walking/draftHints';
 
 export type DetailState =
   | { status: 'loading' }
@@ -54,6 +55,8 @@ export function useWalkDetail(walkId: string, injectedDb?: OffleadDB) {
   const remove = useCallback(async (): Promise<boolean> => {
     try {
       const db = injectedDb ?? (await import('../../lib/db/schema')).db;
+      // A leftover native journal of this walk is then deleted on launch, not rebuilt.
+      markWalkDeleted(walkId);
       await db.walks.delete(walkId);
       setDeleteFailed(false);
       return true;

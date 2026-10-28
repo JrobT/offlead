@@ -59,7 +59,8 @@ export interface OffleadNativePlugin {
     walkId: string;
     points: TrackPoint[];
   }): Promise<{ appended: number; bytes: number }>;
-  journalRead(options: { walkId: string }): Promise<{ points: TrackPoint[] }>;
+  /** The journal's points; with `afterT`, only those with `t > afterT` (review S12). */
+  journalRead(options: { walkId: string; afterT?: number }): Promise<{ points: TrackPoint[] }>;
   journalClear(options: { walkId: string }): Promise<{ deleted: boolean }>;
   /** Whether the phone's Location switch is on (separate from this app's permission). */
   locationEnabled(): Promise<{ enabled: boolean }>;
@@ -70,7 +71,8 @@ export interface OffleadNativePlugin {
   /**
    * "Delete all data", the native half (privacy audit PRIV-04): clears the WebView's HTTP
    * cache (memory and disk) and deletes every file under `files/exports` (and the external
-   * `exports` dir debug builds use). Rejects if anything could not be deleted.
+   * `exports` dir debug builds use) and `cache/share` (the last shared card). Rejects if
+   * anything could not be deleted.
    */
   clearWebData(): Promise<{ cacheCleared: boolean; exportsDeleted: number }>;
 }

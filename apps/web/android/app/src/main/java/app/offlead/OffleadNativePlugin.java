@@ -164,9 +164,11 @@ public class OffleadNativePlugin extends Plugin {
     public void journalRead(PluginCall call) {
         String walkId = walkId(call);
         if (walkId == null) return;
+        // Optional: only points after this time (the page already has the rest).
+        Double afterT = call.getDouble("afterT");
         JSObject result = new JSObject();
         try {
-            result.put("points", WalkJournal.read(journalFile(walkId)));
+            result.put("points", WalkJournal.read(journalFile(walkId), afterT == null ? Double.NEGATIVE_INFINITY : afterT));
         } catch (IOException e) {
             call.reject("Could not read the journal.", e);
             return;
@@ -267,7 +269,8 @@ public class OffleadNativePlugin extends Plugin {
      * What "Delete all data" cannot reach from the page: the WebView's own HTTP
      * cache (responses that can name the areas a walker looked at) and the
      * export files ({@code files/exports}, and the external {@code exports} dir
-     * that debug builds write to). Resolves {@code {cacheCleared, exportsDeleted}};
+     * that debug builds write to), and the last shared card in {@code cache/share}
+     * (it shows the route's shape). Resolves {@code {cacheCleared, exportsDeleted}};
      * rejects only when something could not be deleted.
      */
     @PluginMethod
@@ -276,6 +279,7 @@ public class OffleadNativePlugin extends Plugin {
         java.io.File[] exportDirs = {
             new java.io.File(getContext().getFilesDir(), "exports"),
             external == null ? null : new java.io.File(external, "exports"),
+            new java.io.File(getContext().getCacheDir(), ShareFilesPlugin.SHARE_DIR),
         };
         getActivity().runOnUiThread(() -> {
             boolean cacheCleared = false;
@@ -402,14 +406,16 @@ public class OffleadNativePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        if (networkCallback == null) return;
-        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
-        try {
-            if (cm != null) cm.unregisterNetworkCallback(networkCallback);
-        } catch (RuntimeException e) {
-            // Already unregistered.
+        if (networkCallback != null) {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            try {
+                if (cm != null) cm.unregisterNetworkCallback(networkCallback);
+            } catch (RuntimeException e) {
+                // Already unregistered.
+            }
+            networkCallback = null;
         }
-        networkCallback = null;
+        super.handleOnDestroy();
     }
 
     /** Resolves {@code {online, validated}} for the current default network. */

@@ -6,6 +6,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.os.IBinder;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -19,6 +21,7 @@ import com.google.android.gms.location.Priority;
 import com.google.android.gms.tasks.CancellationTokenSource;
 import java.util.ArrayList;
 import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -53,6 +56,10 @@ public class WalkRecorderPlugin extends Plugin implements WalkRecorderService.Li
     static final String NOT_AUTHORIZED = "NOT_AUTHORIZED";
     static final String LOCATION_OFF = "LOCATION_OFF";
     static final String TIMEOUT = "TIMEOUT";
+    /** With the screen off, live fixes go to the page together at most this often (review S13). */
+    static final long SCREEN_OFF_SEND_EVERY_MS = 10_000;
+
+    private final FixBatcher<JSONObject> batcher = new FixBatcher<>(SCREEN_OFF_SEND_EVERY_MS);
 
     private WalkRecorderService.LocalBinder service;
     private final List<Runnable> waiting = new ArrayList<>();
@@ -236,13 +243,26 @@ public class WalkRecorderPlugin extends Plugin implements WalkRecorderService.Li
 
     // ---- Live delivery (recorder thread) ---------------------------------------
 
+    /**
+     * Each delivery wakes the WebView's renderer, so with the screen off fixes
+     * are sent in batches at most every 10 s (FixBatcher); the page takes a
+     * batch as consecutive fixes. The journal has every fix either way.
+     */
     @Override
     public void onFix(WalkRecorderService.Fix fix) {
         try {
-            bridge.triggerWindowJSEvent(FIX_EVENT, new JSONObject().put("fix", fix.toJson()).toString());
+            if (fix.n == 1) batcher.clear();
+            List<JSONObject> batch = batcher.offer(fix.toJson(), screenOn(), SystemClock.elapsedRealtime());
+            if (batch == null) return;
+            bridge.triggerWindowJSEvent(FIX_EVENT, new JSONObject().put("fixes", new JSONArray(batch)).toString());
         } catch (JSONException ignored) {
             // A fix is plain numbers.
         }
+    }
+
+    private boolean screenOn() {
+        PowerManager power = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        return power == null || power.isInteractive();
     }
 
     @Override

@@ -33,4 +33,18 @@ describe('finishWalk telemetry (walk_completed)', () => {
       fixtureLoop.distanceM,
     );
   });
+
+  it('does not count a finish whose transaction aborted (N2)', async () => {
+    const draft = fixtureDraft('w2');
+    await db.walks.put(draft);
+    // The walk is written, then the transaction fails (as a later write in it would).
+    const realPut = db.walks.put.bind(db.walks);
+    vi.spyOn(db.walks, 'put').mockImplementationOnce((async (walk: never) => {
+      await realPut(walk);
+      throw new Error('disk full');
+    }) as unknown as typeof db.walks.put);
+    await expect(finishWalk('w2', endOf(draft), db)).rejects.toThrow('disk full');
+    expect(trackWalkCompleted).not.toHaveBeenCalled();
+    expect((await db.walks.get('w2'))!.recording).toBe(true);
+  });
 });
