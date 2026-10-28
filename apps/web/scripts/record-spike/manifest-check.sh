@@ -16,8 +16,9 @@ APK="$AND/app/build/outputs/apk/debug/app-debug.apk"
 ADB="${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}"
 AAPT="${AAPT:-$HOME/Library/Android/sdk/build-tools/36.0.0/aapt}"
 # Paths in the merger report, shortened to the repo and the package.
-shorten() { sed -E 's#/[^ ]*/apps/web/#apps/web/#g; s#[^ ]*node_modules/\.pnpm/[^ ]*/node_modules/##g'; }
-section() { sed -n "/^$1/,/^[a-z-]*#/p" "$REPORT" | sed '$d' | shorten; }
+shorten() { sed -E 's#/[^ ]*/apps/web/#apps/web/#g; s#[^ ]*node_modules/\.pnpm/[^ ]*/node_modules/##g; s#/Users/[^/ ]+/#~/#g'; }
+# One block of the merger report: its first line, up to the next top-level line.
+section() { sed -n "/^$1/,\$p" "$REPORT" | awk 'NR == 1 { print; next } /^[a-z]/ { exit } { print }' | shorten; }
 
 echo "# Merged-manifest check ($(date -u +%Y-%m-%dT%H:%MZ), debug build, app.offlead)"
 echo

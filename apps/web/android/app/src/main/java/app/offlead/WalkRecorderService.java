@@ -383,7 +383,11 @@ public class WalkRecorderService extends Service {
         try {
             if (s.background) promote(s);
             LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, FIX_INTERVAL_MS)
-                .setMinUpdateIntervalMillis(FIX_INTERVAL_MS)
+                // As the plugin had it (its default: a sixth of the interval), so
+                // every GPS fix comes through as it arrives. At the interval itself,
+                // the fused provider sends positions on its own clock, extrapolated
+                // from the last fix: up to 7 m off the route at corners (T14 run 1).
+                .setMinUpdateIntervalMillis(FIX_INTERVAL_MS / 6)
                 .setMinUpdateDistanceMeters(0)
                 .setWaitForAccurateLocation(false)
                 .build();

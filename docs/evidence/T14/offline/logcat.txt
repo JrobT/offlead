@@ -1,0 +1,325 @@
+--------- beginning of system
+         1793179595.155   552  1667 I ActivityManager: Force stopping app.offlead appid=10208 user=0: from pid 8593
+         1793179595.237   552   608 I ActivityManager: Start proc 8601:app.offlead/u0a208 for next-top-activity {app.offlead/app.offlead.MainActivity}
+         1793179595.923   552   608 I ActivityManager: Start proc 8628:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i9 for  {app.offlead/org.chromium.content.app.SandboxedProcessService0:0}
+--------- beginning of main
+         1793179597.138  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179597.205  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: undefined
+         1793179597.351  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179597.413  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179597.417  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: undefined
+         1793179598.504   552  1667 I ActivityManager: Killing 4914:com.google.android.apps.photos:mediametadataservice/u0a165 (adj 965): empty #17
+         1793179600.811  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179600.821  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: undefined
+         1793179600.831  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179600.839  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179600.843  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: undefined
+         1793179601.185  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179601.185  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179601.185  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179601.230  8601  8601 W Capacitor/Console: File: https://localhost/dev/walk-native - Line 0 - Msg: [.WebGL-0x6e01c8ff00]GL ERROR :GL_INVALID_ENUM : GetIntegerv: <- error from previous GL command
+         1793179601.233  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793179601.233  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793179601.233  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"recording":false,"resumed":false,"background":false,"startedAt":0,"fixes":0,"distanceM":0,"journaled":0,"journalFailed":false}
+         1793179601.389  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179601.440  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"walkIds":[]}
+         1793179610.222  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179610.237  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"location":"granted"}
+         1793179610.238  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179610.249  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"notifications":"granted","enabled":true}
+         1793179610.257  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179610.267  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"location":"granted"}
+         1793179610.269  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179610.273  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"notifications":"granted","enabled":true}
+         1793179610.274  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179610.289  8601  8679 I OffleadWalk: [walk] journal opened created=true earlier=0
+         1793179610.297   552  1664 I ActivityManager: Background started FGS: Allowed [callingPackage: app.offlead; callingUid: 10208; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=app.offlead/.WalkRecorderService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+         1793179610.310   552   575 I ActivityManager: Background started FGS: Allowed [callingPackage: app.offlead; callingUid: 10208; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=app.offlead/.WalkRecorderService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]; startForegroundDelayMs:14155
+         1793179610.321  8601  8679 I OffleadWalk: [walk] started background=true journal=true
+         1793179610.327  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"recording":true,"resumed":false,"walkId":"01a181d5-6c88-71df-8fbb-506e2add1aeb","background":true,"startedAt":1793179610286,"fixes":0,"distanceM":0,"journaled":0,"journalFailed":false}
+         1793179610.327  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] Recording walk 01a181d5-6c88-71df-8fbb-506e2add1aeb
+         1793179610.330  8601  8679 I OffleadWalk: [walk] availability available=false enabled=true
+         1793179610.875  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [map] prefetch: 23 wanted, 0 cached, 23 fetched, 0 failed
+         1793179610.876  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] Prefetch done
+         1793179614.683  8601  8679 I OffleadWalk: [walk] availability available=true enabled=true
+         1793179614.693  8601  8679 I OffleadWalk: [walk] journal points=1 n=1 lagMs=11 sync=0 screen=on
+         1793179615.760  8601  8679 I OffleadWalk: [walk] journal points=2 n=2 lagMs=11 sync=1 screen=on
+         1793179615.778  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=2 distanceM=6.3 reason=interval tookMs=6 visibility=visible
+         1793179616.880  8601  8679 I OffleadWalk: [walk] journal points=3 n=3 lagMs=5 sync=0 screen=on
+         1793179617.975  8601  8679 I OffleadWalk: [walk] journal points=4 n=4 lagMs=5 sync=0 screen=on
+         1793179619.042  8601  8679 I OffleadWalk: [walk] journal points=5 n=5 lagMs=6 sync=0 screen=on
+         1793179620.134  8601  8679 I OffleadWalk: [walk] journal points=6 n=6 lagMs=5 sync=0 screen=on
+         1793179621.223  8601  8679 I OffleadWalk: [walk] journal points=7 n=7 lagMs=12 sync=1 screen=on
+         1793179621.233  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=7 distanceM=20.9 reason=interval tookMs=7 visibility=visible
+         1793179622.320  8601  8679 I OffleadWalk: [walk] journal points=8 n=8 lagMs=9 sync=0 screen=on
+         1793179623.417  8601  8679 I OffleadWalk: [walk] journal points=9 n=9 lagMs=7 sync=0 screen=on
+         1793179624.500  8601  8679 I OffleadWalk: [walk] journal points=10 n=10 lagMs=5 sync=0 screen=on
+         1793179625.545  8601  8679 I OffleadWalk: [walk] journal points=11 n=11 lagMs=7 sync=0 screen=on
+         1793179626.647  8601  8679 I OffleadWalk: [walk] journal points=12 n=12 lagMs=12 sync=1 screen=on
+         1793179626.655  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=12 distanceM=32 reason=interval tookMs=5 visibility=visible
+         1793179627.687  8601  8679 I OffleadWalk: [walk] journal points=13 n=13 lagMs=4 sync=0 screen=on
+         1793179628.733  8601  8679 I OffleadWalk: [walk] journal points=14 n=14 lagMs=6 sync=0 screen=on
+         1793179629.748  8601  8679 I OffleadWalk: [walk] journal points=15 n=15 lagMs=5 sync=0 screen=on
+         1793179630.755  8601  8679 I OffleadWalk: [walk] journal points=16 n=16 lagMs=7 sync=0 screen=on
+         1793179631.168  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179631.168  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179631.174  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793179631.174  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793179631.760  8601  8679 I OffleadWalk: [walk] journal points=17 n=17 lagMs=11 sync=1 screen=on
+         1793179631.774  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=17 distanceM=56.8 reason=interval tookMs=11 visibility=visible
+         1793179632.965  8601  8679 I OffleadWalk: [walk] journal points=18 n=18 lagMs=8 sync=0 screen=on
+         1793179634.003  8601  8679 I OffleadWalk: [walk] journal points=19 n=19 lagMs=8 sync=0 screen=on
+         1793179635.061  8601  8679 I OffleadWalk: [walk] journal points=20 n=20 lagMs=7 sync=0 screen=on
+         1793179635.072  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179635.088  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: undefined
+         1793179636.149  8601  8679 I OffleadWalk: [walk] journal points=21 n=21 lagMs=5 sync=0 screen=on
+         1793179637.181  8601  8679 I OffleadWalk: [walk] journal points=22 n=22 lagMs=8 sync=1 screen=on
+         1793179637.191  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=22 distanceM=68.7 reason=interval tookMs=6 visibility=visible
+         1793179637.752   552  1430 W ActivityManager: pid 8281 com.google.android.bluetooth sent binder code 37 with flags 0 to frozen apps and got error -2147483646
+         1793179637.760   552   607 I ActivityManager: Killing 7596:com.google.android.googlequicksearchbox:search/u0a145 (adj 905): Sync transaction while frozen
+         1793179638.257   552   608 I ActivityManager: Start proc 8816:com.google.android.googlequicksearchbox:search/u0a145 for service {com.google.android.googlequicksearchbox/com.google.android.apps.gsa.search.core.service.SearchService}
+         1793179638.260   552  1430 I ActivityManager: Process com.google.android.bluetooth (pid 8281) has died: fg  SVC 
+         1793179639.619   552  3289 W ActivityManager: Unable to start service Intent { cmp=com.google.android.apps.tachyon/.clientapi.ClientApiService } U=0: not found
+         1793179641.391  8601  8679 I OffleadWalk: [walk] journal points=23 n=23 lagMs=6 sync=0 screen=on
+         1793179645.745  8601  8679 I OffleadWalk: [walk] journal points=24 n=24 lagMs=10 sync=1 screen=on
+         1793179645.757  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=24 distanceM=104.8 reason=interval tookMs=9 visibility=visible
+         1793179646.745  8601  8679 I OffleadWalk: [walk] journal points=25 n=25 lagMs=6 sync=0 screen=on
+         1793179647.754  8601  8679 I OffleadWalk: [walk] journal points=26 n=26 lagMs=7 sync=0 screen=on
+         1793179648.753  8601  8679 I OffleadWalk: [walk] journal points=27 n=27 lagMs=5 sync=0 screen=on
+         1793179649.829  8601  8679 I OffleadWalk: [walk] journal points=28 n=28 lagMs=7 sync=0 screen=on
+         1793179650.815  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] Map reloaded (online=true)
+         1793179650.916  8601  8679 I OffleadWalk: [walk] journal points=29 n=29 lagMs=15 sync=1 screen=on
+         1793179651.223  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=29 distanceM=110 reason=interval tookMs=193 visibility=visible
+         1793179652.007  8601  8679 I OffleadWalk: [walk] journal points=30 n=30 lagMs=5 sync=0 screen=on
+         1793179652.013  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] delivered n=30 visibility=visible
+         1793179653.023  8601  8679 I OffleadWalk: [walk] journal points=31 n=31 lagMs=5 sync=0 screen=on
+         1793179654.121  8601  8679 I OffleadWalk: [walk] journal points=32 n=32 lagMs=4 sync=0 screen=on
+         1793179655.220  8601  8679 I OffleadWalk: [walk] journal points=33 n=33 lagMs=5 sync=0 screen=on
+         1793179656.307  8601  8679 I OffleadWalk: [walk] journal points=34 n=34 lagMs=5 sync=1 screen=on
+         1793179656.312  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=34 distanceM=142.4 reason=interval tookMs=4 visibility=visible
+         1793179657.332  8601  8679 I OffleadWalk: [walk] journal points=35 n=35 lagMs=6 sync=0 screen=on
+         1793179658.371  8601  8679 I OffleadWalk: [walk] journal points=36 n=36 lagMs=4 sync=0 screen=on
+         1793179659.388  8601  8679 I OffleadWalk: [walk] journal points=37 n=37 lagMs=2 sync=0 screen=on
+         1793179660.480  8601  8679 I OffleadWalk: [walk] journal points=38 n=38 lagMs=2 sync=0 screen=on
+         1793179661.169  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179661.169  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179661.173  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793179661.174  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793179661.493  8601  8679 I OffleadWalk: [walk] journal points=39 n=39 lagMs=8 sync=1 screen=on
+         1793179661.498  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=39 distanceM=148.4 reason=interval tookMs=2 visibility=visible
+         1793179662.508  8601  8679 I OffleadWalk: [walk] journal points=40 n=40 lagMs=7 sync=0 screen=on
+         1793179663.593  8601  8679 I OffleadWalk: [walk] journal points=41 n=41 lagMs=4 sync=0 screen=on
+         1793179664.692  8601  8679 I OffleadWalk: [walk] journal points=42 n=42 lagMs=3 sync=0 screen=on
+         1793179665.736  8601  8679 I OffleadWalk: [walk] journal points=43 n=43 lagMs=6 sync=0 screen=on
+         1793179666.736  8601  8679 I OffleadWalk: [walk] journal points=44 n=44 lagMs=5 sync=1 screen=on
+         1793179666.749  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=44 distanceM=178.9 reason=interval tookMs=11 visibility=visible
+         1793179667.738  8601  8679 I OffleadWalk: [walk] journal points=45 n=45 lagMs=5 sync=0 screen=on
+         1793179669.005  8601  8679 I OffleadWalk: [walk] journal points=46 n=46 lagMs=2 sync=0 screen=on
+         1793179670.065  8601  8679 I OffleadWalk: [walk] journal points=47 n=47 lagMs=3 sync=0 screen=on
+         1793179671.137  8601  8679 I OffleadWalk: [walk] journal points=48 n=48 lagMs=3 sync=0 screen=on
+         1793179672.217  8601  8679 I OffleadWalk: [walk] journal points=49 n=49 lagMs=10 sync=1 screen=on
+         1793179672.224  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=49 distanceM=184.3 reason=interval tookMs=4 visibility=visible
+         1793179673.217  8601  8679 I OffleadWalk: [walk] journal points=50 n=50 lagMs=2 sync=0 screen=on
+         1793179674.281  8601  8679 I OffleadWalk: [walk] journal points=51 n=51 lagMs=2 sync=0 screen=on
+         1793179675.363  8601  8679 I OffleadWalk: [walk] journal points=52 n=52 lagMs=3 sync=0 screen=on
+         1793179676.371  8601  8679 I OffleadWalk: [walk] journal points=53 n=53 lagMs=4 sync=0 screen=on
+         1793179677.462  8601  8679 I OffleadWalk: [walk] journal points=54 n=54 lagMs=11 sync=1 screen=on
+         1793179677.470  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=54 distanceM=213.8 reason=interval tookMs=5 visibility=visible
+         1793179678.505  8601  8679 I OffleadWalk: [walk] journal points=55 n=55 lagMs=3 sync=0 screen=on
+         1793179679.561  8601  8679 I OffleadWalk: [walk] journal points=56 n=56 lagMs=5 sync=0 screen=on
+         1793179680.619  8601  8679 I OffleadWalk: [walk] journal points=57 n=57 lagMs=3 sync=0 screen=on
+         1793179681.621  8601  8679 I OffleadWalk: [walk] journal points=58 n=58 lagMs=5 sync=0 screen=on
+         1793179682.623  8601  8679 I OffleadWalk: [walk] journal points=59 n=59 lagMs=5 sync=1 screen=on
+         1793179682.630  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=59 distanceM=226.5 reason=interval tookMs=5 visibility=visible
+         1793179683.723  8601  8679 I OffleadWalk: [walk] journal points=60 n=60 lagMs=7 sync=0 screen=on
+         1793179683.726  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] delivered n=60 visibility=visible
+         1793179684.747  8601  8679 I OffleadWalk: [walk] journal points=61 n=61 lagMs=6 sync=0 screen=on
+         1793179685.888  8601  8679 I OffleadWalk: [walk] journal points=62 n=62 lagMs=6 sync=0 screen=on
+         1793179686.984  8601  8679 I OffleadWalk: [walk] journal points=63 n=63 lagMs=5 sync=0 screen=on
+         1793179688.064  8601  8679 I OffleadWalk: [walk] journal points=64 n=64 lagMs=8 sync=1 screen=on
+         1793179688.073  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=64 distanceM=256.2 reason=interval tookMs=6 visibility=visible
+         1793179689.139  8601  8679 I OffleadWalk: [walk] journal points=65 n=65 lagMs=5 sync=0 screen=on
+         1793179690.238  8601  8679 I OffleadWalk: [walk] journal points=66 n=66 lagMs=5 sync=0 screen=on
+         1793179691.165  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179691.165  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179691.169  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793179691.169  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793179691.242  8601  8679 I OffleadWalk: [walk] journal points=67 n=67 lagMs=4 sync=0 screen=on
+         1793179692.247  8601  8679 I OffleadWalk: [walk] journal points=68 n=68 lagMs=4 sync=0 screen=on
+         1793179693.325  8601  8679 I OffleadWalk: [walk] journal points=69 n=69 lagMs=10 sync=1 screen=on
+         1793179693.333  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=69 distanceM=261.7 reason=interval tookMs=6 visibility=visible
+         1793179694.348  8601  8679 I OffleadWalk: [walk] journal points=70 n=70 lagMs=2 sync=0 screen=on
+         1793179695.431  8601  8679 I OffleadWalk: [walk] journal points=71 n=71 lagMs=5 sync=0 screen=on
+         1793179696.432  8601  8679 I OffleadWalk: [walk] journal points=72 n=72 lagMs=3 sync=0 screen=on
+         1793179697.529  8601  8679 I OffleadWalk: [walk] journal points=73 n=73 lagMs=4 sync=0 screen=on
+         1793179698.575  8601  8679 I OffleadWalk: [walk] journal points=74 n=74 lagMs=10 sync=1 screen=on
+         1793179698.584  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=74 distanceM=291.8 reason=interval tookMs=5 visibility=visible
+         1793179699.596  8601  8679 I OffleadWalk: [walk] journal points=75 n=75 lagMs=7 sync=0 screen=on
+         1793179700.693  8601  8679 I OffleadWalk: [walk] journal points=76 n=76 lagMs=6 sync=0 screen=on
+         1793179701.728  8601  8679 I OffleadWalk: [walk] journal points=77 n=77 lagMs=5 sync=0 screen=on
+         1793179702.758  8601  8679 I OffleadWalk: [walk] journal points=78 n=78 lagMs=8 sync=0 screen=on
+         1793179703.834  8601  8679 I OffleadWalk: [walk] journal points=79 n=79 lagMs=8 sync=1 screen=on
+         1793179703.840  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=79 distanceM=302.5 reason=interval tookMs=4 visibility=visible
+         1793179704.861  8601  8679 I OffleadWalk: [walk] journal points=80 n=80 lagMs=5 sync=0 screen=on
+         1793179705.906  8601  8679 I OffleadWalk: [walk] journal points=81 n=81 lagMs=6 sync=0 screen=on
+         1793179706.984  8601  8679 I OffleadWalk: [walk] journal points=82 n=82 lagMs=4 sync=0 screen=on
+         1793179708.020  8601  8679 I OffleadWalk: [walk] journal points=83 n=83 lagMs=5 sync=0 screen=on
+         1793179709.015  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] Tile cache cleared
+         1793179709.027  8601  8679 I OffleadWalk: [walk] journal points=84 n=84 lagMs=11 sync=1 screen=on
+         1793179709.078  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=84 distanceM=331.3 reason=interval tookMs=7 visibility=visible
+         1793179710.032  8601  8679 I OffleadWalk: [walk] journal points=85 n=85 lagMs=8 sync=0 screen=on
+         1793179711.059  8601  8679 I OffleadWalk: [walk] journal points=86 n=86 lagMs=8 sync=0 screen=on
+         1793179712.107  8601  8679 I OffleadWalk: [walk] journal points=87 n=87 lagMs=8 sync=0 screen=on
+         1793179713.089  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] Map reloaded (online=true)
+         1793179713.137  8601  8679 I OffleadWalk: [walk] journal points=88 n=88 lagMs=7 sync=0 screen=on
+         1793179714.216  8601  8679 I OffleadWalk: [walk] journal points=89 n=89 lagMs=10 sync=1 screen=on
+         1793179714.250  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=89 distanceM=338.2 reason=interval tookMs=23 visibility=visible
+         1793179715.292  8601  8679 I OffleadWalk: [walk] journal points=90 n=90 lagMs=5 sync=0 screen=on
+         1793179715.295  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] delivered n=90 visibility=visible
+         1793179716.383  8601  8679 I OffleadWalk: [walk] journal points=91 n=91 lagMs=5 sync=0 screen=on
+         1793179717.452  8601  8679 I OffleadWalk: [walk] journal points=92 n=92 lagMs=7 sync=0 screen=on
+         1793179718.503  8601  8679 I OffleadWalk: [walk] journal points=93 n=93 lagMs=8 sync=0 screen=on
+         1793179719.550  8601  8679 I OffleadWalk: [walk] journal points=94 n=94 lagMs=7 sync=1 screen=on
+         1793179719.563  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=94 distanceM=370.7 reason=interval tookMs=8 visibility=visible
+         1793179720.644  8601  8679 I OffleadWalk: [walk] journal points=95 n=95 lagMs=5 sync=0 screen=on
+         1793179721.155  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179721.156  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179721.163  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793179721.163  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793179721.708  8601  8679 I OffleadWalk: [walk] journal points=96 n=96 lagMs=3 sync=0 screen=on
+         1793179722.239  8601  8601 W Capacitor/Console: File: https://localhost/assets/WalkMap-CqZTV2L1.js - Line 834 - Msg: [map] basemap failed (8 tile errors in a row: Failed to fetch); no fallback is configured
+         1793179722.750  8601  8679 I OffleadWalk: [walk] journal points=97 n=97 lagMs=6 sync=0 screen=on
+         1793179723.751  8601  8679 I OffleadWalk: [walk] journal points=98 n=98 lagMs=6 sync=0 screen=on
+         1793179724.757  8601  8679 I OffleadWalk: [walk] journal points=99 n=99 lagMs=11 sync=1 screen=on
+         1793179724.768  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=99 distanceM=378.4 reason=interval tookMs=7 visibility=visible
+         1793179725.940  8601  8679 I OffleadWalk: [walk] journal points=100 n=100 lagMs=5 sync=0 screen=on
+         1793179726.994  8601  8679 I OffleadWalk: [walk] journal points=101 n=101 lagMs=5 sync=0 screen=on
+         1793179728.004  8601  8679 I OffleadWalk: [walk] journal points=102 n=102 lagMs=6 sync=0 screen=on
+         1793179729.007  8601  8679 I OffleadWalk: [walk] journal points=103 n=103 lagMs=7 sync=0 screen=on
+         1793179730.023  8601  8679 I OffleadWalk: [walk] journal points=104 n=104 lagMs=10 sync=1 screen=on
+         1793179730.036  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=104 distanceM=410.3 reason=interval tookMs=7 visibility=visible
+         1793179731.115  8601  8679 I OffleadWalk: [walk] journal points=105 n=105 lagMs=7 sync=0 screen=on
+         1793179732.120  8601  8679 I OffleadWalk: [walk] journal points=106 n=106 lagMs=6 sync=0 screen=on
+         1793179733.137  8601  8679 I OffleadWalk: [walk] journal points=107 n=107 lagMs=6 sync=0 screen=on
+         1793179734.146  8601  8679 I OffleadWalk: [walk] journal points=108 n=108 lagMs=6 sync=0 screen=on
+         1793179735.245  8601  8679 I OffleadWalk: [walk] journal points=109 n=109 lagMs=11 sync=1 screen=on
+         1793179735.256  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=109 distanceM=418.8 reason=interval tookMs=7 visibility=visible
+         1793179736.323  8601  8679 I OffleadWalk: [walk] journal points=110 n=110 lagMs=9 sync=0 screen=on
+         1793179737.334  8601  8679 I OffleadWalk: [walk] journal points=111 n=111 lagMs=4 sync=0 screen=on
+         1793179738.340  8601  8679 I OffleadWalk: [walk] journal points=112 n=112 lagMs=8 sync=0 screen=on
+         1793179739.430  8601  8679 I OffleadWalk: [walk] journal points=113 n=113 lagMs=8 sync=0 screen=on
+         1793179740.443  8601  8679 I OffleadWalk: [walk] journal points=114 n=114 lagMs=10 sync=1 screen=on
+         1793179740.455  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=114 distanceM=424 reason=interval tookMs=11 visibility=visible
+         1793179741.537  8601  8679 I OffleadWalk: [walk] journal points=115 n=115 lagMs=7 sync=0 screen=on
+         1793179742.626  8601  8679 I OffleadWalk: [walk] journal points=116 n=116 lagMs=7 sync=0 screen=on
+         1793179743.710  8601  8679 I OffleadWalk: [walk] journal points=117 n=117 lagMs=5 sync=0 screen=on
+         1793179744.759  8601  8679 I OffleadWalk: [walk] journal points=118 n=118 lagMs=10 sync=0 screen=on
+         1793179745.867  8601  8679 I OffleadWalk: [walk] journal points=119 n=119 lagMs=6 sync=1 screen=on
+         1793179745.874  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=119 distanceM=456.7 reason=interval tookMs=5 visibility=visible
+         1793179746.966  8601  8679 I OffleadWalk: [walk] journal points=120 n=120 lagMs=6 sync=0 screen=on
+         1793179746.968  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] delivered n=120 visibility=visible
+         1793179748.030  8601  8679 I OffleadWalk: [walk] journal points=121 n=121 lagMs=6 sync=0 screen=on
+         1793179749.055  8601  8679 I OffleadWalk: [walk] journal points=122 n=122 lagMs=7 sync=0 screen=on
+         1793179750.112  8601  8679 I OffleadWalk: [walk] journal points=123 n=123 lagMs=5 sync=0 screen=on
+         1793179751.123  8601  8679 I OffleadWalk: [walk] journal points=124 n=124 lagMs=8 sync=1 screen=on
+         1793179751.131  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=124 distanceM=486.1 reason=interval tookMs=6 visibility=visible
+         1793179751.131  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179751.131  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179751.142  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793179751.142  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793179752.148  8601  8679 I OffleadWalk: [walk] journal points=125 n=125 lagMs=7 sync=0 screen=on
+         1793179753.231  8601  8679 I OffleadWalk: [walk] journal points=126 n=126 lagMs=7 sync=0 screen=on
+         1793179754.328  8601  8679 I OffleadWalk: [walk] journal points=127 n=127 lagMs=4 sync=0 screen=on
+         1793179755.416  8601  8679 I OffleadWalk: [walk] journal points=128 n=128 lagMs=8 sync=0 screen=on
+         1793179756.517  8601  8679 I OffleadWalk: [walk] journal points=129 n=129 lagMs=11 sync=1 screen=on
+         1793179756.538  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=129 distanceM=499.4 reason=interval tookMs=16 visibility=visible
+         1793179757.531  8601  8679 I OffleadWalk: [walk] journal points=130 n=130 lagMs=7 sync=0 screen=on
+         1793179758.614  8601  8679 I OffleadWalk: [walk] journal points=131 n=131 lagMs=7 sync=0 screen=on
+         1793179759.655  8601  8679 I OffleadWalk: [walk] journal points=132 n=132 lagMs=6 sync=0 screen=on
+         1793179760.754  8601  8679 I OffleadWalk: [walk] journal points=133 n=133 lagMs=6 sync=0 screen=on
+         1793179761.851  8601  8679 I OffleadWalk: [walk] journal points=134 n=134 lagMs=11 sync=1 screen=on
+         1793179761.869  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=134 distanceM=525.8 reason=interval tookMs=15 visibility=visible
+         1793179762.930  8601  8679 I OffleadWalk: [walk] journal points=135 n=135 lagMs=5 sync=0 screen=on
+         1793179763.949  8601  8679 I OffleadWalk: [walk] journal points=136 n=136 lagMs=8 sync=0 screen=on
+         1793179765.029  8601  8679 I OffleadWalk: [walk] journal points=137 n=137 lagMs=6 sync=0 screen=on
+         1793179766.094  8601  8679 I OffleadWalk: [walk] journal points=138 n=138 lagMs=6 sync=0 screen=on
+         1793179767.108  8601  8679 I OffleadWalk: [walk] journal points=139 n=139 lagMs=10 sync=1 screen=on
+         1793179767.117  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=139 distanceM=539.5 reason=interval tookMs=5 visibility=visible
+         1793179768.131  8601  8679 I OffleadWalk: [walk] journal points=140 n=140 lagMs=8 sync=0 screen=on
+         1793179769.219  8601  8679 I OffleadWalk: [walk] journal points=141 n=141 lagMs=5 sync=0 screen=on
+         1793179770.239  8601  8679 I OffleadWalk: [walk] journal points=142 n=142 lagMs=6 sync=0 screen=on
+         1793179771.263  8601  8679 I OffleadWalk: [walk] journal points=143 n=143 lagMs=6 sync=0 screen=on
+         1793179772.360  8601  8679 I OffleadWalk: [walk] journal points=144 n=144 lagMs=12 sync=1 screen=on
+         1793179772.371  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=144 distanceM=562.1 reason=interval tookMs=5 visibility=visible
+         1793179773.433  8601  8679 I OffleadWalk: [walk] journal points=145 n=145 lagMs=7 sync=0 screen=on
+         1793179774.528  8601  8679 I OffleadWalk: [walk] journal points=146 n=146 lagMs=6 sync=0 screen=on
+         1793179775.534  8601  8679 I OffleadWalk: [walk] journal points=147 n=147 lagMs=4 sync=0 screen=on
+         1793179776.564  8601  8679 I OffleadWalk: [walk] journal points=148 n=148 lagMs=7 sync=0 screen=on
+         1793179777.645  8601  8679 I OffleadWalk: [walk] journal points=149 n=149 lagMs=13 sync=1 screen=on
+         1793179777.661  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=149 distanceM=576.4 reason=interval tookMs=7 visibility=visible
+         1793179778.712  8601  8679 I OffleadWalk: [walk] journal points=150 n=150 lagMs=6 sync=0 screen=on
+         1793179778.715  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] delivered n=150 visibility=visible
+         1793179779.728  8601  8679 I OffleadWalk: [walk] journal points=151 n=151 lagMs=5 sync=0 screen=on
+         1793179780.744  8601  8679 I OffleadWalk: [walk] journal points=152 n=152 lagMs=5 sync=0 screen=on
+         1793179781.139  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179781.139  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179781.143  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793179781.143  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793179781.904  8601  8679 I OffleadWalk: [walk] journal points=153 n=153 lagMs=5 sync=0 screen=on
+         1793179782.914  8601  8679 I OffleadWalk: [walk] journal points=154 n=154 lagMs=10 sync=1 screen=on
+         1793179782.934  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=154 distanceM=601.2 reason=interval tookMs=18 visibility=visible
+         1793179783.937  8601  8679 I OffleadWalk: [walk] journal points=155 n=155 lagMs=7 sync=0 screen=on
+         1793179784.969  8601  8679 I OffleadWalk: [walk] journal points=156 n=156 lagMs=4 sync=0 screen=on
+         1793179785.978  8601  8679 I OffleadWalk: [walk] journal points=157 n=157 lagMs=6 sync=0 screen=on
+         1793179787.050  8601  8679 I OffleadWalk: [walk] journal points=158 n=158 lagMs=4 sync=0 screen=on
+         1793179788.134  8601  8679 I OffleadWalk: [walk] journal points=159 n=159 lagMs=10 sync=1 screen=on
+         1793179788.141  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=159 distanceM=612.3 reason=interval tookMs=4 visibility=visible
+         1793179789.229  8601  8679 I OffleadWalk: [walk] journal points=160 n=160 lagMs=6 sync=0 screen=on
+         1793179790.305  8601  8679 I OffleadWalk: [walk] journal points=161 n=161 lagMs=5 sync=0 screen=on
+         1793179791.328  8601  8679 I OffleadWalk: [walk] journal points=162 n=162 lagMs=7 sync=0 screen=on
+         1793179792.409  8601  8679 I OffleadWalk: [walk] journal points=163 n=163 lagMs=7 sync=0 screen=on
+         1793179792.991   552   658 W DeviceIdleController: motion timeout went off and device isn't stationary
+         1793179793.488  8601  8679 I OffleadWalk: [walk] journal points=164 n=164 lagMs=8 sync=1 screen=on
+         1793179793.500  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=164 distanceM=617.4 reason=interval tookMs=9 visibility=visible
+         1793179794.561  8601  8679 I OffleadWalk: [walk] journal points=165 n=165 lagMs=4 sync=0 screen=on
+         1793179795.658  8601  8679 I OffleadWalk: [walk] journal points=166 n=166 lagMs=6 sync=0 screen=on
+         1793179796.707  8601  8679 I OffleadWalk: [walk] journal points=167 n=167 lagMs=5 sync=0 screen=on
+         1793179797.756  8601  8679 I OffleadWalk: [walk] journal points=168 n=168 lagMs=8 sync=0 screen=on
+         1793179798.902  8601  8679 I OffleadWalk: [walk] journal points=169 n=169 lagMs=11 sync=1 screen=on
+         1793179798.909  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=169 distanceM=647.3 reason=interval tookMs=3 visibility=visible
+         1793179799.999  8601  8679 I OffleadWalk: [walk] journal points=170 n=170 lagMs=7 sync=0 screen=on
+         1793179801.096  8601  8679 I OffleadWalk: [walk] journal points=171 n=171 lagMs=5 sync=0 screen=on
+         1793179802.148  8601  8679 I OffleadWalk: [walk] journal points=172 n=172 lagMs=8 sync=0 screen=on
+         1793179803.243  8601  8679 I OffleadWalk: [walk] journal points=173 n=173 lagMs=8 sync=0 screen=on
+         1793179804.333  8601  8679 I OffleadWalk: [walk] journal points=174 n=174 lagMs=11 sync=1 screen=on
+         1793179804.343  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=174 distanceM=654.4 reason=interval tookMs=7 visibility=visible
+         1793179805.379  8601  8679 I OffleadWalk: [walk] journal points=175 n=175 lagMs=9 sync=0 screen=on
+         1793179806.412  8601  8679 I OffleadWalk: [walk] journal points=176 n=176 lagMs=7 sync=0 screen=on
+         1793179807.507  8601  8679 I OffleadWalk: [walk] journal points=177 n=177 lagMs=7 sync=0 screen=on
+         1793179808.744  8601  8679 I OffleadWalk: [walk] journal points=178 n=178 lagMs=7 sync=0 screen=on
+         1793179809.759  8601  8679 I OffleadWalk: [walk] journal points=179 n=179 lagMs=11 sync=1 screen=on
+         1793179809.767  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=179 distanceM=693.5 reason=interval tookMs=5 visibility=visible
+         1793179810.780   552   608 I ActivityManager: Start proc 9094:com.google.android.bluetooth/1002 for service {com.google.android.bluetooth/com.android.bluetooth.btservice.AdapterService}
+         1793179811.132  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179811.133  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179811.140  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793179811.140  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793179811.232   552   784 W ActivityManager: Receiver with filter android.content.IntentFilter@7817902 already registered for pid 811, callerPackage is com.android.systemui
+         1793179811.751  8601  8679 I OffleadWalk: [walk] journal points=180 n=180 lagMs=3 sync=0 screen=on
+         1793179811.754  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] delivered n=180 visibility=visible
+         1793179815.888  8601  8679 I OffleadWalk: [walk] journal points=181 n=181 lagMs=6 sync=1 screen=on
+         1793179815.924  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179815.932  8601  8679 I OffleadWalk: [walk] stopped fixes=181 journaled=181
+         1793179815.937  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=181 distanceM=693.5 reason=interval tookMs=42 visibility=visible
+         1793179815.940  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"recording":false,"resumed":false,"walkId":"01a181d5-6c88-71df-8fbb-506e2add1aeb","background":true,"startedAt":1793179610286,"fixes":181,"distanceM":696.7921719859609,"journaled":181,"journalFailed":false}
+         1793179815.950  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179816.016  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"points":[{"lat":51.459635,"lng":-0.141285,"t":1793179614678,"accuracy":5},{"lat":51.4596817,"lng":-0.1413361,"t":1793179615749,"accuracy":5},{"lat":51.4597102,"lng":-0.1413665,"t":1793179616875,"accuracy":5},{"lat":51.4597371,"lng":-0.1413965,"t":1793179617970,"accuracy":5},{"lat":51.4597636,"lng":-0.1414249,"t":1793179619036,"accuracy":5},{"lat":51.4597904,"lng":-0.1414548,"t":1793179620128,"accuracy":5},{"lat":51.4598021,"lng":-0.1414669,"t":1793179621211,"accuracy":5.189000129699707},{"lat":51.459814,"lng":-0.1414795,"t":1793179622311,"accuracy":5.3420000076293945},{"lat":51.4598317,"lng":-0.1414982,"t":1793179623410,"accuracy":5.434999942779541},{"lat":51.4598505,"lng":-0.1415189,"t":1793179624495,"accuracy":5.364999771118164},{"lat":51.4598649,"lng":-0.141534,"t":1793179625538,"accuracy":5.168000221252441},{"lat":51.4598751,"lng":-0.1415382,"t":1793179626635,"accuracy":4.754000186920166},{"lat":51.4598848,"lng":-0.1415376,"t":1793179627683,"accuracy":4.370999813079834},{"lat":51.4598907,"lng":-0.1415401,"t":1793179628727,"accuracy":4.0960001945495605},{"lat":51.4598924,"lng":-0.1415409,"t":1793179629743,"accuracy":4.019000053405762},{"lat":51.4600576,"lng":-0.141744,"t":1793179630748,"accuracy":4.216000080108643},{"lat":51.4600896,"lng":-0.1417805,"t":1793179631748,"accuracy":4.604000091552734},{"lat":51.4601066,"lng":-0.1418001,"t":1793179632957,"accuracy":4.90500020980835},{"lat":51.4601219,"lng":-0.1418205,"t":1793179633994,"accuracy":5.046999931335449},{"lat":51.4601337,"lng":-0.1418373,"t":1793179635054,"accuracy":5.051000118255615},{"lat":51.460142,"lng":-0.1418493,"t":1793179636144,"accuracy":4.9679999351501465},{"lat":51.4601479,"lng":-0.1418639,"t":1793179637173,"accuracy":4.940000057220459},{"lat":51.4603435,"lng":-0.1420639,"t":1793179641385,"accuracy":5.336999893188477},{"lat":51.460413,"lng":-0.1421363,"t":1793179645735,"accuracy":6.7769999504089355},{"lat":51.4604384,"lng":-0.1421665,"t":1793179646739,"accuracy":7.269000053405762},{"lat":51.4604456,"lng":-0.1421906,"t":1793179647747,"accuracy":6.827000141143799},{"lat":51.460448,"lng":-0.1422115,"t":1793179648747,"accuracy":6.413000106811523},{"lat":51.4604502,"lng":-0.1422177,"t":1793179649822,"accuracy":6.2210001945495605},{"lat":51.4604512,"lng":-0.1422197,"t":1793179650901,"accuracy":5.6579999923706055},{"lat":51.460452,"lng":-0.1422206,"t":1793179652002,"accuracy":5.650000095367432},{"lat":51.4606404,"lng":-0.1423933,"t":1793179653018,"accuracy":5.460999965667725},{"lat":51.4606754,"lng":-0.1424267,"t":1793179654117,"accuracy":5.538000106811523},{"lat":51.4606915,"lng":-0.1424418,"t":1793179655215,"accuracy":5.556000232696533},{"lat":51.4607085,"lng":-0.1424597,"t":1793179656302,"accuracy":5.4720001220703125},{"lat":51.4607242,"lng":-0.1424773,"t":1793179657326,"accuracy":5.184999942779541},{"lat":51.4607367,"lng":-0.1424886,"t":1793179658367,"accuracy":4.951000213623047},{"lat":51.460746,"lng":-0.1424946,"t":1793179659386,"accuracy":4.440000057220459},{"lat":51.4607507,"lng":-0.1425007,"t":1793179660478,"accuracy":3.930999994277954},{"lat":51.4607521,"lng":-0.1425034,"t":1793179661485,"accuracy":3.4670000076293945},{"lat":51.4607526,"lng":-0.142505,"t":1793179662501,"accuracy":3.1659998893737793},{"lat":51.4609107,"lng":-0.1426856,"t":1793179663589,"accuracy":3.4000000953674316},{"lat":51.4609399,"lng":-0.1427177,"t":1793179664689,"accuracy":3.9560000896453857},{"lat":51.4609625,"lng":-0.1427397,"t":1793179665730,"accuracy":4.438000202178955},{"lat":51.4609831,"lng":-0.1427603,"t":1793179666731,"accuracy":4.685999870300293},{"lat":51.4609969,"lng":-0.1427697,"t":1793179667733,"accuracy":4.7129998207092285},{"lat":51.4610058,"lng":-0.1427734,"t":1793179669002,"accuracy":4.313000202178955},{"lat":51.4610116,"lng":-0.1427754,"t":1793179670062,"accuracy":3.819999933242798},{"lat":51.4610133,"lng":-0.1427763,"t":1793179671134,"accuracy":3.4579999446868896},{"lat":51.461014,"lng":-0.1427767,"t":1793179672207,"accuracy":3.375},{"lat":51.4611752,"lng":-0.1429721,"t":1793179673215,
+         1793179816.023  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] saved points=181 distanceM=693.5 reason=stop tookMs=5 visibility=visible
+         1793179816.024  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179816.027  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"recording":false,"resumed":false,"background":false,"startedAt":0,"fixes":0,"distanceM":0,"journaled":0,"journalFailed":false}
+         1793179816.027  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179816.031  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"deleted":true}
+         1793179816.031  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] Stopped: 181 points (0 from the journal), 0.69 km
+         1793179820.547  8601  8601 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793179820.556  8601  8601 I Capacitor/Console: File:  - Line 333 - Msg: {"path":"/storage/emulated/0/Android/data/app.offlead/files/exports/walk-01a181d5-6c88-71df-8fbb-506e2add1aeb.geojson"}
+         1793179820.556  8601  8601 I Capacitor/Console: File: https://localhost/assets/WalkNative-F50pP_AV.js - Line 1 - Msg: [T14] Exported 181 points to /storage/emulated/0/Android/data/app.offlead/files/exports/walk-01a181d5-6c88-71df-8fbb-506e2add1aeb.geojson

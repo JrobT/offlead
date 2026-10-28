@@ -153,6 +153,16 @@ describe('prefetchArea', () => {
     expect(net.requested).toEqual(['https://tiles.openfreemap.org/planet']); // only the fresh TileJSON
   });
 
+  it('keeps prefetched copies out of the HTTP cache (one copy, in Cache Storage)', async () => {
+    const { caches } = fakeCaches();
+    const net = fakeNetwork();
+    await prefetchArea([LOOP_LINE], { caches, fetch: net.fetch });
+    const calls = (net.fetch as unknown as { mock: { calls: [unknown, RequestInit?][] } }).mock
+      .calls;
+    expect(calls.length).toBeGreaterThan(6);
+    expect(calls.every(([, init]) => init?.cache === 'no-store')).toBe(true);
+  });
+
   it('counts failures and never stores an error response', async () => {
     const { caches, stores } = fakeCaches();
     const env: CacheEnv = { caches, fetch: fakeNetwork({ failing: /\/fonts\// }).fetch };

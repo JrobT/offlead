@@ -53,7 +53,9 @@ async function fetchWithTimeout(env: CacheEnv, url: string): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    return await env.fetch(url, { signal: controller.signal });
+    // no-store: the copy lives in Cache Storage only, not twice (the WebView's
+    // HTTP cache would keep tiles too, but evicts them as it likes).
+    return await env.fetch(url, { signal: controller.signal, cache: 'no-store' });
   } finally {
     clearTimeout(timer);
   }

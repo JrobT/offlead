@@ -197,7 +197,10 @@ export default function WalkNative() {
 
   const refreshCacheLine = useCallback(() => {
     setCacheLine(
-      `cache hits ${tileCacheStats.cacheHits} · network ${tileCacheStats.network} · failed ${tileCacheStats.failed}`,
+      `cache hits ${tileCacheStats.cacheHits} · fetch ${tileCacheStats.network} · failed ${tileCacheStats.failed}` +
+        Object.entries(tileCacheStats.failures)
+          .map(([kind, n]) => ` (${kind} ×${n})`)
+          .join(''),
     );
   }, []);
 
@@ -418,6 +421,7 @@ export default function WalkNative() {
     tileCacheStats.cacheHits = 0;
     tileCacheStats.network = 0;
     tileCacheStats.failed = 0;
+    tileCacheStats.failures = {};
     setMapKey((k) => k + 1);
     note(`Map reloaded (online=${navigator.onLine})`);
   };

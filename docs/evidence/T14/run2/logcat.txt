@@ -1,0 +1,917 @@
+--------- beginning of system
+         1793177662.004   552  3291 I ActivityManager: Force stopping app.offlead appid=10208 user=0: from pid 5373
+         1793177662.063   552   608 I ActivityManager: Start proc 5381:app.offlead/u0a208 for next-top-activity {app.offlead/app.offlead.MainActivity}
+         1793177662.145   552   599 I ActivityManager: PendingStartActivityUids startActivity to updateOomAdj delay:18682ms, uid:10208
+         1793177662.524   552  3289 I ActivityManager: Start proc 5407:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0i3 for  {app.offlead/org.chromium.content.app.SandboxedProcessService0:0}
+--------- beginning of main
+         1793177662.969  5381  5381 E Capacitor/Console: File: https://localhost/ - Line 1 - Msg: Uncaught TypeError: Cannot read properties of null (reading 'style')
+         1793177663.242  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177663.302  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: undefined
+         1793177663.326  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177663.417  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177663.425  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: undefined
+         1793177667.118  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177667.122  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: undefined
+         1793177667.129  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177667.134  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177667.136  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: undefined
+         1793177667.559  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177667.559  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177667.559  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177667.625  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793177667.626  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793177667.626  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"recording":false,"resumed":false,"background":false,"startedAt":0,"fixes":0,"distanceM":0,"journaled":0,"journalFailed":false}
+         1793177667.634  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177667.640  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"walkIds":["01a181b7-0443-7be8-b4ac-c4ecc9b7f07c"]}
+         1793177667.642  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177667.648  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"points":[{"lat":51.459635,"lng":-0.141285,"t":1793177621076,"accuracy":5},{"lat":51.4596586,"lng":-0.14131,"t":1793177622239,"accuracy":5},{"lat":51.4596837,"lng":-0.1413381,"t":1793177623265,"accuracy":5},{"lat":51.4597102,"lng":-0.1413665,"t":1793177624306,"accuracy":5},{"lat":51.4597368,"lng":-0.1413962,"t":1793177625313,"accuracy":5},{"lat":51.4597636,"lng":-0.1414249,"t":1793177626399,"accuracy":5},{"lat":51.4597736,"lng":-0.1414378,"t":1793177627518,"accuracy":5.074999809265137},{"lat":51.4597843,"lng":-0.141449,"t":1793177628705,"accuracy":5.11899995803833},{"lat":51.4597998,"lng":-0.1414688,"t":1793177629710,"accuracy":5.107999801635742},{"lat":51.4598155,"lng":-0.1414896,"t":1793177630758,"accuracy":5.039999961853027},{"lat":51.4598373,"lng":-0.1415282,"t":1793177631933,"accuracy":5.283999919891357},{"lat":51.4598583,"lng":-0.1415663,"t":1793177632933,"accuracy":4.808000087738037},{"lat":51.4598645,"lng":-0.1415738,"t":1793177633967,"accuracy":4.364999771118164},{"lat":51.4598676,"lng":-0.141576,"t":1793177635202,"accuracy":3.9760000705718994},{"lat":51.4598691,"lng":-0.1415765,"t":1793177636396,"accuracy":3.6429998874664307},{"lat":51.4598702,"lng":-0.1415765,"t":1793177637566,"accuracy":3},{"lat":51.4600561,"lng":-0.1417512,"t":1793177638652,"accuracy":3.4000000953674316},{"lat":51.4600874,"lng":-0.1417845,"t":1793177639694,"accuracy":3.9690001010894775},{"lat":51.4601035,"lng":-0.1418023,"t":1793177640865,"accuracy":4.465000152587891},{"lat":51.4601294,"lng":-0.141828,"t":1793177641964,"accuracy":4.973999977111816},{"lat":51.4601461,"lng":-0.1418475,"t":1793177643069,"accuracy":5.2870001792907715}]}
+         1793177667.655  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177667.657  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"recording":false,"resumed":false,"background":false,"startedAt":0,"fixes":0,"distanceM":0,"journaled":0,"journalFailed":false}
+         1793177667.657  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177667.662  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"deleted":true}
+         1793177667.662  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] recovered points=3 total=21 walk=01a181b7-0443-7be8-b4ac-c4ecc9b7f07c
+         1793177667.662  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] Recovered 3 points from the journal (21 in all)
+         1793177681.860  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177681.866  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"location":"granted"}
+         1793177681.866  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177681.871  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"notifications":"granted","enabled":true}
+         1793177681.873  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177681.880  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"location":"granted"}
+         1793177681.880  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177681.883  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"notifications":"granted","enabled":true}
+         1793177681.883  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177681.889  5381  5459 I OffleadWalk: [walk] journal opened created=true earlier=0
+         1793177681.895   552  5232 I ActivityManager: Background started FGS: Allowed [callingPackage: app.offlead; callingUid: 10208; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=app.offlead/.WalkRecorderService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]
+         1793177681.905   552   875 I ActivityManager: Background started FGS: Allowed [callingPackage: app.offlead; callingUid: 10208; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { cmp=app.offlead/.WalkRecorderService }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:0; bindFromPackage:null: isBindService:false]; startForegroundDelayMs:19177
+         1793177681.912  5381  5459 I OffleadWalk: [walk] started background=true journal=true
+         1793177681.914  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"recording":true,"resumed":false,"walkId":"01a181b7-ffcf-70be-9b77-f608cc7aad54","background":true,"startedAt":1793177681886,"fixes":0,"distanceM":0,"journaled":0,"journalFailed":false}
+         1793177681.915  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] Recording walk 01a181b7-ffcf-70be-9b77-f608cc7aad54
+         1793177681.920  5381  5459 I OffleadWalk: [walk] availability available=false enabled=true
+         1793177682.020  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [map] prefetch: 23 wanted, 23 cached, 0 fetched, 0 failed
+         1793177682.020  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] Prefetch done
+         1793177686.386  5381  5459 I OffleadWalk: [walk] availability available=true enabled=true
+         1793177686.404  5381  5459 I OffleadWalk: [walk] journal points=1 n=1 lagMs=16 sync=0 screen=on
+         1793177687.401  5381  5459 I OffleadWalk: [walk] journal points=2 n=2 lagMs=17 sync=1 screen=on
+         1793177687.407  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=2 distanceM=0 reason=interval tookMs=3 visibility=visible
+         1793177688.828  5381  5459 I OffleadWalk: [walk] journal points=3 n=3 lagMs=4 sync=0 screen=on
+         1793177690.086  5381  5459 I OffleadWalk: [walk] journal points=4 n=4 lagMs=58 sync=0 screen=on
+         1793177691.500  5381  5459 I OffleadWalk: [walk] journal points=5 n=5 lagMs=12 sync=0 screen=on
+         1793177692.976  5381  5459 I OffleadWalk: [walk] journal points=6 n=6 lagMs=484 sync=1 screen=on
+         1793177692.991  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=6 distanceM=13.9 reason=interval tookMs=12 visibility=visible
+         1793177694.134  5381  5459 I OffleadWalk: [walk] journal points=7 n=7 lagMs=544 sync=0 screen=on
+         1793177701.984  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177701.984  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177703.654  5381  5459 I OffleadWalk: [walk] journal points=8 n=8 lagMs=8750 sync=1 screen=on
+         1793177704.099  5381  5459 I OffleadWalk: [walk] journal points=9 n=9 lagMs=7663 sync=0 screen=on
+         1793177704.101  5381  5459 I OffleadWalk: [walk] journal points=10 n=10 lagMs=5826 sync=0 screen=on
+         1793177706.799  5381  5459 I OffleadWalk: [walk] availability available=false enabled=true
+         1793177706.866  5381  5459 I OffleadWalk: [walk] availability available=true enabled=true
+         1793177706.869  5381  5459 I OffleadWalk: [walk] journal points=11 n=11 lagMs=4869 sync=0 screen=on
+         1793177707.627  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793177707.705  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793177710.177  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=8 distanceM=19.3 reason=interval tookMs=83 visibility=visible
+         1793177710.415  5381  5459 I OffleadWalk: [walk] journal points=12 n=12 lagMs=6775 sync=1 screen=on
+         1793177710.416  5381  5459 I OffleadWalk: [walk] availability available=false enabled=true
+         1793177710.416  5381  5459 I OffleadWalk: [walk] availability available=true enabled=true
+         1793177710.416  5381  5459 I OffleadWalk: [walk] journal points=13 n=13 lagMs=4039 sync=0 screen=on
+         1793177711.630  5381  5459 I OffleadWalk: [walk] journal points=14 n=14 lagMs=4019 sync=0 screen=on
+         1793177711.950  5381  5459 I OffleadWalk: [walk] journal points=15 n=15 lagMs=1609 sync=0 screen=on
+         1793177712.838  5381  5459 I OffleadWalk: [walk] journal points=16 n=16 lagMs=898 sync=0 screen=on
+         1793177717.281  5381  5459 I OffleadWalk: [walk] availability available=false enabled=true
+         1793177717.678  5381  5459 I OffleadWalk: [walk] availability available=true enabled=true
+         1793177717.746  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=15 distanceM=74.7 reason=interval tookMs=3798 visibility=visible
+         1793177717.747  5381  5459 I OffleadWalk: [walk] journal points=17 n=17 lagMs=843 sync=1 screen=on
+         1793177718.098  5381  5459 I OffleadWalk: [walk] journal points=18 n=18 lagMs=58 sync=0 screen=on
+         1793177719.412  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=17 distanceM=96.5 reason=interval tookMs=719 visibility=visible
+         1793177722.441  5381  5459 I OffleadWalk: [walk] journal points=19 n=19 lagMs=3189 sync=0 screen=on
+         1793177723.543  5381  5459 I OffleadWalk: [walk] journal points=20 n=20 lagMs=1613 sync=1 screen=on
+         1793177724.301  5381  5459 I OffleadWalk: [walk] journal points=21 n=21 lagMs=250 sync=0 screen=on
+         1793177724.810  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177724.820  5381  5459 I OffleadWalk: [walk] journal points=22 n=22 lagMs=56 sync=0 screen=on
+         1793177725.006  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=20 distanceM=118 reason=interval tookMs=253 visibility=visible
+         1793177725.438  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: undefined
+         1793177726.338  5381  5459 I OffleadWalk: [walk] journal points=23 n=23 lagMs=169 sync=0 screen=on
+         1793177727.479  5381  5459 I OffleadWalk: [walk] journal points=24 n=24 lagMs=58 sync=0 screen=on
+         1793177727.920  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177727.921  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793177728.033  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793177728.033  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793177728.521  5381  5459 I OffleadWalk: [walk] journal points=25 n=25 lagMs=70 sync=0 screen=on
+         1793177731.536  5381  5459 I OffleadWalk: [walk] journal points=26 n=26 lagMs=778 sync=1 screen=off
+         1793177732.186  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=26 distanceM=125.1 reason=interval tookMs=625 visibility=visible
+         1793177732.978  5381  5459 I OffleadWalk: [walk] journal points=27 n=27 lagMs=402 sync=0 screen=off
+         1793177733.360  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] visibility=hidden
+         1793177734.404  5381  5459 I OffleadWalk: [walk] journal points=28 n=28 lagMs=10 sync=0 screen=off
+         1793177735.445  5381  5459 I OffleadWalk: [walk] journal points=29 n=29 lagMs=14 sync=0 screen=off
+         1793177736.558  5381  5459 I OffleadWalk: [walk] journal points=30 n=30 lagMs=111 sync=1 screen=off
+         1793177736.608  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=30 visibility=hidden
+         1793177736.684  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=30 distanceM=165.4 reason=interval tookMs=109 visibility=hidden
+         1793177738.397  5381  5459 I OffleadWalk: [walk] journal points=31 n=31 lagMs=22 sync=0 screen=off
+         1793177739.430  5381  5459 I OffleadWalk: [walk] journal points=32 n=32 lagMs=18 sync=0 screen=off
+         1793177740.525  5381  5459 I OffleadWalk: [walk] journal points=33 n=33 lagMs=49 sync=0 screen=off
+         1793177741.863  5381  5459 I OffleadWalk: [walk] journal points=34 n=34 lagMs=17 sync=1 screen=off
+         1793177741.876  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=34 distanceM=190.5 reason=interval tookMs=8 visibility=hidden
+         1793177743.802  5381  5459 I OffleadWalk: [walk] journal points=35 n=35 lagMs=251 sync=0 screen=off
+         1793177744.760  5381  5459 I OffleadWalk: [walk] journal points=36 n=36 lagMs=19 sync=0 screen=off
+         1793177746.428  5381  5459 I OffleadWalk: [walk] journal points=37 n=37 lagMs=15 sync=0 screen=off
+         1793177747.610  5381  5459 I OffleadWalk: [walk] journal points=38 n=38 lagMs=34 sync=1 screen=off
+         1793177747.630  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=38 distanceM=204.8 reason=interval tookMs=6 visibility=hidden
+         1793177749.163  5381  5459 I OffleadWalk: [walk] journal points=39 n=39 lagMs=8 sync=0 screen=off
+         1793177750.396  5381  5459 I OffleadWalk: [walk] journal points=40 n=40 lagMs=9 sync=0 screen=off
+         1793177751.455  5381  5459 I OffleadWalk: [walk] journal points=41 n=41 lagMs=30 sync=0 screen=off
+         1793177752.462  5381  5459 I OffleadWalk: [walk] journal points=42 n=42 lagMs=17 sync=0 screen=off
+         1793177753.764  5381  5459 I OffleadWalk: [walk] journal points=43 n=43 lagMs=53 sync=1 screen=off
+         1793177753.781  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=43 distanceM=233.1 reason=interval tookMs=9 visibility=hidden
+         1793177754.912  5381  5459 I OffleadWalk: [walk] journal points=44 n=44 lagMs=17 sync=0 screen=off
+         1793177756.057  5381  5459 I OffleadWalk: [walk] journal points=45 n=45 lagMs=11 sync=0 screen=off
+         1793177757.152  5381  5459 I OffleadWalk: [walk] journal points=46 n=46 lagMs=38 sync=0 screen=off
+         1793177758.352  5381  5459 I OffleadWalk: [walk] journal points=47 n=47 lagMs=57 sync=0 screen=off
+         1793177760.450  5381  5459 I OffleadWalk: [walk] journal points=48 n=48 lagMs=551 sync=1 screen=off
+         1793177760.461  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=48 distanceM=244.1 reason=interval tookMs=7 visibility=hidden
+         1793177761.401  5381  5459 I OffleadWalk: [walk] journal points=49 n=49 lagMs=5 sync=0 screen=off
+         1793177762.945  5381  5459 I OffleadWalk: [walk] journal points=50 n=50 lagMs=9 sync=0 screen=off
+         1793177763.988  5381  5459 I OffleadWalk: [walk] journal points=51 n=51 lagMs=4 sync=0 screen=off
+         1793177765.195  5381  5459 I OffleadWalk: [walk] journal points=52 n=52 lagMs=12 sync=0 screen=off
+         1793177766.414  5381  5459 I OffleadWalk: [walk] journal points=53 n=53 lagMs=13 sync=1 screen=off
+         1793177766.427  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=53 distanceM=273 reason=interval tookMs=3 visibility=hidden
+         1793177767.623  5381  5459 I OffleadWalk: [walk] journal points=54 n=54 lagMs=15 sync=0 screen=off
+         1793177769.472  5381  5459 I OffleadWalk: [walk] journal points=55 n=55 lagMs=31 sync=0 screen=off
+         1793177770.980  5381  5459 I OffleadWalk: [walk] journal points=56 n=56 lagMs=3 sync=0 screen=off
+         1793177772.061  5381  5459 I OffleadWalk: [walk] journal points=57 n=57 lagMs=5 sync=1 screen=off
+         1793177772.068  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=57 distanceM=278 reason=interval tookMs=6 visibility=hidden
+         1793177773.118  5381  5459 I OffleadWalk: [walk] journal points=58 n=58 lagMs=6 sync=0 screen=off
+         1793177774.210  5381  5459 I OffleadWalk: [walk] journal points=59 n=59 lagMs=7 sync=0 screen=off
+         1793177775.482  5381  5459 I OffleadWalk: [walk] journal points=60 n=60 lagMs=54 sync=0 screen=off
+         1793177775.541  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=60 visibility=hidden
+         1793177776.541  5381  5459 I OffleadWalk: [walk] journal points=61 n=61 lagMs=61 sync=0 screen=off
+         1793177777.619  5381  5459 I OffleadWalk: [walk] journal points=62 n=62 lagMs=36 sync=1 screen=off
+         1793177777.631  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=62 distanceM=314.5 reason=interval tookMs=5 visibility=hidden
+         1793177779.050  5381  5459 I OffleadWalk: [walk] journal points=63 n=63 lagMs=41 sync=0 screen=off
+         1793177780.396  5381  5459 I OffleadWalk: [walk] journal points=64 n=64 lagMs=8 sync=0 screen=off
+         1793177781.407  5381  5459 I OffleadWalk: [walk] journal points=65 n=65 lagMs=13 sync=0 screen=off
+         1793177783.073  5381  5459 I OffleadWalk: [walk] journal points=66 n=66 lagMs=49 sync=1 screen=off
+         1793177783.106  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=66 distanceM=339.6 reason=interval tookMs=18 visibility=hidden
+         1793177784.396  5381  5459 I OffleadWalk: [walk] journal points=67 n=67 lagMs=8 sync=0 screen=off
+         1793177785.404  5381  5459 I OffleadWalk: [walk] journal points=68 n=68 lagMs=10 sync=0 screen=off
+         1793177786.454  5381  5459 I OffleadWalk: [walk] journal points=69 n=69 lagMs=20 sync=0 screen=off
+         1793177788.040  5381  5459 I OffleadWalk: [walk] journal points=70 n=70 lagMs=16 sync=0 screen=off
+         1793177789.403  5381  5459 I OffleadWalk: [walk] journal points=71 n=71 lagMs=14 sync=1 screen=off
+         1793177789.411  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=71 distanceM=353.1 reason=interval tookMs=5 visibility=hidden
+         1793177790.402  5381  5459 I OffleadWalk: [walk] journal points=72 n=72 lagMs=12 sync=0 screen=off
+         1793177791.414  5381  5459 I OffleadWalk: [walk] journal points=73 n=73 lagMs=12 sync=0 screen=off
+         1793177793.041  5381  5459 I OffleadWalk: [walk] journal points=74 n=74 lagMs=9 sync=0 screen=off
+         1793177794.100  5381  5459 I OffleadWalk: [walk] journal points=75 n=75 lagMs=43 sync=0 screen=off
+         1793177795.092  5381  5459 I OffleadWalk: [walk] journal points=76 n=76 lagMs=21 sync=1 screen=off
+         1793177795.142  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=76 distanceM=377.5 reason=interval tookMs=40 visibility=hidden
+         1793177796.402  5381  5459 I OffleadWalk: [walk] journal points=77 n=77 lagMs=9 sync=0 screen=off
+         1793177797.415  5381  5459 I OffleadWalk: [walk] journal points=78 n=78 lagMs=7 sync=0 screen=off
+         1793177799.084  5381  5459 I OffleadWalk: [walk] journal points=79 n=79 lagMs=12 sync=0 screen=off
+         1793177800.185  5381  5459 I OffleadWalk: [walk] journal points=80 n=80 lagMs=90 sync=1 screen=off
+         1793177800.229  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=80 distanceM=390.6 reason=interval tookMs=35 visibility=hidden
+         1793177801.416  5381  5459 I OffleadWalk: [walk] journal points=81 n=81 lagMs=14 sync=0 screen=off
+         1793177802.437  5381  5459 I OffleadWalk: [walk] journal points=82 n=82 lagMs=17 sync=0 screen=off
+         1793177804.112  5381  5459 I OffleadWalk: [walk] journal points=83 n=83 lagMs=15 sync=0 screen=off
+         1793177805.113  5381  5459 I OffleadWalk: [walk] journal points=84 n=84 lagMs=8 sync=0 screen=off
+         1793177806.236  5381  5459 I OffleadWalk: [walk] journal points=85 n=85 lagMs=85 sync=1 screen=off
+         1793177806.244  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=85 distanceM=414.8 reason=interval tookMs=6 visibility=hidden
+         1793177807.446  5381  5459 I OffleadWalk: [walk] journal points=86 n=86 lagMs=29 sync=0 screen=off
+         1793177808.481  5381  5459 I OffleadWalk: [walk] journal points=87 n=87 lagMs=28 sync=0 screen=off
+         1793177810.125  5381  5459 I OffleadWalk: [walk] journal points=88 n=88 lagMs=8 sync=0 screen=off
+         1793177811.139  5381  5459 I OffleadWalk: [walk] journal points=89 n=89 lagMs=18 sync=0 screen=off
+         1793177812.172  5381  5459 I OffleadWalk: [walk] journal points=90 n=90 lagMs=43 sync=1 screen=off
+         1793177812.192  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=90 visibility=hidden
+         1793177812.197  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=90 distanceM=428.9 reason=interval tookMs=6 visibility=hidden
+         1793177813.153  5381  5459 I OffleadWalk: [walk] journal points=91 n=91 lagMs=20 sync=0 screen=off
+         1793177814.444  5381  5459 I OffleadWalk: [walk] journal points=92 n=92 lagMs=28 sync=0 screen=off
+         1793177815.451  5381  5459 I OffleadWalk: [walk] journal points=93 n=93 lagMs=9 sync=0 screen=off
+         1793177817.230  5381  5459 I OffleadWalk: [walk] journal points=94 n=94 lagMs=76 sync=1 screen=off
+         1793177817.240  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=94 distanceM=459.5 reason=interval tookMs=6 visibility=hidden
+         1793177818.419  5381  5459 I OffleadWalk: [walk] journal points=95 n=95 lagMs=9 sync=0 screen=off
+         1793177819.448  5381  5459 I OffleadWalk: [walk] journal points=96 n=96 lagMs=10 sync=0 screen=off
+         1793177820.494  5381  5459 I OffleadWalk: [walk] journal points=97 n=97 lagMs=26 sync=0 screen=off
+         1793177822.178  5381  5459 I OffleadWalk: [walk] journal points=98 n=98 lagMs=6 sync=0 screen=off
+         1793177823.185  5381  5459 I OffleadWalk: [walk] journal points=99 n=99 lagMs=10 sync=1 screen=off
+         1793177823.196  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=99 distanceM=465.4 reason=interval tookMs=5 visibility=hidden
+         1793177824.185  5381  5459 I OffleadWalk: [walk] journal points=100 n=100 lagMs=5 sync=0 screen=off
+         1793177825.240  5381  5459 I OffleadWalk: [walk] journal points=101 n=101 lagMs=27 sync=0 screen=off
+         1793177826.486  5381  5459 I OffleadWalk: [walk] journal points=102 n=102 lagMs=48 sync=0 screen=off
+         1793177828.205  5381  5459 I OffleadWalk: [walk] journal points=103 n=103 lagMs=12 sync=1 screen=off
+         1793177828.214  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=103 distanceM=494.2 reason=interval tookMs=6 visibility=hidden
+         1793177829.201  5381  5459 I OffleadWalk: [walk] journal points=104 n=104 lagMs=5 sync=0 screen=off
+         1793177830.220  5381  5459 I OffleadWalk: [walk] journal points=105 n=105 lagMs=20 sync=0 screen=off
+         1793177831.372  5381  5459 I OffleadWalk: [walk] journal points=106 n=106 lagMs=93 sync=0 screen=off
+         1793177832.356  5381  5459 I OffleadWalk: [walk] journal points=107 n=107 lagMs=13 sync=0 screen=off
+         1793177833.550  5381  5459 I OffleadWalk: [walk] journal points=108 n=108 lagMs=28 sync=1 screen=off
+         1793177833.588  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=108 distanceM=500.7 reason=interval tookMs=33 visibility=hidden
+         1793177835.223  5381  5459 I OffleadWalk: [walk] journal points=109 n=109 lagMs=172 sync=0 screen=off
+         1793177836.787  5381  5459 I OffleadWalk: [walk] journal points=110 n=110 lagMs=135 sync=0 screen=off
+         1793177838.084  5381  5459 I OffleadWalk: [walk] journal points=111 n=111 lagMs=56 sync=0 screen=off
+         1793177839.229  5381  5459 I OffleadWalk: [walk] journal points=112 n=112 lagMs=188 sync=1 screen=off
+         1793177839.333  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=112 distanceM=537.2 reason=interval tookMs=51 visibility=hidden
+         1793177840.169  5381  5459 I OffleadWalk: [walk] journal points=113 n=113 lagMs=30 sync=0 screen=off
+         1793177841.471  5381  5459 I OffleadWalk: [walk] journal points=114 n=114 lagMs=8 sync=0 screen=off
+         1793177843.515  5381  5459 I OffleadWalk: [walk] journal points=115 n=115 lagMs=35 sync=0 screen=off
+         1793177844.687  5381  5459 I OffleadWalk: [walk] journal points=116 n=116 lagMs=128 sync=1 screen=off
+         1793177844.994  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=116 distanceM=543.3 reason=interval tookMs=182 visibility=hidden
+         1793177845.761  5381  5459 I OffleadWalk: [walk] journal points=117 n=117 lagMs=104 sync=0 screen=off
+         1793177847.541  5381  5459 I OffleadWalk: [walk] journal points=118 n=118 lagMs=90 sync=0 screen=off
+         1793177848.531  5381  5459 I OffleadWalk: [walk] journal points=119 n=119 lagMs=12 sync=0 screen=off
+         1793177849.592  5381  5459 I OffleadWalk: [walk] journal points=120 n=120 lagMs=67 sync=0 screen=off
+         1793177849.666  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=120 visibility=hidden
+         1793177851.303  5381  5459 I OffleadWalk: [walk] journal points=121 n=121 lagMs=56 sync=1 screen=off
+         1793177851.338  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=121 distanceM=577 reason=interval tookMs=14 visibility=hidden
+         1793177852.271  5381  5459 I OffleadWalk: [walk] journal points=122 n=122 lagMs=13 sync=0 screen=off
+         1793177853.503  5381  5459 I OffleadWalk: [walk] journal points=123 n=123 lagMs=173 sync=0 screen=off
+         1793177854.801  5381  5459 I OffleadWalk: [walk] journal points=124 n=124 lagMs=273 sync=0 screen=off
+         1793177855.579  5381  5459 I OffleadWalk: [walk] journal points=125 n=125 lagMs=17 sync=0 screen=off
+         1793177856.588  5381  5459 I OffleadWalk: [walk] journal points=126 n=126 lagMs=23 sync=1 screen=off
+         1793177856.658  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=126 distanceM=583.1 reason=interval tookMs=63 visibility=hidden
+         1793177857.905  5381  5459 I OffleadWalk: [walk] journal points=127 n=127 lagMs=133 sync=0 screen=off
+         1793177858.920  5381  5459 I OffleadWalk: [walk] journal points=128 n=128 lagMs=69 sync=0 screen=off
+         1793177859.908  5381  5459 I OffleadWalk: [walk] journal points=129 n=129 lagMs=12 sync=0 screen=off
+         1793177861.051  5381  5459 I OffleadWalk: [walk] journal points=130 n=130 lagMs=44 sync=0 screen=off
+         1793177862.459  5381  5459 I OffleadWalk: [walk] journal points=131 n=131 lagMs=108 sync=1 screen=off
+         1793177862.479  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=131 distanceM=613.4 reason=interval tookMs=13 visibility=hidden
+         1793177863.210  5381  5459 I OffleadWalk: [walk] journal points=132 n=132 lagMs=76 sync=0 screen=off
+         1793177864.652  5381  5459 I OffleadWalk: [walk] journal points=133 n=133 lagMs=339 sync=0 screen=off
+         1793177865.351  5381  5459 I OffleadWalk: [walk] journal points=134 n=134 lagMs=8 sync=0 screen=off
+         1793177866.479  5381  5459 I OffleadWalk: [walk] journal points=135 n=135 lagMs=20 sync=0 screen=off
+         1793177867.547  5381  5459 I OffleadWalk: [walk] journal points=136 n=136 lagMs=17 sync=1 screen=off
+         1793177867.559  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=136 distanceM=643.5 reason=interval tookMs=9 visibility=hidden
+         1793177868.627  5381  5459 I OffleadWalk: [walk] journal points=137 n=137 lagMs=7 sync=0 screen=off
+         1793177869.714  5381  5459 I OffleadWalk: [walk] journal points=138 n=138 lagMs=9 sync=0 screen=off
+         1793177870.795  5381  5459 I OffleadWalk: [walk] journal points=139 n=139 lagMs=14 sync=0 screen=off
+         1793177871.934  5381  5459 I OffleadWalk: [walk] journal points=140 n=140 lagMs=9 sync=0 screen=off
+         1793177873.017  5381  5459 I OffleadWalk: [walk] journal points=141 n=141 lagMs=18 sync=1 screen=off
+         1793177873.041  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=141 distanceM=654.6 reason=interval tookMs=19 visibility=hidden
+         1793177874.113  5381  5459 I OffleadWalk: [walk] journal points=142 n=142 lagMs=9 sync=0 screen=off
+         1793177875.255  5381  5459 I OffleadWalk: [walk] journal points=143 n=143 lagMs=13 sync=0 screen=off
+         1793177876.324  5381  5459 I OffleadWalk: [walk] journal points=144 n=144 lagMs=15 sync=0 screen=off
+         1793177877.506  5381  5459 I OffleadWalk: [walk] journal points=145 n=145 lagMs=133 sync=0 screen=off
+         1793177878.563  5381  5459 I OffleadWalk: [walk] journal points=146 n=146 lagMs=150 sync=1 screen=off
+         1793177878.680  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=146 distanceM=660.8 reason=interval tookMs=63 visibility=hidden
+         1793177879.574  5381  5459 I OffleadWalk: [walk] journal points=147 n=147 lagMs=40 sync=0 screen=off
+         1793177880.599  5381  5459 I OffleadWalk: [walk] journal points=148 n=148 lagMs=23 sync=0 screen=off
+         1793177881.689  5381  5459 I OffleadWalk: [walk] journal points=149 n=149 lagMs=85 sync=0 screen=off
+         1793177882.723  5381  5459 I OffleadWalk: [walk] journal points=150 n=150 lagMs=34 sync=0 screen=off
+         1793177882.786  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=150 visibility=hidden
+         1793177887.702  5381  5459 I OffleadWalk: [walk] availability available=false enabled=true
+         1793177888.347  5381  5459 I OffleadWalk: [walk] availability available=true enabled=true
+         1793177888.501  5381  5459 I OffleadWalk: [walk] journal points=151 n=151 lagMs=193 sync=1 screen=off
+         1793177888.559  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=151 distanceM=692.6 reason=interval tookMs=47 visibility=hidden
+         1793177889.508  5381  5459 I OffleadWalk: [walk] journal points=152 n=152 lagMs=135 sync=0 screen=off
+         1793177890.538  5381  5459 I OffleadWalk: [walk] journal points=153 n=153 lagMs=37 sync=0 screen=off
+         1793177891.589  5381  5459 I OffleadWalk: [walk] journal points=154 n=154 lagMs=13 sync=0 screen=off
+         1793177892.696  5381  5459 I OffleadWalk: [walk] journal points=155 n=155 lagMs=83 sync=0 screen=off
+         1793177893.779  5381  5459 I OffleadWalk: [walk] journal points=156 n=156 lagMs=127 sync=1 screen=off
+         1793177893.791  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=156 distanceM=725.9 reason=interval tookMs=6 visibility=hidden
+         1793177894.888  5381  5459 I OffleadWalk: [walk] journal points=157 n=157 lagMs=27 sync=0 screen=off
+         1793177896.419  5381  5459 I OffleadWalk: [walk] journal points=158 n=158 lagMs=22 sync=0 screen=off
+         1793177897.980  5381  5459 I OffleadWalk: [walk] journal points=159 n=159 lagMs=18 sync=0 screen=off
+         1793177899.362  5381  5459 I OffleadWalk: [walk] journal points=160 n=160 lagMs=307 sync=1 screen=off
+         1793177899.403  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=160 distanceM=734.1 reason=interval tookMs=24 visibility=hidden
+         1793177900.188  5381  5459 I OffleadWalk: [walk] journal points=161 n=161 lagMs=94 sync=0 screen=off
+         1793177901.181  5381  5459 I OffleadWalk: [walk] journal points=162 n=162 lagMs=8 sync=0 screen=off
+         1793177902.281  5381  5459 I OffleadWalk: [walk] journal points=163 n=163 lagMs=44 sync=0 screen=off
+         1793177903.498  5381  5459 I OffleadWalk: [walk] journal points=164 n=164 lagMs=47 sync=0 screen=off
+         1793177904.633  5381  5459 I OffleadWalk: [walk] journal points=165 n=165 lagMs=182 sync=1 screen=off
+         1793177904.685  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=165 distanceM=764.4 reason=interval tookMs=39 visibility=hidden
+         1793177905.530  5381  5459 I OffleadWalk: [walk] journal points=166 n=166 lagMs=16 sync=0 screen=off
+         1793177906.725  5381  5459 I OffleadWalk: [walk] journal points=167 n=167 lagMs=10 sync=0 screen=off
+         1793177907.848  5381  5459 I OffleadWalk: [walk] journal points=168 n=168 lagMs=18 sync=0 screen=off
+         1793177908.926  5381  5459 I OffleadWalk: [walk] journal points=169 n=169 lagMs=17 sync=0 screen=off
+         1793177910.093  5381  5459 I OffleadWalk: [walk] journal points=170 n=170 lagMs=113 sync=1 screen=off
+         1793177910.168  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=170 distanceM=794.3 reason=interval tookMs=37 visibility=hidden
+         1793177911.328  5381  5459 I OffleadWalk: [walk] journal points=171 n=171 lagMs=141 sync=0 screen=off
+         1793177912.168  5381  5459 I OffleadWalk: [walk] journal points=172 n=172 lagMs=33 sync=0 screen=off
+         1793177913.229  5381  5459 I OffleadWalk: [walk] journal points=173 n=173 lagMs=34 sync=0 screen=off
+         1793177914.227  5381  5459 I OffleadWalk: [walk] journal points=174 n=174 lagMs=11 sync=0 screen=off
+         1793177915.319  5381  5459 I OffleadWalk: [walk] journal points=175 n=175 lagMs=13 sync=1 screen=off
+         1793177915.345  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=175 distanceM=806.1 reason=interval tookMs=22 visibility=hidden
+         1793177916.384  5381  5459 I OffleadWalk: [walk] journal points=176 n=176 lagMs=10 sync=0 screen=off
+         1793177917.398  5381  5459 I OffleadWalk: [walk] journal points=177 n=177 lagMs=8 sync=0 screen=off
+         1793177918.400  5381  5459 I OffleadWalk: [walk] journal points=178 n=178 lagMs=8 sync=0 screen=off
+         1793177919.406  5381  5459 I OffleadWalk: [walk] journal points=179 n=179 lagMs=8 sync=0 screen=off
+         1793177920.727  5381  5459 I OffleadWalk: [walk] journal points=180 n=180 lagMs=9 sync=1 screen=off
+         1793177920.734  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=180 visibility=hidden
+         1793177920.741  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=180 distanceM=830.1 reason=interval tookMs=8 visibility=hidden
+         1793177921.821  5381  5459 I OffleadWalk: [walk] journal points=181 n=181 lagMs=10 sync=0 screen=off
+         1793177922.923  5381  5459 I OffleadWalk: [walk] journal points=182 n=182 lagMs=8 sync=0 screen=off
+         1793177924.049  5381  5459 I OffleadWalk: [walk] journal points=183 n=183 lagMs=33 sync=0 screen=off
+         1793177925.280  5381  5459 I OffleadWalk: [walk] journal points=184 n=184 lagMs=154 sync=0 screen=off
+         1793177926.292  5381  5459 I OffleadWalk: [walk] journal points=185 n=185 lagMs=89 sync=1 screen=off
+         1793177926.325  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=185 distanceM=841.5 reason=interval tookMs=20 visibility=hidden
+         1793177927.615  5381  5459 I OffleadWalk: [walk] journal points=186 n=186 lagMs=177 sync=0 screen=off
+         1793177928.503  5381  5459 I OffleadWalk: [walk] journal points=187 n=187 lagMs=47 sync=0 screen=off
+         1793177929.535  5381  5459 I OffleadWalk: [walk] journal points=188 n=188 lagMs=31 sync=0 screen=off
+         1793177930.699  5381  5459 I OffleadWalk: [walk] journal points=189 n=189 lagMs=124 sync=0 screen=off
+         1793177931.873  5381  5459 I OffleadWalk: [walk] journal points=190 n=190 lagMs=82 sync=1 screen=off
+         1793177931.920  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=190 distanceM=872.4 reason=interval tookMs=38 visibility=hidden
+         1793177933.416  5381  5459 I OffleadWalk: [walk] journal points=191 n=191 lagMs=12 sync=0 screen=off
+         1793177934.463  5381  5459 I OffleadWalk: [walk] journal points=192 n=192 lagMs=58 sync=0 screen=off
+         1793177935.447  5381  5459 I OffleadWalk: [walk] journal points=193 n=193 lagMs=27 sync=0 screen=off
+         1793177936.494  5381  5459 I OffleadWalk: [walk] journal points=194 n=194 lagMs=56 sync=0 screen=off
+         1793177937.611  5381  5459 I OffleadWalk: [walk] journal points=195 n=195 lagMs=109 sync=1 screen=off
+         1793177937.650  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=195 distanceM=878 reason=interval tookMs=32 visibility=hidden
+         1793177938.646  5381  5459 I OffleadWalk: [walk] journal points=196 n=196 lagMs=100 sync=0 screen=off
+         1793177940.289  5381  5459 I OffleadWalk: [walk] journal points=197 n=197 lagMs=38 sync=0 screen=off
+         1793177941.317  5381  5459 I OffleadWalk: [walk] journal points=198 n=198 lagMs=10 sync=0 screen=off
+         1793177942.411  5381  5459 I OffleadWalk: [walk] journal points=199 n=199 lagMs=19 sync=0 screen=off
+         1793177943.511  5381  5459 I OffleadWalk: [walk] journal points=200 n=200 lagMs=11 sync=1 screen=off
+         1793177943.526  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=200 distanceM=908.5 reason=interval tookMs=8 visibility=hidden
+         1793177944.585  5381  5459 I OffleadWalk: [walk] journal points=201 n=201 lagMs=7 sync=0 screen=off
+         1793177945.657  5381  5459 I OffleadWalk: [walk] journal points=202 n=202 lagMs=6 sync=0 screen=off
+         1793177946.704  5381  5459 I OffleadWalk: [walk] journal points=203 n=203 lagMs=6 sync=0 screen=off
+         1793177947.784  5381  5459 I OffleadWalk: [walk] journal points=204 n=204 lagMs=6 sync=0 screen=off
+         1793177948.881  5381  5459 I OffleadWalk: [walk] journal points=205 n=205 lagMs=11 sync=1 screen=off
+         1793177948.908  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=205 distanceM=920.9 reason=interval tookMs=17 visibility=hidden
+         1793177949.980  5381  5459 I OffleadWalk: [walk] journal points=206 n=206 lagMs=17 sync=0 screen=off
+         1793177951.188  5381  5459 I OffleadWalk: [walk] journal points=207 n=207 lagMs=19 sync=0 screen=off
+         1793177952.579  5381  5459 I OffleadWalk: [walk] journal points=208 n=208 lagMs=28 sync=0 screen=off
+         1793177953.383  5381  5459 I OffleadWalk: [walk] journal points=209 n=209 lagMs=70 sync=0 screen=off
+         1793177954.547  5381  5459 I OffleadWalk: [walk] journal points=210 n=210 lagMs=148 sync=1 screen=off
+         1793177954.585  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=210 visibility=hidden
+         1793177954.619  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=210 distanceM=948.3 reason=interval tookMs=38 visibility=hidden
+         1793177955.540  5381  5459 I OffleadWalk: [walk] journal points=211 n=211 lagMs=53 sync=0 screen=off
+         1793177956.568  5381  5459 I OffleadWalk: [walk] journal points=212 n=212 lagMs=15 sync=0 screen=off
+         1793177957.663  5381  5459 I OffleadWalk: [walk] journal points=213 n=213 lagMs=21 sync=0 screen=off
+         1793177958.879  5381  5459 I OffleadWalk: [walk] journal points=214 n=214 lagMs=93 sync=0 screen=off
+         1793177960.286  5381  5459 I OffleadWalk: [walk] journal points=215 n=215 lagMs=486 sync=1 screen=off
+         1793177960.338  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=215 distanceM=953.5 reason=interval tookMs=41 visibility=hidden
+         1793177960.912  5381  5459 I OffleadWalk: [walk] journal points=216 n=216 lagMs=26 sync=0 screen=off
+         1793177962.021  5381  5459 I OffleadWalk: [walk] journal points=217 n=217 lagMs=38 sync=0 screen=off
+         1793177963.272  5381  5459 I OffleadWalk: [walk] journal points=218 n=218 lagMs=92 sync=0 screen=off
+         1793177964.668  5381  5459 I OffleadWalk: [walk] journal points=219 n=219 lagMs=91 sync=0 screen=off
+         1793177965.800  5381  5459 I OffleadWalk: [walk] journal points=220 n=220 lagMs=219 sync=1 screen=off
+         1793177965.862  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=220 distanceM=989.4 reason=interval tookMs=39 visibility=hidden
+         1793177967.434  5381  5459 I OffleadWalk: [walk] journal points=221 n=221 lagMs=33 sync=0 screen=off
+         1793177968.457  5381  5459 I OffleadWalk: [walk] journal points=222 n=222 lagMs=9 sync=0 screen=off
+         1793177969.464  5381  5459 I OffleadWalk: [walk] journal points=223 n=223 lagMs=7 sync=0 screen=off
+         1793177970.524  5381  5459 I OffleadWalk: [walk] journal points=224 n=224 lagMs=7 sync=0 screen=off
+         1793177971.914  5381  5459 I OffleadWalk: [walk] journal points=225 n=225 lagMs=335 sync=1 screen=off
+         1793177972.021  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=225 distanceM=1017.8 reason=interval tookMs=96 visibility=hidden
+         1793177972.898  5381  5459 I OffleadWalk: [walk] journal points=226 n=226 lagMs=115 sync=0 screen=off
+         1793177974.073  5381  5459 I OffleadWalk: [walk] journal points=227 n=227 lagMs=210 sync=0 screen=off
+         1793177975.054  5381  5459 I OffleadWalk: [walk] journal points=228 n=228 lagMs=90 sync=0 screen=off
+         1793177976.126  5381  5459 I OffleadWalk: [walk] journal points=229 n=229 lagMs=67 sync=0 screen=off
+         1793177977.245  5381  5459 I OffleadWalk: [walk] journal points=230 n=230 lagMs=146 sync=1 screen=off
+         1793177977.323  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=230 distanceM=1029.7 reason=interval tookMs=25 visibility=hidden
+         1793177978.196  5381  5459 I OffleadWalk: [walk] journal points=231 n=231 lagMs=25 sync=0 screen=off
+         1793177979.585  5381  5459 I OffleadWalk: [walk] journal points=232 n=232 lagMs=296 sync=0 screen=off
+         1793177980.648  5381  5459 I OffleadWalk: [walk] journal points=233 n=233 lagMs=158 sync=0 screen=off
+         1793177982.697  5381  5459 I OffleadWalk: [walk] journal points=234 n=234 lagMs=266 sync=1 screen=off
+         1793177983.070  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=234 distanceM=1058.8 reason=interval tookMs=202 visibility=hidden
+         1793177983.616  5381  5459 I OffleadWalk: [walk] journal points=235 n=235 lagMs=134 sync=0 screen=off
+         1793177984.538  5381  5459 I OffleadWalk: [walk] journal points=236 n=236 lagMs=28 sync=0 screen=off
+         1793177985.841  5381  5459 I OffleadWalk: [walk] journal points=237 n=237 lagMs=27 sync=0 screen=off
+         1793177986.946  5381  5459 I OffleadWalk: [walk] journal points=238 n=238 lagMs=43 sync=0 screen=off
+         1793177988.366  5381  5459 I OffleadWalk: [walk] journal points=239 n=239 lagMs=295 sync=1 screen=off
+         1793177988.788  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=239 distanceM=1066.4 reason=interval tookMs=362 visibility=hidden
+         1793177989.186  5381  5459 I OffleadWalk: [walk] journal points=240 n=240 lagMs=15 sync=0 screen=off
+         1793177989.198  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=240 visibility=hidden
+         1793177990.299  5381  5459 I OffleadWalk: [walk] journal points=241 n=241 lagMs=75 sync=0 screen=off
+         1793177991.636  5381  5459 I OffleadWalk: [walk] journal points=242 n=242 lagMs=161 sync=0 screen=off
+         1793177992.775  5381  5459 I OffleadWalk: [walk] journal points=243 n=243 lagMs=292 sync=0 screen=off
+         1793177994.459  5381  5459 I OffleadWalk: [walk] journal points=244 n=244 lagMs=738 sync=1 screen=off
+         1793177994.522  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=244 distanceM=1074.2 reason=interval tookMs=30 visibility=hidden
+         1793177995.945  5381  5459 I OffleadWalk: [walk] journal points=245 n=245 lagMs=69 sync=0 screen=off
+         1793177996.817  5381  5459 I OffleadWalk: [walk] journal points=246 n=246 lagMs=58 sync=0 screen=off
+         1793177997.908  5381  5459 I OffleadWalk: [walk] journal points=247 n=247 lagMs=37 sync=0 screen=off
+         1793177999.239  5381  5459 I OffleadWalk: [walk] journal points=248 n=248 lagMs=187 sync=0 screen=off
+         1793178000.104   552   608 W ActivityManager: Slow operation: 92ms so far, now at startProcess: returned from zygote!
+         1793178000.115   552   608 W ActivityManager: Slow operation: 103ms so far, now at startProcess: done updating battery stats
+         1793178000.123   552   608 W ActivityManager: Slow operation: 111ms so far, now at startProcess: building log message
+         1793178000.125   552   608 I ActivityManager: Start proc 5677:com.android.settings/1000 for broadcast {com.android.settings/com.android.settings.fuelgauge.batteryusage.PeriodicJobReceiver}
+         1793178000.125   552   608 W ActivityManager: Slow operation: 113ms so far, now at startProcess: starting to update pids map
+         1793178000.125   552   608 W ActivityManager: Slow operation: 113ms so far, now at startProcess: done updating pids map
+         1793178002.647  5381  5459 I OffleadWalk: [walk] journal points=249 n=249 lagMs=1593 sync=1 screen=off
+         1793178003.309  5381  5459 I OffleadWalk: [walk] journal points=250 n=250 lagMs=688 sync=0 screen=off
+         1793178003.325  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=249 distanceM=1111.8 reason=interval tookMs=327 visibility=hidden
+         1793178003.671   552   875 I ActivityManager: Killing 2956:com.android.chrome/u0a146 (adj 975): empty #17
+         1793178007.571  5381  5459 I OffleadWalk: [walk] journal points=251 n=251 lagMs=2700 sync=0 screen=off
+         1793178010.491  5381  5459 I OffleadWalk: [walk] availability available=false enabled=true
+         1793178016.640  5381  5459 I OffleadWalk: [walk] availability available=true enabled=true
+         1793178016.866  5381  5459 I OffleadWalk: [walk] journal points=252 n=252 lagMs=10715 sync=1 screen=off
+         1793178016.950  5381  5459 I OffleadWalk: [walk] journal points=253 n=253 lagMs=1319 sync=0 screen=off
+         1793178017.066  5381  5459 I OffleadWalk: [walk] journal points=254 n=254 lagMs=134 sync=0 screen=off
+         1793178017.217  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=252 distanceM=1137.6 reason=interval tookMs=259 visibility=hidden
+         1793178017.831   552   650 W ActivityManager: Slow operation: 80ms so far, now at startProcess: done creating new process record
+         1793178017.831   552   650 W ActivityManager: Slow operation: 80ms so far, now at startProcess: stepping in to startProcess
+         1793178017.905   552   650 W ActivityManager: Slow operation: 74ms so far, now at startProcess: done updating cpu stats
+         1793178017.916   552   650 W ActivityManager: Slow operation: 85ms so far, now at startProcess: getting gids from package manager
+         1793178017.916   552   650 W ActivityManager: Slow operation: 85ms so far, now at startProcess: building args
+         1793178017.917   552   608 W ActivityManager: Slow operation: 86ms so far, now at startProcess: asking zygote to start proc
+         1793178017.918   552   650 W ActivityManager: Slow operation: 167ms so far, now at startProcess: done starting proc!
+         1793178017.972  5381  5459 I OffleadWalk: [walk] journal points=255 n=255 lagMs=140 sync=0 screen=off
+         1793178018.225   552   608 W ActivityManager: Slow operation: 394ms so far, now at startProcess: returned from zygote!
+         1793178018.225   552   608 W ActivityManager: Slow operation: 394ms so far, now at startProcess: done updating battery stats
+         1793178018.225   552   608 W ActivityManager: Slow operation: 394ms so far, now at startProcess: building log message
+         1793178018.225   552   608 I ActivityManager: Start proc 5706:com.google.android.settings.intelligence/u0a142 for content provider {com.google.android.settings.intelligence/com.google.android.settings.intelligence.modules.gmscoreproxy.impl.PhenotypeProxyContentProvider}
+         1793178018.229   552   608 W ActivityManager: Slow operation: 398ms so far, now at startProcess: starting to update pids map
+         1793178018.231   552   608 W ActivityManager: Slow operation: 400ms so far, now at startProcess: done updating pids map
+         1793178018.239  5381  5459 I OffleadWalk: [walk] journal points=256 n=256 lagMs=78 sync=0 screen=off
+         1793178019.358   552   575 I ActivityManager: Killing 2777:com.google.android.packageinstaller/u0a103 (adj 975): empty #17
+         1793178019.448  5381  5459 I OffleadWalk: [walk] journal points=257 n=257 lagMs=50 sync=0 screen=off
+         1793178021.027  5381  5459 I OffleadWalk: [walk] journal points=258 n=258 lagMs=395 sync=0 screen=off
+         1793178022.333  5381  5459 I OffleadWalk: [walk] journal points=259 n=259 lagMs=676 sync=1 screen=off
+         1793178022.368  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=259 distanceM=1182 reason=interval tookMs=23 visibility=hidden
+         1793178022.838  5381  5459 I OffleadWalk: [walk] journal points=260 n=260 lagMs=19 sync=0 screen=off
+         1793178023.942  5381  5459 I OffleadWalk: [walk] journal points=261 n=261 lagMs=23 sync=0 screen=off
+         1793178025.133  5381  5459 I OffleadWalk: [walk] journal points=262 n=262 lagMs=90 sync=0 screen=off
+         1793178026.248  5381  5459 I OffleadWalk: [walk] journal points=263 n=263 lagMs=39 sync=0 screen=off
+         1793178027.513  5381  5459 I OffleadWalk: [walk] journal points=264 n=264 lagMs=202 sync=1 screen=off
+         1793178027.817  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=264 distanceM=1182 reason=interval tookMs=97 visibility=hidden
+         1793178028.477  5381  5459 I OffleadWalk: [walk] journal points=265 n=265 lagMs=97 sync=0 screen=off
+         1793178029.468  5381  5459 I OffleadWalk: [walk] journal points=266 n=266 lagMs=47 sync=0 screen=off
+         1793178030.594  5381  5459 I OffleadWalk: [walk] journal points=267 n=267 lagMs=163 sync=0 screen=off
+         1793178031.458  5381  5459 I OffleadWalk: [walk] journal points=268 n=268 lagMs=16 sync=0 screen=off
+         1793178032.620  5381  5459 I OffleadWalk: [walk] journal points=269 n=269 lagMs=20 sync=1 screen=off
+         1793178033.380  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] lifecycle=freeze
+         1793178033.708  5381  5459 I OffleadWalk: [walk] journal points=270 n=270 lagMs=27 sync=0 screen=off
+         1793178033.713  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=270 visibility=hidden
+         1793178034.903  5381  5459 I OffleadWalk: [walk] journal points=271 n=271 lagMs=72 sync=0 screen=off
+         1793178035.915  5381  5459 I OffleadWalk: [walk] journal points=272 n=272 lagMs=43 sync=0 screen=off
+         1793178037.113  5381  5459 I OffleadWalk: [walk] journal points=273 n=273 lagMs=134 sync=0 screen=off
+         1793178038.277  5381  5459 I OffleadWalk: [walk] journal points=274 n=274 lagMs=115 sync=1 screen=off
+         1793178039.203  5381  5459 I OffleadWalk: [walk] journal points=275 n=275 lagMs=64 sync=0 screen=off
+         1793178040.316  5381  5459 I OffleadWalk: [walk] journal points=276 n=276 lagMs=146 sync=0 screen=off
+         1793178041.320  5381  5459 I OffleadWalk: [walk] journal points=277 n=277 lagMs=48 sync=0 screen=off
+         1793178042.524  5381  5459 I OffleadWalk: [walk] journal points=278 n=278 lagMs=52 sync=0 screen=off
+         1793178043.774  5381  5459 I OffleadWalk: [walk] journal points=279 n=279 lagMs=193 sync=1 screen=off
+         1793178045.548  5381  5459 I OffleadWalk: [walk] journal points=280 n=280 lagMs=55 sync=0 screen=off
+         1793178046.820  5381  5459 I OffleadWalk: [walk] journal points=281 n=281 lagMs=47 sync=0 screen=off
+         1793178047.861  5381  5459 I OffleadWalk: [walk] journal points=282 n=282 lagMs=8 sync=0 screen=off
+         1793178048.964  5381  5459 I OffleadWalk: [walk] journal points=283 n=283 lagMs=18 sync=1 screen=off
+         1793178050.261  5381  5459 I OffleadWalk: [walk] journal points=284 n=284 lagMs=30 sync=0 screen=off
+         1793178051.284  5381  5459 I OffleadWalk: [walk] journal points=285 n=285 lagMs=35 sync=0 screen=off
+         1793178052.347  5381  5459 I OffleadWalk: [walk] journal points=286 n=286 lagMs=47 sync=0 screen=off
+         1793178053.612  5381  5459 I OffleadWalk: [walk] journal points=287 n=287 lagMs=81 sync=0 screen=off
+         1793178055.448  5381  5459 I OffleadWalk: [walk] journal points=288 n=288 lagMs=26 sync=1 screen=off
+         1793178056.861  5381  5459 I OffleadWalk: [walk] journal points=289 n=289 lagMs=130 sync=0 screen=off
+         1793178057.771  5381  5459 I OffleadWalk: [walk] journal points=290 n=290 lagMs=16 sync=0 screen=off
+         1793178058.863  5381  5459 I OffleadWalk: [walk] journal points=291 n=291 lagMs=24 sync=0 screen=off
+         1793178060.305  5381  5459 I OffleadWalk: [walk] journal points=292 n=292 lagMs=369 sync=0 screen=off
+         1793178061.124  5381  5459 I OffleadWalk: [walk] journal points=293 n=293 lagMs=46 sync=1 screen=off
+         1793178062.111  5381  5459 I OffleadWalk: [walk] journal points=294 n=294 lagMs=6 sync=0 screen=off
+         1793178063.244  5381  5459 I OffleadWalk: [walk] journal points=295 n=295 lagMs=38 sync=0 screen=off
+         1793178064.312  5381  5459 I OffleadWalk: [walk] journal points=296 n=296 lagMs=7 sync=0 screen=off
+         1793178065.522  5381  5459 I OffleadWalk: [walk] journal points=297 n=297 lagMs=40 sync=0 screen=off
+         1793178066.795  5381  5459 I OffleadWalk: [walk] journal points=298 n=298 lagMs=238 sync=1 screen=off
+         1793178067.640  5381  5459 I OffleadWalk: [walk] journal points=299 n=299 lagMs=26 sync=0 screen=off
+         1793178068.829  5381  5459 I OffleadWalk: [walk] journal points=300 n=300 lagMs=21 sync=0 screen=off
+         1793178068.869  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=300 visibility=hidden
+         1793178069.936  5381  5459 I OffleadWalk: [walk] journal points=301 n=301 lagMs=21 sync=0 screen=off
+         1793178071.456  5381  5459 I OffleadWalk: [walk] journal points=302 n=302 lagMs=25 sync=0 screen=off
+         1793178073.216  5381  5459 I OffleadWalk: [walk] journal points=303 n=303 lagMs=85 sync=1 screen=off
+         1793178074.303  5381  5459 I OffleadWalk: [walk] journal points=304 n=304 lagMs=46 sync=0 screen=off
+         1793178075.320  5381  5459 I OffleadWalk: [walk] journal points=305 n=305 lagMs=20 sync=0 screen=off
+         1793178076.541  5381  5459 I OffleadWalk: [walk] journal points=306 n=306 lagMs=124 sync=0 screen=off
+         1793178077.484  5381  5459 I OffleadWalk: [walk] journal points=307 n=307 lagMs=25 sync=0 screen=off
+         1793178078.779  5381  5459 I OffleadWalk: [walk] journal points=308 n=308 lagMs=194 sync=1 screen=off
+         1793178079.747  5381  5459 I OffleadWalk: [walk] journal points=309 n=309 lagMs=33 sync=0 screen=off
+         1793178080.871  5381  5459 I OffleadWalk: [walk] journal points=310 n=310 lagMs=132 sync=0 screen=off
+         1793178081.975  5381  5459 I OffleadWalk: [walk] journal points=311 n=311 lagMs=32 sync=0 screen=off
+         1793178083.266  5381  5459 I OffleadWalk: [walk] journal points=312 n=312 lagMs=105 sync=0 screen=off
+         1793178084.332  5381  5459 I OffleadWalk: [walk] journal points=313 n=313 lagMs=68 sync=1 screen=off
+         1793178085.442  5381  5459 I OffleadWalk: [walk] journal points=314 n=314 lagMs=167 sync=0 screen=off
+         1793178086.446  5381  5459 I OffleadWalk: [walk] journal points=315 n=315 lagMs=42 sync=0 screen=off
+         1793178087.467  5381  5459 I OffleadWalk: [walk] journal points=316 n=316 lagMs=34 sync=0 screen=off
+         1793178088.670  5381  5459 I OffleadWalk: [walk] journal points=317 n=317 lagMs=68 sync=0 screen=off
+         1793178089.732  5381  5459 I OffleadWalk: [walk] journal points=318 n=318 lagMs=55 sync=1 screen=off
+         1793178090.746  5381  5459 I OffleadWalk: [walk] journal points=319 n=319 lagMs=10 sync=0 screen=off
+         1793178091.869  5381  5459 I OffleadWalk: [walk] journal points=320 n=320 lagMs=44 sync=0 screen=off
+         1793178092.951  5381  5459 I OffleadWalk: [walk] journal points=321 n=321 lagMs=35 sync=0 screen=off
+         1793178094.093  5381  5459 I OffleadWalk: [walk] journal points=322 n=322 lagMs=30 sync=0 screen=off
+         1793178095.317  5381  5459 I OffleadWalk: [walk] journal points=323 n=323 lagMs=85 sync=1 screen=off
+         1793178096.455  5381  5459 I OffleadWalk: [walk] journal points=324 n=324 lagMs=105 sync=0 screen=off
+         1793178097.431  5381  5459 I OffleadWalk: [walk] journal points=325 n=325 lagMs=57 sync=0 screen=off
+         1793178098.497  5381  5459 I OffleadWalk: [walk] journal points=326 n=326 lagMs=97 sync=0 screen=off
+         1793178099.508  5381  5459 I OffleadWalk: [walk] journal points=327 n=327 lagMs=42 sync=0 screen=off
+         1793178100.581  5381  5459 I OffleadWalk: [walk] journal points=328 n=328 lagMs=49 sync=1 screen=off
+         1793178101.827  5381  5459 I OffleadWalk: [walk] journal points=329 n=329 lagMs=96 sync=0 screen=off
+         1793178102.950  5381  5459 I OffleadWalk: [walk] journal points=330 n=330 lagMs=97 sync=0 screen=off
+         1793178102.967  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=330 visibility=hidden
+         1793178104.477  5381  5459 I OffleadWalk: [walk] journal points=331 n=331 lagMs=34 sync=0 screen=off
+         1793178105.507  5381  5459 I OffleadWalk: [walk] journal points=332 n=332 lagMs=56 sync=0 screen=off
+         1793178107.220  5381  5459 I OffleadWalk: [walk] journal points=333 n=333 lagMs=71 sync=1 screen=off
+         1793178108.268  5381  5459 I OffleadWalk: [walk] journal points=334 n=334 lagMs=46 sync=0 screen=off
+         1793178109.359  5381  5459 I OffleadWalk: [walk] journal points=335 n=335 lagMs=35 sync=0 screen=off
+         1793178110.496  5381  5459 I OffleadWalk: [walk] journal points=336 n=336 lagMs=34 sync=0 screen=off
+         1793178111.563  5381  5459 I OffleadWalk: [walk] journal points=337 n=337 lagMs=10 sync=0 screen=off
+         1793178112.877  5381  5459 I OffleadWalk: [walk] journal points=338 n=338 lagMs=145 sync=1 screen=off
+         1793178113.922  5381  5459 I OffleadWalk: [walk] journal points=339 n=339 lagMs=91 sync=0 screen=off
+         1793178115.157  5381  5459 I OffleadWalk: [walk] journal points=340 n=340 lagMs=163 sync=0 screen=off
+         1793178116.257  5381  5459 I OffleadWalk: [walk] journal points=341 n=341 lagMs=26 sync=0 screen=off
+         1793178117.834  5381  5459 I OffleadWalk: [walk] journal points=342 n=342 lagMs=303 sync=0 screen=off
+         1793178119.569  5381  5459 I OffleadWalk: [walk] journal points=343 n=343 lagMs=159 sync=1 screen=off
+         1793178120.500  5381  5459 I OffleadWalk: [walk] journal points=344 n=344 lagMs=69 sync=0 screen=off
+         1793178121.589  5381  5459 I OffleadWalk: [walk] journal points=345 n=345 lagMs=132 sync=0 screen=off
+         1793178122.802  5381  5459 I OffleadWalk: [walk] journal points=346 n=346 lagMs=68 sync=0 screen=off
+         1793178124.162  5381  5459 I OffleadWalk: [walk] journal points=347 n=347 lagMs=391 sync=0 screen=off
+         1793178126.267  5381  5459 I OffleadWalk: [walk] journal points=348 n=348 lagMs=1236 sync=1 screen=off
+         1793178126.447  5381  5459 I OffleadWalk: [walk] journal points=349 n=349 lagMs=116 sync=0 screen=off
+         1793178127.146  5381  5459 I OffleadWalk: [walk] journal points=350 n=350 lagMs=85 sync=0 screen=off
+         1793178128.380  5381  5459 I OffleadWalk: [walk] journal points=351 n=351 lagMs=149 sync=0 screen=off
+         1793178129.774  5381  5459 I OffleadWalk: [walk] journal points=352 n=352 lagMs=343 sync=0 screen=off
+         1793178130.756  5381  5459 I OffleadWalk: [walk] journal points=353 n=353 lagMs=104 sync=0 screen=off
+         1793178131.887  5381  5459 I OffleadWalk: [walk] journal points=354 n=354 lagMs=126 sync=1 screen=off
+         1793178133.404  5381  5459 I OffleadWalk: [walk] journal points=355 n=355 lagMs=22 sync=0 screen=off
+         1793178134.659  5381  5459 I OffleadWalk: [walk] journal points=356 n=356 lagMs=72 sync=0 screen=off
+         1793178136.326  5381  5459 I OffleadWalk: [walk] journal points=357 n=357 lagMs=64 sync=0 screen=off
+         1793178137.738  5381  5459 I OffleadWalk: [walk] journal points=358 n=358 lagMs=295 sync=1 screen=off
+         1793178139.154  5381  5459 I OffleadWalk: [walk] journal points=359 n=359 lagMs=287 sync=0 screen=off
+         1793178140.832  5381  5459 I OffleadWalk: [walk] journal points=360 n=360 lagMs=41 sync=0 screen=off
+         1793178140.869  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=360 visibility=hidden
+         1793178142.814  5381  5459 I OffleadWalk: [walk] journal points=361 n=361 lagMs=352 sync=1 screen=off
+         1793178143.826  5381  5459 I OffleadWalk: [walk] journal points=362 n=362 lagMs=95 sync=0 screen=off
+         1793178145.446  5381  5459 I OffleadWalk: [walk] journal points=363 n=363 lagMs=147 sync=0 screen=off
+         1793178146.842  5381  5459 I OffleadWalk: [walk] journal points=364 n=364 lagMs=111 sync=0 screen=off
+         1793178148.229  5381  5459 I OffleadWalk: [walk] journal points=365 n=365 lagMs=19 sync=1 screen=off
+         1793178149.954  5381  5459 I OffleadWalk: [walk] journal points=366 n=366 lagMs=630 sync=0 screen=off
+         1793178151.070  5381  5459 I OffleadWalk: [walk] journal points=367 n=367 lagMs=139 sync=0 screen=off
+         1793178152.562  5381  5459 I OffleadWalk: [walk] journal points=368 n=368 lagMs=97 sync=0 screen=off
+         1793178153.744  5381  5459 I OffleadWalk: [walk] journal points=369 n=369 lagMs=101 sync=1 screen=off
+         1793178154.856  5381  5459 I OffleadWalk: [walk] journal points=370 n=370 lagMs=112 sync=0 screen=off
+         1793178156.542  5381  5459 I OffleadWalk: [walk] journal points=371 n=371 lagMs=753 sync=0 screen=off
+         1793178157.772  5381  5459 I OffleadWalk: [walk] journal points=372 n=372 lagMs=141 sync=0 screen=off
+         1793178158.639  5381  5459 I OffleadWalk: [walk] journal points=373 n=373 lagMs=13 sync=0 screen=off
+         1793178164.152  5381  5459 I OffleadWalk: [walk] availability available=false enabled=true
+         1793178164.935  5381  5459 I OffleadWalk: [walk] availability available=true enabled=true
+         1793178165.175  5381  5459 I OffleadWalk: [walk] journal points=374 n=374 lagMs=513 sync=1 screen=off
+         1793178166.729  5381  5459 I OffleadWalk: [walk] journal points=375 n=375 lagMs=930 sync=0 screen=off
+         1793178167.117  5381  5459 I OffleadWalk: [walk] journal points=376 n=376 lagMs=10 sync=0 screen=off
+         1793178168.421  5381  5459 I OffleadWalk: [walk] journal points=377 n=377 lagMs=19 sync=0 screen=off
+         1793178170.579  5381  5459 I OffleadWalk: [walk] journal points=378 n=378 lagMs=822 sync=1 screen=off
+         1793178171.424  5381  5459 I OffleadWalk: [walk] journal points=379 n=379 lagMs=11 sync=0 screen=off
+         1793178172.835  5381  5459 I OffleadWalk: [walk] journal points=380 n=380 lagMs=66 sync=0 screen=off
+         1793178174.252  5381  5459 I OffleadWalk: [walk] journal points=381 n=381 lagMs=470 sync=0 screen=off
+         1793178175.152  5381  5459 I OffleadWalk: [walk] journal points=382 n=382 lagMs=26 sync=0 screen=off
+         1793178177.634  5381  5459 I OffleadWalk: [walk] journal points=383 n=383 lagMs=840 sync=1 screen=off
+         1793178178.984  5381  5459 I OffleadWalk: [walk] journal points=384 n=384 lagMs=107 sync=0 screen=off
+         1793178180.852  5381  5459 I OffleadWalk: [walk] journal points=385 n=385 lagMs=78 sync=0 screen=off
+         1793178181.847  5381  5459 I OffleadWalk: [walk] journal points=386 n=386 lagMs=20 sync=0 screen=off
+         1793178183.271  5381  5459 I OffleadWalk: [walk] journal points=387 n=387 lagMs=204 sync=1 screen=off
+         1793178184.607  5381  5459 I OffleadWalk: [walk] journal points=388 n=388 lagMs=102 sync=0 screen=off
+         1793178186.839  5381  5459 I OffleadWalk: [walk] journal points=389 n=389 lagMs=87 sync=0 screen=off
+         1793178188.953  5381  5459 I OffleadWalk: [walk] journal points=390 n=390 lagMs=310 sync=1 screen=off
+         1793178188.966  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=390 visibility=hidden
+         1793178190.491  5381  5459 I OffleadWalk: [walk] journal points=391 n=391 lagMs=494 sync=0 screen=off
+         1793178191.781  5381  5459 I OffleadWalk: [walk] journal points=392 n=392 lagMs=184 sync=0 screen=off
+         1793178193.238  5381  5459 I OffleadWalk: [walk] journal points=393 n=393 lagMs=77 sync=0 screen=off
+         1793178194.296  5381  5459 I OffleadWalk: [walk] journal points=394 n=394 lagMs=51 sync=1 screen=off
+         1793178195.537  5381  5459 I OffleadWalk: [walk] journal points=395 n=395 lagMs=111 sync=0 screen=off
+         1793178196.504  5381  5459 I OffleadWalk: [walk] journal points=396 n=396 lagMs=71 sync=0 screen=off
+         1793178197.590  5381  5459 I OffleadWalk: [walk] journal points=397 n=397 lagMs=169 sync=0 screen=off
+         1793178198.520  5381  5459 I OffleadWalk: [walk] journal points=398 n=398 lagMs=59 sync=0 screen=off
+         1793178199.622  5381  5459 I OffleadWalk: [walk] journal points=399 n=399 lagMs=94 sync=1 screen=off
+         1793178200.792  5381  5459 I OffleadWalk: [walk] journal points=400 n=400 lagMs=19 sync=0 screen=off
+         1793178201.987  5381  5459 I OffleadWalk: [walk] journal points=401 n=401 lagMs=78 sync=0 screen=off
+         1793178203.000  5381  5459 I OffleadWalk: [walk] journal points=402 n=402 lagMs=42 sync=0 screen=off
+         1793178204.299  5381  5459 I OffleadWalk: [walk] journal points=403 n=403 lagMs=173 sync=0 screen=off
+         1793178205.190  5381  5459 I OffleadWalk: [walk] journal points=404 n=404 lagMs=52 sync=1 screen=off
+         1793178206.468  5381  5459 I OffleadWalk: [walk] journal points=405 n=405 lagMs=42 sync=0 screen=off
+         1793178207.443  5381  5459 I OffleadWalk: [walk] journal points=406 n=406 lagMs=18 sync=0 screen=off
+         1793178208.482  5381  5459 I OffleadWalk: [walk] journal points=407 n=407 lagMs=24 sync=0 screen=off
+         1793178210.103  5381  5459 I OffleadWalk: [walk] journal points=408 n=408 lagMs=376 sync=0 screen=off
+         1793178210.816  5381  5459 I OffleadWalk: [walk] journal points=409 n=409 lagMs=189 sync=1 screen=off
+         1793178211.769  5381  5459 I OffleadWalk: [walk] journal points=410 n=410 lagMs=115 sync=0 screen=off
+         1793178212.807  5381  5459 I OffleadWalk: [walk] journal points=411 n=411 lagMs=56 sync=0 screen=off
+         1793178213.819  5381  5459 I OffleadWalk: [walk] journal points=412 n=412 lagMs=18 sync=0 screen=off
+         1793178215.025  5381  5459 I OffleadWalk: [walk] journal points=413 n=413 lagMs=142 sync=0 screen=off
+         1793178216.033  5381  5459 I OffleadWalk: [walk] journal points=414 n=414 lagMs=74 sync=1 screen=off
+         1793178217.086  5381  5459 I OffleadWalk: [walk] journal points=415 n=415 lagMs=56 sync=0 screen=off
+         1793178218.179  5381  5459 I OffleadWalk: [walk] journal points=416 n=416 lagMs=52 sync=0 screen=off
+         1793178219.196  5381  5459 I OffleadWalk: [walk] journal points=417 n=417 lagMs=21 sync=0 screen=off
+         1793178220.225  5381  5459 I OffleadWalk: [walk] journal points=418 n=418 lagMs=14 sync=0 screen=off
+         1793178221.477  5381  5459 I OffleadWalk: [walk] journal points=419 n=419 lagMs=113 sync=1 screen=off
+         1793178222.542  5381  5459 I OffleadWalk: [walk] journal points=420 n=420 lagMs=61 sync=0 screen=off
+         1793178222.575  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=420 visibility=hidden
+         1793178224.520  5381  5459 I OffleadWalk: [walk] journal points=421 n=421 lagMs=39 sync=0 screen=off
+         1793178225.743  5381  5459 I OffleadWalk: [walk] journal points=422 n=422 lagMs=81 sync=0 screen=off
+         1793178226.857  5381  5459 I OffleadWalk: [walk] journal points=423 n=423 lagMs=99 sync=1 screen=off
+         1793178228.095  5381  5459 I OffleadWalk: [walk] journal points=424 n=424 lagMs=255 sync=0 screen=off
+         1793178228.992  5381  5459 I OffleadWalk: [walk] journal points=425 n=425 lagMs=50 sync=0 screen=off
+         1793178230.411  5381  5459 I OffleadWalk: [walk] journal points=426 n=426 lagMs=352 sync=0 screen=off
+         1793178231.319  5381  5459 I OffleadWalk: [walk] journal points=427 n=427 lagMs=93 sync=0 screen=off
+         1793178232.970  5381  5459 I OffleadWalk: [walk] journal points=428 n=428 lagMs=244 sync=1 screen=off
+         1793178233.868  5381  5459 I OffleadWalk: [walk] journal points=429 n=429 lagMs=442 sync=0 screen=off
+         1793178236.872  5381  5459 I OffleadWalk: [walk] journal points=430 n=430 lagMs=1446 sync=0 screen=off
+         1793178237.559  5381  5459 I OffleadWalk: [walk] journal points=431 n=431 lagMs=333 sync=0 screen=off
+         1793178237.842  5381  5459 I OffleadWalk: [walk] journal points=432 n=432 lagMs=6 sync=0 screen=off
+         1793178239.102  5381  5459 I OffleadWalk: [walk] journal points=433 n=433 lagMs=76 sync=1 screen=off
+         1793178240.378  5381  5459 I OffleadWalk: [walk] journal points=434 n=434 lagMs=5 sync=0 screen=off
+         1793178241.385  5381  5459 I OffleadWalk: [walk] journal points=435 n=435 lagMs=9 sync=0 screen=off
+         1793178243.206  5381  5459 I OffleadWalk: [walk] journal points=436 n=436 lagMs=6 sync=0 screen=off
+         1793178244.309  5381  5459 I OffleadWalk: [walk] journal points=437 n=437 lagMs=10 sync=1 screen=off
+         1793178245.367  5381  5459 I OffleadWalk: [walk] journal points=438 n=438 lagMs=6 sync=0 screen=off
+         1793178246.378  5381  5459 I OffleadWalk: [walk] journal points=439 n=439 lagMs=5 sync=0 screen=off
+         1793178247.376  5381  5459 I OffleadWalk: [walk] journal points=440 n=440 lagMs=3 sync=0 screen=off
+         1793178248.385  5381  5459 I OffleadWalk: [walk] journal points=441 n=441 lagMs=10 sync=0 screen=off
+         1793178249.665  5381  5459 I OffleadWalk: [walk] journal points=442 n=442 lagMs=11 sync=1 screen=off
+         1793178250.767  5381  5459 I OffleadWalk: [walk] journal points=443 n=443 lagMs=7 sync=0 screen=off
+         1793178251.876  5381  5459 I OffleadWalk: [walk] journal points=444 n=444 lagMs=50 sync=0 screen=off
+         1793178252.937  5381  5459 I OffleadWalk: [walk] journal points=445 n=445 lagMs=32 sync=0 screen=off
+         1793178254.012  5381  5459 I OffleadWalk: [walk] journal points=446 n=446 lagMs=7 sync=0 screen=off
+         1793178255.050  5381  5459 I OffleadWalk: [walk] journal points=447 n=447 lagMs=12 sync=1 screen=off
+         1793178256.155  5381  5459 I OffleadWalk: [walk] journal points=448 n=448 lagMs=19 sync=0 screen=off
+         1793178257.238  5381  5459 I OffleadWalk: [walk] journal points=449 n=449 lagMs=3 sync=0 screen=off
+         1793178258.352  5381  5459 I OffleadWalk: [walk] journal points=450 n=450 lagMs=5 sync=0 screen=off
+         1793178258.361  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=450 visibility=hidden
+         1793178259.399  5381  5459 I OffleadWalk: [walk] journal points=451 n=451 lagMs=5 sync=0 screen=off
+         1793178260.573  5381  5459 I OffleadWalk: [walk] journal points=452 n=452 lagMs=38 sync=1 screen=off
+         1793178261.617  5381  5459 I OffleadWalk: [walk] journal points=453 n=453 lagMs=10 sync=0 screen=off
+         1793178262.710  5381  5459 I OffleadWalk: [walk] journal points=454 n=454 lagMs=4 sync=0 screen=off
+         1793178263.807  5381  5459 I OffleadWalk: [walk] journal points=455 n=455 lagMs=5 sync=0 screen=off
+         1793178264.919  5381  5459 I OffleadWalk: [walk] journal points=456 n=456 lagMs=17 sync=0 screen=off
+         1793178266.051  5381  5459 I OffleadWalk: [walk] journal points=457 n=457 lagMs=48 sync=1 screen=off
+         1793178267.107  5381  5459 I OffleadWalk: [walk] journal points=458 n=458 lagMs=4 sync=0 screen=off
+         1793178268.237  5381  5459 I OffleadWalk: [walk] journal points=459 n=459 lagMs=18 sync=0 screen=off
+         1793178269.319  5381  5459 I OffleadWalk: [walk] journal points=460 n=460 lagMs=18 sync=0 screen=off
+         1793178270.386  5381  5459 I OffleadWalk: [walk] journal points=461 n=461 lagMs=11 sync=0 screen=off
+         1793178271.392  5381  5459 I OffleadWalk: [walk] journal points=462 n=462 lagMs=9 sync=1 screen=off
+         1793178272.549  5381  5459 I OffleadWalk: [walk] journal points=463 n=463 lagMs=3 sync=0 screen=off
+         1793178273.652  5381  5459 I OffleadWalk: [walk] journal points=464 n=464 lagMs=7 sync=0 screen=off
+         1793178274.670  5381  5459 I OffleadWalk: [walk] journal points=465 n=465 lagMs=2 sync=0 screen=off
+         1793178275.773  5381  5459 I OffleadWalk: [walk] journal points=466 n=466 lagMs=8 sync=0 screen=off
+         1793178276.871  5381  5459 I OffleadWalk: [walk] journal points=467 n=467 lagMs=27 sync=1 screen=off
+         1793178277.984  5381  5459 I OffleadWalk: [walk] journal points=468 n=468 lagMs=45 sync=0 screen=off
+         1793178279.001  5381  5459 I OffleadWalk: [walk] journal points=469 n=469 lagMs=15 sync=0 screen=off
+         1793178280.099  5381  5459 I OffleadWalk: [walk] journal points=470 n=470 lagMs=10 sync=0 screen=off
+         1793178281.193  5381  5459 I OffleadWalk: [walk] journal points=471 n=471 lagMs=10 sync=0 screen=off
+         1793178282.289  5381  5459 I OffleadWalk: [walk] journal points=472 n=472 lagMs=15 sync=1 screen=off
+         1793178283.387  5381  5459 I OffleadWalk: [walk] journal points=473 n=473 lagMs=10 sync=0 screen=off
+         1793178284.477  5381  5459 I OffleadWalk: [walk] journal points=474 n=474 lagMs=12 sync=0 screen=off
+         1793178285.566  5381  5459 I OffleadWalk: [walk] journal points=475 n=475 lagMs=7 sync=0 screen=off
+         1793178286.659  5381  5459 I OffleadWalk: [walk] journal points=476 n=476 lagMs=5 sync=0 screen=off
+         1793178287.753  5381  5459 I OffleadWalk: [walk] journal points=477 n=477 lagMs=12 sync=1 screen=off
+         1793178288.840  5381  5459 I OffleadWalk: [walk] journal points=478 n=478 lagMs=6 sync=0 screen=off
+         1793178289.844  5381  5459 I OffleadWalk: [walk] journal points=479 n=479 lagMs=5 sync=0 screen=off
+         1793178290.864  5381  5459 I OffleadWalk: [walk] journal points=480 n=480 lagMs=7 sync=0 screen=off
+         1793178290.866  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=480 visibility=hidden
+         1793178291.957  5381  5459 I OffleadWalk: [walk] journal points=481 n=481 lagMs=5 sync=0 screen=off
+         1793178293.017  5381  5459 I OffleadWalk: [walk] journal points=482 n=482 lagMs=14 sync=1 screen=off
+         1793178294.106  5381  5459 I OffleadWalk: [walk] journal points=483 n=483 lagMs=6 sync=0 screen=off
+         1793178295.156  5381  5459 I OffleadWalk: [walk] journal points=484 n=484 lagMs=5 sync=0 screen=off
+         1793178296.178  5381  5459 I OffleadWalk: [walk] journal points=485 n=485 lagMs=5 sync=0 screen=off
+         1793178297.272  5381  5459 I OffleadWalk: [walk] journal points=486 n=486 lagMs=29 sync=0 screen=off
+         1793178298.318  5381  5459 I OffleadWalk: [walk] journal points=487 n=487 lagMs=27 sync=1 screen=off
+         1793178299.373  5381  5459 I OffleadWalk: [walk] journal points=488 n=488 lagMs=5 sync=0 screen=off
+         1793178300.376  5381  5459 I OffleadWalk: [walk] journal points=489 n=489 lagMs=5 sync=0 screen=off
+         1793178301.392  5381  5459 I OffleadWalk: [walk] journal points=490 n=490 lagMs=15 sync=0 screen=off
+         1793178302.506  5381  5459 I OffleadWalk: [walk] journal points=491 n=491 lagMs=8 sync=0 screen=off
+         1793178303.527  5381  5459 I OffleadWalk: [walk] journal points=492 n=492 lagMs=9 sync=1 screen=off
+         1793178304.577  5381  5459 I OffleadWalk: [walk] journal points=493 n=493 lagMs=9 sync=0 screen=off
+         1793178305.590  5381  5459 I OffleadWalk: [walk] journal points=494 n=494 lagMs=6 sync=0 screen=off
+         1793178306.690  5381  5459 I OffleadWalk: [walk] journal points=495 n=495 lagMs=8 sync=0 screen=off
+         1793178307.695  5381  5459 I OffleadWalk: [walk] journal points=496 n=496 lagMs=3 sync=0 screen=off
+         1793178309.309  5381  5459 I OffleadWalk: [walk] journal points=497 n=497 lagMs=82 sync=1 screen=off
+         1793178310.013  5381  5459 I OffleadWalk: [walk] journal points=498 n=498 lagMs=24 sync=0 screen=off
+         1793178311.037  5381  5459 I OffleadWalk: [walk] journal points=499 n=499 lagMs=34 sync=0 screen=off
+         1793178312.111  5381  5459 I OffleadWalk: [walk] journal points=500 n=500 lagMs=33 sync=0 screen=off
+         1793178313.143  5381  5459 I OffleadWalk: [walk] journal points=501 n=501 lagMs=7 sync=0 screen=off
+         1793178314.177  5381  5459 I OffleadWalk: [walk] journal points=502 n=502 lagMs=28 sync=0 screen=off
+         1793178315.218  5381  5459 I OffleadWalk: [walk] journal points=503 n=503 lagMs=14 sync=1 screen=off
+         1793178316.327  5381  5459 I OffleadWalk: [walk] journal points=504 n=504 lagMs=20 sync=0 screen=off
+         1793178317.327  5381  5459 I OffleadWalk: [walk] journal points=505 n=505 lagMs=6 sync=0 screen=off
+         1793178318.378  5381  5459 I OffleadWalk: [walk] journal points=506 n=506 lagMs=6 sync=0 screen=off
+         1793178319.380  5381  5459 I OffleadWalk: [walk] journal points=507 n=507 lagMs=8 sync=0 screen=off
+         1793178320.386  5381  5459 I OffleadWalk: [walk] journal points=508 n=508 lagMs=13 sync=1 screen=off
+         1793178321.390  5381  5459 I OffleadWalk: [walk] journal points=509 n=509 lagMs=8 sync=0 screen=off
+         1793178322.416  5381  5459 I OffleadWalk: [walk] journal points=510 n=510 lagMs=19 sync=0 screen=off
+         1793178322.421  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=510 visibility=hidden
+         1793178323.699  5381  5459 I OffleadWalk: [walk] journal points=511 n=511 lagMs=14 sync=0 screen=off
+         1793178324.789  5381  5459 I OffleadWalk: [walk] journal points=512 n=512 lagMs=18 sync=0 screen=off
+         1793178325.839  5381  5459 I OffleadWalk: [walk] journal points=513 n=513 lagMs=8 sync=1 screen=off
+         1793178326.919  5381  5459 I OffleadWalk: [walk] journal points=514 n=514 lagMs=6 sync=0 screen=off
+         1793178328.010  5381  5459 I OffleadWalk: [walk] journal points=515 n=515 lagMs=6 sync=0 screen=off
+         1793178329.059  5381  5459 I OffleadWalk: [walk] journal points=516 n=516 lagMs=6 sync=0 screen=off
+         1793178330.112  5381  5459 I OffleadWalk: [walk] journal points=517 n=517 lagMs=3 sync=0 screen=off
+         1793178331.220  5381  5459 I OffleadWalk: [walk] journal points=518 n=518 lagMs=25 sync=1 screen=off
+         1793178332.245  5381  5459 I OffleadWalk: [walk] journal points=519 n=519 lagMs=3 sync=0 screen=off
+         1793178333.330  5381  5459 I OffleadWalk: [walk] journal points=520 n=520 lagMs=11 sync=0 screen=off
+         1793178334.372  5381  5459 I OffleadWalk: [walk] journal points=521 n=521 lagMs=3 sync=0 screen=off
+         1793178335.404  5381  5459 I OffleadWalk: [walk] journal points=522 n=522 lagMs=27 sync=0 screen=off
+         1793178336.585  5381  5459 I OffleadWalk: [walk] journal points=523 n=523 lagMs=4 sync=1 screen=off
+         1793178337.649  5381  5459 I OffleadWalk: [walk] journal points=524 n=524 lagMs=13 sync=0 screen=off
+         1793178338.736  5381  5459 I OffleadWalk: [walk] journal points=525 n=525 lagMs=4 sync=0 screen=off
+         1793178339.811  5381  5459 I OffleadWalk: [walk] journal points=526 n=526 lagMs=3 sync=0 screen=off
+         1793178340.886  5381  5459 I OffleadWalk: [walk] journal points=527 n=527 lagMs=3 sync=0 screen=off
+         1793178342.017  5381  5459 I OffleadWalk: [walk] journal points=528 n=528 lagMs=8 sync=1 screen=off
+         1793178343.119  5381  5459 I OffleadWalk: [walk] journal points=529 n=529 lagMs=16 sync=0 screen=off
+         1793178344.298  5381  5459 I OffleadWalk: [walk] journal points=530 n=530 lagMs=3 sync=0 screen=off
+         1793178345.499  5381  5459 I OffleadWalk: [walk] journal points=531 n=531 lagMs=9 sync=0 screen=off
+         1793178347.421  5381  5459 I OffleadWalk: [walk] journal points=532 n=532 lagMs=11 sync=1 screen=off
+         1793178348.524  5381  5459 I OffleadWalk: [walk] journal points=533 n=533 lagMs=4 sync=0 screen=off
+         1793178349.540  5381  5459 I OffleadWalk: [walk] journal points=534 n=534 lagMs=5 sync=0 screen=off
+         1793178350.628  5381  5459 I OffleadWalk: [walk] journal points=535 n=535 lagMs=6 sync=0 screen=off
+         1793178351.684  5381  5459 I OffleadWalk: [walk] journal points=536 n=536 lagMs=3 sync=0 screen=off
+         1793178353.386  5381  5459 I OffleadWalk: [walk] journal points=537 n=537 lagMs=391 sync=1 screen=off
+         1793178354.332  5381  5459 I OffleadWalk: [walk] journal points=538 n=538 lagMs=201 sync=0 screen=off
+         1793178355.112  5381  5459 I OffleadWalk: [walk] journal points=539 n=539 lagMs=59 sync=0 screen=off
+         1793178356.108  5381  5459 I OffleadWalk: [walk] journal points=540 n=540 lagMs=6 sync=0 screen=off
+         1793178356.112  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=540 visibility=hidden
+         1793178357.211  5381  5459 I OffleadWalk: [walk] journal points=541 n=541 lagMs=10 sync=0 screen=off
+         1793178358.230  5381  5459 I OffleadWalk: [walk] journal points=542 n=542 lagMs=4 sync=0 screen=off
+         1793178359.323  5381  5459 I OffleadWalk: [walk] journal points=543 n=543 lagMs=4 sync=1 screen=off
+         1793178360.331  5381  5459 I OffleadWalk: [walk] journal points=544 n=544 lagMs=10 sync=0 screen=off
+         1793178361.354  5381  5459 I OffleadWalk: [walk] journal points=545 n=545 lagMs=7 sync=0 screen=off
+         1793178362.357  5381  5459 I OffleadWalk: [walk] journal points=546 n=546 lagMs=4 sync=0 screen=off
+         1793178363.374  5381  5459 I OffleadWalk: [walk] journal points=547 n=547 lagMs=9 sync=0 screen=off
+         1793178364.378  5381  5459 I OffleadWalk: [walk] journal points=548 n=548 lagMs=8 sync=1 screen=off
+         1793178365.378  5381  5459 I OffleadWalk: [walk] journal points=549 n=549 lagMs=8 sync=0 screen=off
+         1793178366.376  5381  5459 I OffleadWalk: [walk] journal points=550 n=550 lagMs=5 sync=0 screen=off
+         1793178367.379  5381  5459 I OffleadWalk: [walk] journal points=551 n=551 lagMs=6 sync=0 screen=off
+         1793178368.379  5381  5459 I OffleadWalk: [walk] journal points=552 n=552 lagMs=7 sync=0 screen=off
+         1793178369.385  5381  5459 I OffleadWalk: [walk] journal points=553 n=553 lagMs=11 sync=1 screen=off
+         1793178370.388  5381  5459 I OffleadWalk: [walk] journal points=554 n=554 lagMs=12 sync=0 screen=off
+         1793178371.677  5381  5459 I OffleadWalk: [walk] journal points=555 n=555 lagMs=5 sync=0 screen=off
+         1793178372.713  5381  5459 I OffleadWalk: [walk] journal points=556 n=556 lagMs=7 sync=0 screen=off
+         1793178373.773  5381  5459 I OffleadWalk: [walk] journal points=557 n=557 lagMs=4 sync=0 screen=off
+         1793178374.836  5381  5459 I OffleadWalk: [walk] journal points=558 n=558 lagMs=12 sync=1 screen=off
+         1793178375.845  5381  5459 I OffleadWalk: [walk] journal points=559 n=559 lagMs=5 sync=0 screen=off
+         1793178376.907  5381  5459 I OffleadWalk: [walk] journal points=560 n=560 lagMs=4 sync=0 screen=off
+         1793178378.008  5381  5459 I OffleadWalk: [walk] journal points=561 n=561 lagMs=11 sync=0 screen=off
+         1793178379.086  5381  5459 I OffleadWalk: [walk] journal points=562 n=562 lagMs=7 sync=0 screen=off
+         1793178380.217  5381  5459 I OffleadWalk: [walk] journal points=563 n=563 lagMs=17 sync=1 screen=off
+         1793178381.521  5381  5459 I OffleadWalk: [walk] journal points=564 n=564 lagMs=114 sync=0 screen=off
+         1793178382.518  5381  5459 I OffleadWalk: [walk] journal points=565 n=565 lagMs=14 sync=0 screen=off
+         1793178383.574  5381  5459 I OffleadWalk: [walk] journal points=566 n=566 lagMs=17 sync=0 screen=off
+         1793178383.919   552   552 I ActivityManager: Killing 2412:com.android.externalstorage/u0a100 (adj 985): empty #17
+         1793178384.722  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178384.724  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178384.727  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] visibility=visible
+         1793178384.727  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] lifecycle=resume
+         1793178384.741  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178384.741  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178384.750  5381  5459 I OffleadWalk: [walk] journal points=567 n=567 lagMs=185 sync=0 screen=on
+         1793178384.751  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] lifecycle=resume
+         1793178384.846  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":true}
+         1793178384.846  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793178384.846  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":true}
+         1793178384.846  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793178384.861  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=270 distanceM=1220.7 reason=interval tookMs=351142 visibility=visible
+         1793178386.273  5381  5459 I OffleadWalk: [walk] journal points=568 n=568 lagMs=7 sync=1 screen=on
+         1793178386.288  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=568 distanceM=2479.3 reason=interval tookMs=12 visibility=visible
+         1793178387.336  5381  5459 I OffleadWalk: [walk] journal points=569 n=569 lagMs=4 sync=0 screen=on
+         1793178387.520  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178387.520  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178387.561  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793178387.591  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793178388.343  5381  5459 I OffleadWalk: [walk] journal points=570 n=570 lagMs=9 sync=0 screen=on
+         1793178388.347  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=570 visibility=visible
+         1793178389.377  5381  5459 I OffleadWalk: [walk] journal points=571 n=571 lagMs=16 sync=0 screen=on
+         1793178390.374  5381  5459 I OffleadWalk: [walk] journal points=572 n=572 lagMs=4 sync=0 screen=on
+         1793178391.387  5381  5459 I OffleadWalk: [walk] journal points=573 n=573 lagMs=14 sync=1 screen=on
+         1793178391.401  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=573 distanceM=2486 reason=interval tookMs=11 visibility=visible
+         1793178392.382  5381  5459 I OffleadWalk: [walk] journal points=574 n=574 lagMs=8 sync=0 screen=on
+         1793178393.665  5381  5459 I OffleadWalk: [walk] journal points=575 n=575 lagMs=5 sync=0 screen=on
+         1793178394.709  5381  5459 I OffleadWalk: [walk] journal points=576 n=576 lagMs=6 sync=0 screen=on
+         1793178395.773  5381  5459 I OffleadWalk: [walk] journal points=577 n=577 lagMs=7 sync=0 screen=on
+         1793178396.793  5381  5459 I OffleadWalk: [walk] journal points=578 n=578 lagMs=11 sync=1 screen=on
+         1793178396.804  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=578 distanceM=2516.7 reason=interval tookMs=8 visibility=visible
+         1793178397.888  5381  5459 I OffleadWalk: [walk] journal points=579 n=579 lagMs=71 sync=0 screen=on
+         1793178399.374  5381  5459 I OffleadWalk: [walk] journal points=580 n=580 lagMs=4 sync=0 screen=on
+         1793178400.432  5381  5459 I OffleadWalk: [walk] journal points=581 n=581 lagMs=34 sync=0 screen=on
+         1793178401.675   552  1666 I ActivityManager: Broadcasting: Intent { act=android.intent.action.MEDIA_SCANNER_SCAN_FILE dat=file:///... flg=0x400000 }
+         1793178401.676   552  1666 I ActivityManager: Enqueued broadcast Intent { act=android.intent.action.MEDIA_SCANNER_SCAN_FILE dat=file:///... flg=0x400000 }: 0
+         1793178401.680   552   596 I ActivityManager: Broadcast completed: result=0
+         1793178401.994  5381  5459 I OffleadWalk: [walk] journal points=582 n=582 lagMs=15 sync=1 screen=on
+         1793178402.025  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=582 distanceM=2522.1 reason=interval tookMs=5 visibility=visible
+         1793178403.007  5381  5459 I OffleadWalk: [walk] journal points=583 n=583 lagMs=10 sync=0 screen=on
+         1793178404.070  5381  5459 I OffleadWalk: [walk] journal points=584 n=584 lagMs=9 sync=0 screen=on
+         1793178405.133  5381  5459 I OffleadWalk: [walk] journal points=585 n=585 lagMs=6 sync=0 screen=on
+         1793178406.158  5381  5459 I OffleadWalk: [walk] journal points=586 n=586 lagMs=5 sync=0 screen=on
+         1793178407.319  5381  5459 I OffleadWalk: [walk] journal points=587 n=587 lagMs=61 sync=1 screen=on
+         1793178407.597  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=587 distanceM=2552.6 reason=interval tookMs=271 visibility=visible
+         1793178408.899  5381  5459 I OffleadWalk: [walk] journal points=588 n=588 lagMs=536 sync=0 screen=on
+         1793178409.382  5381  5459 I OffleadWalk: [walk] journal points=589 n=589 lagMs=13 sync=0 screen=on
+         1793178410.378  5381  5459 I OffleadWalk: [walk] journal points=590 n=590 lagMs=4 sync=0 screen=on
+         1793178411.395  5381  5459 I OffleadWalk: [walk] journal points=591 n=591 lagMs=12 sync=0 screen=on
+         1793178412.397  5381  5459 I OffleadWalk: [walk] journal points=592 n=592 lagMs=13 sync=1 screen=on
+         1793178412.406  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=592 distanceM=2581.9 reason=interval tookMs=6 visibility=visible
+         1793178413.543  5381  5459 I OffleadWalk: [walk] journal points=593 n=593 lagMs=8 sync=0 screen=on
+         1793178414.610  5381  5459 I OffleadWalk: [walk] journal points=594 n=594 lagMs=8 sync=0 screen=on
+         1793178415.667  5381  5459 I OffleadWalk: [walk] journal points=595 n=595 lagMs=19 sync=0 screen=on
+         1793178416.692  5381  5459 I OffleadWalk: [walk] journal points=596 n=596 lagMs=8 sync=0 screen=on
+         1793178417.509  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178417.509  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178417.512  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793178417.512  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793178417.754  5381  5459 I OffleadWalk: [walk] journal points=597 n=597 lagMs=10 sync=1 screen=on
+         1793178417.762  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=597 distanceM=2594.6 reason=interval tookMs=5 visibility=visible
+         1793178418.766  5381  5459 I OffleadWalk: [walk] journal points=598 n=598 lagMs=5 sync=0 screen=on
+         1793178419.857  5381  5459 I OffleadWalk: [walk] journal points=599 n=599 lagMs=5 sync=0 screen=on
+         1793178420.920  5381  5459 I OffleadWalk: [walk] journal points=600 n=600 lagMs=21 sync=0 screen=on
+         1793178420.924  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=600 visibility=visible
+         1793178421.998  5381  5459 I OffleadWalk: [walk] journal points=601 n=601 lagMs=14 sync=0 screen=on
+         1793178423.006  5381  5459 I OffleadWalk: [walk] journal points=602 n=602 lagMs=13 sync=1 screen=on
+         1793178423.021  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=602 distanceM=2618.1 reason=interval tookMs=13 visibility=visible
+         1793178424.013  5381  5459 I OffleadWalk: [walk] journal points=603 n=603 lagMs=6 sync=0 screen=on
+         1793178425.063  5381  5459 I OffleadWalk: [walk] journal points=604 n=604 lagMs=6 sync=0 screen=on
+         1793178426.127  5381  5459 I OffleadWalk: [walk] journal points=605 n=605 lagMs=6 sync=0 screen=on
+         1793178427.181  5381  5459 I OffleadWalk: [walk] journal points=606 n=606 lagMs=4 sync=0 screen=on
+         1793178428.211  5381  5459 I OffleadWalk: [walk] journal points=607 n=607 lagMs=11 sync=1 screen=on
+         1793178428.226  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=607 distanceM=2631.5 reason=interval tookMs=12 visibility=visible
+         1793178429.305  5381  5459 I OffleadWalk: [walk] journal points=608 n=608 lagMs=8 sync=0 screen=on
+         1793178430.379  5381  5459 I OffleadWalk: [walk] journal points=609 n=609 lagMs=8 sync=0 screen=on
+         1793178431.491  5381  5459 I OffleadWalk: [walk] journal points=610 n=610 lagMs=5 sync=0 screen=on
+         1793178432.497  5381  5459 I OffleadWalk: [walk] journal points=611 n=611 lagMs=5 sync=0 screen=on
+         1793178433.568  5381  5459 I OffleadWalk: [walk] journal points=612 n=612 lagMs=24 sync=1 screen=on
+         1793178433.590  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=612 distanceM=2654 reason=interval tookMs=15 visibility=visible
+         1793178434.635  5381  5459 I OffleadWalk: [walk] journal points=613 n=613 lagMs=31 sync=0 screen=on
+         1793178435.862  5381  5459 I OffleadWalk: [walk] journal points=614 n=614 lagMs=121 sync=0 screen=on
+         1793178437.377  5381  5459 I OffleadWalk: [walk] journal points=615 n=615 lagMs=6 sync=0 screen=on
+         1793178438.385  5381  5459 I OffleadWalk: [walk] journal points=616 n=616 lagMs=5 sync=0 screen=on
+         1793178439.802  5381  5459 I OffleadWalk: [walk] journal points=617 n=617 lagMs=8 sync=1 screen=on
+         1793178439.817  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=617 distanceM=2671.1 reason=interval tookMs=9 visibility=visible
+         1793178440.907  5381  5459 I OffleadWalk: [walk] journal points=618 n=618 lagMs=8 sync=0 screen=on
+         1793178441.923  5381  5459 I OffleadWalk: [walk] journal points=619 n=619 lagMs=5 sync=0 screen=on
+         1793178442.976  5381  5459 I OffleadWalk: [walk] journal points=620 n=620 lagMs=8 sync=0 screen=on
+         1793178444.001  5381  5459 I OffleadWalk: [walk] journal points=621 n=621 lagMs=8 sync=0 screen=on
+         1793178445.030  5381  5459 I OffleadWalk: [walk] journal points=622 n=622 lagMs=28 sync=1 screen=on
+         1793178445.095  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=622 distanceM=2695.1 reason=interval tookMs=56 visibility=visible
+         1793178446.076  5381  5459 I OffleadWalk: [walk] journal points=623 n=623 lagMs=4 sync=0 screen=on
+         1793178447.088  5381  5459 I OffleadWalk: [walk] journal points=624 n=624 lagMs=5 sync=0 screen=on
+         1793178447.508  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178447.508  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178447.513  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793178447.513  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793178448.135  5381  5459 I OffleadWalk: [walk] journal points=625 n=625 lagMs=14 sync=0 screen=on
+         1793178449.140  5381  5459 I OffleadWalk: [walk] journal points=626 n=626 lagMs=9 sync=0 screen=on
+         1793178450.196  5381  5459 I OffleadWalk: [walk] journal points=627 n=627 lagMs=8 sync=1 screen=on
+         1793178450.218  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=627 distanceM=2706.7 reason=interval tookMs=20 visibility=visible
+         1793178451.291  5381  5459 I OffleadWalk: [walk] journal points=628 n=628 lagMs=6 sync=0 screen=on
+         1793178452.373  5381  5459 I OffleadWalk: [walk] journal points=629 n=629 lagMs=12 sync=0 screen=on
+         1793178453.384  5381  5459 I OffleadWalk: [walk] journal points=630 n=630 lagMs=11 sync=0 screen=on
+         1793178453.387  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=630 visibility=visible
+         1793178454.386  5381  5459 I OffleadWalk: [walk] journal points=631 n=631 lagMs=10 sync=0 screen=on
+         1793178455.606  5381  5459 I OffleadWalk: [walk] journal points=632 n=632 lagMs=60 sync=1 screen=on
+         1793178455.620  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=632 distanceM=2734.6 reason=interval tookMs=12 visibility=visible
+         1793178456.561  5381  5459 I OffleadWalk: [walk] journal points=633 n=633 lagMs=6 sync=0 screen=on
+         1793178457.626  5381  5459 I OffleadWalk: [walk] journal points=634 n=634 lagMs=5 sync=0 screen=on
+         1793178458.646  5381  5459 I OffleadWalk: [walk] journal points=635 n=635 lagMs=5 sync=0 screen=on
+         1793178459.664  5381  5459 I OffleadWalk: [walk] journal points=636 n=636 lagMs=6 sync=0 screen=on
+         1793178460.680  5381  5459 I OffleadWalk: [walk] journal points=637 n=637 lagMs=7 sync=1 screen=on
+         1793178460.687  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=637 distanceM=2746.4 reason=interval tookMs=6 visibility=visible
+         1793178461.726  5381  5459 I OffleadWalk: [walk] journal points=638 n=638 lagMs=3 sync=0 screen=on
+         1793178462.800  5381  5459 I OffleadWalk: [walk] journal points=639 n=639 lagMs=3 sync=0 screen=on
+         1793178463.875  5381  5459 I OffleadWalk: [walk] journal points=640 n=640 lagMs=3 sync=0 screen=on
+         1793178464.966  5381  5459 I OffleadWalk: [walk] journal points=641 n=641 lagMs=5 sync=0 screen=on
+         1793178466.030  5381  5459 I OffleadWalk: [walk] journal points=642 n=642 lagMs=7 sync=1 screen=on
+         1793178466.034  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=642 distanceM=2746.4 reason=interval tookMs=2 visibility=visible
+         1793178467.086  5381  5459 I OffleadWalk: [walk] journal points=643 n=643 lagMs=6 sync=0 screen=on
+         1793178468.136  5381  5459 I OffleadWalk: [walk] journal points=644 n=644 lagMs=6 sync=0 screen=on
+         1793178469.237  5381  5459 I OffleadWalk: [walk] journal points=645 n=645 lagMs=3 sync=0 screen=on
+         1793178470.345  5381  5459 I OffleadWalk: [walk] journal points=646 n=646 lagMs=8 sync=0 screen=on
+         1793178471.359  5381  5459 I OffleadWalk: [walk] journal points=647 n=647 lagMs=9 sync=1 screen=on
+         1793178471.368  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=647 distanceM=2780 reason=interval tookMs=4 visibility=visible
+         1793178472.380  5381  5459 I OffleadWalk: [walk] journal points=648 n=648 lagMs=5 sync=0 screen=on
+         1793178473.490  5381  5459 I OffleadWalk: [walk] journal points=649 n=649 lagMs=2 sync=0 screen=on
+         1793178474.505  5381  5459 I OffleadWalk: [walk] journal points=650 n=650 lagMs=2 sync=0 screen=on
+         1793178475.618  5381  5459 I OffleadWalk: [walk] journal points=651 n=651 lagMs=13 sync=0 screen=on
+         1793178476.625  5381  5459 I OffleadWalk: [walk] journal points=652 n=652 lagMs=5 sync=1 screen=on
+         1793178476.634  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=652 distanceM=2809.3 reason=interval tookMs=7 visibility=visible
+         1793178477.518  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178477.518  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178477.521  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"ignoringBatteryOptimizations":false,"powerSaveMode":false,"deviceIdleMode":false}
+         1793178477.522  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"manufacturer":"google","sdkInt":35}
+         1793178477.633  5381  5459 I OffleadWalk: [walk] journal points=653 n=653 lagMs=9 sync=0 screen=on
+         1793178478.665  5381  5459 I OffleadWalk: [walk] journal points=654 n=654 lagMs=3 sync=0 screen=on
+         1793178479.752  5381  5459 I OffleadWalk: [walk] journal points=655 n=655 lagMs=4 sync=0 screen=on
+         1793178480.821  5381  5459 I OffleadWalk: [walk] journal points=656 n=656 lagMs=3 sync=0 screen=on
+         1793178481.923  5381  5459 I OffleadWalk: [walk] journal points=657 n=657 lagMs=5 sync=1 screen=on
+         1793178481.931  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=657 distanceM=2815.8 reason=interval tookMs=6 visibility=visible
+         1793178483.023  5381  5459 I OffleadWalk: [walk] journal points=658 n=658 lagMs=7 sync=0 screen=on
+         1793178484.113  5381  5459 I OffleadWalk: [walk] journal points=659 n=659 lagMs=5 sync=0 screen=on
+         1793178485.204  5381  5459 I OffleadWalk: [walk] journal points=660 n=660 lagMs=4 sync=0 screen=on
+         1793178485.210  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] delivered n=660 visibility=visible
+         1793178486.303  5381  5459 I OffleadWalk: [walk] journal points=661 n=661 lagMs=5 sync=0 screen=on
+         1793178487.320  5381  5459 I OffleadWalk: [walk] journal points=662 n=662 lagMs=6 sync=1 screen=on
+         1793178487.329  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=662 distanceM=2845.3 reason=interval tookMs=8 visibility=visible
+         1793178488.378  5381  5459 I OffleadWalk: [walk] journal points=663 n=663 lagMs=4 sync=0 screen=on
+         1793178489.419  5381  5459 I OffleadWalk: [walk] journal points=664 n=664 lagMs=3 sync=0 screen=on
+         1793178490.520  5381  5459 I OffleadWalk: [walk] journal points=665 n=665 lagMs=4 sync=0 screen=on
+         1793178491.619  5381  5459 I OffleadWalk: [walk] journal points=666 n=666 lagMs=4 sync=0 screen=on
+         1793178492.626  5381  5459 I OffleadWalk: [walk] journal points=667 n=667 lagMs=6 sync=1 screen=on
+         1793178492.635  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=667 distanceM=2856.9 reason=interval tookMs=7 visibility=visible
+         1793178493.666  5381  5459 I OffleadWalk: [walk] journal points=668 n=668 lagMs=6 sync=0 screen=on
+         1793178494.740  5381  5459 I OffleadWalk: [walk] journal points=669 n=669 lagMs=4 sync=0 screen=on
+         1793178495.831  5381  5459 I OffleadWalk: [walk] journal points=670 n=670 lagMs=3 sync=0 screen=on
+         1793178496.926  5381  5459 I OffleadWalk: [walk] journal points=671 n=671 lagMs=5 sync=0 screen=on
+         1793178498.028  5381  5459 I OffleadWalk: [walk] journal points=672 n=672 lagMs=18 sync=1 screen=on
+         1793178498.033  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=672 distanceM=2862.7 reason=interval tookMs=4 visibility=visible
+         1793178499.096  5381  5459 I OffleadWalk: [walk] journal points=673 n=673 lagMs=4 sync=0 screen=on
+         1793178500.097  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178500.136  5381  5459 I OffleadWalk: [walk] stopped fixes=673 journaled=673
+         1793178500.143  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"recording":false,"resumed":false,"walkId":"01a181b7-ffcf-70be-9b77-f608cc7aad54","background":true,"startedAt":1793177681886,"fixes":673,"distanceM":2862.461299741299,"journaled":673,"journalFailed":false}
+         1793178500.143  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178500.171  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"points":[{"lat":51.4596617,"lng":-0.1413133,"t":1793177686383,"accuracy":5},{"lat":51.4596849,"lng":-0.1413394,"t":1793177687384,"accuracy":5},{"lat":51.4597114,"lng":-0.1413678,"t":1793177688824,"accuracy":5},{"lat":51.4597375,"lng":-0.141397,"t":1793177690028,"accuracy":5},{"lat":51.4597647,"lng":-0.1414261,"t":1793177691488,"accuracy":5},{"lat":51.4597808,"lng":-0.1414454,"t":1793177692492,"accuracy":5.426000118255615},{"lat":51.459804,"lng":-0.1414737,"t":1793177693589,"accuracy":5.546000003814697},{"lat":51.4598253,"lng":-0.1414969,"t":1793177694904,"accuracy":5.429999828338623},{"lat":51.4598386,"lng":-0.1415102,"t":1793177696436,"accuracy":5.111999988555908},{"lat":51.4599197,"lng":-0.141597,"t":1793177698275,"accuracy":4.714000225067139},{"lat":51.4599784,"lng":-0.1416613,"t":1793177702000,"accuracy":5},{"lat":51.4600051,"lng":-0.1416898,"t":1793177703638,"accuracy":5},{"lat":51.4601321,"lng":-0.1418294,"t":1793177706377,"accuracy":5},{"lat":51.4601621,"lng":-0.1418631,"t":1793177707611,"accuracy":5},{"lat":51.4602159,"lng":-0.1419222,"t":1793177710341,"accuracy":5},{"lat":51.4603146,"lng":-0.1420315,"t":1793177711940,"accuracy":5},{"lat":51.4603773,"lng":-0.1421003,"t":1793177716904,"accuracy":5},{"lat":51.4604712,"lng":-0.142203,"t":1793177718040,"accuracy":5},{"lat":51.4605075,"lng":-0.1422421,"t":1793177719252,"accuracy":5},{"lat":51.4605377,"lng":-0.1422757,"t":1793177721930,"accuracy":5},{"lat":51.4605393,"lng":-0.1422761,"t":1793177724051,"accuracy":6.017000198364258},{"lat":51.4605879,"lng":-0.1423373,"t":1793177724764,"accuracy":6.315000057220459},{"lat":51.4606066,"lng":-0.14235,"t":1793177726169,"accuracy":5.855000019073486},{"lat":51.4606154,"lng":-0.142346,"t":1793177727421,"accuracy":5.447999954223633},{"lat":51.4606156,"lng":-0.1423458,"t":1793177728451,"accuracy":5.034999847412109},{"lat":51.4606143,"lng":-0.1423462,"t":1793177730551,"accuracy":3.6489999294281006},{"lat":51.4607672,"lng":-0.1425263,"t":1793177732551,"accuracy":5.125},{"lat":51.4608359,"lng":-0.1426104,"t":1793177734394,"accuracy":6.056000232696533},{"lat":51.4608602,"lng":-0.1426319,"t":1793177735431,"accuracy":6.922999858856201},{"lat":51.4608964,"lng":-0.1426314,"t":1793177736447,"accuracy":6.71999979019165},{"lat":51.4609237,"lng":-0.1426429,"t":1793177738375,"accuracy":5.760000228881836},{"lat":51.4609248,"lng":-0.1426467,"t":1793177739412,"accuracy":5.624000072479248},{"lat":51.4610731,"lng":-0.1428562,"t":1793177740476,"accuracy":5.381999969482422},{"lat":51.4611009,"lng":-0.1428934,"t":1793177741845,"accuracy":5.308000087738037},{"lat":51.4611059,"lng":-0.1428985,"t":1793177743551,"accuracy":5.614999771118164},{"lat":51.4611348,"lng":-0.1429271,"t":1793177744741,"accuracy":5.709000110626221},{"lat":51.4611727,"lng":-0.1429596,"t":1793177746413,"accuracy":5.619999885559082},{"lat":51.4611836,"lng":-0.1429599,"t":1793177747576,"accuracy":5.089000225067139},{"lat":51.4611872,"lng":-0.1429588,"t":1793177749155,"accuracy":4.613999843597412},{"lat":51.4611881,"lng":-0.1429584,"t":1793177750387,"accuracy":4.224999904632568},{"lat":51.4612859,"lng":-0.1432389,"t":1793177751425,"accuracy":4.315000057220459},{"lat":51.4613008,"lng":-0.1432924,"t":1793177752444,"accuracy":4.557000160217285},{"lat":51.4613039,"lng":-0.1433186,"t":1793177753711,"accuracy":4.896999835968018},{"lat":51.461305,"lng":-0.1433525,"t":1793177754895,"accuracy":5.229000091552734},{"lat":51.4613064,"lng":-0.1434,"t":1793177756046,"accuracy":5.465000152587891},{"lat":51.4613094,"lng":-0.1434414,"t":1793177757114,"accuracy":5.223999977111816},{"lat":51.4613104,"lng":-0.143462,"t":1793177758295,"accuracy":4.718999862670898},{"lat":51.4613091,"lng":-0.1434764,"t":1793177759899,"accuracy":3.8570001125335693},{"lat":51.4613092,"lng":-0.1434803,"t":1793177761396,"accuracy":3.2119998931884766},{"lat":51.4613144,"lng":-0.1438158,"t":1793177762936,"accuracy":3.5139999389648438},{"lat":51.4613155,"lng":-0.1438648,"t":1793177763984,"accuracy":4.241000175476074},{"lat":51.4613162,"lng":-0.1438941,"t":1
+         1793178500.174  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] saved points=673 distanceM=2862.7 reason=stop tookMs=3 visibility=visible
+         1793178500.174  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178500.179  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"recording":false,"resumed":false,"background":false,"startedAt":0,"fixes":0,"distanceM":0,"journaled":0,"journalFailed":false}
+         1793178500.180  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178500.183  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"deleted":true}
+         1793178500.183  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] Stopped: 673 points (0 from the journal), 2.86 km
+         1793178504.169  5381  5381 I Capacitor/Console: File:  - Line 349 - Msg: [object Object]
+         1793178504.180  5381  5381 I Capacitor/Console: File:  - Line 333 - Msg: {"path":"/storage/emulated/0/Android/data/app.offlead/files/exports/walk-01a181b7-ffcf-70be-9b77-f608cc7aad54.geojson"}
+         1793178504.180  5381  5381 I Capacitor/Console: File: https://localhost/assets/WalkNative-BBg66U5F.js - Line 1 - Msg: [T14] Exported 673 points to /storage/emulated/0/Android/data/app.offlead/files/exports/walk-01a181b7-ffcf-70be-9b77-f608cc7aad54.geojson

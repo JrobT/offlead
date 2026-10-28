@@ -414,6 +414,13 @@ async function mainKill() {
  * - keep feeding fixes throughout, then airplane mode off, Stop, Export.
  */
 async function mainOffline() {
+  // A clean app: no tiles in Cache Storage or the WebView's HTTP cache from
+  // earlier runs, so the only copies are what this walk prefetches and what
+  // the map itself shows online.
+  await shell('pm', 'clear', PKG);
+  for (const perm of ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS'])
+    await shell('pm', 'grant', PKG, `android.permission.${perm}`);
+  event('app-data-cleared');
   const logcat = await startRecording();
   const t0 = Date.now();
   log.t0 = t0;

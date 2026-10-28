@@ -31,8 +31,31 @@ export const MAX_ENTRIES = 800;
 const HTTPS = 'https://';
 const CACHE_PREFIX = `${CACHE_PROTOCOL}://`;
 
-/** Where map requests were answered from, since the page loaded (the T14 harness shows it). */
-export const tileCacheStats = { cacheHits: 0, network: 0, failed: 0 };
+/**
+ * Where map requests were answered from, since the page loaded (the T14
+ * harness shows it). `network` counts fetch() answers, which include the
+ * WebView's own HTTP cache; `failures` counts by kind ("tile z12", "glyphs",
+ * "tilejson"), never by place.
+ */
+export const tileCacheStats = {
+  cacheHits: 0,
+  network: 0,
+  failed: 0,
+  failures: {} as Record<string, number>,
+};
+
+function kindOf(url: string): string {
+  if (isTileJson(url)) return 'tilejson';
+  if (url.includes('/fonts/')) return 'glyphs';
+  const z = /\/(\d+)\/\d+\/\d+\.pbf$/.exec(url)?.[1];
+  return z ? `tile z${z}` : 'other';
+}
+
+function countFailure(url: string): void {
+  tileCacheStats.failed++;
+  const kind = kindOf(url);
+  tileCacheStats.failures[kind] = (tileCacheStats.failures[kind] ?? 0) + 1;
+}
 
 /** The parts of the platform this module uses, injectable for tests. */
 export interface CacheEnv {
@@ -94,7 +117,7 @@ export async function cachedResponse(
         tileCacheStats.cacheHits++;
         return hit;
       }
-      tileCacheStats.failed++;
+      countFailure(key);
       throw error;
     }
   }
@@ -108,7 +131,7 @@ export async function cachedResponse(
     tileCacheStats.network++;
     return response;
   } catch (error) {
-    if (!signal?.aborted) tileCacheStats.failed++;
+    if (!signal?.aborted) countFailure(key);
     throw error;
   }
 }
