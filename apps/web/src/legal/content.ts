@@ -139,7 +139,7 @@ export const privacy: LegalDocument = {
         ul(
           'Finding loops: the point you start from, rounded on your phone to about 100 m, the length you want, and a random request number. We reuse answers for nearby requests for 24 hours. We pass the rounded point to the routing providers listed below to draw the loops. We do not store it.',
           'Finding a way home: your current position and the point you started from, as they are. We pass them to the routing providers to draw the way back, and do not store them.',
-          'A postcode you type: the postcode is looked up through postcodes.io. We keep the answer briefly in a cache, not linked to you.',
+          'A postcode you type: the app sends it to our server inside the request, not in the web address, and we look it up through postcodes.io. We do not log it. We keep the answer for up to 30 days in a cache, filed under a scrambled form of the postcode (a keyed hash that cannot be turned back into it without our secret key), not linked to you.',
           "Walkers' off-lead scores: to show them on loop cards, the app asks for the scores of parks in an area around your start. The area is rounded outwards to a grid of about 1 km, so it names a neighbourhood, not a street.",
           'Dog spots and green space data: your device asks our server for map data files. These requests say which file you want, not where you are.',
           'Off-lead reports: when you answer "Was off-lead OK?", we store the park, your answer (yes, no or not sure), and the day. Not the time, and not where you were.',
@@ -156,7 +156,7 @@ export const privacy: LegalDocument = {
         ),
         ul(
           'The counters table keeps totals per day and event. It records how many different installs there were as an approximate count, never a list of codes.',
-          'Off-lead reports keep only a scrambled (HMAC) form of your weekly code and of your IP address, so that one person cannot vote twice on a park in a day. We delete individual reports after 90 days. The running totals per park, which hold nothing about you, stay.',
+          'Off-lead reports: so that one person cannot vote twice on a park in a day, the server keeps a scrambled (HMAC) form of your weekly code and of your IP address, apart from your answer, for that day only, and deletes it the following night. The answer itself is stored as the park, the answer and the day, so after that day it cannot be linked to anyone. We delete individual reports after 90 days. The running totals per park, which hold nothing about you, stay.',
           'Counters hold no coordinates, no device identifiers and no third-party analytics code.',
         ),
         p(
@@ -231,10 +231,10 @@ export const privacy: LegalDocument = {
         ),
         ul(
           'See your data: open Walks, Stats and Settings in the app. That is everything we hold about your walks.',
-          'Delete your data: Settings, then "Delete all data". This empties the database on your device, the saved copy of the map, and the app’s saved settings in the browser, and on Android clears any walk still being recorded. Uninstalling the app or clearing site data does the same.',
+          'Delete your data: Settings, then "Delete all data". This empties the database on your device, the saved copy of the map, and the app’s saved settings in the browser. On Android it also clears any walk still being recorded, the app’s web cache and any exported walk files. Uninstalling the app or clearing site data does the same.',
           'Stop location: switch it off in your browser or phone settings at any time.',
           'Object to counting: switch off "Share anonymous usage counts" in Settings.',
-          'Server-side data: we do not hold anything that identifies you, so we usually cannot find your data to show or delete it. Reports and counters are keyed to a code that changes weekly and is scrambled. If you think we hold something about you, write to us and we will look and answer within one month.',
+          'Server-side data: we do not hold anything that identifies you, so we usually cannot find your data to show or delete it. Reports hold nothing that links them to anyone once their day is over, and counters are keyed to a code that changes weekly and is scrambled. If you think we hold something about you, write to us and we will look and answer within one month.',
           "Complain: if you are unhappy, tell us first. You can also complain to the Information Commissioner's Office at ico.org.uk.",
         ),
         p(`To use any right, or ask a question, contact ${FOUNDER_EMAIL}.`),

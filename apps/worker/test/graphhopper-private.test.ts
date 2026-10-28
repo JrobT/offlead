@@ -113,6 +113,18 @@ describe('GraphHopper down or private-endpoint refusal: ORS covers', () => {
     expect(h.callsOf('ors').length).toBeGreaterThan(0);
   });
 
+  it('a refused token (401) opens the GraphHopper breaker: no more doomed calls until it closes', async () => {
+    h.mock({ graphhopper: () => new Response('refused', { status: 401 }) });
+    await loops(loopsBody);
+    expect(breakerFor('graphhopper').isBusy()).toBe(true);
+    h.calls.length = 0;
+    h.mock();
+    const res = await loops({ ...loopsBody, targetMeters: 5200 });
+    expect(res.status).toBe(200);
+    expect(h.callsOf('graphhopper')).toHaveLength(0);
+    expect(h.callsOf('ors').length).toBeGreaterThan(0);
+  });
+
   it.each([401, 502])(
     'POST /route-home: GraphHopper answers %i, ORS gives the way home',
     async (status) => {

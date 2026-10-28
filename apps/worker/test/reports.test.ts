@@ -86,28 +86,28 @@ describe('POST /reports', () => {
     expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(1);
   });
 
-  it('stores an HMAC of the install hash and of the IP, a day-rounded time, and no raw values', async () => {
+  it('stores the report as park, answer and day only: nothing to link it to anyone (PRIV-02)', async () => {
     await post(report(), testEnv(), { headers: { 'cf-connecting-ip': '203.0.113.7' } });
     const [stored] = await rows<Record<string, unknown>>('SELECT * FROM offlead_reports');
-    expect(Object.keys(stored!).sort()).toEqual([
-      'answer',
-      'created_at',
-      'day',
-      'id',
-      'install_hmac',
-      'ip_hmac',
-      'park_id',
-    ]);
+    expect(Object.keys(stored!).sort()).toEqual(['answer', 'created_at', 'day', 'id', 'park_id']);
     expect(stored).toMatchObject({ park_id: PARK, answer: 'yes', day: today() });
-    expect(stored!.install_hmac).toBe(await hmacHex(REPORTS_SECRET, `install:${HASH}:${today()}`));
-    expect(stored!.ip_hmac).toBe(await hmacHex(REPORTS_SECRET, `ip:203.0.113.7:${today()}`, 32));
-    expect(stored!.install_hmac).toMatch(/^[a-f0-9]{64}$/);
-    expect(stored!.ip_hmac).toMatch(/^[a-f0-9]{32}$/);
     // Timestamps are rounded to the day: 00:00 UTC.
     expect(stored!.created_at).toBe(Date.parse(`${today()}T00:00:00Z`));
+  });
+
+  it('keeps the duplicate guard apart, as HMACs of the install hash and IP for the day, and no raw values', async () => {
+    await post(report(), testEnv(), { headers: { 'cf-connecting-ip': '203.0.113.7' } });
+    const [guard] = await rows<Record<string, unknown>>('SELECT * FROM report_guards');
+    expect(Object.keys(guard!).sort()).toEqual(['day', 'install_hmac', 'ip_hmac', 'park_id']);
+    expect(guard).toMatchObject({ park_id: PARK, day: today() });
+    expect(guard!.install_hmac).toBe(await hmacHex(REPORTS_SECRET, `install:${HASH}:${today()}`));
+    expect(guard!.ip_hmac).toBe(await hmacHex(REPORTS_SECRET, `ip:203.0.113.7:${today()}`, 32));
+    expect(guard!.install_hmac).toMatch(/^[a-f0-9]{64}$/);
+    expect(guard!.ip_hmac).toMatch(/^[a-f0-9]{32}$/);
     // Nothing in any table holds the raw hash or address.
     const everything = JSON.stringify([
       ...(await rows('SELECT * FROM offlead_reports')),
+      ...(await rows('SELECT * FROM report_guards')),
       ...(await rows('SELECT * FROM park_scores')),
       ...(await rows('SELECT * FROM limit_counters')),
     ]);
@@ -115,7 +115,7 @@ describe('POST /reports', () => {
     expect(everything).not.toContain('203.0.113.7');
   });
 
-  it('keys the HMACs on REPORTS_SECRET and on the day', async () => {
+  it('keys the guard HMACs on REPORTS_SECRET and on the day', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-27T12:00:00Z'));
     await post(report());
@@ -123,14 +123,26 @@ describe('POST /reports', () => {
     await post(report());
     await post(report({ installHash: HASH_B }), testEnv({ REPORTS_SECRET: 'another-secret' }));
     const stored = await rows<{ install_hmac: string; day: string }>(
-      'SELECT install_hmac, day FROM offlead_reports ORDER BY id',
+      'SELECT install_hmac, day FROM report_guards ORDER BY day, install_hmac',
     );
     expect(stored).toHaveLength(3);
     // The same install on two days: nothing to join them on.
-    expect(stored[0]!.install_hmac).not.toBe(stored[1]!.install_hmac);
-    expect(stored[2]!.install_hmac).toBe(
+    const [first, ...today28] = stored;
+    expect(first!.day).toBe('2026-10-27');
+    expect(today28.map((g) => g.install_hmac)).not.toContain(first!.install_hmac);
+    expect(today28.map((g) => g.install_hmac)).toContain(
       await hmacHex('another-secret', `install:${HASH_B}:2026-10-28`),
     );
+  });
+
+  it('copies the park position into its totals with the first report, for GET /park-scores', async () => {
+    await post(report());
+    await post(report({ installHash: HASH_B }));
+    const [park] = await rows<{ lat: number; lng: number }>(
+      'SELECT lat, lng FROM parks WHERE park_id = ?',
+      PARK,
+    );
+    expect(await rows('SELECT lat, lng FROM park_scores WHERE park_id = ?', PARK)).toEqual([park]);
   });
 
   it('aggregates answers from different installs into the park score', async () => {
@@ -184,8 +196,9 @@ describe('POST /reports', () => {
       const dup = await post(report({ answer: 'no' }));
       expect(dup.status).toBe(409);
       expect(ApiErrorSchema.parse(await dup.json()).error).toBe('conflict');
-      // The duplicate changed nothing: one report, one yes.
+      // The duplicate changed nothing: one report, one guard, one yes.
       expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(1);
+      expect(await rows('SELECT * FROM report_guards')).toHaveLength(1);
       expect(await totals()).toEqual([{ yes: 1, no: 0, unsure: 0 }]);
     });
 
@@ -442,12 +455,14 @@ describe('POST /reports', () => {
 });
 
 describe('GET /park-scores', () => {
-  /** Totals for a park, inserted directly (its position comes from the parks table). */
+  /** Totals for a park, inserted directly, with its position copied from the parks table (as a report does). */
   const seed = async (rowsToInsert: [string, number, number, number][]) => {
     await workerEnv.DB.batch(
       rowsToInsert.map(([id, yes, no, unsure]) =>
         workerEnv.DB.prepare(
-          'INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at) VALUES (?, ?, ?, ?, 0)',
+          `INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at, lat, lng)
+           VALUES (?1, ?2, ?3, ?4, 0,
+             (SELECT lat FROM parks WHERE park_id = ?1), (SELECT lng FROM parks WHERE park_id = ?1))`,
         ).bind(id, yes, no, unsure),
       ),
     );
@@ -499,7 +514,7 @@ describe('GET /park-scores', () => {
     }
   });
 
-  it('uses an index on the parks position, not a scan of the table', async () => {
+  it('uses the index on the scored parks position, not a scan of a table', async () => {
     const plan = await rows<{ detail: string }>(
       `EXPLAIN QUERY PLAN ${PARK_SCORES_SQL}`,
       51.4,
@@ -509,8 +524,42 @@ describe('GET /park-scores', () => {
       MAX_PARK_SCORES,
     );
     const text = plan.map((p) => p.detail).join('\n');
-    expect(text).toMatch(/parks_position|PRIMARY KEY/);
-    expect(text).not.toMatch(/SCAN p\b|SCAN parks/);
+    expect(text).toMatch(/park_scores_position/);
+    expect(text).not.toMatch(/SCAN (parks|park_scores)\b/);
+    expect(text).not.toMatch(/\bparks\b/);
+  });
+
+  it('reads only parks that have reports, not every park in the latitude band', async () => {
+    // 20k parks in a 0.11-degree band across the country, 600 of them with reports, as in
+    // the spend audit's measurement (the old query read 11,078 rows for this box).
+    const N = 20_000;
+    const id = (i: number) => `osm:w${8_000_000_000 + i}`;
+    const lat = (i: number) => 51.42 + ((i * 7919) % 11_000) / 100_000;
+    const lng = (i: number) => -5 + (i % 1000) * 0.0067;
+    try {
+      for (let from = 0; from < N; from += 500) {
+        const values = Array.from(
+          { length: 500 },
+          (_, k) => `('${id(from + k)}', ${lat(from + k)}, ${lng(from + k)})`,
+        );
+        await workerEnv.DB.exec(`INSERT INTO parks (park_id, lat, lng) VALUES ${values.join(',')}`);
+      }
+      const scored = Array.from({ length: 600 }, (_, k) => k * 33);
+      await workerEnv.DB.exec(
+        `INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at, lat, lng) VALUES ${scored
+          .map((i) => `('${id(i)}', 1, 0, 0, 0, ${lat(i)}, ${lng(i)})`)
+          .join(',')}`,
+      );
+      // A loop-sized box (about 2 km) inside the band.
+      const box = [-0.17, 51.44, -0.12, 51.48] as const;
+      const { meta } = await workerEnv.DB.prepare(PARK_SCORES_SQL)
+        .bind(box[1], box[3], box[0], box[2], MAX_PARK_SCORES)
+        .all();
+      // At most the scored parks in the band (600) and their index entries.
+      expect(meta.rows_read).toBeLessThanOrEqual(2 * 600);
+    } finally {
+      await workerEnv.DB.prepare("DELETE FROM parks WHERE park_id LIKE 'osm:w80000%'").run();
+    }
   });
 
   it('returns counts only: no install hashes, no timestamps, no positions', async () => {
@@ -535,7 +584,7 @@ describe('GET /park-scores', () => {
             'INSERT INTO parks (park_id, lat, lng) VALUES (?, 51.45, -0.15)',
           ).bind(id),
           workerEnv.DB.prepare(
-            'INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at) VALUES (?, 1, 0, 0, 0)',
+            'INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at, lat, lng) VALUES (?, 1, 0, 0, 0, 51.45, -0.15)',
           ).bind(id),
         ]),
       );

@@ -62,9 +62,10 @@ export const LIMITS = {
    * (T31 S-3): each call is charged its worst case up front (REPORT_WRITES,
    * EVENTS_WRITES_PER_CALL + EVENTS_WRITES_PER_EVENT per event), so neither
    * can starve the ORS and data budgets, whatever labels or install hashes
-   * an attacker makes up. 6,800 rows is 400 reports.
+   * an attacker makes up. 7,600 rows is 400 reports (19 rows each since the
+   * PRIV-02 guard table; it was 6,800 at 17).
    */
-  reportsDailyWrites: 6_800,
+  reportsDailyWrites: 7_600,
   eventsDailyWrites: 15_000,
   /** In D1 rows read by the park-scores query (each call counts at least PARK_SCORES_MIN_ROWS). */
   parkScoresDailyRows: 1_200_000,
@@ -72,12 +73,16 @@ export const LIMITS = {
   geocodeDailyBudget: 600,
 } as const;
 
-/** Worst-case D1 rows one POST /reports writes: IP 4, install 4, global 1, the report 5 (+1 purge), the park's total 2. */
-export const REPORT_WRITES = 17;
+/**
+ * Worst-case D1 rows one POST /reports writes: IP 4, install 4, global 1, the
+ * day's guard 2 (+1 when the cron deletes it), the report 3 (+1 purge), and a
+ * park's first totals row 3 (its position index included).
+ */
+export const REPORT_WRITES = 19;
 /** Worst-case D1 rows of one POST /events call's counters: IP 4, install 4, global 1. */
 export const EVENTS_WRITES_PER_CALL = 9;
-/** Worst-case D1 rows per event: events_seen 1, a new events_daily row 2, the installs update 1. */
-export const EVENTS_WRITES_PER_EVENT = 4;
+/** Worst-case D1 rows per event: events_seen 1 (+1 when the cron deletes it, PRIV-11), a new events_daily row 2, the installs update 1. */
+export const EVENTS_WRITES_PER_EVENT = 5;
 /** Every park-scores call counts at least this many rows read against the daily row budget. */
 export const PARK_SCORES_MIN_ROWS = 1_000;
 /** D1's free plan: rows written per UTC day. Past it, D1 stops (no bill) until 00:00 UTC. */

@@ -259,4 +259,77 @@ public class OffleadNativePlugin extends Plugin {
             call.reject("No Location settings screen on this device.");
         }
     }
+
+    // ---- Delete all data -------------------------------------------------------
+    // Self-contained (fully qualified names, no new imports). Privacy audit PRIV-04.
+
+    /**
+     * What "Delete all data" cannot reach from the page: the WebView's own HTTP
+     * cache (responses that can name the areas a walker looked at) and the
+     * export files ({@code files/exports}, and the external {@code exports} dir
+     * that debug builds write to). Resolves {@code {cacheCleared, exportsDeleted}};
+     * rejects only when something could not be deleted.
+     */
+    @PluginMethod
+    public void clearWebData(PluginCall call) {
+        java.io.File external = getContext().getExternalFilesDir(null);
+        java.io.File[] exportDirs = {
+            new java.io.File(getContext().getFilesDir(), "exports"),
+            external == null ? null : new java.io.File(external, "exports"),
+        };
+        getActivity().runOnUiThread(() -> {
+            boolean cacheCleared = false;
+            try {
+                // The cache is per app: this clears it for every WebView, memory and disk.
+                getBridge().getWebView().clearCache(true);
+                cacheCleared = true;
+            } catch (RuntimeException e) {
+                // Reported below; the exports are still deleted.
+            }
+            int deleted = 0;
+            boolean exportsCleared = true;
+            for (java.io.File dir : exportDirs) {
+                int n = deleteContents(dir);
+                if (n < 0) exportsCleared = false;
+                else deleted += n;
+            }
+            if (!cacheCleared || !exportsCleared) {
+                call.reject(cacheCleared ? "Could not delete every export." : "Could not clear the WebView cache.");
+                return;
+            }
+            JSObject result = new JSObject();
+            result.put("cacheCleared", true);
+            result.put("exportsDeleted", deleted);
+            call.resolve(result);
+        });
+    }
+
+    /**
+     * Deletes everything inside {@code dir} (not {@code dir} itself), depth
+     * first, without following symbolic links out of it. Returns the number of
+     * files deleted, or -1 if anything could not be deleted. A missing or null
+     * dir has nothing to delete (0).
+     */
+    static int deleteContents(java.io.File dir) {
+        if (dir == null || !dir.isDirectory()) return 0;
+        java.io.File[] children = dir.listFiles();
+        if (children == null) return -1;
+        int deleted = 0;
+        boolean ok = true;
+        for (java.io.File child : children) {
+            // A link is deleted itself, never what it points to.
+            boolean folder = !java.nio.file.Files.isSymbolicLink(child.toPath()) && child.isDirectory();
+            if (folder) {
+                int n = deleteContents(child);
+                if (n < 0) ok = false;
+                else deleted += n;
+            }
+            if (child.delete()) {
+                if (!folder) deleted++;
+            } else {
+                ok = false;
+            }
+        }
+        return ok ? deleted : -1;
+    }
 }

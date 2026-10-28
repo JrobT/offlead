@@ -254,19 +254,25 @@ are measured against the real local D1 in `apps/worker/test/spend.test.ts`.
 | ↳ ORS budget         |                                             | 100 calls a day per IP    | **1,800 calls**, fails closed                        | openrouteservice (2,000 a day) | 1,800 × 5 = **9,000**              | Only the fallback                 |
 | ↳ GraphHopper budget |                                             |                           | **30,000 calls**, fails closed                       | GraphHopper host               | 5,100 reservations × 1 = **5,100** | About 15 a load                   |
 | `POST /route-home`   | 20 (`API_LIMITER`, shared)                  | 60 an hour per IP         | **600 calls**                                        | ORS, GraphHopper               | 600 × 5 = **3,000**                | A few a walk                      |
-| `POST /reports`      | 20 (shared), also per install               | 20 a day / 20 a day (F14) | **6,800 rows** = 400 reports                         | none                           | **6,800**                          | 1 a walk                          |
+| `POST /reports`      | 20 (shared), also per install               | 20 a day / 20 a day (F14) | **7,600 rows** = 400 reports                         | none                           | **7,600**                          | 1 a walk                          |
 | `GET /park-scores`   | 20 (own key in `API_LIMITER`)               | 300 a day per IP          | **1.2M rows read** (each call counts at least 1,000) | D1 reads                       | 1,200 calls × 6 = **7,200**        | 1 a loop load                     |
-| `POST /events`       | 20 (shared), also per install               | 1,000 / 200 events a day  | **15,000 rows** (9 a call + 4 an event)              | none                           | **15,000**                         | About 30 events a day per install |
-| `GET /geocode`       | 20 (shared)                                 | 60 misses a day per IP    | **600 misses** (hits are free)                       | postcodes.io                   | 600 × 5 = **3,000**                | 1 a day per walker                |
+| `POST /events`       | 20 (shared), also per install               | 1,000 / 200 events a day  | **15,000 rows** (9 a call + 5 an event)              | none                           | **15,000**                         | About 30 events a day per install |
+| `POST /geocode`      | 20 (shared); the deprecated GET the same    | 60 misses a day per IP    | **600 misses** (hits are free)                       | postcodes.io                   | 600 × 5 = **3,000**                | 1 a day per walker                |
 | `GET /data/:file`    | 600 (`DATA_LIMITER`)                        | 300 R2 reads a day per IP | **3,000 R2 reads**, fails closed                     | R2 Class B                     | 3,000 × 5 = **15,000**             | Mostly cache hits                 |
-| **Total**            |                                             |                           |                                                      |                                | **86,600** of 100k                 |                                   |
+| **Total**            |                                             |                           |                                                      |                                | **87,400** of 100k                 |                                   |
 
-- **Under 90k planned.** The remaining 13.4k is margin for races and
+- **Under 90k planned.** The remaining 12.6k is margin for races and
   retries. `test/spend.test.ts` fails if a cap or a measured cost pushes the
   total past 90k.
 - **Events and reports have their own write budgets** (T31 S-3). Each call
-  is charged its worst case up front: 17 rows for a report; 9 rows plus 4 an
+  is charged its worst case up front: 19 rows for a report; 9 rows plus 5 an
   event for events.
+  - Since `task/worker-privacy-fixes` (`422596d`) a report writes a guard
+    row (2, and 1 more when the cron deletes it, PRIV-02) and a park's
+    first totals row has a position index (3, was 2): 19, was 17. The
+    reports budget went from 6,800 to 7,600 rows to keep 400 reports a day.
+  - The cron now deletes each day's `events_seen` rows (PRIV-11), 1 more
+    row per event: 5, was 4. The events budget stays 15,000 rows.
   - Telemetry can use at most 15% of D1's writes, whatever labels or install
     hashes an attacker makes up.
   - `/events` now stores only the labels the app sends. Anything else is
@@ -278,7 +284,7 @@ are measured against the real local D1 in `apps/worker/test/spend.test.ts`.
   hides walkers' scores or pins, or keeps its events for later. The other
   endpoints keep working.
 - **The caps are sized for launch.** At worst-case charging they cover
-  about 150 walkers' loads (10 each), about 90 installs' events and 400
+  about 150 walkers' loads (10 each), about 75 installs' events and 400
   reports a day. Past that, the endpoint rests until 00:00 UTC. To grow,
   raise the defaults in `src/limits.ts` and redo this table: the total must
   stay under 90k. The first to move are the data budget (if pins are moved
@@ -310,18 +316,27 @@ are measured against the real local D1 in `apps/worker/test/spend.test.ts`.
   call counts the rows its query actually read, and at least 1,000.
 - **Total: about 3.7M at worst,** under 5M.
 
-**Finding for T27 (not fixed here; outside T33b's files):** the park-scores
-query reads the whole **latitude band** of the box, across the country.
+**Fixed (`422596d`): the park-scores query no longer reads the `parks`
+latitude band.** It used to range-scan `parks` by latitude across the
+country and join `park_scores`.
 
-- **Measured** with 20k synthetic parks spread over a 0.11° band: a
-  loop-sized box read **11,078 rows**. The same box driven from
-  `park_scores` (`FROM park_scores s CROSS JOIN parks p ...`) read **601**.
-- **With London's 68k parks loaded,** one loop load would read about 20k
-  rows, so the 1.2M budget would cover only about 60 loads a day before
-  walkers' scores rest.
-- **Before loading parks in production:** drive the query from
-  `park_scores`, or add a grid-cell column (a migration), and lower
-  `MAX_BBOX_SPAN_DEGREES` from 1.
+- **Now** each scored park carries its point in `park_scores` (copied from
+  `parks` with its first report), and the query range-scans
+  `park_scores (lat, lng)`. It reads only parks that **have reports**, in
+  the box's latitude band, however many parks are loaded.
+- **Measured** (`reports.test.ts`): 20k synthetic parks over a 0.11° band,
+  600 of them scored, a loop-sized box: **219 rows** read. The old query
+  read **7,534** for the same box and data (11,078 in the first T33
+  measurement, with a different box).
+- **So the 1,000-row minimum charge now dominates:** the 1.2M budget is
+  1,200 calls a day (one per loop load) whatever parks are loaded, where
+  London's 68k parks would have cut it to about 60. The worst case is
+  unchanged: 1.2M rows a day, and the D1 read total stays about 3.7M.
+- **`MAX_BBOX_SPAN_DEGREES` stays 1.** The app asks for up to a 40 km
+  radius (0.72°), and a wide box now costs only the scored parks in its
+  band.
+- **Needs D1 migration `0006_park_scores_position.sql`**, which the founder
+  must approve before it is applied to the real D1. Apply it after 0005.
 
 ### Per-request subrequests (Workers Free: 50)
 
@@ -414,24 +429,26 @@ rate-limit count, no upstream call. The runbook has the steps.
 - **Then it restarts with every kill switch off,** and checks the local
   D1's global counters against the upstream calls the stubs saw.
 
-Run on 2026-10-28 (exit 0):
+Run on 2026-10-28 (exit 0), again after the `task/worker-privacy-fixes`
+changes (POST /geocode, 19-row reports, 5-row events):
 
-| Scenario                                                | Sent | OK  | 429 (minute) | 429 (cap) | 503 | First refusal |
-| ------------------------------------------------------- | ---- | --- | ------------ | --------- | --- | ------------- |
-| `/loops`, 1 address, 12 loads in a minute               | 12   | 9   | 3            | 0         | 0   | 10            |
-| `/geocode`, 1 address, 25 in a minute (20 answered 404) | 25   | 0   | 5            | 0         | 0   | 21            |
-| `/park-scores`, 1 address, 25 in a minute               | 25   | 20  | 5            | 0         | 0   | 21            |
-| `/data`, 1 address, 620 cached ranges                   | 620  | 600 | 20           | 0         | 0   | 601           |
-| `/loops`, 1 address, ORS share 16 calls                 | 8    | 5   | 0            | 3         | 0   | 6             |
-| `/events`, 1 install from 6 addresses                   | 6    | 4   | 0            | 2         | 0   | 5             |
-| `/loops`, distributed, cap 30 loads                     | 30   | 13  | 0            | 17        | 0   | 14            |
-| `/route-home`, distributed, cap 15                      | 25   | 15  | 0            | 10        | 0   | 16            |
-| `/reports`, distributed, 170 rows                       | 15   | 10  | 0            | 5         | 0   | 11            |
-| `/events`, distributed, made-up labels, 2,000 rows      | 10   | 3   | 0            | 7         | 0   | 4             |
-| `/park-scores`, distributed, 30k rows                   | 15   | 10  | 0            | 5         | 0   | 11            |
-| `/geocode` misses, distributed, cap 10 (9 answered 404) | 15   | 0   | 0            | 6         | 0   | 10            |
-| `/data` cache misses, distributed, 30 R2 reads          | 40   | 28  | 0            | 0         | 12  | 29            |
-| Every kill switch off                                   | 6    | 0   | 0            | 0         | 6   | 1             |
+| Scenario                                                     | Sent | OK  | 429 (minute) | 429 (cap) | 503 | First refusal |
+| ------------------------------------------------------------ | ---- | --- | ------------ | --------- | --- | ------------- |
+| `/loops`, 1 address, 12 loads in a minute                    | 12   | 9   | 3            | 0         | 0   | 10            |
+| `POST /geocode`, 1 address, 25 in a minute (20 answered 404) | 25   | 0   | 5            | 0         | 0   | 21            |
+| `GET /geocode` (deprecated), 1 address, 25 in a minute       | 25   | 0   | 5            | 0         | 0   | 21            |
+| `/park-scores`, 1 address, 25 in a minute                    | 25   | 20  | 5            | 0         | 0   | 21            |
+| `/data`, 1 address, 620 cached ranges                        | 620  | 600 | 20           | 0         | 0   | 601           |
+| `/loops`, 1 address, ORS share 16 calls                      | 8    | 5   | 0            | 3         | 0   | 6             |
+| `/events`, 1 install from 6 addresses                        | 6    | 4   | 0            | 2         | 0   | 5             |
+| `/loops`, distributed, cap 30 loads                          | 30   | 13  | 0            | 17        | 0   | 14            |
+| `/route-home`, distributed, cap 15                           | 25   | 15  | 0            | 10        | 0   | 16            |
+| `/reports`, distributed, 190 rows                            | 15   | 10  | 0            | 5         | 0   | 11            |
+| `/events`, distributed, made-up labels, 2,400 rows           | 10   | 3   | 0            | 7         | 0   | 4             |
+| `/park-scores`, distributed, 30k rows                        | 15   | 10  | 0            | 5         | 0   | 11            |
+| `POST /geocode` misses, distributed, cap 10 (9 answered 404) | 15   | 0   | 0            | 6         | 0   | 10            |
+| `/data` cache misses, distributed, 30 R2 reads               | 40   | 28  | 0            | 0         | 12  | 29            |
+| Every kill switch off                                        | 6    | 0   | 0            | 0         | 6   | 1             |
 
 **Checks after the run:**
 
@@ -439,7 +456,7 @@ Run on 2026-10-28 (exit 0):
   100, and equal to the D1 counter.
 - **postcodes.io:** 10 calls, equal to the cap.
 - **Global counters:** each at or under its cap. Loops 30 of 30, route-home
-  15 of 15, report rows 170 of 170, event rows 1,881 of 2,000, park-score
+  15 of 15, report rows 190 of 190, event rows 2,331 of 2,400, park-score
   rows 30,000 of 30,000, R2 reads 30 of 30.
 - **Kill switches:** no upstream call with every switch off.
 - **Clean-up:** wrangler stopped, and port 8793 was free afterwards.

@@ -226,11 +226,14 @@ Access policy.
   network, timeout) opens the GraphHopper breaker for 30 s so requests do not
   each wait for the timeout; ORS is capped at 4 calls per `/loops` while it
   is the fallback.
-- **Known gap, not changed here:** a 4xx from the proxy (a rotated or wrong
-  token gives 401) does not open the breaker (it is meant for "point outside
-  the graph"). The fallback still answers, but each `/loops` first spends its
-  6 to 12 GraphHopper calls on 401s. Check `check-endpoint.sh` after a token
-  change, and consider treating 401 and 403 like a 5xx in `loops.ts`.
+- **A refused token** (401 or 403 from the proxy: `GRAPHHOPPER_TOKEN` wrong
+  or rotated) opens the GraphHopper breaker for 5 minutes, in `/loops` and
+  `/route-home`, and aborts the rest of that fan-out, so requests go straight
+  to ORS instead of spending 6 to 12 calls on 401s. Other 4xx (such as "point
+  outside the graph") still never open it. `wrangler secret put` deploys a
+  new Worker version, so a corrected token is used at once. Still check
+  `check-endpoint.sh` after a token change: until it passes, loops come from
+  ORS and use its daily budget.
 
 ## Deploy
 

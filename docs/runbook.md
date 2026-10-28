@@ -134,7 +134,7 @@ abuse".
 | `ORS_DAILY_BUDGET`         | 1800    | openrouteservice calls (fails closed) |
 | `ORS_DAILY_IP_SHARE`       | 100     | openrouteservice calls per IP         |
 | `GRAPHHOPPER_DAILY_BUDGET` | 30000   | GraphHopper calls (fails closed)      |
-| `REPORTS_DAILY_WRITES`     | 6800    | D1 rows for reports (400 reports)     |
+| `REPORTS_DAILY_WRITES`     | 7600    | D1 rows for reports (400 reports)     |
 | `EVENTS_DAILY_WRITES`      | 15000   | D1 rows for usage counters            |
 | `PARK_SCORES_DAILY_ROWS`   | 1200000 | D1 rows read for walkers' scores      |
 | `GEOCODE_DAILY_BUDGET`     | 600     | Postcode lookups that miss the cache  |
