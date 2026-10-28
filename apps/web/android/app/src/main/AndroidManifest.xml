@@ -56,15 +56,6 @@
             android:foregroundServiceType="location" />
     </application>
 
-    <!--
-        T18 share delivery: Android 11+ package visibility, so the app can see
-        whether Instagram is installed and hand it a story
-        (InstagramStoriesPlugin). Files go through the FileProvider above.
-    -->
-    <queries>
-        <package android:name="com.instagram.android" />
-    </queries>
-
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

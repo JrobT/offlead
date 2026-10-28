@@ -1,13 +1,11 @@
-// Android share delivery (T18): Instagram Stories through the app's own
-// InstagramStories plugin, the system share sheet through `@capacitor/share`,
-// and "Save image" to Pictures/Offlead.
+// Android share delivery (T18): the system share sheet through
+// `@capacitor/share` (Instagram, WhatsApp and the rest all appear in it), and
+// "Save image" to Pictures/Offlead. The app's own ShareFiles plugin only
+// writes the file the sheet reads.
 //
-// Fallbacks, in order:
-// - Stories without a Meta App ID in the build, without Instagram, or when
-//   Instagram refuses the intent: the system share sheet with the card PNG.
-// - Save image before Android 10 (no MediaStore without a storage permission,
-//   which the app does not ask for): the system share sheet.
-import { InstagramStories, type InstagramStoriesPlugin } from './instagramStories';
+// Fallback: Save image before Android 10 (no MediaStore without a storage
+// permission, which the app does not ask for) opens the system share sheet.
+import { ShareFiles, type ShareFilesPlugin } from './shareFiles';
 import { DEFAULT_SHARE_FILE_NAME } from './share.web';
 import type { ShareImage, ShareProvider } from './types';
 
@@ -19,7 +17,7 @@ export type SystemShare = (options: {
 }) => Promise<unknown>;
 
 export interface AndroidShareDeps {
-  plugin?: InstagramStoriesPlugin;
+  plugin?: ShareFilesPlugin;
   systemShare?: () => Promise<SystemShare>;
 }
 
@@ -55,17 +53,8 @@ const safeName = (name: string | undefined): string => {
 };
 
 export function createAndroidShare(deps: AndroidShareDeps = {}): ShareProvider {
-  const plugin = deps.plugin ?? InstagramStories;
+  const plugin = deps.plugin ?? ShareFiles;
   const systemShare = deps.systemShare ?? loadSystemShare;
-
-  const canShareToStories = async (): Promise<boolean> => {
-    try {
-      const status = await plugin.status();
-      return status.instagram && status.appIdConfigured;
-    } catch {
-      return false;
-    }
-  };
 
   const shareSheet = async (image: ShareImage, title: string): Promise<void> => {
     const { uri } = await plugin.writeShareFile({
@@ -80,31 +69,6 @@ export function createAndroidShare(deps: AndroidShareDeps = {}): ShareProvider {
     }
   };
 
-  const shareToStories = async (image: ShareImage): Promise<void> => {
-    if (!(await canShareToStories())) return shareSheet(image, '');
-    try {
-      // Sticker over the photo or the colours; without a sticker the whole
-      // card becomes the background.
-      const background = image.backgroundPhoto ?? (image.sticker ? undefined : image.png);
-      await plugin.shareToStory({
-        ...(image.sticker ? { sticker: await blobToBase64(image.sticker) } : {}),
-        ...(background
-          ? {
-              background: await blobToBase64(background),
-              backgroundType: background.type === 'image/jpeg' ? 'image/jpeg' : 'image/png',
-            }
-          : {}),
-        ...(image.backgroundTopColor ? { topColor: image.backgroundTopColor } : {}),
-        ...(image.backgroundBottomColor ? { bottomColor: image.backgroundBottomColor } : {}),
-      });
-    } catch (error) {
-      // INVALID is our own bug, so it surfaces; anything else (no App ID, no
-      // Instagram after all, Instagram refusing) gets the system sheet.
-      if (errorCode(error) === 'INVALID') throw error;
-      await shareSheet(image, '');
-    }
-  };
-
   const saveImage = async (image: ShareImage, fileName: string): Promise<void> => {
     try {
       await plugin.saveImage({ name: safeName(fileName), data: await blobToBase64(image.png) });
@@ -114,7 +78,7 @@ export function createAndroidShare(deps: AndroidShareDeps = {}): ShareProvider {
     }
   };
 
-  return { canShareToStories, shareToStories, shareSheet, saveImage };
+  return { shareSheet, saveImage };
 }
 
 export const androidShare = createAndroidShare();

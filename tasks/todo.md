@@ -88,7 +88,7 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [x] T15 Walk summary and favourites · W5 · Sonnet · medium
 - [x] T16 Off-lead reports (client) · W6 · Sonnet · medium _(2026-10-28)_
 - [x] T17 Share card renderer · W2 · Sonnet · high
-- [ ] T18 Share delivery (Instagram sticker, share sheet, web) · W4 · Opus · high _(built 2026-10-28; Instagram path needs the Meta App ID and the A15)_
+- [ ] T18 Share delivery (system share sheet, web) · W4 · Opus · high _(Instagram direct path dropped, SPEC decision 49; needs the A15 check)_
 - [ ] **Checkpoint E: walk → summary → report → Story**
 
 ## Phase 5: History, stats and settings (J4)

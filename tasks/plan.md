@@ -1233,35 +1233,41 @@ between layouts and pick a photo.
 
 **Description:**
 
-- **Android:** a small Capacitor plugin (`InstagramStories`) that fires
-  `com.instagram.share.ADD_TO_STORY` with the sticker PNG, the background
-  (photo or colour) and the Meta App ID. Try both documented App ID extra
-  keys. If Instagram is missing, fall back to `@capacitor/share`.
+Instagram's direct "Share to Stories" intent is dropped (SPEC decision 49): a
+Meta App ID could not be obtained. Sharing goes through the system share sheet,
+which still lists Instagram, WhatsApp and the rest.
+
+- **Android:** `@capacitor/share` opens the system share sheet with the full
+  1080 x 1920 card PNG. A small `ShareFiles` plugin only writes the file the
+  sheet reads and saves to Pictures/Offlead. No Instagram code, `<queries>`
+  entry or Meta App ID in the build.
 - **Web:** `navigator.share({files})`, otherwise download.
-- "Save image" on both platforms.
+- One primary "Share" button, plus "Save image", on both platforms.
 
 **Acceptance criteria:**
 
-- [ ] On the A15, "Share to Stories" opens Instagram's story editor with a
-      movable sticker over the chosen background.
-- [ ] With Instagram uninstalled, the system share sheet opens with the PNG.
+- [ ] On the A15, "Share" opens the Android share sheet with the story-sized
+      PNG, and Instagram appears in it when installed.
+- [ ] On the A15, "Save image" adds the PNG to Pictures/Offlead.
 - [ ] On desktop Chrome, the image downloads; on Android Chrome, the Web
-      Share sheet opens.
+      Share sheet opens with the PNG.
+- [ ] No "Share to Stories" label, Instagram intent, or Meta App ID remains
+      in the app or the Android build.
 
 **Verification:**
 
-- [ ] Android manual checklist items (Instagram installed and not installed)
-- [ ] `pnpm test:e2e -- j3-share.spec.ts` (web download path)
+- [ ] Android manual checklist: Share and Save image on the A15
+- [ ] `pnpm test:e2e -- j3-share.spec.ts` (web download and Web Share paths)
 
-**Dependencies:** T17 (founder: Meta App ID)
-**Files likely touched:** `apps/web/android/app/src/main/java/.../InstagramStoriesPlugin.kt`,
-`apps/web/src/lib/platform/share.ts`, `apps/web/src/features/share/ShareActions.tsx`
-**Estimated scope:** M
+**Dependencies:** T17
+**Files likely touched:** `apps/web/android/app/src/main/java/app/offlead/ShareFilesPlugin.java`,
+`apps/web/src/lib/platform/share.*.ts`, `apps/web/src/features/share/ShareComposer.tsx`
+**Estimated scope:** S
 
 ### ✅ Checkpoint E: J3 works end to end
 
-- [ ] A real walk goes to the summary, then a report, then an Instagram
-      Story with the sticker on the A15.
+- [ ] A real walk goes to the summary, then a report, then the system
+      share sheet with the story card on the A15.
 - [ ] All tests pass; the golden images have been reviewed by the founder.
 
 ---

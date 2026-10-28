@@ -1,6 +1,6 @@
-// Picks the ShareProvider for the platform: Instagram Stories, the system
-// share sheet and Pictures in the Android app (share.android.ts); the Web
-// Share API or a download in the browser (share.web.ts).
+// Picks the ShareProvider for the platform: the system share sheet and
+// Pictures in the Android app (share.android.ts); the Web Share API or a
+// download in the browser (share.web.ts).
 // The Android module is a dynamic import, so the web bundle never carries it.
 import { Capacitor } from '@capacitor/core';
 import { webShare } from './share.web';

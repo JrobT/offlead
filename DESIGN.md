@@ -299,7 +299,7 @@ never removed.
 
 ---
 
-## 8. Share cards (Instagram Story, 1080 × 1920)
+## 8. Share cards (story-sized, 1080 × 1920)
 
 - **Graphic style:** `primary` (#14532D) background, white route with a
   `primary-lip` casing. Walk time in Nunito 900 at 200px; stats line in
@@ -308,8 +308,9 @@ never removed.
 - **Photo style:** the user's photo full-bleed, with a bottom gradient
   `rgba(12,20,16,0) → rgba(12,20,16,.7)` for legibility; white route and
   stats on top.
-- **Sticker** (Instagram `ADD_TO_STORY` intent): a transparent PNG of the
-  route + stats + small Teemo, which users place over any photo in Instagram.
+- **Delivery:** the full 1080 × 1920 card goes through the system share sheet
+  (Instagram, WhatsApp and the rest all appear in it), or is saved as an image.
+  There is no Instagram-specific path and no sticker version.
 - **Layouts:** swipe between 3 (route-hero, stats-hero, Teemo-hero).
 - Rendered with Canvas 2D after fonts load, never by screenshotting the DOM.
 
@@ -346,7 +347,7 @@ never removed.
 | Save loop            | "Save loop" · after saving "Saved to favourites." · under 5 min "Save anyway?" with "Save anyway" / "Not now" · "Done" returns home      |
 | Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                            |
 | Report thanks        | "Thanks, that helps the next walker."                                                                                                    |
-| Share                | "Share to Stories" · "Save image"                                                                                                        |
+| Share                | "Share" · "Save image"                                                                                                                   |
 | Location refused     | "No problem. Type a postcode and we'll start from there."                                                                                |
 | Location off         | "Location's switched off. Turn it on and we'll find you, or type a postcode instead." with the button "Open location settings" (Android) |
 | No signal            | "No signal. Teemo can't sniff out loops offline. Try again when you're connected."                                                       |

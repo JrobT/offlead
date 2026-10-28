@@ -1,7 +1,5 @@
 // Web share delivery (T18): the Web Share API with files where the browser
-// has it (Android Chrome opens the system sheet, Instagram included),
-// otherwise a download. There is no Stories intent on the web, so "Share to
-// Stories" is the share sheet with the full card.
+// has it (Android Chrome opens the system sheet), otherwise a download.
 import { downloadBlob } from '../../features/share/downloadBlob';
 import type { ShareImage, ShareProvider } from './types';
 
@@ -46,8 +44,6 @@ export function createWebShare(deps: WebShareDeps = {}): ShareProvider {
   };
 
   return {
-    canShareToStories: () => Promise.resolve(false),
-    shareToStories: (image) => shareSheet(image, ''),
     shareSheet,
     saveImage: (image, fileName) => {
       download(image.png, fileName);

@@ -120,7 +120,7 @@ export const strings = {
     no: 'No',
     notSure: 'Not sure',
     reportThanks: 'Thanks, that helps the next walker.',
-    shareToStories: 'Share to Stories',
+    share: 'Share',
     saveImage: 'Save image',
   },
 

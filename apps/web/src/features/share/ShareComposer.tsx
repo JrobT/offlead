@@ -1,7 +1,8 @@
 // The share composer (T17, SPEC F7): swipe between the three layouts, switch
 // between the graphic and photo styles, pick a photo, save the image.
-// With a `share` provider (T18) it also offers "Share to Stories": Instagram's
-// story editor on Android, the share sheet or a download on the web.
+// With a `share` provider (T18) it also offers "Share": the system share sheet
+// with the story-sized card on Android, the Web Share sheet or a download on
+// the web.
 import {
   useCallback,
   useEffect,
@@ -47,7 +48,7 @@ export interface ShareComposerProps {
    * there is a `share` provider, otherwise a download.
    */
   onSave?: (blob: Blob, fileName: string) => void | Promise<void>;
-  /** The platform's share delivery (T18). Without one there is no "Share to Stories". */
+  /** The platform's share delivery (T18). Without one there is no "Share". */
   share?: ShareProvider;
   /** Time zone for the date on the card and the file name (tests pin this). */
   timeZone?: string;
@@ -236,21 +237,9 @@ export function ShareComposer({
     setSharing(true);
     setNotice(null);
     try {
-      const [stories, { buildShareImage }] = await Promise.all([
-        share.canShareToStories(),
-        loadShareImage(),
-      ]);
-      const image = await buildShareImage({
-        card: canvas,
-        data,
-        fileName,
-        stories,
-        photo: effectiveStyle === 'photo' ? photo : null,
-        units,
-        timeZone,
-        privacyTrimMeters,
-      });
-      await share.shareToStories(image);
+      const { buildShareImage } = await loadShareImage();
+      const image = await buildShareImage({ card: canvas, fileName });
+      await share.shareSheet(image, t.shareTitle);
       trackShareSent(effectiveStyle);
     } catch {
       setNotice({ kind: 'error', text: t.shareFailed });
@@ -364,7 +353,7 @@ export function ShareComposer({
           isLoading={sharing}
           isDisabled={needsPhoto || saving || (drawing && !sharing)}
         >
-          {t.shareToStories}
+          {t.share}
         </Button>
       )}
       <Button

@@ -6,10 +6,10 @@ import { summaryStrings } from '../src/features/summary/summaryStrings';
 import { summaryPath } from '../src/features/walking/paths';
 
 // J3, T18: share delivery on the web. A finished walk is put into Dexie, the
-// summary opens the composer, and "Share to Stories" / "Save image" hand the
+// summary opens the composer, and "Share" / "Save image" hand the
 // card over: a download where the browser has no Web Share for files
 // (desktop Chrome), the Web Share sheet where it has (Android Chrome).
-// Instagram's story intent is Android-only (InstagramStoriesPlugin).
+// Instagram direct sharing is gone (SPEC decision 49): Android shares through the system sheet.
 
 const t = shareStrings.composer;
 const walk = fixtureFinished('walk-share', { durationSec: 41 * 60 });
@@ -66,7 +66,7 @@ async function pngSize(download: Download) {
 
 const FILE_NAME = /^offlead-walk-\d{4}-\d{2}-\d{2}\.png$/;
 
-test('without Web Share, "Share to Stories" and "Save image" download the 1080 x 1920 card', async ({
+test('without Web Share, "Share" and "Save image" download the 1080 x 1920 card', async ({
   page,
 }) => {
   // Desktop Chrome on Linux and many other browsers have no Web Share for files.
@@ -78,7 +78,7 @@ test('without Web Share, "Share to Stories" and "Save image" download the 1080 x
 
   const [shared] = await Promise.all([
     page.waitForEvent('download'),
-    composer.getByRole('button', { name: t.shareToStories }).click(),
+    composer.getByRole('button', { name: t.share }).click(),
   ]);
   expect(shared.suggestedFilename()).toMatch(FILE_NAME);
   expect(await pngSize(shared)).toEqual({ width: 1080, height: 1920 });
@@ -91,9 +91,7 @@ test('without Web Share, "Share to Stories" and "Save image" download the 1080 x
   await expect(composer.getByText(t.saved)).toBeVisible();
 });
 
-test('with Web Share for files, "Share to Stories" opens the share sheet with the PNG', async ({
-  page,
-}) => {
+test('with Web Share for files, "Share" opens the share sheet with the PNG', async ({ page }) => {
   // Stand in for Android Chrome's sheet: record what it was given.
   await page.addInitScript(() => {
     const w = window as unknown as { shared?: { name: string; type: string; size: number }[] };
@@ -112,7 +110,7 @@ test('with Web Share for files, "Share to Stories" opens the share sheet with th
   let downloaded = false;
   page.on('download', () => (downloaded = true));
 
-  await composer.getByRole('button', { name: t.shareToStories }).click();
+  await composer.getByRole('button', { name: t.share }).click();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { shared?: unknown[] }).shared))
     .toEqual([
@@ -122,58 +120,20 @@ test('with Web Share for files, "Share to Stories" opens the share sheet with th
   await expect(composer.getByText(t.shareFailed)).toHaveCount(0);
 });
 
-test('builds the Stories assets: the sticker, the card colours and a re-encoded photo', async ({
-  page,
-}) => {
+test('builds the full 1080 x 1920 card PNG for sharing', async ({ page }) => {
   await openComposer(page);
-  const assets = await page.evaluate(
-    async (data) => {
-      const modulePath = '/src/features/share/shareImage.ts';
-      const { buildShareImage } = (await import(
-        /* @vite-ignore */ modulePath
-      )) as typeof import('../src/features/share/shareImage');
-      const size = async (blob: Blob) => {
-        const bitmap = await createImageBitmap(blob);
-        const out = { width: bitmap.width, height: bitmap.height, type: blob.type };
-        bitmap.close();
-        return out;
-      };
-      const card = document.querySelector<HTMLCanvasElement>(
-        '[data-testid="share-preview"] canvas',
-      );
-      if (!card) throw new Error('no card canvas');
-      const photo = await createImageBitmap(
-        Object.assign(document.createElement('canvas'), { width: 1600, height: 1200 }),
-      );
-      const image = await buildShareImage({
-        card,
-        data: { ...data, line: data.line as [number, number][] },
-        fileName: 'offlead-walk.png',
-        stories: true,
-        photo,
-      });
-      return {
-        png: await size(image.png),
-        sticker: image.sticker && (await size(image.sticker)),
-        photo: image.backgroundPhoto && (await size(image.backgroundPhoto)),
-        top: image.backgroundTopColor,
-        bottom: image.backgroundBottomColor,
-      };
-    },
-    {
-      startedAt: walk.startedAt,
-      durationSec: walk.durationSec,
-      distanceM: walk.distanceM,
-      stepsEst: walk.stepsEst,
-      greenShare: walk.greenShare,
-      line: walk.track.map((p) => [p.lng, p.lat]),
-    },
-  );
-  expect(assets).toEqual({
-    png: { width: 1080, height: 1920, type: 'image/png' },
-    sticker: { width: 1080, height: 960, type: 'image/png' },
-    photo: { width: 1080, height: 1920, type: 'image/jpeg' },
-    top: '#14532d',
-    bottom: '#0b3a1e',
+  const png = await page.evaluate(async () => {
+    const modulePath = '/src/features/share/shareImage.ts';
+    const { buildShareImage } = (await import(
+      /* @vite-ignore */ modulePath
+    )) as typeof import('../src/features/share/shareImage');
+    const card = document.querySelector<HTMLCanvasElement>('[data-testid="share-preview"] canvas');
+    if (!card) throw new Error('no card canvas');
+    const image = await buildShareImage({ card, fileName: 'offlead-walk.png' });
+    const bitmap = await createImageBitmap(image.png);
+    const out = { width: bitmap.width, height: bitmap.height, type: image.png.type };
+    bitmap.close();
+    return out;
   });
+  expect(png).toEqual({ width: 1080, height: 1920, type: 'image/png' });
 });
