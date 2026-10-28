@@ -1,5 +1,7 @@
+import { Capacitor } from '@capacitor/core';
 import type { OffleadDB } from '../../lib/db/schema';
 import { geo } from '../../lib/platform/geo';
+import { OffleadNative } from '../../lib/platform/offleadNative';
 // The app database loads on demand, like lib/settings (Dexie stays out of the shell chunk).
 import { reloadSettings } from '../../lib/settings';
 import { clearTelemetryQueue, setUsageCounts } from '../../lib/telemetry';
@@ -30,27 +32,40 @@ async function clearCaches(): Promise<void> {
 }
 
 /**
+ * What the page cannot reach (privacy audit PRIV-04): on Android, the WebView's own HTTP cache
+ * and the exports folder (`files/exports`, debug and spike builds). Nothing to do on the web.
+ */
+export async function clearNativeWebData(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  await OffleadNative.clearWebData();
+}
+
+/**
  * "Delete all data" (SPEC F10): clears the native walk journals (Android), the offline map tile
- * cache and other Cache Storage, the app's keys in localStorage and sessionStorage, and every
- * Dexie table, then puts first-run settings back, so the app is as it was on day one.
- * Journals go first: if that throws, nothing is half-deleted from the page's side.
- *
- * What the web layer cannot reach, and needs native code (privacy audit PRIV-04): the Android
- * WebView's own HTTP cache, and the exports folder (`files/exports`, debug and spike builds).
- * Server reports hold no walk and age out after 90 days.
+ * cache and other Cache Storage, the WebView's HTTP cache and the export files (Android), the
+ * app's keys in localStorage and sessionStorage, and every Dexie table, then puts first-run
+ * settings back, so the app is as it was on day one.
+ * Journals go first: if that throws, nothing is half-deleted from the page's side. A cache that
+ * cannot be cleared does not stop the rest; the first such failure is thrown at the end.
+ * Server reports hold no walk, nothing that links them to anyone after their day, and age out
+ * after 90 days.
  */
 export async function deleteAllData(
   database?: OffleadDB,
   journal: Pick<typeof geo.journal, 'list' | 'clear'> = geo.journal,
+  clearNative: () => Promise<void> = clearNativeWebData,
 ): Promise<void> {
   const db = database ?? (await import('../../lib/db/schema')).db;
   for (const walkId of await journal.list()) await journal.clear(walkId);
   let cacheError: unknown;
   let cacheFailed = false;
-  await clearCaches().catch((error: unknown) => {
+  const remember = (error: unknown) => {
+    if (cacheFailed) return;
     cacheFailed = true;
     cacheError = error;
-  });
+  };
+  await clearCaches().catch(remember);
+  await clearNative().catch(remember);
   await db.transaction('rw', db.tables, async () => {
     await Promise.all(db.tables.map((table) => table.clear()));
   });
