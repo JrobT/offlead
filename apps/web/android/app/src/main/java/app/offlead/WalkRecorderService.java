@@ -305,12 +305,13 @@ public class WalkRecorderService extends Service {
             return onRecorderThread(() -> statusOf(session, false));
         }
 
-        void updateNotification(String title, String text) throws Exception {
+        void updateNotification(String title, String text, Long pausedMs) throws Exception {
             onRecorderThread(() -> {
                 Session s = session;
                 if (s == null) return null;
                 if (title != null) s.title = title;
                 if (text != null) s.text = text;
+                if (pausedMs != null) s.stats.setPausedMs(pausedMs);
                 showNotification(s, true);
                 return null;
             });

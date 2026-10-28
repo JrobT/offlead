@@ -240,7 +240,7 @@ export const androidGeo: GeoProvider = {
 
   journal,
 
-  async updateNotification(title, text) {
-    await WalkRecorder.updateNotification({ title, text });
+  async updateNotification(title, text, pausedMs) {
+    await WalkRecorder.updateNotification({ title, text, pausedMs });
   },
 };

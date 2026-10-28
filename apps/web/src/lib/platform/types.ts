@@ -42,8 +42,12 @@ export interface GeoProvider {
   ): Promise<() => Promise<void>>;
   /** The native journal; undefined on the web, where Dexie is the only store. */
   journal?: WalkJournal;
-  /** Updates the recording notification (Android); a no-op elsewhere. */
-  updateNotification?(title: string, text: string): Promise<void>;
+  /**
+   * Updates the recording notification (Android); a no-op elsewhere. The text
+   * may hold `{time}`, `{distance}` and `{distance_mi}`, which the service keeps
+   * current with the screen off; `pausedMs` (time paused so far) is left out of `{time}`.
+   */
+  updateNotification?(title: string, text: string, pausedMs?: number): Promise<void>;
 }
 
 export interface ShareImage {

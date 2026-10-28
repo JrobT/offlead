@@ -14,6 +14,7 @@ import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { useMapSignals } from '../loops/useMapSignals';
 import { ConfirmDialog } from './ConfirmDialog';
+import { MapCredits } from '../loops/MapCredits';
 import { OffRouteNudge } from './OffRouteNudge';
 import { PowerNotice } from './PowerNotice';
 import { useFollowCamera } from './useFollowCamera';
@@ -86,22 +87,45 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
   const elapsed = live ? elapsedMs(view.startedAt, view.pauses, now) : 0;
   const distanceText = formatDistance(view.distanceM, units);
   const paused = view.status === 'paused';
-  const latest = useRef({ elapsed, distanceText, paused });
+  const latest = useRef({
+    elapsed,
+    distanceText,
+    paused,
+    startedAt: view.startedAt,
+    pauses: view.pauses,
+  });
   useEffect(() => {
-    latest.current = { elapsed, distanceText, paused };
+    latest.current = {
+      elapsed,
+      distanceText,
+      paused,
+      startedAt: view.startedAt,
+      pauses: view.pauses,
+    };
   });
   useEffect(() => {
     if (!live) return;
     const send = () => {
       if (document.hidden) return;
-      const { elapsed: ms, distanceText: d, paused } = latest.current;
-      const text = (paused ? t.notification.paused : t.notification.text)(formatElapsed(ms), d);
-      void geo.updateNotification(t.notification.title, text).catch(() => {});
+      const { elapsed: ms, distanceText: d, paused, startedAt, pauses } = latest.current;
+      if (paused) {
+        // Nothing moves while paused: plain text.
+        void geo
+          .updateNotification(t.notification.title, t.notification.paused(formatElapsed(ms), d))
+          .catch(() => {});
+        return;
+      }
+      // Templates the Android service fills in itself, so the notification stays
+      // current with the screen off; `{time}` leaves out the time spent paused.
+      const now = Date.now();
+      const pausedMs = now - startedAt - elapsedMs(startedAt, pauses, now);
+      const text = t.notification.text('{time}', units === 'mi' ? '{distance_mi}' : '{distance}');
+      void geo.updateNotification(t.notification.title, text, pausedMs).catch(() => {});
     };
     send();
     const id = setInterval(send, NOTIFICATION_EVERY_MS);
     return () => clearInterval(id);
-  }, [live, paused]);
+  }, [live, paused, units]);
 
   // -- what to show -----------------------------------------------------------------------------
   const percent = view.progress ? Math.round(view.progress.share * 100) : 0;
@@ -155,7 +179,9 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
       data-map-idle={signals.idle ? 'true' : 'false'}
       className="relative flex h-dvh flex-col overflow-hidden bg-bg text-text"
     >
-      <div className="relative min-h-0 flex-1">
+      {/* On a phone the map's own credit line is hidden (at large text it covered the walk) and
+          the credits are the "i" at the bottom left, opposite "Centre on me". */}
+      <div className="relative min-h-0 flex-1 max-md:[&_[data-testid=map-credits]]:hidden">
         <WalkMap
           ref={mapRef}
           className="size-full"
@@ -219,6 +245,10 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           />
         </div>
 
+        <MapCredits
+          placement="above"
+          className="absolute bottom-space-6 left-[max(var(--ol-space-3),var(--ol-inset-left))] z-20 md:hidden"
+        />
         {!follow.following && (
           <button
             type="button"

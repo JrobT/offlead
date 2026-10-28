@@ -106,7 +106,8 @@ export function PowerNotice() {
   const state = usePowerState();
   const [tipHidden, setTipHidden] = useState(tipDismissed);
   if (!state) return null;
-  const showTip = state.samsung && !state.unrestricted && !tipHidden;
+  // One card at a time (two covered the map at large text): Battery saver first.
+  const showTip = state.samsung && !state.unrestricted && !tipHidden && !state.powerSaveMode;
   if (!state.powerSaveMode && !showTip) return null;
 
   return (

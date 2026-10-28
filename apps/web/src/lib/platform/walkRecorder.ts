@@ -54,8 +54,12 @@ export interface WalkRecorderPlugin {
   start(options: RecorderStartOptions): Promise<RecorderStatus>;
   stop(): Promise<RecorderStatus>;
   status(): Promise<RecorderStatus>;
-  /** New notification templates; a no-op when not recording. */
-  updateNotification(options: { title: string; text: string }): Promise<void>;
+  /**
+   * New notification templates (`{time}`, `{distance}`, `{distance_mi}`, kept
+   * current natively); a no-op when not recording. `pausedMs` is the time
+   * spent paused so far, which `{time}` leaves out.
+   */
+  updateNotification(options: { title: string; text: string; pausedMs?: number }): Promise<void>;
   /** One fresh fix (at most 10 s old). */
   currentPosition(options: { timeoutMs: number }): Promise<TrackPoint>;
 }

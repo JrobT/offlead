@@ -182,9 +182,10 @@ public class WalkRecorderPlugin extends Plugin implements WalkRecorderService.Li
     public void updateNotification(PluginCall call) {
         String title = call.getString("title");
         String text = call.getString("text");
+        Long pausedMs = call.getLong("pausedMs");
         withService(() -> {
             try {
-                service.updateNotification(title, text);
+                service.updateNotification(title, text, pausedMs);
                 call.resolve();
             } catch (Exception e) {
                 call.reject("Couldn't update the notification: " + e.getMessage(), e);

@@ -54,6 +54,18 @@ describe('PowerNotice', () => {
     expect(native.openPowerSettings).toHaveBeenCalledWith({ target: 'batterySaver' });
   });
 
+  it('shows one card at a time: Battery saver before the Samsung tip', async () => {
+    native.powerStatus.mockResolvedValue({
+      ignoringBatteryOptimizations: false,
+      powerSaveMode: true,
+      deviceIdleMode: false,
+    });
+    await renderNotice();
+    const text = screen.getByTestId('power-notice').textContent ?? '';
+    expect(text).toContain(powerStrings.saverTitle);
+    expect(screen.queryByRole('button', { name: powerStrings.sleepDismiss })).toBeNull();
+  });
+
   it('shows the Samsung sleeping-apps tip until dismissed, for good', async () => {
     native.powerStatus.mockResolvedValue({
       ignoringBatteryOptimizations: false,

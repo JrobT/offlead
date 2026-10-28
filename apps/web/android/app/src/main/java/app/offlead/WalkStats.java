@@ -27,6 +27,8 @@ final class WalkStats {
     private static final double METRES_PER_MILE = 1609.344;
 
     private final long startedAt;
+    /** Time spent paused, from the page: `{time}` counts walking time only. */
+    private long pausedMs;
     private double distanceM;
     private int fixes;
     private boolean hasAnchor;
@@ -38,6 +40,10 @@ final class WalkStats {
 
     WalkStats(long startedAt) {
         this.startedAt = startedAt;
+    }
+
+    void setPausedMs(long ms) {
+        pausedMs = Math.max(0, ms);
     }
 
     long startedAt() {
@@ -91,7 +97,7 @@ final class WalkStats {
         return template
             .replace("{distance_mi}", formatMiles(distanceM))
             .replace("{distance}", formatKm(distanceM))
-            .replace("{time}", formatElapsed(now - startedAt));
+            .replace("{time}", formatElapsed(Math.max(0, now - startedAt - pausedMs)));
     }
 
     /** "850 m" under 1 km (to 10 m), then "2.9 km" (core's formatDistance, km). */

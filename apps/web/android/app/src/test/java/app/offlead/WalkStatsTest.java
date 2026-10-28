@@ -66,4 +66,13 @@ public class WalkStatsTest {
         assertEquals("Walk paused", stats.expand("Walk paused", 0));
         assertEquals("", stats.expand(null, 0));
     }
+
+    @Test
+    public void leavesPausedTimeOutOfTheTime() {
+        WalkStats stats = new WalkStats(1_000);
+        stats.setPausedMs(6 * 60_000);
+        assertEquals("10 min", stats.expand("{time}", 1_000 + 16 * 60_000 + 5_000));
+        stats.setPausedMs(-5);
+        assertEquals("16 min", stats.expand("{time}", 1_000 + 16 * 60_000 + 5_000));
+    }
 }
