@@ -7,6 +7,8 @@ import { SummaryScreen } from '../features/summary/SummaryScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { StatsScreen } from '../features/stats/StatsScreen';
 import { WalkScreen } from '../features/walk/WalkScreen';
+import { WalkDetail } from '../features/history/WalkDetail';
+import { WALK_DETAIL_PATH } from '../features/history/paths';
 import { WalksScreen } from '../features/history/WalksScreen';
 import { NotFound } from './NotFound';
 import { TabsLayout } from './TabsLayout';
@@ -46,6 +48,7 @@ export function AppRoutes() {
         }
       />
       <Route path={SUMMARY_PATH} element={<SummaryScreen />} />
+      <Route path={WALK_DETAIL_PATH} element={<WalkDetail />} />
       {devPagesEnabled && (
         <Route element={<DevLayout />}>
           <Route path="dev" element={<DevIndex />} />
