@@ -93,6 +93,7 @@ export const privacy: LegalDocument = {
           'There are no accounts, no adverts and no tracking cookies.',
           'We count things like "a walk was started" with an anonymous code that changes every week. It cannot be traced back to you.',
           'You can wipe everything on your device at any time with "Delete all data" in Settings, and switch the anonymous counts off in Settings.',
+          'When our server deletes something, our database backups keep a copy for 7 more days. See "Backups of our database".',
         ),
       ],
     },
@@ -135,7 +136,7 @@ export const privacy: LegalDocument = {
           'Our server is a Cloudflare Worker. It receives only what it needs for each request, and its logs never contain coordinates or your install code.',
         ),
         ul(
-          'Finding loops: the point you start from, rounded on your phone to about 100 m, the length you want, and a random request number. We reuse answers for nearby requests for 24 hours. We pass the rounded point to the routing providers listed below to draw the loops. We do not store it.',
+          'Finding loops: the point you start from, rounded on your phone to about 100 m, the length you want, and a random request number. We reuse answers for nearby requests for 24 hours. We pass the rounded point to the routing providers listed below to draw the loops. We do not store it. The request number is stored only as a scrambled code (see "IP addresses and rate limiting"), so that the follow-up calls of one load count as one. It stops working after 10 minutes and is deleted in the next nightly clean-up.',
           'Finding a way home: your current position and the point you started from, as they are. We pass them to the routing providers to draw the way back, and do not store them.',
           'A postcode you type: the app sends it to our server inside the request, not in the web address, and we look it up through postcodes.io. We do not log it. We keep the answer for up to 30 days in a cache, filed under a scrambled form of the postcode (a keyed hash that cannot be turned back into it without our secret key), not linked to you.',
           "Walkers' off-lead scores: to show them on loop cards, the app asks for the scores of parks in an area around your start. The area is rounded outwards to a grid of about 1 km, so it names a neighbourhood, not a street.",
@@ -154,13 +155,15 @@ export const privacy: LegalDocument = {
         ),
         ul(
           'The counters table keeps totals per day and event. It records how many different installs there were as an approximate count, never a list of codes.',
-          'Off-lead reports: so that one person cannot vote twice on a park in a day, the server keeps a scrambled (HMAC) form of your weekly code and of your IP address, apart from your answer, for that day only, and deletes it the following night. The answer itself is stored as the park, the answer and the day, so after that day it cannot be linked to anyone. We delete individual reports after 90 days. The running totals per park, which hold nothing about you, stay.',
+          'Off-lead reports: so that one person cannot vote twice on a park in a day, the server keeps a scrambled (HMAC) form of your weekly code and of your IP address, apart from your answer, for that day only, and deletes it in the nightly clean-up that follows. The answer itself is stored as the park, the answer and the day, so once that clean-up has run it cannot be linked to anyone in our live database. We delete individual reports after 90 days. The running totals per park, which hold nothing about you, stay. Backups keep deleted rows for 7 more days (see "Backups of our database").',
           'Counters hold no coordinates, no device identifiers and no third-party analytics code.',
         ),
         p(
           'You can switch the counters off. In Settings, "Share anonymous usage counts" is on by default. When you switch it off, the app stops counting at once, throws away any counts it has not sent yet, and does not send your hashed install code for counting. This does not affect off-lead reports, which you send only when you answer.',
         ),
-        p('Aggregate daily counters are kept for 13 months.'),
+        p(
+          'Aggregate daily counters, which hold nothing about you, are kept. [OWNER: this page used to promise 13 months, but nothing deletes these counters yet. Choose a period and add the delete, or keep this wording.]',
+        ),
       ],
     },
     {
@@ -168,7 +171,14 @@ export const privacy: LegalDocument = {
       title: 'IP addresses and rate limiting',
       blocks: [
         p(
-          'To stop abuse and to stay inside free usage limits, the server limits how often one install and one network address can ask for loops, reports or counters. For this it uses your IP address, but it stores only a scrambled form (an HMAC) in counters that expire within a day or an hour and are cleared out daily. The address itself is not written to a database.',
+          'To stop abuse and to stay inside free usage limits, the server limits how often one install and one network address can ask for loops, reports or counters. For this it uses your IP address, but it stores only a scrambled form (an HMAC), in counters. The address itself is not written to a database.',
+        ),
+        ul(
+          "Per-address counters: for each kind of request, the server counts how much of the day's allowance one address has used, so that one address cannot use it all up for everyone. The counter is filed under a scrambled form of the address and the day, and holds a number, not what you asked for.",
+          'Per-install counters work the same way, with your weekly install hash, for an hour or a day.',
+          'How long they last: a counter stops counting when its hour or day ends, and the nightly clean-up deletes it a day later, so each one exists for two days at most. Backups keep it 7 more days (see "Backups of our database").',
+          'For IPv6 addresses, the counter uses the first half of the address (a /64), which is shared by one home or phone, not the whole address.',
+          'The totals for a whole day, over all callers, hold no address.',
         ),
         p(
           'Cloudflare, which runs our server and website, sees IP addresses as part of delivering web traffic (see "Who processes your data").',
@@ -182,6 +192,26 @@ export const privacy: LegalDocument = {
         p(
           'Offlead can send crash and error reports to Sentry so we can fix bugs. This is switched off until we configure it, and we will update this page the day we do. When it is on, the app removes latitude, longitude, other coordinates, the addresses of map tiles, postcodes, ids and any query part of a web address from a report before it leaves your device. It sends no screen recording, no screenshot, no IP address from the app and no user id, and it leaves out the console and the map and postcode requests that led up to the error. A report can include the error message, the type of phone and browser, and the app version.',
         ),
+        p(
+          'On Android we have switched off Sentry\'s own native crash reporting. We cannot clean those reports before they leave your phone, so we do not use it. That means a crash in the Android part of the app is not sent to Sentry. Only errors in the app\'s own code are, cleaned as above. If you install from Google Play, Google may separately collect crash reports from people who share diagnostics (see "Who processes your data").',
+        ),
+      ],
+    },
+    {
+      id: 'backups',
+      title: 'Backups of our database',
+      blocks: [
+        p(
+          'Our database (Cloudflare D1) keeps automatic backups, so that its owner can restore it to any moment in the last 7 days. We cannot switch this off. So when this page says we delete something from the server, we mean that it is deleted from the live database, and that a copy stays in the backups until 7 days after that.',
+        ),
+        ul(
+          'It applies to everything the nightly clean-up deletes: the scrambled codes that stop duplicate reports, the scrambled counters, the install buckets used to count distinct installs, and individual reports after their 90 days.',
+          'For up to 7 days after the clean-up, a report could therefore in principle still be matched to the scrambled codes of its day, from a backup. Only the account owner can open a backup, and nothing in the app reads from one.',
+          'Backups hold only what the live database held, so they contain no coordinates, no postcodes and no unscrambled IP addresses or install codes.',
+        ),
+        p(
+          'The 7 days is the length on the Cloudflare plan we use. If it changes, we will change it here.',
+        ),
       ],
     },
     {
@@ -190,7 +220,7 @@ export const privacy: LegalDocument = {
       blocks: [
         p('These companies handle data for us or serve data to the app:'),
         ul(
-          'Cloudflare (Pages, Workers, D1, R2): hosts the website, the server and our database. Requests to our site and server pass through Cloudflare.',
+          'Cloudflare (Pages, Workers, D1, R2): hosts the website, the server and our database, with its backups. Requests to our site and server pass through Cloudflare.',
           'openrouteservice, run by HeiGIT: draws walking routes from the start point we send. Requests come from our server.',
           'The GraphHopper server we use for walking routes: it receives the same route requests. [OWNER: name the hosting company and country once chosen; until then routes come from openrouteservice only]',
           'OpenFreeMap: serves the map tiles and map fonts straight to your device, so it sees your IP address and the map area you view. It does not need an account from you.',
@@ -230,7 +260,7 @@ export const privacy: LegalDocument = {
           'Delete your data: Settings, then "Delete all data". This empties the database on your device, the saved copy of the map, and the app’s saved settings in the browser. On Android it also clears any walk still being recorded, the app’s web cache and any exported walk files. Uninstalling the app or clearing site data does the same.',
           'Stop location: switch it off in your browser or phone settings at any time.',
           'Object to counting: switch off "Share anonymous usage counts" in Settings.',
-          'Server-side data: we do not hold anything that identifies you, so we usually cannot find your data to show or delete it. Reports hold nothing that links them to anyone once their day is over, and counters are keyed to a code that changes weekly and is scrambled. If you think we hold something about you, write to us and we will look and answer within one month.',
+          "Server-side data: we do not hold anything that identifies you, so we usually cannot find your data to show or delete it. Reports hold nothing that links them to anyone once their day's clean-up has run, and counters are keyed to a scrambled address or a code that changes weekly. Anything we delete is gone from our backups 7 days later. If you think we hold something about you, write to us and we will look and answer within one month.",
           "Complain: if you are unhappy, tell us first. You can also complain to the Information Commissioner's Office at ico.org.uk.",
         ),
         p(`To use any right, or ask a question, contact ${OWNER_EMAIL}.`),
