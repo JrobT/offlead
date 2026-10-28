@@ -204,7 +204,10 @@ export class GraphHopperRouter implements LoopRouter {
 
   constructor(config: GraphHopperConfig) {
     this.endpoint = `${config.url.replace(/\/+$/, '')}/route`;
-    this.headers = config.token ? { Authorization: `Bearer ${config.token}` } : {};
+    // A secret pasted with a trailing newline must still make a valid header, and a
+    // blank one must send nothing (the proxy then answers 401 and ORS covers).
+    const token = config.token?.trim();
+    this.headers = token ? { Authorization: `Bearer ${token}` } : {};
     this.profile = config.profile || DEFAULT_LOOP_PROFILE;
     this.routeProfile = config.routeProfile || DEFAULT_ROUTE_PROFILE;
     this.sendCustomModel = config.sendCustomModel === true;

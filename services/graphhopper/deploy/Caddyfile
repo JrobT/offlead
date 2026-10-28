@@ -1,0 +1,50 @@
+# TLS and the shared secret in front of GraphHopper (which has neither).
+#
+# - HTTPS with a certificate from Let's Encrypt for $GH_DOMAIN (ports 80/443).
+# - POST /route needs `Authorization: Bearer $GRAPHHOPPER_TOKEN`, the header the
+#   Worker sends when its GRAPHHOPPER_TOKEN secret is set. Wrong or missing: 401.
+# - GET /health is open (it only says OK), for an uptime monitor.
+# - Anything else (/info, /, /maps, the admin port, ...): 404.
+# - No `log` directive: Caddy writes no access log, so no URL or body is kept.
+# - The Authorization header is not passed on to GraphHopper.
+{
+	email {$ACME_EMAIL}
+}
+
+{$GH_DOMAIN} {
+	@health {
+		method GET
+		path /health
+	}
+	@route_ok {
+		method POST
+		path /route
+		header Authorization "Bearer {$GRAPHHOPPER_TOKEN}"
+	}
+	@route_denied {
+		method POST
+		path /route
+		not header Authorization "Bearer {$GRAPHHOPPER_TOKEN}"
+	}
+
+	handle @health {
+		reverse_proxy graphhopper:8989
+	}
+	handle @route_ok {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy graphhopper:8989 {
+			header_up -Authorization
+			transport http {
+				response_header_timeout 15s
+			}
+		}
+	}
+	handle @route_denied {
+		respond "unauthorized" 401
+	}
+	handle {
+		respond "not found" 404
+	}
+}

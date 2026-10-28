@@ -1,0 +1,61 @@
+# GraphHopper behind a Caddy proxy that terminates TLS and checks the Worker's
+# bearer token. Run from this folder: see ../README.md ("Deploy").
+#
+#   cp deploy.env.example .env && edit it      (the domain, the token, the heap)
+#   docker compose build
+#   docker compose run --rm graphhopper build-graph   # first graph, then:
+#   docker compose up -d
+#
+# Only Caddy publishes ports (80 and 443). GraphHopper has none: it is reachable
+# only by Caddy, on the compose network.
+services:
+  graphhopper:
+    build:
+      context: ../../..
+      dockerfile: services/graphhopper/Dockerfile
+    image: offlead-graphhopper:11.1
+    restart: unless-stopped
+    environment:
+      GH_XMX: ${GH_XMX:-3g}
+    volumes:
+      - gh-data:/data
+    # The JVM heap (GH_XMX) plus about 1.5 GB for the JVM itself and the page cache.
+    mem_limit: ${GH_MEM_LIMIT:-4500m}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Keep the container's own logs small and rotate them (they hold no coordinates).
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+
+  caddy:
+    image: caddy:2.11.6
+    restart: unless-stopped
+    depends_on:
+      graphhopper:
+        condition: service_healthy
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      GH_DOMAIN: ${GH_DOMAIN:?set GH_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      GRAPHHOPPER_TOKEN: ${GRAPHHOPPER_TOKEN:?set GRAPHHOPPER_TOKEN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    read_only: true
+    tmpfs:
+      - /config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  gh-data:
+  caddy-data:
