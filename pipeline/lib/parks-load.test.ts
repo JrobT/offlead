@@ -190,9 +190,9 @@ describe('planRun', () => {
   const batches = [batch(1), batch(2), batch(3), batch(4, 100)];
 
   it('applies whole batches while the worst case fits, in order', () => {
-    const plan = planRun(manifest(batches), emptyTarget(), 3_100);
+    const plan = planRun(manifest(batches), emptyTarget(), 2_100);
     expect(plan.apply.map((b) => b.file)).toEqual(['batch-0001.sql', 'batch-0002.sql']);
-    expect(plan.writes).toBe(3_000);
+    expect(plan.writes).toBe(2_000);
     expect(plan.remaining).toHaveLength(2);
   });
 
@@ -215,7 +215,7 @@ describe('planRun', () => {
   });
 
   it('applies nothing when the budget is under one batch', () => {
-    expect(planRun(manifest(batches), emptyTarget(), 1_499).apply).toHaveLength(0);
+    expect(planRun(manifest(batches), emptyTarget(), 999).apply).toHaveLength(0);
   });
 
   it('refuses a weekly diff that is not built on what this target last loaded', () => {
@@ -240,9 +240,9 @@ describe('planRun', () => {
 describe('runsNeeded', () => {
   it('counts the days a manifest takes at a budget', () => {
     const many = Array.from({ length: 52 }, (_, i) => batch(i + 1));
-    expect(runsNeeded(many, 10_000)).toBe(9); // 6 batches (9k) a day
-    expect(runsNeeded(many, 40_000)).toBe(2); // 26 batches (39k) a day
-    expect(runsNeeded(many, 1_000)).toBe(Infinity);
+    expect(runsNeeded(many, 10_000)).toBe(6); // 10 batches (10k) a day
+    expect(runsNeeded(many, 40_000)).toBe(2); // 40 batches (40k) a day
+    expect(runsNeeded(many, 999)).toBe(Infinity);
     expect(runsNeeded([], 1)).toBe(0);
   });
 });

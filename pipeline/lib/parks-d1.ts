@@ -45,11 +45,12 @@ export function keepPark(props: Record<string, unknown> | null, filter: ParkFilt
 
 /**
  * D1 rows written per row of a batch, measured against the local D1 in
- * apps/worker/test/parks-load.test.ts: a new park writes 3 (the row, the
- * primary-key index and `parks_position`), a changed one 2, an unchanged one 0,
- * a delete 1. The loader charges every row the worst case, 3, before it runs.
+ * apps/worker/test/parks-load.test.ts: since migration 0007 dropped the
+ * `parks_position` index, a new park writes 2 (the row and its primary-key
+ * index), a changed one 1, an unchanged one 0, a delete 1. The loader charges
+ * every row the worst case, 2, before it runs.
  */
-export const D1_WRITES_PER_ROW = 3;
+export const D1_WRITES_PER_ROW = 2;
 
 /** Rows per INSERT statement: about 10 KB of SQL, far under D1's 100 KB statement limit. */
 export const ROWS_PER_STATEMENT = 100;

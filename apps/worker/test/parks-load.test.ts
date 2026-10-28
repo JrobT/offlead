@@ -8,7 +8,7 @@ import loadSql from './fixtures/parks-load.sql?raw';
 import { rows } from './helpers';
 
 /** The loader charges every batch row this many writes (D1_WRITES_PER_ROW in the pipeline). */
-const CHARGED_PER_ROW = 3;
+const CHARGED_PER_ROW = 2;
 
 const [insertNew, repeat, changed, remove] = loadSql.split('\n').filter((l) => l.trim());
 
@@ -24,16 +24,16 @@ const synthetic = () =>
 
 describe('parks loader SQL on D1', () => {
   it('costs at most the charged writes per row, and nothing to repeat', async () => {
-    // 10 new parks: the row, the primary-key index and parks_position each.
+    // 10 new parks: the row and its primary-key index each (0007 dropped parks_position).
     expect(await written(insertNew)).toBe(10 * CHARGED_PER_ROW);
     expect(await synthetic()).toHaveLength(10);
 
     // The same batch again (a resumed or repeated run): no row is touched.
     expect(await written(repeat)).toBe(0);
 
-    // 1 moved, 2 renamed, 2 unchanged: only the 3 changed rows write (2 each).
+    // 1 moved, 2 renamed, 2 unchanged: only the 3 changed rows write (1 each since 0007).
     const changedWrites = await written(changed);
-    expect(changedWrites).toBe(6);
+    expect(changedWrites).toBe(3);
     expect(changedWrites).toBeLessThanOrEqual(5 * CHARGED_PER_ROW);
     const after = await synthetic();
     expect(after.filter((p) => p.name?.startsWith('Renamed'))).toHaveLength(2);
