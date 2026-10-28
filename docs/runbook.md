@@ -69,12 +69,96 @@ the bucket.
 These Worker variables can be set the same way as `DATA_SERVING`:
 
 - `DATA_R2_DAILY_BUDGET`: R2 reads a day for all callers. The default is
-  20000, and it fails closed.
-- `DATA_R2_DAILY_IP_SHARE`: R2 reads a day per IP. The default is 1000.
+  3000, and it fails closed.
+- `DATA_R2_DAILY_IP_SHARE`: R2 reads a day per IP. The default is 300.
 
-**Lower them, never raise them** past 300000 a day (that would be 9.3M a
-month, at the 10M free limit). Above 50000 a day, D1's 100k free writes a
-day run out first.
+These variables can only **lower** a limit. The Worker ignores a value
+above the default, because each R2 read can write up to 5 D1 rows and the
+defaults are sized together (see "Daily caps" below).
+
+## Kill switches: routing, reports, events
+
+One Worker variable per feature. Each is **on** unless set to `off` (`OFF`,
+`false`, `0` and `no` also count as off). When off, the routes answer `503`
+with `Retry-After: 3600` before reading the request: no D1 row, no
+rate-limit count, no upstream call.
+
+| Variable          | Turns off                                                               | What the app does                                |
+| ----------------- | ----------------------------------------------------------------------- | ------------------------------------------------ |
+| `ROUTING_SERVING` | `POST /loops` and `POST /route-home` (openrouteservice and GraphHopper) | "Busy" on loops; no way home                     |
+| `REPORTS_SERVING` | `POST /reports` and `GET /park-scores`                                  | No off-lead question; cards keep their estimates |
+| `EVENTS_SERVING`  | `POST /events`                                                          | Keeps its counters and retries an hour later     |
+
+`wrangler.toml` sets all three to `on`, locally and in `[env.production]`.
+
+### Turn a feature off (fast, from the dashboard)
+
+1. Go to Workers & Pages → `offlead-worker-production` → **Settings** →
+   **Variables and Secrets**.
+2. Edit the variable (for example `ROUTING_SERVING`), set it to `off`, and
+   select **Deploy**. It takes effect within seconds.
+3. Check it. The answer should be `503`:
+
+   ```sh
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' \
+     -d '{}' https://<worker-host>/loops
+   ```
+
+4. Set the same value under `[env.production.vars]` in
+   `apps/worker/wrangler.toml`. Otherwise the next deploy turns it back on.
+
+**Turn it on again:** set the variable back to `on` (in the dashboard and in
+`wrangler.toml`), and deploy.
+
+**When to use which:**
+
+- A bill or an alert from the **GraphHopper host** or **openrouteservice**:
+  turn routing off.
+- **D1 writes running out** (Workers & Pages → D1 → `offlead` → Metrics):
+  turn events off first, then reports. Loops keep working.
+- **Everything at once:** turn all four off (with `DATA_SERVING`).
+
+## Daily caps
+
+The Worker counts each endpoint's work per UTC day in D1, for all callers,
+and turns it away (`429`, or `503` for the router and data budgets) until
+00:00 UTC once a cap is spent. The caps are sized together so that, even
+under a distributed attack, D1 stays under its free 100k rows written a day.
+Details: [`docs/audits/spend.md`](audits/spend.md), "Every endpoint under
+abuse".
+
+| Variable                   | Default | Counts                                |
+| -------------------------- | ------- | ------------------------------------- |
+| `LOOPS_DAILY_BUDGET`       | 1500    | Loop loads (a load is up to 3 calls)  |
+| `ROUTE_HOME_DAILY_BUDGET`  | 600     | Way-home requests                     |
+| `ORS_DAILY_BUDGET`         | 1800    | openrouteservice calls (fails closed) |
+| `ORS_DAILY_IP_SHARE`       | 100     | openrouteservice calls per IP         |
+| `GRAPHHOPPER_DAILY_BUDGET` | 30000   | GraphHopper calls (fails closed)      |
+| `REPORTS_DAILY_WRITES`     | 6800    | D1 rows for reports (400 reports)     |
+| `EVENTS_DAILY_WRITES`      | 15000   | D1 rows for usage counters            |
+| `PARK_SCORES_DAILY_ROWS`   | 1200000 | D1 rows read for walkers' scores      |
+| `GEOCODE_DAILY_BUDGET`     | 600     | Postcode lookups that miss the cache  |
+| `DATA_R2_DAILY_BUDGET`     | 3000    | R2 reads for dog data (fails closed)  |
+
+- **Lower them, never raise them.** The Worker ignores a value above the
+  default. Raising a cap is a code change in `apps/worker/src/limits.ts`
+  and an update of the spend audit; `test/spend.test.ts` fails if the total
+  passes 90k rows a day.
+- **Once the GraphHopper host is chosen:** if it is metered, set
+  `GRAPHHOPPER_DAILY_BUDGET` to the monthly free requests divided by 31.
+
+## Abuse test (local only)
+
+```sh
+node apps/worker/scripts/abuse.ts            # http://127.0.0.1:8793
+node apps/worker/scripts/abuse.ts --url http://127.0.0.1:8795
+```
+
+It starts its own `wrangler dev --local` on that port, with stub upstreams
+and lowered caps, attacks every endpoint, prints a table, stops the Worker,
+and exits 0 when every limit held. It refuses any URL that isn't
+`http://localhost`, `127.0.0.1` or `[::1]`, and never touches the
+Cloudflare account. Stop any other server on that port first.
 
 ## Kill switch: the weekly R2 publish
 
@@ -102,7 +186,8 @@ unknown or too large.
 
 ## If a bill or an alert arrives
 
-1. Turn data off (above), and turn the publish off (above).
+1. Turn data off (above), and turn the publish off (above). If the bill is
+   from openrouteservice or the GraphHopper host, turn routing off too.
 2. Go to Manage Account → **Billing** → **Billable Usage** and see which
    product it is. Then go to R2 → **Overview** for the operation counts.
 3. Check the bucket settings:
