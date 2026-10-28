@@ -10,6 +10,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deleteAllData } from '../features/settings/deleteAllData';
 import { fetchParkScores } from '../features/loops/parkScores';
+import { startForRequest } from '../features/loops/useLoops';
 import { purgeStaleLoops } from './db/loops';
 import { OffleadDB } from './db/schema';
 import { sentryOptions } from './telemetry/sentry';
@@ -87,7 +88,7 @@ describe('Android', () => {
   // PRIV-10: Capacitor's default loggingBehavior ('debug') prints plugin
   // calls and results to logcat in debug builds, including
   // WalkRecorder.currentPosition's lat/lng.
-  it.skip('PRIV-10: the Capacitor bridge logs nothing', () => {
+  it('PRIV-10: the Capacitor bridge logs nothing', () => {
     expect(read('apps/web/capacitor.config.ts')).toMatch(/loggingBehavior:\s*'none'/);
   });
 });
@@ -145,7 +146,13 @@ describe('what leaves the device', () => {
 
   // PRIV-07: the Worker only ever uses the start snapped to 3 decimals
   // (about 100 m), so the app need not send more.
-  it.todo('PRIV-07: POST /loops sends the start rounded to 3 decimal places');
+  it('PRIV-07: POST /loops sends the start rounded to 3 decimal places', () => {
+    // Synthetic point with many decimals. The behaviour through the hook is in useLoops.test.tsx.
+    expect(startForRequest({ lat: 52.123457, lng: -1.234567 })).toEqual({
+      lat: 52.123,
+      lng: -1.235,
+    });
+  });
 
   // PRIV-06: the install id (stored on the device) feeds the usage counters;
   // under PECR that needs consent or, with the Data (Use and Access) Act 2025
@@ -334,7 +341,17 @@ describe('Delete all data', () => {
   });
 
   // PRIV-09: Settings links to /privacy and /terms, which no route serves yet (T27).
-  it.todo('PRIV-09: /privacy and /terms render their pages in the app and on the web');
+  // The page content and behaviour are tested in legal/legal.test.tsx (in-app routes and the
+  // static pages); this pins that Settings links to routes that exist.
+  it('PRIV-09: /privacy and /terms render their pages in the app and on the web', () => {
+    const routes = read('apps/web/src/app/routes.tsx');
+    expect(routes).toMatch(/path=\{PRIVACY_PATH\}\s+element=\{<PrivacyPage/);
+    expect(routes).toMatch(/path=\{TERMS_PATH\}\s+element=\{<TermsPage/);
+    expect(read('apps/web/src/features/settings/SettingsScreen.tsx')).toMatch(
+      /PRIVACY_PATH = '\/privacy'[\s\S]*TERMS_PATH = '\/terms'/,
+    );
+    expect(existsSync(path.join(repo, 'apps/web/src/legal/content.ts'))).toBe(true);
+  });
 
   // PRIV-13: the Rive runtime (T25) fetches its WASM from a public CDN unless
   // told otherwise, which the host check above cannot see.
