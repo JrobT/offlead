@@ -313,21 +313,39 @@ and `docs/audits/`.
 **Who:** Offlead is Jack Trute's personal app, under the made-up trading
 name ProperApps, built to gauge interest. Older entries say "founder"; read
 it as "owner". No domain until it works (free `pages.dev` / `workers.dev`),
-no Meta App ID (system share sheet), Claude draws Teemo (SVG + Motion).
+no Meta App ID (system share sheet), Claude drew Teemo (SVG + Motion).
 
-1. **Done 2026-10-28 (owner approved):** production D1 `offlead` created in
-   WEUR and migrations 0001–0006 applied; R2 bucket `offlead-data` created
-   (WEUR, empty, public URL off, lifecycle rules); budget alerts at $0.01
-   and $1 (plus the default $10); Workers is on the Free plan.
-2. **In progress:** Teemo drawn in SVG (T25 revised); sharing without
-   Instagram's direct path; first deploy to the free Cloudflare addresses.
-3. **Owner, when convenient:** Sentry setup (restart Claude Code, `/mcp`,
-   "get started with Sentry", org `properapps`); a contact email for the
-   privacy policy; Google Play account; GraphHopper host.
-4. **Final testing (the very end, with the owner and the A15):** the
-   40-minute screen-off walk (Checkpoint D), TalkBack walkthroughs (list in
-   `docs/audits/accessibility.md`), C5 Location off, summary Save, share,
-   then T28's closed test.
+**Live (2026-10-28):** `https://offlead.pages.dev` and
+`https://offlead-worker-production.offlead-worker.workers.dev` (deploy steps
+in `docs/runbook.md`). D1 `offlead` (WEUR) has 0001–0006; R2 bucket
+`offlead-data` is empty with `DATA_SERVING` off; budget alerts at $0.01, $1
+and $10. Signed release AAB builds (keystore `~/.android/offlead-upload.jks`,
+outside the repo).
+
+**Built today, beyond W6:** Teemo SVG (lazy Motion layer), icons and Play
+graphics and screenshots, sharing via the system sheet, Android offline
+detection, the Walk first load at 141 KB (budget test in `pnpm test`),
+accessibility leftovers, two Opus code reviews and all their must- and
+should-fixes (`docs/reviews/`), per-address cap shares, routing that
+survives D1 errors, the parks loader (28,845 GB parks incl. public gardens,
+6 days at 10k rows a day), stale-chunk recovery after deploys.
+
+1. **Owner decisions waiting:**
+   - Apply migration `0007` (drops an unused index) and start the daily
+     parks load (`docs/runbook.md`, "Load parks into the production D1").
+   - Sentry: native Android crash reports are off (they skipped the
+     scrubber); keep it so?
+   - Dexie index on `recording` so the Walks list stops loading every walk
+     (schema change).
+   - Copy sign-off: the "Passes …" line and the "Offlead was updated" notice
+     (DESIGN.md §9).
+   - Privacy: contact email; how long to keep aggregate daily counters.
+   - Sentry setup (restart Claude Code, `/mcp`, org `properapps`); Google
+     Play account; GraphHopper host (loops use openrouteservice until then).
+2. **Final testing (the very end, with the owner and the A15):** the
+   40-minute screen-off walk (Checkpoint D), TalkBack walkthroughs, C5
+   Location off, summary Save, share, the signed release APK smoke test,
+   battery (`batterystats`), then T28's closed test.
 
 ### Known environment gotchas (also in `docs/evidence/lessons.md`)
 
