@@ -1,147 +1,314 @@
-import type { CallbackError, Location } from '@capacitor-community/background-geolocation';
 import type { TrackPoint } from '@offlead/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeoError } from './geoError';
+import type { RecorderFix, RecorderStatus } from './walkRecorder';
 
-type Callback = (location?: Location, error?: CallbackError) => void;
+const idle: RecorderStatus = {
+  recording: false,
+  resumed: false,
+  background: false,
+  startedAt: 0,
+  fixes: 0,
+  distanceM: 0,
+  journaled: 0,
+  journalFailed: false,
+};
+const recordingStatus = (walkId: string): RecorderStatus => ({
+  ...idle,
+  recording: true,
+  walkId,
+  background: true,
+  startedAt: 1,
+});
 
-const bg = {
-  addWatcher: vi.fn<(options: Record<string, unknown>, callback: Callback) => Promise<string>>(),
-  removeWatcher: vi.fn<(options: { id: string }) => Promise<void>>(async () => {}),
-  checkPermissions: vi.fn(async () => ({ location: 'prompt-with-rationale' })),
+const recorder = {
+  checkPermissions: vi.fn(async () => ({ location: 'granted' })),
   requestPermissions: vi.fn(async () => ({ location: 'granted' })),
+  start: vi.fn<(options: Record<string, unknown>) => Promise<RecorderStatus>>(async () =>
+    recordingStatus('w'),
+  ),
+  stop: vi.fn(async () => idle),
+  status: vi.fn(async () => idle),
+  updateNotification: vi.fn<(options: { title: string; text: string }) => Promise<void>>(
+    async () => {},
+  ),
+  currentPosition: vi.fn<(options: { timeoutMs: number }) => Promise<TrackPoint>>(),
 };
 const native = {
   notificationPermission: vi.fn(async () => ({ notifications: 'prompt', enabled: true })),
   requestNotificationPermission: vi.fn(async () => ({ notifications: 'granted', enabled: true })),
+  journalList: vi.fn(async () => ({ walkIds: [] as string[] })),
+  journalRead: vi.fn<(options: { walkId: string }) => Promise<{ points: unknown[] }>>(async () => ({
+    points: [],
+  })),
+  journalClear: vi.fn<(options: { walkId: string }) => Promise<{ deleted: boolean }>>(async () => ({
+    deleted: true,
+  })),
 };
 
 vi.mock('@capacitor/core', () => ({
-  registerPlugin: (name: string) => (name === 'BackgroundGeolocation' ? bg : native),
+  registerPlugin: (name: string) => (name === 'WalkRecorder' ? recorder : native),
 }));
 
-const { androidGeo, DEFAULT_NOTIFICATION_TITLE } = await import('./geo.android');
+const { androidGeo } = await import('./geo.android');
+const { FIX_EVENT, AVAILABILITY_EVENT } = await import('./walkRecorder');
 
-const fix: Location = {
-  latitude: 51.4595,
-  longitude: -0.1416,
-  accuracy: 4,
-  altitude: null,
-  altitudeAccuracy: null,
-  simulated: true,
-  bearing: null,
-  speed: 1.2,
-  time: 1_700_000_000_000,
-};
+const point = (t: number, accuracy = 4): TrackPoint => ({
+  lat: 51.4595 + (t % 1_000_000) / 1e9,
+  lng: -0.1416,
+  t,
+  accuracy,
+});
+const fix = (n: number, t = 1_700_000_000_000 + n * 1000): RecorderFix => ({ ...point(t), n });
+
+function sendFix(value: unknown) {
+  window.dispatchEvent(Object.assign(new Event(FIX_EVENT), { fix: value }));
+}
+function sendAvailability(available: boolean, locationEnabled: boolean) {
+  window.dispatchEvent(
+    Object.assign(new Event(AVAILABILITY_EVENT), { available, locationEnabled }),
+  );
+}
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const ts = (points: TrackPoint[]) => points.map((p) => p.t);
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe('androidGeo.watch', () => {
-  it('starts a background watcher with the recording notification and maps fixes', async () => {
-    let callback: Callback | undefined;
-    bg.addWatcher.mockImplementation(async (_options, cb) => {
-      callback = cb;
-      return 'w1';
-    });
+  let stop: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await stop?.();
+    stop = undefined;
+  });
+
+  it('starts the recorder with the walk id and notification, and maps live fixes', async () => {
     const points: TrackPoint[] = [];
-    const stop = await androidGeo.watch({ background: true }, (p) => points.push(p), vi.fn());
+    stop = await androidGeo.watch(
+      {
+        background: true,
+        walkId: 'walk-1',
+        notificationTitle: 'Walking',
+        notificationText: '{distance}',
+      },
+      (p) => points.push(p),
+      vi.fn(),
+    );
 
     expect(native.requestNotificationPermission).toHaveBeenCalledOnce();
-    expect(bg.addWatcher.mock.calls[0]![0]).toMatchObject({
-      backgroundTitle: DEFAULT_NOTIFICATION_TITLE,
-      requestPermissions: true,
-      stale: false,
-      distanceFilter: 0,
+    expect(recorder.start).toHaveBeenCalledExactlyOnceWith({
+      walkId: 'walk-1',
+      background: true,
+      title: 'Walking',
+      text: '{distance}',
     });
-    expect(bg.addWatcher.mock.calls[0]![0].backgroundMessage).toEqual(expect.any(String));
 
-    callback!(fix);
-    expect(points).toEqual([{ lat: 51.4595, lng: -0.1416, t: 1_700_000_000_000, accuracy: 4 }]);
-
-    await stop();
-    await stop();
-    expect(bg.removeWatcher).toHaveBeenCalledExactlyOnceWith({ id: 'w1' });
+    sendFix(fix(1));
+    expect(points).toEqual([point(1_700_000_001_000)]);
+    expect(points[0]).not.toHaveProperty('n');
   });
 
-  it('lets a failed stop be retried, and ignores fixes after a stop', async () => {
-    let callback: Callback | undefined;
-    bg.addWatcher.mockImplementation(async (_options, cb) => {
-      callback = cb;
-      return 'w6';
-    });
-    bg.removeWatcher.mockRejectedValueOnce(new Error('bridge busy'));
+  it('drops invalid fixes and repeats', async () => {
     const onPoint = vi.fn();
-    const stop = await androidGeo.watch({ background: true }, onPoint, vi.fn());
-
-    await expect(stop()).rejects.toThrow('bridge busy');
-    callback!(fix); // still watching after a failed stop
-    expect(onPoint).toHaveBeenCalledTimes(1);
-
-    await stop();
-    expect(bg.removeWatcher).toHaveBeenCalledTimes(2);
-    callback!(fix); // late delivery after a successful stop
-    expect(onPoint).toHaveBeenCalledTimes(1);
+    stop = await androidGeo.watch({ background: true, walkId: 'walk-2' }, onPoint, vi.fn());
+    sendFix(fix(1));
+    sendFix(fix(1)); // the same fix twice
+    sendFix({ ...fix(2), lat: Number.NaN });
+    sendFix({ ...fix(3), accuracy: -1 });
+    sendFix(undefined);
+    expect(onPoint).toHaveBeenCalledOnce();
   });
 
-  it('shares one removeWatcher between concurrent stops', async () => {
-    bg.addWatcher.mockResolvedValue('w7');
-    const stop = await androidGeo.watch({ background: false }, vi.fn(), vi.fn());
-    await Promise.all([stop(), stop()]);
-    expect(bg.removeWatcher).toHaveBeenCalledOnce();
+  it('replays missed fixes from the journal, in order, before newer live ones', async () => {
+    const points: TrackPoint[] = [];
+    stop = await androidGeo.watch(
+      { background: true, walkId: 'walk-3' },
+      (p) => points.push(p),
+      vi.fn(),
+    );
+    let release!: () => void;
+    native.journalRead.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () =>
+            // File order isn't trusted: sorted by time, invalid lines dropped.
+            resolve({ points: [fix(3), fix(1), fix(2), { lat: 'x' }, fix(4), fix(5)] });
+        }),
+    );
+
+    sendFix(fix(1));
+    sendFix(fix(5)); // 2–4 never reached the page
+    sendFix(fix(6)); // arrives while the journal is being read
+    expect(native.journalRead).toHaveBeenCalledExactlyOnceWith({ walkId: 'walk-3' });
+    expect(ts(points)).toEqual([fix(1).t]);
+
+    release();
+    await flush();
+    expect(ts(points)).toEqual([1, 2, 3, 4, 5, 6].map((n) => fix(n).t));
   });
 
-  it('leaves the notification off for a foreground watcher', async () => {
-    bg.addWatcher.mockResolvedValue('w2');
-    await androidGeo.watch({ background: false }, vi.fn(), vi.fn());
-    expect(bg.addWatcher.mock.calls[0]![0]).not.toHaveProperty('backgroundMessage');
+  it('carries on with live fixes if the journal cannot be read', async () => {
+    const points: TrackPoint[] = [];
+    stop = await androidGeo.watch(
+      { background: true, walkId: 'walk-4' },
+      (p) => points.push(p),
+      vi.fn(),
+    );
+    native.journalRead.mockRejectedValueOnce(new Error('gone'));
+    sendFix(fix(1));
+    sendFix(fix(4));
+    await flush();
+    expect(ts(points)).toEqual([fix(1).t, fix(4).t]);
+  });
+
+  it('does not replay without a walk id (no journal)', async () => {
+    const onPoint = vi.fn();
+    stop = await androidGeo.watch({ background: false }, onPoint, vi.fn());
+    sendFix(fix(1));
+    sendFix(fix(9));
+    expect(native.journalRead).not.toHaveBeenCalled();
+    expect(onPoint).toHaveBeenCalledTimes(2);
     expect(native.requestNotificationPermission).not.toHaveBeenCalled();
   });
 
-  it('retries while the plugin service is still binding', async () => {
-    bg.addWatcher
-      .mockRejectedValueOnce(new Error('Service not running.'))
-      .mockRejectedValueOnce(new Error('Service not running.'))
-      .mockResolvedValue('w3');
-    await androidGeo.watch({ background: false }, vi.fn(), vi.fn());
-    expect(bg.addWatcher).toHaveBeenCalledTimes(3);
+  it('reports Location switched off, but not a passing loss of signal', async () => {
+    const onError = vi.fn();
+    stop = await androidGeo.watch({ background: true, walkId: 'walk-5' }, vi.fn(), onError);
+    sendAvailability(false, true); // under a bridge: no fix for a while
+    expect(onError).not.toHaveBeenCalled();
+    sendAvailability(false, false);
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0]![0]).toBeInstanceOf(GeoError);
+    expect(onError.mock.calls[0]![0].code).toBe('unavailable');
   });
 
-  it('reports a refused permission as a denied GeoError', async () => {
-    bg.addWatcher.mockImplementation(async (_options, cb) => {
-      cb(
-        undefined,
-        Object.assign(new Error('User denied location permission'), { code: 'NOT_AUTHORIZED' }),
-      );
-      return 'w4';
+  it('lets a failed stop be retried, and ignores fixes after a stop', async () => {
+    const onPoint = vi.fn();
+    const stopWatch = await androidGeo.watch(
+      { background: true, walkId: 'walk-6' },
+      onPoint,
+      vi.fn(),
+    );
+    recorder.stop.mockRejectedValueOnce(new Error('bridge busy'));
+
+    await expect(stopWatch()).rejects.toThrow('bridge busy');
+    sendFix(fix(1)); // still watching after a failed stop
+    expect(onPoint).toHaveBeenCalledTimes(1);
+
+    await stopWatch();
+    await stopWatch();
+    expect(recorder.stop).toHaveBeenCalledTimes(2);
+    sendFix(fix(2)); // late delivery after a successful stop
+    expect(onPoint).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one stop between concurrent calls', async () => {
+    const stopWatch = await androidGeo.watch({ background: false }, vi.fn(), vi.fn());
+    await Promise.all([stopWatch(), stopWatch()]);
+    expect(recorder.stop).toHaveBeenCalledOnce();
+  });
+
+  it('asks for location first, and refuses as denied', async () => {
+    recorder.checkPermissions.mockResolvedValueOnce({ location: 'prompt' });
+    recorder.requestPermissions.mockResolvedValueOnce({ location: 'denied' });
+    const failed = androidGeo.watch({ background: true, walkId: 'walk-7' }, vi.fn(), vi.fn());
+    await expect(failed).rejects.toMatchObject({ name: 'GeoError', code: 'denied' });
+    expect(recorder.start).not.toHaveBeenCalled();
+  });
+
+  it('maps a failed start and stops listening', async () => {
+    recorder.start.mockRejectedValueOnce(
+      Object.assign(new Error('Location is switched off.'), { code: 'LOCATION_OFF' }),
+    );
+    const onPoint = vi.fn();
+    const failed = androidGeo.watch({ background: true, walkId: 'walk-8' }, onPoint, vi.fn());
+    await expect(failed).rejects.toMatchObject({ code: 'unavailable' });
+    sendFix(fix(1));
+    expect(onPoint).not.toHaveBeenCalled();
+  });
+});
+
+describe('androidGeo.journal', () => {
+  it('lists the walks with a journal', async () => {
+    native.journalList.mockResolvedValueOnce({ walkIds: ['a', 'b'] });
+    expect(await androidGeo.journal!.list()).toEqual(['a', 'b']);
+  });
+
+  it('reads valid points, sorted by time, without extra fields', async () => {
+    native.journalRead.mockResolvedValueOnce({ points: [fix(2), null, fix(1)] });
+    expect(await androidGeo.journal!.read('a')).toEqual([fix(1).t, fix(2).t].map((t) => point(t)));
+  });
+
+  it('stops a recording nobody is watching before clearing its journal', async () => {
+    recorder.status.mockResolvedValueOnce(recordingStatus('orphaned'));
+    await androidGeo.journal!.clear('orphaned');
+    expect(recorder.stop).toHaveBeenCalledOnce();
+    expect(native.journalClear).toHaveBeenCalledExactlyOnceWith({ walkId: 'orphaned' });
+    expect(recorder.stop.mock.invocationCallOrder[0]!).toBeLessThan(
+      native.journalClear.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('leaves another walk recording', async () => {
+    recorder.status.mockResolvedValueOnce(recordingStatus('current'));
+    await androidGeo.journal!.clear('old');
+    expect(recorder.stop).not.toHaveBeenCalled();
+    expect(native.journalClear).toHaveBeenCalledExactlyOnceWith({ walkId: 'old' });
+  });
+
+  it('keeps recording a watched walk: clearing only empties its journal', async () => {
+    const stop = await androidGeo.watch({ background: true, walkId: 'watched' }, vi.fn(), vi.fn());
+    await androidGeo.journal!.clear('watched');
+    expect(recorder.status).not.toHaveBeenCalled();
+    expect(recorder.stop).not.toHaveBeenCalled();
+    expect(native.journalClear).toHaveBeenCalledOnce();
+    await stop();
+
+    // Once the watch has stopped, the walk is no longer attached.
+    recorder.status.mockResolvedValueOnce(idle);
+    await androidGeo.journal!.clear('watched');
+    expect(recorder.status).toHaveBeenCalledOnce();
+  });
+});
+
+describe('androidGeo.updateNotification', () => {
+  it('hands the templates to the recorder', async () => {
+    await androidGeo.updateNotification!('Walk paused', 'Tap to go back to your walk.');
+    expect(recorder.updateNotification).toHaveBeenCalledExactlyOnceWith({
+      title: 'Walk paused',
+      text: 'Tap to go back to your walk.',
     });
-    const onError = vi.fn();
-    await androidGeo.watch({ background: true }, vi.fn(), onError);
-    expect(onError.mock.calls[0]![0]).toBeInstanceOf(GeoError);
-    expect(onError.mock.calls[0]![0].code).toBe('denied');
   });
 });
 
 describe('androidGeo permissions', () => {
   it('maps prompt-with-rationale to prompt', async () => {
+    recorder.checkPermissions.mockResolvedValueOnce({ location: 'prompt-with-rationale' });
     expect(await androidGeo.permission()).toBe('prompt');
   });
 
   it('asks for notifications once location is granted', async () => {
     expect(await androidGeo.requestPermission()).toBe('granted');
-    expect(bg.requestPermissions).toHaveBeenCalledWith({ permissions: ['location'] });
+    expect(recorder.requestPermissions).toHaveBeenCalledWith({ permissions: ['location'] });
     expect(native.requestNotificationPermission).toHaveBeenCalledOnce();
   });
 });
 
 describe('androidGeo.currentPosition', () => {
-  it('resolves with the first fix and removes its watcher', async () => {
-    bg.addWatcher.mockImplementation(async (_options, cb) => {
-      setTimeout(() => cb(fix), 0);
-      return 'w5';
-    });
-    await expect(androidGeo.currentPosition()).resolves.toMatchObject({ lat: 51.4595 });
-    expect(bg.removeWatcher).toHaveBeenCalledWith({ id: 'w5' });
+  it('resolves with a fresh fix', async () => {
+    recorder.currentPosition.mockResolvedValueOnce(point(5));
+    await expect(androidGeo.currentPosition()).resolves.toEqual(point(5));
+    expect(recorder.currentPosition).toHaveBeenCalledWith({ timeoutMs: 20_000 });
+  });
+
+  it.each([
+    ['NOT_AUTHORIZED', 'denied'],
+    ['LOCATION_OFF', 'unavailable'],
+    ['TIMEOUT', 'timeout'],
+    [undefined, 'failed'],
+  ])('maps the recorder error %s to %s', async (code, expected) => {
+    recorder.currentPosition.mockRejectedValueOnce(Object.assign(new Error('no'), { code }));
+    await expect(androidGeo.currentPosition()).rejects.toMatchObject({ code: expected });
   });
 });

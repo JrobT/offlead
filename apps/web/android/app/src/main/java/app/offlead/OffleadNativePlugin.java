@@ -76,6 +76,42 @@ public class OffleadNativePlugin extends Plugin {
         call.resolve(result);
     }
 
+    /** The phone's maker and Android version, for maker-specific battery advice (PowerNotice). */
+    @PluginMethod
+    public void deviceInfo(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("manufacturer", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT));
+        result.put("sdkInt", Build.VERSION.SDK_INT);
+        call.resolve(result);
+    }
+
+    /**
+     * Opens a settings screen for recording with the screen off: {@code
+     * batterySaver} (Battery saver), or {@code app} (this app's info page,
+     * where Battery → Unrestricted keeps a Samsung from putting it to sleep).
+     * No special permission: these are plain settings intents.
+     */
+    @PluginMethod
+    public void openPowerSettings(PluginCall call) {
+        String target = call.getString("target", "app");
+        android.content.Intent intent;
+        if ("batterySaver".equals(target)) {
+            intent = new android.content.Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS);
+        } else {
+            intent = new android.content.Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", getContext().getPackageName(), null)
+            );
+        }
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (android.content.ActivityNotFoundException e) {
+            call.reject("No such settings screen on this device.");
+        }
+    }
+
     // ---- Walk journal --------------------------------------------------------
     // A write-ahead log of track points (WalkJournal) in the app's private files
     // dir. About 5 minutes after the screen goes off, the WebView stops
@@ -145,6 +181,21 @@ public class OffleadNativePlugin extends Plugin {
         File file = journalFile(walkId);
         JSObject result = new JSObject();
         result.put("deleted", !file.exists() || file.delete());
+        call.resolve(result);
+    }
+
+    /**
+     * Walk ids with a journal on disk (T14 design note 1): the page folds each
+     * into its Dexie walk on launch, clears it once that commit is done, and
+     * deletes the ones with no walk (orphans).
+     */
+    @PluginMethod
+    public void journalList(PluginCall call) {
+        java.io.File dir = new java.io.File(getContext().getFilesDir(), WalkJournal.DIR);
+        com.getcapacitor.JSArray ids = new com.getcapacitor.JSArray();
+        for (String id : WalkJournal.list(dir, name -> SAFE_NAME.matcher(name).matches())) ids.put(id);
+        JSObject result = new JSObject();
+        result.put("walkIds", ids);
         call.resolve(result);
     }
 

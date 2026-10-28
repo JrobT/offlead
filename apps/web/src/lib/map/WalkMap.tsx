@@ -1,6 +1,6 @@
 // <WalkMap>: the app's map. Import it from './index' (lazy, its own chunk);
 // this file pulls in MapLibre and must never be imported statically.
-import { addProtocol, Map as MapLibreMap, setWorkerUrl } from 'maplibre-gl';
+import { addProtocol, Map as MapLibreMap, setWorkerUrl, type AddProtocolAction } from 'maplibre-gl';
 // MapLibre 6 is an ES module whose worker is a separate file. Bundled, the
 // worker is no longer next to the library, so hand MapLibre its URL explicitly.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -31,6 +31,7 @@ import type { Position } from '@offlead/core';
 import { prefersReducedMotion, resolveReducedMotion } from './motion';
 import { RouteController, type SetRouteOptions } from './routeLayer';
 import { readRouteTokens, resolveTheme, watchTheme, type ResolvedTheme } from './tokens';
+import { CACHE_PROTOCOL, loadCached, tileCacheEnabled, toCacheUrl } from './tileCache';
 
 setWorkerUrl(workerUrl);
 
@@ -184,6 +185,10 @@ export default function WalkMap({
     statusRef.current = 'loading';
     hadRoute.current = false;
 
+    // Android app: OpenFreeMap goes through the offline tile cache (tileCache.ts).
+    const viaCache = tileCacheEnabled();
+    if (viaCache) registerTileCacheProtocol();
+
     const map = new MapLibreMap({
       container: el,
       style: first.style,
@@ -195,7 +200,7 @@ export default function WalkMap({
       // Only OpenFreeMap, the configured fallback and any hosts the caller adds.
       transformRequest: (url) => {
         const hosts = allowedHosts(live.current.fallback, live.current.extraHosts);
-        if (isRequestAllowed(url, hosts)) return { url };
+        if (isRequestAllowed(url, hosts)) return { url: viaCache ? toCacheUrl(url) : url };
         console.warn(`[map] blocked a request to a host that is not allowed: ${url}`);
         return { url: 'data:,' };
       },
@@ -412,6 +417,15 @@ export default function WalkMap({
 
 function routeBounds(controller: RouteController | null): Bounds | null {
   return controller ? controller.bounds : null;
+}
+
+let tileCacheRegistered = false;
+
+/** Serves `offlead-cache://` (OpenFreeMap through the offline cache), once per page. */
+function registerTileCacheProtocol(): void {
+  if (tileCacheRegistered) return;
+  tileCacheRegistered = true;
+  addProtocol(CACHE_PROTOCOL, loadCached as unknown as AddProtocolAction);
 }
 
 let pmtilesRegistered: Promise<void> | null = null;

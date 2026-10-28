@@ -10,6 +10,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicLong;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Rule;
@@ -120,5 +122,109 @@ public class WalkJournalTest {
         assertFalse(OffleadNativePlugin.SAFE_NAME.matcher("-rf").matches());
         assertFalse(OffleadNativePlugin.SAFE_NAME.matcher("../escape").matches());
         assertFalse(OffleadNativePlugin.SAFE_NAME.matcher("").matches());
+    }
+
+    // ---- Writer (the recorder's per-fix journal) ------------------------------
+
+    @Test
+    public void writerCreatesTheDirAndFileAndAppendsOneLinePerFix() throws Exception {
+        File file = new File(new File(tmp.getRoot(), "journal"), "w1.jsonl");
+        AtomicLong now = new AtomicLong(0);
+        try (WalkJournal.Writer writer = new WalkJournal.Writer(file, 5000, now::get)) {
+            assertTrue(writer.created());
+            assertTrue(file.exists());
+            assertEquals(1, writer.syncs()); // the new file, before any fix
+            writer.append(51.46, -0.14, 1000, 4.5);
+            writer.append(51.47, -0.15, 2000, 3);
+            assertEquals(2, writer.appended());
+            // Written through (not buffered): a reader sees both before close or fsync.
+            assertEquals(2, WalkJournal.read(file).length());
+        }
+        JSONArray points = WalkJournal.read(file);
+        assertEquals(1000L, points.getJSONObject(0).getLong("t"));
+        assertEquals(4.5, points.getJSONObject(0).getDouble("accuracy"), 0);
+        assertEquals(-0.15, points.getJSONObject(1).getDouble("lng"), 0);
+    }
+
+    @Test
+    public void writerFsyncsAtMostEverySyncInterval() throws Exception {
+        File file = new File(tmp.getRoot(), "w2.jsonl");
+        AtomicLong now = new AtomicLong(0);
+        try (WalkJournal.Writer writer = new WalkJournal.Writer(file, 5000, now::get)) {
+            int start = writer.syncs();
+            for (int i = 0; i < 4; i++) {
+                now.addAndGet(1000);
+                assertFalse(writer.append(51.46, -0.14, 1000 + i, 5));
+            }
+            now.addAndGet(1000); // 5 s since the last fsync
+            assertTrue(writer.append(51.46, -0.14, 2000, 5));
+            assertEquals(start + 1, writer.syncs());
+            assertEquals(5000, writer.lastSyncAt());
+            writer.sync();
+            assertEquals(start + 1, writer.syncs()); // nothing new to sync
+        }
+    }
+
+    @Test
+    public void writerContinuesAnExistingJournalAfterATornLine() throws Exception {
+        File file = tmp.newFile("w3.jsonl");
+        write(file, line(51.46, -0.14, 1000, 5) + "\n{\"lat\":51.4");
+        try (WalkJournal.Writer writer = new WalkJournal.Writer(file, 5000, () -> 0L)) {
+            assertFalse(writer.created());
+            writer.append(51.47, -0.14, 2000, 5);
+        }
+        JSONArray points = WalkJournal.read(file);
+        assertEquals(2, points.length());
+        assertEquals(2000L, points.getJSONObject(1).getLong("t"));
+    }
+
+    @Test
+    public void writerStartsAFreshFileIfTheJournalIsDeletedMidWalk() throws Exception {
+        File file = new File(tmp.getRoot(), "w4.jsonl");
+        try (WalkJournal.Writer writer = new WalkJournal.Writer(file, 5000, () -> 0L)) {
+            writer.append(51.46, -0.14, 1000, 5);
+            assertTrue(file.delete()); // the page folded it into Dexie and cleared it
+            writer.append(51.47, -0.14, 2000, 5);
+            writer.append(51.48, -0.14, 3000, 5);
+            assertEquals(1, writer.reopened());
+        }
+        JSONArray points = WalkJournal.read(file);
+        assertEquals(2, points.length());
+        assertEquals(2000L, points.getJSONObject(0).getLong("t"));
+    }
+
+    @Test
+    public void linesUseADecimalPointAndRoundTrip() throws Exception {
+        java.util.Locale saved = java.util.Locale.getDefault();
+        java.util.Locale.setDefault(java.util.Locale.GERMANY); // a decimal comma
+        try {
+            String text = WalkJournal.line(51.4595123, -0.1416007, 1700000000123L, 3.25);
+            JSONObject point = WalkJournal.parsePoint(text);
+            assertEquals(51.4595123, point.getDouble("lat"), 0);
+            assertEquals(-0.1416007, point.getDouble("lng"), 0);
+            assertEquals(1700000000123L, point.getLong("t"));
+            assertEquals(3.25, point.getDouble("accuracy"), 0);
+        } finally {
+            java.util.Locale.setDefault(saved);
+        }
+    }
+
+    @Test
+    public void listReturnsSafeWalkIdsOnly() throws Exception {
+        File dir = tmp.newFolder("journal");
+        for (String name : Arrays.asList("b-2.jsonl", "a-1.jsonl", ".hidden.jsonl", "notes.txt", "c-3.jsonl.tmp")) {
+            write(new File(dir, name), "");
+        }
+        assertTrue(new File(dir, "d-4.jsonl").mkdir()); // a directory, not a journal
+        assertEquals(
+            Arrays.asList("a-1", "b-2"),
+            WalkJournal.list(dir, id -> OffleadNativePlugin.SAFE_NAME.matcher(id).matches())
+        );
+        assertTrue(WalkJournal.list(new File(tmp.getRoot(), "missing"), id -> true).isEmpty());
+    }
+
+    @Test
+    public void syncDirectoryWorksOnADirectory() throws Exception {
+        WalkJournal.syncDirectory(tmp.newFolder("synced"));
     }
 }

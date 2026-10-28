@@ -17,13 +17,29 @@ export interface PowerStatus {
   deviceIdleMode: boolean;
 }
 
+export interface DeviceInfo {
+  manufacturer: string;
+  sdkInt: number;
+}
+
 export interface OffleadNativePlugin {
   notificationPermission(): Promise<NotificationPermissionState>;
   requestNotificationPermission(): Promise<NotificationPermissionState>;
   powerStatus(): Promise<PowerStatus>;
+  /** The phone's maker (lower case, e.g. `samsung`) and Android SDK level. */
+  deviceInfo(): Promise<DeviceInfo>;
+  /**
+   * Opens Battery saver settings, or this app's info page (where Battery →
+   * Unrestricted keeps a Samsung from putting the app to sleep).
+   */
+  openPowerSettings(options: { target: 'batterySaver' | 'app' }): Promise<void>;
+  /** Walk ids that have a native journal on disk. */
+  journalList(): Promise<{ walkIds: string[] }>;
   /**
    * Walk journal: a native write-ahead log of track points (`files/journal/<walkId>.jsonl`).
-   * It keeps working after the WebView pauses IndexedDB with the screen off.
+   * It keeps working after the WebView pauses IndexedDB with the screen off. Since T14 the
+   * recorder appends every fix itself (geo.watch with a walkId); journalAppend is the T5
+   * spike's page-side path.
    */
   journalAppend(options: {
     walkId: string;

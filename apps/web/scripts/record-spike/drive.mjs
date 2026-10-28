@@ -13,6 +13,13 @@
 // With KILL_AT=<index>, it runs the kill test instead: screen off, then
 // `am force-stop` at that point (no Doze, no Stop), relaunch, screenshot
 // 07-recovered-after-kill.png, Export, and pull killed-walk.geojson.
+//
+// T14: with HARNESS=walk-native it drives the /dev/walk-native harness (the
+// app's own recorder with its native journal) instead of the T5 spike: it
+// opens the page over CDP after each launch, logs the recorder's `[walk]`
+// lines too, and uses the T14 plan (11 minutes screen off, 5 of them in forced
+// deep Doze; the notification shade is captured again after screen-on). With
+// OFFLINE=1 it runs the airplane-mode test instead (see mainOffline).
 import { execFile, spawn } from 'node:child_process';
 import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,12 +35,23 @@ const PKG = 'app.offlead';
 const PERIOD_MS = 1000;
 const SCRATCH = process.env.T05_SCRATCH ?? OUT;
 const KILL_AT = process.env.KILL_AT ? Number(process.env.KILL_AT) : undefined;
+const HARNESS = process.env.HARNESS;
+const OFFLINE = process.env.OFFLINE === '1';
+/** Host port for the WebView's DevTools socket (slot 7: 9347). */
+const CDP_PORT = Number(process.env.CDP_PORT ?? 9347);
+const LOG_TAGS = [
+  'Capacitor/Console:V',
+  'ActivityManager:I',
+  'DeviceIdleController:V',
+  ...(HARNESS ? ['OffleadWalk:V'] : []),
+  '*:S',
+];
 
 const coords = JSON.parse(readFileSync(ROUTE_PATH, 'utf8')).features[0].geometry.coordinates;
 const last = coords.length - 1;
 // Point indexes at which things happen (one index = one second of feeding),
 // planned for the 811-point route and scaled down for shorter dry runs.
-const PLAN = {
+const T05_PLAN = {
   shotRecording: 15,
   shade: 22,
   screenOff: 40,
@@ -46,6 +64,22 @@ const PLAN = {
   shotAfter: 566,
   shade2: 574,
 };
+// T14: 11 minutes screen off (40 → 700), deep Doze forced for 5 of them.
+const T14_PLAN = {
+  shotRecording: 15,
+  shade: 22,
+  screenOff: 40,
+  checkOff: 100,
+  dozeOn: 200,
+  checkDoze: 260,
+  checkDoze2: 440,
+  dozeOff: 500,
+  screenOn: 700,
+  record: 702,
+  shotAfter: 706,
+  shade2: 714,
+};
+const PLAN = HARNESS ? T14_PLAN : T05_PLAN;
 const scale = Math.min(1, last / 810);
 const AT = Object.fromEntries(Object.entries(PLAN).map(([k, i]) => [k, Math.round(i * scale)]));
 
@@ -121,11 +155,63 @@ async function deviceState(name) {
     wakefulness: /mWakefulness=(\w+)/.exec(power)?.[1],
     deepIdle: deep.trim(),
     lightIdle: light.trim(),
-    serviceRunning: services.includes('BackgroundGeolocationService'),
+    serviceRunning: /BackgroundGeolocationService|WalkRecorderService/.test(services),
     foreground: /isForeground=true/.test(services),
     foregroundTypes: /types=(0x[0-9a-f]+)/.exec(services)?.[1],
     notificationPosted: /foregroundNoti=Notification\(channel=\S+/.exec(services)?.[0],
   });
+}
+
+/** Runs one expression in the app's WebView over CDP (debug builds expose DevTools). */
+async function cdpEval(expression) {
+  const pid = (await shell('pidof', PKG)).trim();
+  await adb('forward', `tcp:${CDP_PORT}`, `localabstract:webview_devtools_remote_${pid}`);
+  try {
+    const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json();
+    const page = targets.find((t) => t.type === 'page') ?? targets[0];
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.onopen = resolve;
+      ws.onerror = reject;
+    });
+    const reply = await new Promise((resolve) => {
+      ws.onmessage = (message) => {
+        const data = JSON.parse(String(message.data));
+        if (data.id === 1) resolve(data.result?.result?.value);
+      };
+      ws.send(
+        JSON.stringify({
+          id: 1,
+          method: 'Runtime.evaluate',
+          params: { expression, awaitPromise: true, returnByValue: true },
+        }),
+      );
+    });
+    ws.close();
+    return reply;
+  } finally {
+    await adb('forward', '--remove', `tcp:${CDP_PORT}`).catch(() => {});
+  }
+}
+
+/** HARNESS: opens /dev/<HARNESS> in the app (it starts on the goal screen). */
+async function openHarness() {
+  if (!HARNESS) return;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      await cdpEval(`location.assign('/dev/${HARNESS}')`);
+      await sleep(4000);
+      const path = await cdpEval('location.pathname');
+      if (path === `/dev/${HARNESS}`) {
+        event('harness-opened', HARNESS);
+        return;
+      }
+    } catch (error) {
+      console.warn(`open harness: ${error.message}`);
+    }
+    await sleep(1000);
+  }
+  throw new Error(`Couldn't open /dev/${HARNESS}`);
 }
 
 async function expandShade(shot) {
@@ -166,6 +252,10 @@ async function schedule(t0) {
   event('doze-force-idle', (await shell('dumpsys', 'deviceidle', 'force-idle', 'deep')).trim());
   await at(AT.checkDoze);
   await deviceState('state-deep-doze');
+  if (AT.checkDoze2 !== undefined) {
+    await at(AT.checkDoze2);
+    await deviceState('state-deep-doze-2');
+  }
   await at(AT.dozeOff);
   event('doze-unforce', (await shell('dumpsys', 'deviceidle', 'unforce')).trim());
   await deviceState('state-after-doze');
@@ -189,23 +279,13 @@ async function schedule(t0) {
   await at(AT.shotAfter);
   await screenshot('04-after-screen-on.png');
   await at(AT.shade2);
-  await expandShade();
+  await expandShade(HARNESS ? '08-notification-after-screen-on.png' : undefined);
 }
 
 async function main() {
   // Logcat: the app's console ([T05] lines), activity manager and Doze.
   await adb('logcat', '-c');
-  const logcat = spawn(ADB, [
-    '-s',
-    SERIAL,
-    'logcat',
-    '-v',
-    'epoch',
-    'Capacitor/Console:V',
-    'ActivityManager:I',
-    'DeviceIdleController:V',
-    '*:S',
-  ]);
+  const logcat = spawn(ADB, ['-s', SERIAL, 'logcat', '-v', 'epoch', ...LOG_TAGS]);
   logcat.stdout.pipe(createWriteStream(join(OUT, 'logcat.txt')));
 
   await shell('input', 'keyevent', 'KEYCODE_WAKEUP');
@@ -218,6 +298,7 @@ async function main() {
   await shell('am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
   event('app-launched');
   await sleep(4000);
+  await openHarness();
   await screenshot('01-before.png');
 
   await tap('Start');
@@ -258,17 +339,7 @@ async function main() {
 
 async function startRecording() {
   await adb('logcat', '-c');
-  const logcat = spawn(ADB, [
-    '-s',
-    SERIAL,
-    'logcat',
-    '-v',
-    'epoch',
-    'Capacitor/Console:V',
-    'ActivityManager:I',
-    'DeviceIdleController:V',
-    '*:S',
-  ]);
+  const logcat = spawn(ADB, ['-s', SERIAL, 'logcat', '-v', 'epoch', ...LOG_TAGS]);
   logcat.stdout.pipe(createWriteStream(join(OUT, 'logcat.txt')));
   await shell('input', 'keyevent', 'KEYCODE_WAKEUP');
   await shell('wm', 'dismiss-keyguard');
@@ -279,6 +350,7 @@ async function startRecording() {
   await shell('am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
   event('app-launched');
   await sleep(4000);
+  await openHarness();
   await tap('Start');
   await sleep(1500);
   return logcat;
@@ -322,6 +394,8 @@ async function mainKill() {
   await shell('am', 'start', '-W', '-n', `${PKG}/.MainActivity`);
   event('app-relaunched');
   await sleep(5000);
+  await openHarness();
+  await sleep(2000);
   await screenshot('07-recovered-after-kill.png');
   await exportAndPull('killed-walk.geojson');
   await shell('dumpsys', 'battery', 'reset');
@@ -330,11 +404,79 @@ async function mainKill() {
   writeFileSync(join(OUT, 'drive-log.json'), JSON.stringify(log, null, 1) + '\n');
 }
 
-(KILL_AT ? mainKill() : main()).catch(async (error) => {
+/**
+ * OFFLINE=1 (T14): airplane mode mid-walk. Start online (the harness
+ * prefetches the loop's tiles), switch airplane mode on, then:
+ * - reload the map (a new MapLibre map, so nothing comes from its memory) and
+ *   zoom out to 11.5, a zoom the map never showed online, so those tiles can
+ *   only come from the prefetch; then back to the loop;
+ * - the negative control: clear the tile cache and do the same again;
+ * - keep feeding fixes throughout, then airplane mode off, Stop, Export.
+ */
+async function mainOffline() {
+  const logcat = await startRecording();
+  const t0 = Date.now();
+  log.t0 = t0;
+  const stopAt = Math.min(coords.length, 200);
+  const at = (i) => until(t0 + i * PERIOD_MS);
+  const zoomOut = () =>
+    cdpEval(
+      'window.__walkMap?.map?.jumpTo({ zoom: 11.5 }); new Promise((r) => setTimeout(() => r(true), 5000))',
+    );
+  const backToLoop = () =>
+    cdpEval('window.__walkMap?.flyToLoop(); new Promise((r) => setTimeout(() => r(true), 6000))');
+  const actions = (async () => {
+    await at(25);
+    await screenshot('09-online-before-airplane.png');
+    await shell('cmd', 'connectivity', 'airplane-mode', 'enable');
+    event('airplane-on');
+    await at(35);
+    event('online-in-page', await cdpEval('navigator.onLine'));
+    await tap('Reload map');
+    await sleep(6000);
+    await zoomOut();
+    await screenshot('10-airplane-cached-zoom-11.png');
+    await backToLoop();
+    await screenshot('11-airplane-cached-loop.png');
+    event(
+      'tile-cache',
+      await cdpEval('document.querySelector("[data-testid=tile-cache]")?.textContent'),
+    );
+    await at(95);
+    await tap('Clear tile cache');
+    await sleep(1000);
+    await tap('Reload map');
+    await sleep(6000);
+    await zoomOut();
+    await screenshot('12-airplane-no-cache-zoom-11.png');
+    await backToLoop();
+    await screenshot('13-airplane-no-cache-loop.png');
+    event(
+      'tile-cache-cleared',
+      await cdpEval('document.querySelector("[data-testid=tile-cache]")?.textContent'),
+    );
+    await at(stopAt - 5);
+    await screenshot('14-airplane-still-recording.png');
+  })();
+  await Promise.all([feed(t0, stopAt), actions]);
+  await shell('cmd', 'connectivity', 'airplane-mode', 'disable');
+  event('airplane-off');
+  await sleep(3000);
+  await tap('Stop');
+  await sleep(2500);
+  await exportAndPull('recorded-track.geojson');
+  await shell('dumpsys', 'battery', 'reset');
+  event('battery-reset');
+  logcat.kill();
+  writeFileSync(join(OUT, 'drive-log.json'), JSON.stringify(log, null, 1) + '\n');
+}
+
+(OFFLINE ? mainOffline() : KILL_AT ? mainKill() : main()).catch(async (error) => {
   console.error(error);
   try {
     await shell('dumpsys', 'deviceidle', 'unforce');
     await shell('dumpsys', 'battery', 'reset');
+    if (OFFLINE) await shell('cmd', 'connectivity', 'airplane-mode', 'disable');
   } catch {
     // best effort
   }

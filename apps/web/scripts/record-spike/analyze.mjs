@@ -47,18 +47,25 @@ function pointSegmentM(p, a, b) {
   return Math.hypot(ax + t * dx, ay + t * dy);
 }
 
-/** `[T05] ...` console lines from logcat (`-v epoch`), with their device time in ms. */
+/**
+ * `[T05] ...` console lines from logcat (`-v epoch`), with their device time in
+ * ms. T14's harness logs `[T14] ...` in the same formats, and its native
+ * recorder logs `[walk] journal points=N ... screen=on|off` for every fix it
+ * journals (screen off counts as hidden).
+ */
 export function parseLog(logcat) {
   const saves = [];
   const journal = [];
   const ticks = [];
   const lifecycle = [];
   for (const line of logcat.split('\n')) {
-    const head = /^\s*(\d+\.\d+).*\[T05\] (.*)$/.exec(line);
+    const head = /^\s*(\d+\.\d+).*\[(?:T05|T14|walk)\] (.*)$/.exec(line);
     if (!head) continue;
     const at = Math.round(Number(head[1]) * 1000);
     const msg = head[2];
-    const vis = /visibility=(\w+)/.exec(msg)?.[1];
+    const screen = /screen=(\w+)/.exec(msg)?.[1];
+    const vis =
+      /visibility=(\w+)/.exec(msg)?.[1] ?? (screen && (screen === 'off' ? 'hidden' : 'visible'));
     let m;
     if ((m = /^saved points=(\d+) distanceM=([\d.]+) reason=(\w+)/.exec(msg))) {
       saves.push({

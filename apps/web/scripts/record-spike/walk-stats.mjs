@@ -2,6 +2,8 @@
 //
 //   node apps/web/scripts/record-spike/walk-stats.mjs <walk.geojson> [planned-length-m]
 //
+// Without a planned length it uses `loopDistanceM` from the export, if any.
+//
 // Prints points, duration, distance (filtered and raw), the longest gap
 // between fixes, every gap over 30 s, and, given the planned route length,
 // the distance error against the ±5% limit.
@@ -24,7 +26,8 @@ for (let i = 1; i < times.length; i++) {
   if (ms > 30_000) gaps.push({ at: new Date(times[i - 1]).toISOString(), seconds: ms / 1000 });
 }
 const sortedAcc = [...accuracy].sort((a, b) => a - b);
-const planned = plannedArg ? Number(plannedArg) : undefined;
+// T14: the harness export carries the loop's length when the walk came from a loop.
+const planned = plannedArg ? Number(plannedArg) : feature.properties.loopDistanceM;
 const stats = {
   points: coords.length,
   start: new Date(times[0]).toISOString(),

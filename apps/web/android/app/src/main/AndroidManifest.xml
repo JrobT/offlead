@@ -44,18 +44,16 @@
         </provider>
 
         <!--
-            Screen-off walk recording (SPEC F5). The background-geolocation
-            plugin's service is promoted to a foreground service of type
-            "location" when the user taps Start, so it runs on the "while in
-            use" location grant. The plugin declares it exported; only this
-            app binds it, so it is made private here.
+            Screen-off walk recording (SPEC F5, decision 43): the app's own
+            location service (WalkRecorderService), promoted to a foreground
+            service of type "location" when the user taps Start, so it runs on
+            the "while in use" location grant. Private to the app.
         -->
         <service
-            android:name="com.equimaps.capacitor_background_geolocation.BackgroundGeolocationService"
+            android:name=".WalkRecorderService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="location"
-            tools:replace="android:exported,android:foregroundServiceType" />
+            android:foregroundServiceType="location" />
     </application>
 
     <!-- Permissions -->
@@ -70,8 +68,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
-    <!-- The "Offlead is recording your walk" notification (runtime permission on Android 13+). -->
+    <!-- The "Recording your walk" notification (runtime permission on Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Recording needs GPS (as the background-geolocation plugin declared). -->
+    <uses-feature android:name="android.hardware.location.gps" />
 
     <!--
         Never request "Allow all the time" (SPEC §14 "Never"). Nothing merges it
