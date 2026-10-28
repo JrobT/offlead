@@ -1,21 +1,33 @@
-# GraphHopper service (T3b groundwork)
+# GraphHopper service (T3b)
 
 The self-hosted router behind the Worker's `POST /loops` (SPEC decision 45).
-This folder holds the production config and models only. There is **no
-Dockerfile, deploy script or hosting yet**: hosting is not chosen (Oracle
-Always Free or a small VPS; see `tasks/plan.md`, "Router decision").
+This folder is everything that runs it, **except the choice of host**: the
+founder has not chosen between Oracle Always Free and a small paid VPS, so
+nothing here is deployed and no account exists. "Deploy" below has a guide for
+each option; both start from the same image.
 
-| File                            | What it is                                                                                                                                                     |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config.yml`                    | GraphHopper 11.1 config: profiles `foot_green_tuned` (the Worker's default), `foot_green`, `foot`; the encoded values they need; no access log; quiet logging. |
-| `models/foot-green.json`        | Path-preferring dog-walk model. Copy of `pipeline/spikes/graphhopper/foot-green.json`.                                                                         |
-| `models/foot-green-tuned.json`  | `foot_green` plus paths by water x 2.2 and housing estates x 0.45. Copy of `pipeline/spikes/graphhopper/foot-green-tuned.json`.                                |
-| `areas/` (built, not committed) | `green.geojson`, `busy.geojson`, `water.geojson`, `residential.geojson`: the areas the models refer to (`in_green`, `in_busy`, `in_water`, `in_residential`).  |
-| `graph/` (built, not committed) | The imported routing graph.                                                                                                                                    |
+| File                           | What it is                                                                                                                       |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `Dockerfile`                   | Multi-arch (amd64 and arm64) image: Java 21, the pinned jar, the config, the models, `osmium`. No graph inside.                  |
+| `jar.env`                      | The one place the jar is pinned (version, SHA-256, URL). A pipeline test keeps it equal to `pipeline/spikes/router-setup.sh`.    |
+| `build-graph.sh`               | The weekly UK build: download, build the four areas, import, smoke-test, swap atomically, restart, roll back on failure.         |
+| `serve.sh`, `entrypoint.sh`    | Run the server on the current graph; the image entrypoint (`serve` or `build-graph`).                                            |
+| `common.sh`                    | Shared shell helpers (Java check, jar download and checksum, health wait).                                                       |
+| `deploy/docker-compose.yml`    | GraphHopper plus a Caddy proxy (TLS and the token). Only the proxy publishes ports.                                              |
+| `deploy/Caddyfile`             | The private endpoint: bearer token on `POST /route`, `GET /health` open, everything else 404, no access log.                     |
+| `deploy/update.sh`             | The weekly update for compose: build, restart, wait healthy, roll back if not.                                                   |
+| `deploy/deploy.env.example`    | The settings the compose file needs (domain, token, heap). Copy to `.env`; never commit it.                                      |
+| `check-endpoint.sh`            | Proves a deployed endpoint is private (401 without the token, 404 for other paths, 200 round trip with it).                      |
+| `config.yml`                   | GraphHopper 11.1 config: profiles `foot_green_tuned` (the Worker's default), `foot_green`, `foot`; quiet logging; no access log. |
+| `models/foot-green.json`       | Path-preferring dog-walk model. Copy of `pipeline/spikes/graphhopper/foot-green.json`.                                           |
+| `models/foot-green-tuned.json` | `foot_green` plus paths by water x 2.2 and housing estates x 0.45. Copy of `pipeline/spikes/graphhopper/foot-green-tuned.json`.  |
 
 A Worker test (`apps/worker/test/loops.test.ts`, "GraphHopper tuning delta")
 fails if the two models here drift from the spike's, or if the Worker's
 `graphhopper-delta.json` stops being the tuned model's last two rules.
+`pipeline/spikes/graphhopper-service.test.ts` fails if the jar pin, the UK
+extract URL, the osmium filters, the Docker context or the proxy's privacy
+rules drift.
 
 ## What the Worker asks for
 
@@ -30,83 +42,274 @@ fails if the two models here drift from the spike's, or if the Worker's
   the models use;
 - **no `surface`**: it is not in the graph, and GraphHopper answers 400 for
   a detail it does not have;
-- the four custom areas above. The import fails without them.
+- the four custom areas (`green`, `busy`, `water`, `residential`). The import
+  fails without them, and so does the server.
 
-## Build
-
-You need Java 21, `osmium-tool` (`brew install osmium-tool`) and the 11.1 jar.
-The commands below run from the repo root. The first three are
-`pipeline/spikes/router-setup.sh` (it checks the jar's pinned SHA-256 and the
-extract's published MD5). Its `import` step uses the spike's config, not this
-one, so the import is run by hand below.
+## Packaging
 
 ```sh
-export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home   # macOS; any Java 21 elsewhere
-export TOOLS=$PWD/pipeline/out/tools
-
-# 1. The jar (graphhopper-web-11.1.jar) and the OSM extract. A region is a
-#    Geofabrik path; its last segment names the files.
-zsh pipeline/spikes/router-setup.sh tools
-zsh pipeline/spikes/router-setup.sh extract europe/united-kingdom          # UK (London: europe/united-kingdom/england/greater-london)
-export REGION=united-kingdom                                               # greater-london for the London dev graph
-
-# 2. The four custom areas -> $TOOLS/gh/areas-$REGION/
-PBF=$TOOLS/osm/$REGION-latest.osm.pbf
-for kind in green roads water residential; do zsh pipeline/spikes/router-setup.sh $kind $REGION $PBF; done
-
-# 3. Import with this folder's config (from this folder, so models/ resolves).
-cd services/graphhopper
-$JAVA_HOME/bin/java -Xmx4g -Xms1g \
-  -Ddw.graphhopper.datareader.file=$PBF \
-  -Ddw.graphhopper.graph.location=$TOOLS/gh/graph-$REGION \
-  -Ddw.graphhopper.custom_areas.directory=$TOOLS/gh/areas-$REGION \
-  -jar $TOOLS/gh/graphhopper-web-11.1.jar import config.yml
+# from the repo root; the context is the repo so the areas tool is included
+docker build -f services/graphhopper/Dockerfile -t offlead-graphhopper .
 ```
 
-`roads` makes the `busy.geojson` area (a 15 m band round trunk to tertiary
-roads); `green`, `water` and `residential` make the others.
+- **What is in it:** Temurin 21 JRE (Ubuntu 22.04), `graphhopper-web-11.1.jar`
+  (downloaded in the build and **checked against the pinned SHA-256**; the
+  build fails on a mismatch), `config.yml`, `models/`, the areas tool compiled
+  from `pipeline/spikes/graphhopper/areas.java`, `osmium-tool` and the scripts.
+  Runs as a non-root user; `/data` is the only writable place (a volume).
+- **Where the graph is:** `/data/current` is a link to
+  `/data/releases/<UTC stamp>/{graph,areas}`. The image has none; the first
+  `build-graph` makes it.
+- **Ports:** the API listens on 8989 inside the container (`0.0.0.0`, so the
+  proxy can reach it) and the admin port 8990 stays on the loopback. **Never
+  publish 8989**: GraphHopper has no TLS and no token.
+- **Health:** `HEALTHCHECK` calls `/health`. The container exits on an
+  out-of-memory error so `restart: unless-stopped` brings it back.
+- **Base images** are pinned by version. Pin by digest as well after the first
+  pull (`docker buildx imagetools inspect eclipse-temurin:21.0.12_8-jre-jammy`),
+  and bump them when Temurin ships a security update.
+- **Not built here:** the build machine had no Docker, so the image was not
+  built or run in this task. Its pieces were each run (`docs/evidence/T3b/`): the
+  jar download and pin, the areas tool compiled to classes, and the scripts in
+  the image's directory layout, on Java 21. The first `docker build` is the first
+  time the Dockerfile itself runs; fix anything it shows and note it in the lessons.
 
-Measured on the London extract (129 MB, 943,205 nodes, 1,187,400 edges) on an
-M-series Mac: the areas take about 3.5 minutes in all (water is the slow one,
-170 s), the import 167 s with a 4 GB heap (peak resident set 2.46 GB), and the
-graph is 71 MB on disk. **The UK build has not been timed here**; budget more
-heap for the import than London's 4 GB (measure it on the first CI run).
+### Memory and disk
 
-## Run
+The JVM heap holds the whole graph (`graph.dataaccess.default_type: RAM_STORE`)
+and the custom areas, so RAM, not disk, is the limit.
+
+| What                     | Setting                         | Measured or estimated                                                                                          |
+| ------------------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Serving Greater London   | `GH_XMX=3g`                     | Measured: graph 71 MB on disk, about 1.6 GB resident after a few requests.                                     |
+| Serving the UK           | `GH_XMX=3g`, container 4.5 GB   | **Estimate** (about 2.4 GB resident, from scaling London). Measure it on the host and adjust.                  |
+| Importing Greater London | `IMPORT_XMX=3g`                 | Measured: 123 MB extract, import 188 s with 3 GB (167 s with 4 GB before), peak 2.46 GB resident (with 4 GB).  |
+| Importing the UK         | `IMPORT_XMX=8g`, `AREAS_XMX=6g` | **Estimate, never run.** The areas tool reads each geojson whole, so the water file is the likely peak.        |
+| Disk for a UK build      | `MIN_FREE_GB=20`                | Estimate: extract about 2 GB, intermediate files, the new graph, and the previous release kept for a rollback. |
+
+The first UK build on the real host is the measurement: run it under
+`/usr/bin/time -v` (Linux) and set `IMPORT_XMX`, `AREAS_XMX` and the box size
+from what it reports. If the box is small, stop the live server during the
+import or add swap; the Worker falls back to ORS meanwhile. Building and
+serving at once (the new graph is smoke-tested on a second server while the
+live one runs) needs about heap + smoke heap (3 g) + the live heap (3 g).
+
+## The weekly graph build
+
+`build-graph.sh` (run as `docker run --rm -v gh-data:/data offlead-graphhopper build-graph`,
+or `services/graphhopper/build-graph.sh` on a host with Java 21 and
+`osmium-tool`). Geofabrik replaces its extracts daily, so the build runs
+**weekly** (the same cadence as the dog-pin tiles).
+
+1. **Download** the UK extract (`pipeline/regions.json` "gb") and check its
+   published `.md5`. `--region europe/united-kingdom/england/greater-london`
+   builds a small region for tests.
+2. **Build the four areas** into `releases/<stamp>.building/areas` (the same
+   osmium filters as `pipeline/spikes/router-setup.sh`).
+3. **Import** into `releases/<stamp>.building/graph`. It never touches the live
+   graph: an import deletes its target first.
+4. **Smoke-test**: start a second server on the new graph (port 18989; change
+   it with `SMOKE_PORT`), ask for one round trip in the Worker's own request
+   shape from a fixed public landmark (Trafalgar Square, inside the UK and
+   London extracts; set `SMOKE_POINT` for other regions), and stop it.
+5. **Swap**: rename to `releases/<stamp>`, then replace the `current` link with
+   `rename(2)`, so a server starting at any moment sees the old graph or the new
+   one, never half of one.
+6. **Restart and check** when `RESTART_CMD` and `HEALTH_URL` are set: run the
+   command, poll `/health`, and **roll the link back** if it never answers.
+   (`deploy/update.sh` does the same for compose.)
+7. **Prune** to `KEEP_RELEASES` (default 2: the new one and the previous one).
+
+`build-graph.sh --rollback` points `current` back at the previous release by
+hand. A failed build leaves the live graph alone and removes its own half-built
+directory (the import log is kept as `last-failed-import.log`). A lock stops
+two builds at once. The script prints stages and sizes, never a request or a
+coordinate other than the fixed smoke point.
+
+A running server keeps its graph in RAM, so a new release is used from the next
+restart (3 to 4 s on London; the UK is slower, unmeasured). In that gap `/health`
+fails and the Worker falls back to ORS.
+
+### Scheduling it (no CI file here)
+
+Simplest is a timer on the host, which needs no secrets in GitHub:
+
+```cron
+# Sundays 03:00 UTC (Geofabrik has the day's extract by then)
+0 3 * * 0  cd /opt/offlead/services/graphhopper/deploy && ./update.sh >> /var/log/gh-update.log 2>&1
+```
+
+**Proposal for the founder (a CI edit is ask-first, so it is not added):** a
+workflow that runs the same command over SSH, for a log and a failure email in
+GitHub. It needs two repository secrets, `GH_HOST` and `GH_SSH_KEY` (a key that
+may only run `update.sh`, set with `command="..."` in `authorized_keys`).
+
+```yaml
+name: graphhopper-weekly-graph
+on:
+  schedule: [{ cron: '0 3 * * 0' }]
+  workflow_dispatch:
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Run the update on the GraphHopper host
+        run: |
+          install -m 600 /dev/null key && printf '%s\n' "$GH_SSH_KEY" > key
+          ssh -i key -o StrictHostKeyChecking=accept-new "deploy@$GH_HOST" ./update.sh
+        env:
+          GH_HOST: ${{ secrets.GH_HOST }}
+          GH_SSH_KEY: ${{ secrets.GH_SSH_KEY }}
+```
+
+(Building the graph on the runner instead would need the graph moved to the
+host, about 1 GB a week, and R2 must not be used for it: the R2 spend rules in
+`tasks/plan.md` apply.)
+
+## The private endpoint
+
+GraphHopper checks neither TLS nor a token, so it is never exposed itself.
+
+**The Worker.** `GRAPHHOPPER_URL` (must be `https`, or localhost) and the
+optional secret `GRAPHHOPPER_TOKEN`: when set, every GraphHopper call (loops and
+walking home) carries `Authorization: Bearer <token>` (whitespace around the
+secret is trimmed; a blank one sends no header). ORS keeps its own key in its
+own header and never sees this token. Set both as Worker secrets
+(`wrangler secret put GRAPHHOPPER_URL`, `GRAPHHOPPER_TOKEN`; the URL is a
+secret because it names the server). Tests: `apps/worker/test/graphhopper-private.test.ts`
+and the GraphHopper cases in `loops.test.ts` and `routehome.test.ts`.
+
+**The server side** is `deploy/Caddyfile` in front of the container:
+
+| Request                       | Answer                                           |
+| ----------------------------- | ------------------------------------------------ |
+| `POST /route` with the token  | proxied to GraphHopper (body capped at 64 KB)    |
+| `POST /route`, no/wrong token | `401`                                            |
+| `GET /health`                 | proxied (it only says `OK`), for a monitor       |
+| anything else                 | `404` (`/info`, `/`, `/maps`, the admin port...) |
+
+TLS is Let's Encrypt for your domain. The `Authorization` header is not passed
+on. There is no access log. Together with `config.yml` (both loggers that would
+hold coordinates at WARN, no request log) nothing the Worker sends is stored.
+
+**Check it after every deploy** (this is the only test of the Caddyfile: no
+Caddy or Docker was available to run it in this task):
 
 ```sh
-cd services/graphhopper
-$JAVA_HOME/bin/java -Xmx3g -Xms512m \
-  -Ddw.graphhopper.datareader.file=$PBF \
-  -Ddw.graphhopper.graph.location=$TOOLS/gh/graph-$REGION \
-  -Ddw.graphhopper.custom_areas.directory=$TOOLS/gh/areas-$REGION \
-  -jar $TOOLS/gh/graphhopper-web-11.1.jar server config.yml
-curl -s localhost:8989/health     # OK
-curl -s localhost:8989/info       # version 11.1, the three profiles, the bounding box
+services/graphhopper/check-endpoint.sh https://gh.example.com "$GRAPHHOPPER_TOKEN"
 ```
 
-- **Ports.** The API is on 8989 and the admin port on 8990 (both bound to
-  `localhost`); override with `-Ddw.server.application_connectors[0].port=...`
-  and `-Ddw.server.admin_connectors[0].port=...`.
-- **Memory.** Serving the whole UK graph needs about **2.4 GB of RAM** (plan
-  for a 3 GB heap and a 4 GB machine). The London graph measured 1.6 GB
-  resident after a few requests with `-Xmx3g`: the custom areas are held in
-  memory with the graph, so the footprint is more than the 71 MB on disk.
-- **A request** takes 0.4 to 1.2 s on London (one round trip, flexible mode),
-  and the Worker sends 8 per `/loops` (12 for targets up to 45 minutes, all returned to the client: docs/evidence/C6-C7).
-- **Start-up** takes 3 to 4 s on London (the graph is memory-loaded, not
-  re-imported).
+**Generate and rotate the token** with `openssl rand -hex 32` (hex only: the
+proxy compares the header as plain text). To rotate: put the new value in
+`deploy/.env`, `docker compose up -d caddy`, then
+`wrangler secret put GRAPHHOPPER_TOKEN`. Between those two steps the proxy
+answers 401 and the Worker falls back to ORS, so do them one after the other.
 
-### Putting it behind the Worker
+**Network.** Open only 80 and 443 (and 22 from your own address). The
+alternative, a Cloudflare Tunnel (`cloudflared`) to a hostname, opens no inbound
+port at all; it is not built here, and keeps the same Caddy rules or a Cloudflare
+Access policy.
 
-GraphHopper checks neither TLS nor a token. The Worker only accepts a
-`GRAPHHOPPER_URL` that is `https` (or localhost) and sends
-`Authorization: Bearer $GRAPHHOPPER_TOKEN` when one is set, so put a reverse
-proxy (Caddy or nginx) in front that terminates TLS, rejects any request
-without the right bearer token, allows only `POST /route` (and `GET /health`
-for monitoring), and does not log request bodies or query strings.
+## Health check and the ORS fallback
 
-### Privacy: what is logged
+- **Health:** `GET /health` returns `OK` (also what the container's
+  `HEALTHCHECK` and `update.sh` use). Point an uptime monitor at
+  `https://<domain>/health`. `GET /info` (not exposed) shows `data_date`, the
+  age of the OSM data, to alert on a stale graph.
+- **Fallback:** the Worker asks GraphHopper first and ORS when GraphHopper
+  fails. `apps/worker/test/graphhopper-private.test.ts` checks it for a
+  refused token (401, 403), a path rule (404), a down proxy or box (502, 503,
+  504, 530), a refused connection, and an HTML error page with status 200, for
+  both `/loops` and `/route-home`; `loops.test.ts` also covers a 500, an empty
+  result, the 3 s timeout and the circuit breaker. A server-side outage (5xx,
+  network, timeout) opens the GraphHopper breaker for 30 s so requests do not
+  each wait for the timeout; ORS is capped at 4 calls per `/loops` while it
+  is the fallback.
+- **Known gap, not changed here:** a 4xx from the proxy (a rotated or wrong
+  token gives 401) does not open the breaker (it is meant for "point outside
+  the graph"). The fallback still answers, but each `/loops` first spends its
+  6 to 12 GraphHopper calls on 401s. Check `check-endpoint.sh` after a token
+  change, and consider treating 401 and 403 like a 5xx in `loops.ts`.
+
+## Deploy
+
+Both options run the same compose file. The founder picks the host; do not
+deploy before that. Each assumes a domain name for the server (a subdomain of
+one you own, with an `A` record to the server's address).
+
+|                   | Oracle Always Free (Ampere A1 ARM)                                                                                                             | Small VPS (x86 or ARM, 4 to 8 GB)                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **Cost**          | **Free** (£0): up to 4 OCPU and 24 GB RAM, 200 GB block storage, 10 TB outbound a month. A card is needed to sign up.                          | About **€9 to 11 a month** (the plan's figure for an 8 GB class server; check the provider's price page on the day). |
+| **Size for this** | 2 OCPU and 8 GB is plenty; 4 OCPU and 24 GB leaves room to import beside the server.                                                           | 4 GB serves; **8 GB** also imports without stopping the server.                                                      |
+| **Main risk**     | Idle Always Free instances can be reclaimed, and the A1 shape is often "out of capacity" in a popular region. A busy router may not look idle. | None beyond the monthly cost.                                                                                        |
+| **Privacy**       | Same: token plus firewall.                                                                                                                     | Same.                                                                                                                |
+
+### A. Oracle Always Free ARM
+
+1. **Create** (the founder's account, not done here): an Always Free
+   `VM.Standard.A1.Flex` instance, Ubuntu 22.04 aarch64, 2 OCPU, 8 GB (or more),
+   a 100 GB boot volume, a public IP. If the region says "out of capacity", retry
+   later or another availability domain.
+2. **Reclaim risk:** Oracle may reclaim an Always Free instance whose CPU, network
+   and memory stay under their idle thresholds for a week; this server idles
+   between walks. Keep the idle check in mind: upgrading the account to
+   pay-as-you-go (Always Free resources stay free) is the usual way to remove the
+   risk. Verify the current terms before relying on it, and keep `current` and
+   the image reproducible: the whole service can be rebuilt on any host with
+   `build-graph`.
+3. **Network:** in the VCN's security list allow ingress TCP 80 and 443 from
+   anywhere and 22 from your address. Oracle's Ubuntu image also has its own
+   firewall rules: `sudo iptables -I INPUT 5 -p tcp --dport 80 -j ACCEPT`,
+   the same for 443, then `sudo netfilter-persistent save`.
+4. **Install Docker** (`curl -fsSL https://get.docker.com | sh`, or the distro
+   packages) and add yourself to the `docker` group.
+5. **Run:**
+
+   ```sh
+   git clone <the repo> /opt/offlead && cd /opt/offlead/services/graphhopper/deploy
+   cp deploy.env.example .env      # set GH_DOMAIN, GRAPHHOPPER_TOKEN (openssl rand -hex 32), ACME_EMAIL
+   docker compose build            # builds natively for arm64
+   docker compose run --rm graphhopper build-graph   # the first UK graph (the longest step)
+   docker compose up -d
+   ../check-endpoint.sh https://$GH_DOMAIN "$GRAPHHOPPER_TOKEN"
+   ```
+
+   Then give the Worker `GRAPHHOPPER_URL=https://<domain>` and
+   `GRAPHHOPPER_TOKEN` (secrets), and send one real `/loops`.
+
+6. **Update:** the data weekly with the cron line above (`deploy/update.sh`); the
+   code (jar, config, models) with `git pull && docker compose build && docker
+compose up -d`. Check the privacy logging again after a jar upgrade (below).
+7. **Keep it private:** the token, `GH_*` ports unpublished (the compose file
+   publishes none), 22 limited to your address, `unattended-upgrades` on, and
+   `check-endpoint.sh` in the monitor.
+
+### B. Small paid VPS
+
+1. **Create** (the founder's account): any Linux VPS with 4 GB RAM or more
+   (8 GB recommended), Ubuntu 22.04 or 24.04, x86 or ARM; the same image builds
+   on either. Note the monthly price; delete the server to stop paying.
+2. **Network:** a provider firewall or `ufw` that allows 22 (your address), 80
+   and 443 only: `sudo ufw default deny incoming && sudo ufw allow 80,443/tcp &&
+sudo ufw allow from <your address> to any port 22 && sudo ufw enable`.
+3. **Swap (4 GB servers only):** the import needs more than the server serves,
+   so `sudo fallocate -l 6G /swapfile && sudo chmod 600 /swapfile && sudo
+mkswap /swapfile && sudo swapon /swapfile`, and stop the server during the
+   build (`docker compose stop graphhopper` before `build-graph`).
+4. **Install Docker and run:** as in A.4 and A.5.
+5. **Update and keep private:** as in A.6 and A.7. With a provider that has
+   snapshots, take one after the first good build.
+
+### Which to choose
+
+Oracle is free and large, but the idle-reclaim and capacity risks fall on a
+service that should always be up; the ORS fallback covers an outage but loses
+the loop quality. A VPS costs about 10 a month and has none of those risks.
+Moving between them later is cheap: the image and the build are the same, and
+only `GRAPHHOPPER_URL` changes in the Worker.
+
+## Privacy: what is logged
 
 The Worker never logs coordinates, and this server must not either. Two
 GraphHopper loggers would, so `config.yml` sets both to WARN:
@@ -117,28 +320,50 @@ GraphHopper loggers would, so `config.yml` sets both to WARN:
   INFO **with their coordinates and a stack trace**, e.g. "Point 0 is out of
   bounds: 55.9533,-3.1883".
 
-There is no access log (`request_log.appenders: []`). Checked on a real server
-with a rejected and a normal request: the INFO config logged both, the WARN
-config logged neither and no coordinates (`docs/evidence/GH-WIRE/curl.txt`).
-Keep it that way when upgrading: re-check with that test, because logger names
-and levels change between releases.
+There is no access log (`request_log.appenders: []`), and the Caddyfile has none.
+Checked on a real server with a rejected and a normal request: the INFO config
+logged both, the WARN config logged neither and no coordinates
+(`docs/evidence/GH-WIRE/curl.txt`). Keep it that way when upgrading the jar:
+re-check with that test, because logger names and levels change between
+releases.
 
-## Weekly rebuild
+## Development: by hand against `pipeline/out`
 
-OpenStreetMap changes daily and Geofabrik replaces its extracts daily, so the
-graph is rebuilt **weekly** (CI cron, the same cadence as the dog-pin tiles):
+This is how the device rig (`scripts/device-rig.sh`) runs it on the Mac, with a
+graph built from a git-ignored extract. For a deployment use the sections above.
 
-1. Download the new extract and verify its MD5 (`router-setup.sh extract`).
-2. Rebuild the four areas and import into a **new** graph directory
-   (`graph-<region>-<date>`). Never import over the live graph: an import
-   starts by deleting it.
-3. Start a second server on the new graph (another port), run
-   `pnpm --filter @offlead/pipeline exec tsx spikes/gh-wire-check.ts --gh <new> --worker <worker>`
-   against it, and only then switch the proxy to it and stop the old one.
-4. Keep the previous graph for one cycle, so a bad week can be rolled back.
+You need Java 21, `osmium-tool` (`brew install osmium-tool`) and the 11.1 jar.
+The commands run from the repo root; `pipeline/spikes/router-setup.sh` checks
+the jar's pinned SHA-256 and the extract's published MD5.
 
-The Worker keeps ORS as a fallback, so a restart (3 to 4 s) or a failed
-rebuild degrades quality rather than breaking `/loops`.
+```sh
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home   # macOS; any Java 21 elsewhere
+export TOOLS=$PWD/pipeline/out/tools
+zsh pipeline/spikes/router-setup.sh tools
+zsh pipeline/spikes/router-setup.sh extract europe/united-kingdom/england/greater-london
+export REGION=greater-london
+PBF=$TOOLS/osm/$REGION-latest.osm.pbf
+for kind in green roads water residential; do zsh pipeline/spikes/router-setup.sh $kind $REGION $PBF; done
+cd services/graphhopper
+$JAVA_HOME/bin/java -Xmx4g -Xms1g \
+  -Ddw.graphhopper.datareader.file=$PBF \
+  -Ddw.graphhopper.graph.location=$TOOLS/gh/graph-$REGION \
+  -Ddw.graphhopper.custom_areas.directory=$TOOLS/gh/areas-$REGION \
+  -jar $TOOLS/gh/graphhopper-web-11.1.jar import config.yml
+```
+
+Run it the same way with `server config.yml` instead of `import config.yml`
+(port 8989, admin 8990; override with
+`-Ddw.server.application_connectors[0].port=...` and
+`-Ddw.server.admin_connectors[0].port=...`). `curl -s localhost:8989/health`
+answers `OK`; `/info` gives the version, the profiles and the bounding box.
+
+Measured on the London extract (129 MB, 943,205 nodes, 1,187,400 edges) on an
+M-series Mac: the areas take about 3.5 minutes in all (water is the slow one,
+170 s), the import 167 s with a 4 GB heap, and the graph is 71 MB on disk. A
+request takes 0.4 to 1.2 s on London (one round trip, flexible mode), and the
+Worker sends 8 per `/loops` (12 for targets up to 45 minutes, all returned to
+the client: docs/evidence/C6-C7).
 
 ## Checking the service
 

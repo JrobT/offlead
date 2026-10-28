@@ -1,0 +1,12 @@
+# Used by `docker build -f services/graphhopper/Dockerfile .` (BuildKit reads
+# <Dockerfile>.dockerignore): send only what the Dockerfile copies.
+**
+!services/graphhopper/Dockerfile
+!services/graphhopper/jar.env
+!services/graphhopper/config.yml
+!services/graphhopper/common.sh
+!services/graphhopper/serve.sh
+!services/graphhopper/build-graph.sh
+!services/graphhopper/entrypoint.sh
+!services/graphhopper/models/*.json
+!pipeline/spikes/graphhopper/areas.java
