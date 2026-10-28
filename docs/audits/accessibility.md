@@ -1,0 +1,588 @@
+# Accessibility audit, pass A (Task 26)
+
+Standard: **WCAG 2.2 Level AA**. Pass A is audit and report only: no app code was changed.
+Branch `task/T26-a11y-audit`. Audited on 2026-10-28 against the code at `2172335`.
+
+Pass A covers what runs in a browser. Everything that needs TalkBack on the A15, the Android
+notification and the system permission prompts is listed in [TalkBack on the A15](#talkback-on-the-a15)
+for the orchestrator to run.
+
+## Summary
+
+|              | Count |
+| ------------ | ----: |
+| Blocker      |     2 |
+| Serious      |     6 |
+| Minor        |    11 |
+| **Findings** |    19 |
+
+**Verdict: FAIL for AA.** Two blockers stop a keyboard-only or large-text user on the main journeys:
+focus is invisible on a dozen controls (B1), and at 200% text the walking screen's notice and
+off-route cards cover Pause and End walk (B2). Both are small fixes.
+
+What is already good (details in [What passed](#what-passed)): axe found nothing on 49 of 60 states in
+every one of the 10 settings it ran under; no state scrolls sideways; text contrast is fine in both themes;
+reduced motion stops every animation; dialogs trap and return focus; J1 to J3 and J4 can be finished with
+the keyboard alone.
+
+| Severity | ID  | Finding                                                                                      | SC                           |
+| -------- | --- | -------------------------------------------------------------------------------------------- | ---------------------------- |
+| Blocker  | B1  | No visible focus on every plain `<button>` and `<a>` (Back, sheet handle, dots, Walks rows)  | 2.4.7, 1.4.11                |
+| Blocker  | B2  | Walking, 200% text: notice and nudge cards cover Pause, End walk and the stats               | 1.4.4, 1.4.10, 2.4.11        |
+| Serious  | S1  | Loops, 200% text: the sheet fills the screen, controls overlap its heading, buttons overflow | 1.4.4, 1.4.10, 2.1.1, 2.4.11 |
+| Serious  | S2  | The remaining route is 2.0 to 2.2:1 against the map in both themes                           | 1.4.11                       |
+| Serious  | S3  | Map load failure: the message and Try again hide behind the sheet                            | 2.4.11, 1.3.1                |
+| Serious  | S4  | Focus is lost after Start walk, after a walk ends and on opening a walk                      | 2.4.3, 4.1.3                 |
+| Serious  | S5  | Focus is lost when a control is swapped or disabled in place                                 | 2.4.3                        |
+| Serious  | S6  | Status messages arrive as new live regions, and the way-home offer is never announced        | 4.1.3                        |
+| Minor    | M1  | Placeholder text is 3.0:1 (light) and 4.1:1 (dark)                                           | 1.4.3                        |
+| Minor    | M2  | Segmented labels break mid-word at 200% ("Wee/k", "Kilometr/es")                             | 1.4.4                        |
+| Minor    | M3  | Targets under 44 px, and the custom-minutes field squeezed to 81 px at 320 px/200%           | 2.5.8 (met), project rule    |
+| Minor    | M4  | Summary and Walk detail have no `<main>`                                                     | 1.3.1, 2.4.1                 |
+| Minor    | M5  | Walking: heading order, the screen's h1 is a 14 px muted line and is cut off at 200%         | 1.3.1, 1.4.4                 |
+| Minor    | M6  | On map screens Tab visits the map and its credit links before Back                           | 2.4.3                        |
+| Minor    | M7  | Quiet affordances: sheet handle 1.3:1, carousel dots colour-only, info in disabled text      | 1.4.1, 1.4.11                |
+| Minor    | M8  | Confirm dialogs: the body text is not the dialog's description                               | 4.1.2, 3.3.4                 |
+| Minor    | M9  | Invalid markup: `aria-label` on a `<p>`, `<dd>` before `<dt>`                                | 1.3.1, 4.1.2                 |
+| Minor    | M10 | Map: one static label, no on-screen pan or zoom, labels on wood at 4.43:1                    | 2.5.1, 2.5.7, 1.4.3          |
+| Minor    | M11 | "Swipe to compare" is a gesture instruction                                                  | 1.3.3                        |
+
+## How it was measured
+
+One Playwright spec drives every screen and state: `apps/web/e2e/a11y-audit.spec.ts`. It is skipped
+unless `A11Y_AUDIT=1`, so CI does not run it. Re-run it with:
+
+```sh
+cd apps/web
+A11Y_AUDIT=1 A11Y_OUT=/some/dir PORT=5181 pnpm exec playwright test e2e/a11y-audit.spec.ts \
+  --project=mobile-light --workers=4
+```
+
+It writes one JSON file per state and a screenshot per setting to `A11Y_OUT`. It asserts nothing: it
+measures. This report was written from its output.
+
+**The matrix.** Each state is opened once per width and then checked under:
+
+| Width   | Settings                                                                                                |
+| ------- | ------------------------------------------------------------------------------------------------------- |
+| 375 px  | light 100%, dark 100%, light 200%, dark 200%, light with reduced motion, light with 1.4.12 text spacing |
+| 320 px  | light 200% (reflow, the harshest case)                                                                  |
+| 1280 px | light 100%, dark 100%, light 200%                                                                       |
+
+594 runs over 60 states. In each run:
+
+- **axe** 4.14.0, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` and `best-practice`.
+- **DOM checks** (`auditDom` in the spec): real hit area of every control (a `::before` that grows a target counts),
+  controls covered by something else, sideways scroll, clipped or ellipsised text, headings, landmarks,
+  live regions (a `MutationObserver` logs what changes inside them), text under 12 px, and **text and placeholder
+  contrast measured directly**, because axe leaves much of it as "needs review".
+- **Tab walk** at 375 and 1280 (and 375 at 200%): focus order, the ring on each stop and its contrast,
+  whether the focused control is covered, what Tab never reaches.
+- **Dialog probe** on every dialog: focus goes in, Tab stays in, Escape closes, focus comes back.
+- **Reduced motion:** every running animation under `prefers-reduced-motion: reduce`.
+- **ARIA snapshot** of each state (what is exposed to assistive technology).
+- **Two keyboard-only journeys** (J1 to J3, and J4) at 375 and 1280.
+- **Map overlay contrast** computed from the design tokens and the paint values in `routeLayer.ts`
+  (WebGL pixels cannot be read by axe), and checked by eye on screenshots.
+
+**Limits to keep in mind.**
+
+- No assistive technology was run. Whatever a screen reader says is read from the ARIA tree, not heard.
+- "200% text" is `html { font-size: 200% }`, as the other e2e specs do it. Android scales `px` as well
+  (docs/evidence/lessons.md), and all type here is in `rem`, so this is a fair stand-in, but check on the A15.
+- The map renders in software (SwiftShader). Walking states run on Playwright's fake clock and a fake
+  geolocation (`geo-support.ts`), so positions are London fixtures (Clapham) and nothing is anyone's route.
+  Motion's opacity animations stall on the fake clock, so the spec finishes finite animations on those states
+  before it measures; otherwise the off-route card stayed at opacity 0 in screenshots.
+- Chromium only. Desktop means 1280 px wide with a mouse and keyboard.
+- Screenshots in `docs/audits/a11y/` are 1x crops or viewports of fixture data, named after the finding they show.
+
+## Coverage
+
+Every screen and state that exists today, in light and dark, at 100% and 200%, at 375 px and desktop width,
+and with reduced motion. "axe" lists the distinct axe rules that failed in any of the state's runs.
+
+| State                      | What it is                                                                    | Runs | axe (WCAG 2.2 AA + best practice) | Findings                     |
+| -------------------------- | ----------------------------------------------------------------------------- | ---: | --------------------------------- | ---------------------------- |
+| `goal-custom-error`        | Custom length, invalid value                                                  |   10 | clean                             | M3                           |
+| `goal-custom`              | Custom length field open                                                      |   10 | clean                             |                              |
+| `goal-explainer`           | Location explainer, before the permission prompt                              |   10 | clean                             |                              |
+| `goal-initial`             | Goal screen, first open                                                       |   10 | clean                             |                              |
+| `goal-locating`            | Finding where you are (a fix that never arrives)                              |   10 | clean                             |                              |
+| `goal-location-off`        | Location unavailable / off (the web cannot tell them apart)                   |   10 | clean                             | M1                           |
+| `goal-location-refused`    | Location refused: postcode field                                              |   10 | clean                             | M1                           |
+| `goal-postcode-error`      | Postcode, invalid answer                                                      |   10 | clean                             | M1                           |
+| `goal-postcode-loading`    | Postcode lookup in flight (the busy button)                                   |   10 | clean                             | M1                           |
+| `goal-steps`               | Steps selected                                                                |   10 | clean                             |                              |
+| `loops-busy`               | Loops screen: busy                                                            |   10 | clean                             | B1, S1, M6                   |
+| `loops-credits-open`       | Loops: map credits panel open                                                 |   10 | clean                             | B1                           |
+| `loops-error`              | Loops screen: error                                                           |   10 | clean                             | B1, S1, M6                   |
+| `loops-full-sheet`         | Loops: sheet at the full snap, "About this loop"                              |   10 | clean                             | B1, S1, M7                   |
+| `loops-loading`            | Loops screen: loading                                                         |   10 | clean                             | B1, M6, M10                  |
+| `loops-map-failed`         | Loops: the map chunk failed to load (map error with Try again)                |   10 | clean                             | B1, S3                       |
+| `loops-none`               | Loops screen: none                                                            |   10 | scrollable-region-focusable       | B1, S1, M6                   |
+| `loops-offline`            | Loops screen: offline                                                         |   10 | scrollable-region-focusable       | B1, S1, M6                   |
+| `loops-partial-one`        | Loops screen: partial-one                                                     |   10 | clean                             | B1, S1, M6                   |
+| `loops-partial`            | Loops screen: partial                                                         |   10 | clean                             | B1, S1, M6, M7               |
+| `loops-peek-sheet`         | Loops: sheet at the peek snap (body inert)                                    |    7 | clean                             | B1                           |
+| `loops-ready`              | Loops screen: ready                                                           |   10 | clean                             | B1, S1, M6, M7, M9, M10, M11 |
+| `loops-recentre`           | Loops: map panned away, Re-centre on this loop shown                          |    7 | clean                             | B1                           |
+| `loops-shuffle-busy`       | Loops: a shuffle came back busy, loops kept, try again counting down          |   10 | clean                             | B1, M7                       |
+| `not-found`                | Not found                                                                     |   10 | clean                             |                              |
+| `settings-default`         | Settings                                                                      |   10 | clean                             | B1 (credits), M2             |
+| `settings-delete-confirm`  | Settings: "Delete all data?" confirm dialog                                   |   10 | clean                             | M8                           |
+| `settings-delete-done`     | Settings: after Delete all data                                               |   10 | clean                             | S5                           |
+| `settings-pace-manual`     | Settings: manual pace with an error                                           |   10 | clean                             | B1 (credits)                 |
+| `share-composer`           | Share composer (dev page: the in-app entry is not wired yet)                  |   10 | clean                             | M3                           |
+| `stats-data`               | Stats with walks, the all-walks map                                           |   10 | clean                             | M2, M3, M9                   |
+| `stats-empty`              | Stats, empty                                                                  |   10 | clean                             |                              |
+| `summary-free-walk`        | Summary: a free walk (no loop, nothing to save)                               |   10 | landmark-one-main                 | M4                           |
+| `summary-missing`          | Summary: walk not found                                                       |   10 | landmark-one-main, region         | M4                           |
+| `summary-offlead-failed`   | Summary: off-lead answer failed to send                                       |   10 | landmark-one-main                 | M4                           |
+| `summary-offlead-thanked`  | Summary: off-lead answer sent, thanks                                         |   10 | landmark-one-main                 | S5, S6, M4                   |
+| `summary-ready`            | Summary of a finished loop walk, with the off-lead question                   |   10 | landmark-one-main                 | S4, S5, M4                   |
+| `summary-saved`            | Summary: loop saved to favourites                                             |   10 | landmark-one-main                 | S5, M4, M7                   |
+| `summary-short-confirm`    | Summary: short walk, "Save anyway?" group                                     |   10 | landmark-one-main, region         | S5, M4                       |
+| `walk-detail-delete`       | Walk detail: delete confirm dialog                                            |   10 | clean                             | M4, M8                       |
+| `walk-detail-missing`      | Walk detail: not found                                                        |   10 | landmark-one-main, region         | M4                           |
+| `walk-detail`              | Walk detail                                                                   |   10 | landmark-one-main                 | S4, M4                       |
+| `walking-end-confirm`      | Walking: "End early?" confirm dialog                                          |   10 | clean                             | M8                           |
+| `walking-gps-weak`         | Walking: "GPS is weak here"                                                   |   10 | clean                             | B1, B2, S6, M5               |
+| `walking-location-denied`  | Walking: location refused when starting (full-screen failure)                 |   10 | clean                             | S4                           |
+| `walking-location-lost`    | Walking: location switched off mid-walk, "We paused your walk" (alert banner) |   10 | clean                             | B1, B2, M5                   |
+| `walking-off-route-nudge`  | Walking: off route, "Back this way" nudge                                     |   10 | clean                             | B1, B2, S6, M5               |
+| `walking-off-route-offer`  | Walking: far off route, "Find a way home from here" offered                   |   10 | clean                             | B1, B2, S6, M5               |
+| `walking-paused`           | Walking: paused                                                               |   10 | clean                             | B1, B2, S2, M5               |
+| `walking-recentre`         | Walking: map panned away, Centre on me shown                                  |   10 | clean                             | B1, B2, M5                   |
+| `walking-recording`        | Walking: recording, on route                                                  |   10 | clean                             | B1, B2, S4, S2, M5, M10      |
+| `walking-recovery-discard` | Recovery: "Delete this walk?" confirm dialog                                  |   10 | clean                             | M8                           |
+| `walking-recovery`         | Recovery: "Resume or save your walk?"                                         |   10 | clean                             | S4                           |
+| `walking-waiting-gps`      | Walking: recording started, waiting for the first fix (screen-on notice)      |   10 | clean                             | B1, B2, S4, S6, M5, M10      |
+| `walking-way-home-error`   | Walking: way home lookup failed (alert, retry)                                |   10 | clean                             | B1, B2, M5                   |
+| `walking-way-home-loading` | Walking: finding a way home (loading)                                         |   10 | clean                             | B1, B2, S6, M5               |
+| `walking-way-home`         | Walking: heading home (way home active)                                       |   10 | clean                             | B1, B2, S6, M5               |
+| `walks-empty`              | Walks list, empty                                                             |   10 | clean                             |                              |
+| `walks-favourite-unwalked` | Walks list: a favourite loop not walked yet ("Walk now")                      |   10 | clean                             |                              |
+| `walks-list`               | Walks list with favourites and walks by month                                 |   10 | clean                             | B1                           |
+
+Not reachable in a browser, or not built yet (so not covered here):
+
+- **Landing, privacy and terms pages.** They arrive in T27. Settings links to `/privacy` and `/terms` today, and
+  they land on NotFound after a full page load.
+- **The share composer inside the app.** `ShareComposer` is mounted only on `/dev/share`; the summary does not
+  open it yet. The composer and its photo-refused variant were audited on the dev page.
+- **Android only:** the battery-saver and Samsung sleeping-apps cards (`PowerNotice`), "Open location settings"
+  on the Location-off lead-in, the recording notification and the system permission prompts. On the web
+  "Location off" cannot be told from "unavailable", so `goal-location-off` shows the unavailable copy.
+- **Walking:** the save-failed and storage-failed variants, and the one-frame "checking" screen.
+- **Transient loading text** ("Fetching that walk…", "Counting up your walks…") flashes by too fast to audit.
+
+## Blockers
+
+### B1. No visible focus on plain buttons and links
+
+- **SC:** 2.4.7 Focus Visible (AA), 1.4.11 Non-text Contrast.
+- **Screens and states:** Loops (every state: Back, Map credits, the sheet handle, the carousel, the dots, Re-centre),
+  Walking (every state: Dismiss on the screen-on notice, Map credits, Centre on me), Walks (every row and favourite),
+  Settings (Map credits).
+- **What happens:** `focusRing` in `ui/cx.ts` is built on the `focusring:` variant, which matches
+  `[data-focus-visible]`. React Aria sets that attribute on its own components (Button, Chip, Radio, Input),
+  which is why the gallery and the existing e2e look fine. The plain `<button>`, `<a>` and `<div tabindex>`
+  elements that use the same class never get the attribute, and `outline-none` removes the browser's ring, so
+  they show nothing. The Tab walk reported "no ring" on Map credits in 28 states, Back and the sheet handle in 14,
+  Dismiss in 11, the carousel in 8, the dots in 6 to 8, Centre on me, and every Walks row and favourite link.
+  React Aria controls next to them draw a 2 px accent ring (6.4:1 on `bg`).
+- **Why it blocks:** on the Loops screen a keyboard user cannot see where focus is on 7 of the 10 Tab stops
+  (Back, Map credits, the handle, the carousel and the three dots), and on Walks on every row. That is the J1 and
+  J4 journeys.
+- **Evidence:**
+  `docs/audits/a11y/B1-focus-loops-back.png`, `B1-focus-loops-sheet-handle.png`, `B1-focus-loops-dot.png`,
+  `B1-focus-loops-carousel.png`, `B1-focus-loops-credits.png`, `B1-focus-walking-dismiss.png`, `B1-focus-walks-row.png`.
+  Controls that work, for comparison: `B1-focus-loops-shuffle-control.png`, `B1-focus-walking-pause-control.png`.
+- **Likely files:** `apps/web/src/styles/global.css:59` (the variant), `ui/cx.ts`,
+  `ui/Sheet.tsx:317`, `features/loops/LoopCarousel.tsx:146,177`, `features/loops/MapCredits.tsx:76`,
+  `features/loops/LoopOptions.tsx:299`, `lib/map/RecenterButton.tsx:37`, `features/walking/ActiveWalk.tsx:268,436`,
+  `features/history/WalksScreen.tsx:21`.
+- **Fix:** one line makes every use work, plain elements included:
+  `@custom-variant focusring (&:is([data-focus-visible], [data-demo~='focus'], :focus-visible));`
+  Then add a test that tabs through each screen and fails on a focused element with no outline. The audit
+  spec's `keyboardWalk` is the starting point.
+
+### B2. Walking screen at 200% text: the notices cover the controls
+
+- **SC:** 1.4.4 Resize Text, 1.4.10 Reflow, 2.4.11 Focus Not Obscured (AA in 2.2).
+- **Screens and states:** Walking at 375 px/200% in `walking-off-route-offer`, `walking-way-home-loading`,
+  `walking-way-home-error` (Pause and End walk are covered), and at 320 px/200% in `walking-off-route-nudge`,
+  `walking-way-home`, `walking-location-lost`, `walking-recording` (the notice alone covers Time and Distance).
+- **What happens:** the cards sit in an absolutely positioned stack over the map (`top-0 z-20`). At 200% the
+  panel below takes almost all of the screen, so the map is a few pixels tall and the stack, which has no height
+  limit, spills over the panel (z-10). `<main>` is `h-dvh overflow-hidden`, so nothing scrolls. The "Back this way"
+  card has no way to dismiss, and on the offer card "Not now" is below the fold. The screen-on notice
+  alone (a "Dismiss" works there) hides the walk title and half the stats at 375/200%.
+- **Why it blocks:** while a walker is off the route, the one moment they need Pause and End walk, a user on
+  large text cannot reach them. (The keyboard walk at 200% reports Pause and End walk as covered.)
+- **Evidence:** `docs/audits/a11y/B2-walking-offer-200pct.png` against
+  `B2-walking-offer-100pct-control.png`; `B2-walking-way-home-error-200pct.png`;
+  `B2-walking-recording-320px-200pct.png`.
+- **Likely files:** `features/walking/ActiveWalk.tsx:204` (the overlay stack), `:278` (the panel),
+  `OffRouteNudge.tsx`, `PowerNotice.tsx`.
+- **Fix:** keep the walker's controls on top. Either put the notices in normal flow inside the panel,
+  above the stats, so the layout can never overlap; or cap the stack (`max-h-[40dvh] overflow-y-auto`) and make
+  the panel `overflow-y-auto` as a safety net. Make the screen-on notice a one-line chip after the first walk,
+  and give "Back this way" a close button. Add a 200% case to `j2-off-route.spec.ts` that checks Pause and End
+  are not covered (`elementFromPoint`).
+
+## Serious
+
+### S1. Loops at 200% text: the sheet fills the screen
+
+- **SC:** 1.4.4, 1.4.10, 2.1.1 Keyboard, 2.4.11.
+- **States:** every Loops state at 375 px/200% (`loops-ready`, `loops-partial`, ...); the overlap and overflow
+  below at 320 px/200% (`loops-partial-one`, `loops-busy`, `loops-error`, `loops-none`, `loops-offline`).
+- **What happens:** the half snap grows to fit its content, capped at 88% of the screen (`FULL_SHARE`), and at
+  200% the heading and the footer buttons alone nearly fill that. The map is a strip about 90 px tall, so the
+  route is not visible, and the card scrolls in a window a couple of lines high. At 320 px the sheet top
+  rises above the Back, Re-centre and credits row, so the buttons sit on top of the heading text. The footer buttons
+  run 2 to 5 px past the right edge. In `loops-none` and `loops-offline` the sheet body scrolls but holds
+  nothing focusable (axe `scrollable-region-focusable`, serious), so a keyboard cannot scroll it. With the carousel
+  focused, its middle is under the footer buttons.
+- **Evidence:** `docs/audits/a11y/S1-loops-ready-200pct.png`, `S1-loops-partial-one-320px-200pct.png`,
+  `S1-loops-busy-320px-200pct.png`.
+- **Likely files:** `ui/Sheet.tsx:24,44` (`FULL_SHARE`, `sheetHeights`), `features/loops/LoopOptions.tsx`
+  (header, footer, the controls row), `features/loops/LoopCard.tsx`.
+- **Fix:** never let the sheet rise past the map-controls row: cap it at `container - (inset + 72 px)`, not a
+  share. At large text show the peek or a smaller header (two lines, not three). Let the footer wrap
+  (`flex-wrap`). Give the sheet body `tabIndex={0}` and a name when it can scroll.
+
+### S2. The remaining route is 2.0 to 2.2:1 against the map
+
+- **SC:** 1.4.11 Non-text Contrast (3:1 for graphics needed to understand the content).
+- **Screens and states:** every Walking state with a route, light and dark.
+- **What happens:** while walking, the loop still to go is drawn at 45% opacity and 3 px on its white
+  (dark: near-black) casing. From the tokens and `routeLayer.ts`: that colour against the casing is **2.24:1 in
+  light and 2.15:1 in dark**, and against the ground (land, park, wood, water) **1.4 to 2.2:1 light, 1.5 to 2.1:1
+  dark**. The walked part against the remaining part is 2.63:1 light and 3.00:1 dark. This is the line the walker
+  follows. For comparison, the full-strength route is 3.7 to 5.9:1 (light) and 4.5 to 6.2:1 (dark), the position
+  dot and markers are fine, and `route-casing` is only a halo.
+- **Evidence:** `docs/audits/a11y/S2-remaining-route-light.png`, `S2-remaining-route-dark.png` (the pale line
+  to the left and below the dots).
+- **Likely file:** `apps/web/src/lib/map/routeLayer.ts:28-29` (`REMAINING_OPACITY`, `REMAINING_LINE_WIDTH`).
+- **Fix:** opacity 0.65 reaches 3.3:1 against the casing in both themes; 0.75 gives 4:1. Keep 3 px against 5 px for
+  the walked part, or add a dash, so the difference is not colour alone. Update DESIGN.md section 1, which states 45%.
+
+### S3. Map load failure: the message and Try again are behind the sheet
+
+- **SC:** 2.4.11 Focus Not Obscured, 1.3.1 Info and Relationships.
+- **State:** `loops-map-failed` (the map chunk is blocked).
+- **What happens:** `MapBoundary` shows its error block in the map's box, and on a phone the loops sheet covers
+  most of that box. The sighted user sees a blank map and no explanation; the "Try again" button is under the
+  loop card, first in Tab order but invisible (the Tab walk reports it covered). A screen reader gets the alert.
+  The text also says "No signal. Teemo can't sniff out loops offline", which is wrong for a failed chunk when the
+  loops themselves loaded.
+- **Evidence:** `docs/audits/a11y/S3-loops-map-failed.png`.
+- **Likely files:** `lib/map/index.tsx:22-60` (`MapBoundary`), `features/loops/LoopOptions.tsx` (the map sits
+  `absolute inset-0` under the sheet).
+- **Fix:** have the loops screen tell the sheet when the map failed and show the notice and Try again in the
+  sheet's header. Use copy that matches ("The map didn't load. Try again.").
+
+### S4. Focus is lost after Start walk, after a walk ends and on opening a walk
+
+- **SC:** 2.4.3 Focus Order, 4.1.3 Status Messages.
+- **States:** Loops to Walking, Walking to Summary, Walks to Walk detail, Recovery.
+- **What happens:** `RouteFocus` moves focus to the new screen's `<h1>` on a route change, but it looks for it
+  immediately. Walks, Loops and Settings render their h1 at once, so they work (the journeys log
+  `h1 "Walks"`, `h1 "Settings"`, `h1 "Three loops ready..."`). Walking (a lazy chunk, then a database check),
+  Summary and Walk detail (data loads first) have no h1 yet, so nothing is focused, and the control that was
+  pressed is gone. Keyboard focus restarts from the top, and a screen reader says nothing about the new screen.
+- **Evidence:** journeys in the spec: "Walking opened after Enter on Start walk: body (nothing focused)",
+  "Summary opened: body", "Walk detail opened after Enter: body". The walking states reached through Start
+  walk, `walking-recovery`, and every `summary-*` and `walk-detail` state open with focus on `body`.
+- **Likely files:** `app/RouteFocus.tsx`, `features/walking/WalkingScreen.tsx`, `useWalkingEntry.ts`,
+  `features/summary/SummaryScreen.tsx`, `features/history/WalkDetail.tsx`.
+- **Fix:** let a screen say when it is ready. A small `useFocusHeading(ready)` hook called when the data has loaded,
+  or have `RouteFocus` observe the DOM until an h1 appears (with a timeout). Test each route change.
+
+### S5. Focus is lost when a control is swapped or disabled in place
+
+- **SC:** 2.4.3 Focus Order.
+- **States:** `summary-short-confirm`, `summary-offlead-thanked`, `summary-saved`, `settings-delete-done`.
+- **What happens:**
+  - "Save loop" on a short walk replaces itself with a "Save anyway?" group; focus goes to `body`.
+  - Answering the off-lead question replaces the whole section with a thank-you line; focus goes to `body`.
+  - "Delete all data" is disabled while it works; after the dialog closes focus goes to `body`.
+  - "Save loop" is disabled once saved (`isDisabled={saved}`), which drops focus off it the same way.
+- **Likely files:** `features/summary/SummaryScreen.tsx:112-190`, `features/summary/OffLeadQuestion.tsx:70-107`,
+  `features/settings/SettingsScreen.tsx` (the Delete all data button).
+- **Fix:** move focus to the new group's heading (give it `tabIndex={-1}`), or to the status line; use
+  `aria-disabled` rather than `disabled` so a busy button keeps focus.
+
+### S6. Status messages are inserted with their text, and the way-home offer is silent
+
+- **SC:** 4.1.3 Status Messages.
+- **What happens:** the audit logged every live region as the page changes. Several are created at the moment they
+  have something to say (`region-inserted-with-text`). Screen readers announce changes inside a region that already
+  exists far more reliably than a region that appears already full. Affected: the "GPS is weak here" banner and the
+  screen-on notice (`Banner`, `role="status"`), "Finding a way home…" and the way-home result (`OffRouteNudge`),
+  the off-lead thank-you, and the photo-refused line in the share composer. In the other direction, the
+  off-route announcement is pre-mounted and works ("You are off the route. The arrow points back."), but its
+  text is set once per episode, so when the card turns into the "Find a way home from here" offer nothing is
+  announced. (`role="alert"` regions, such as the location-lost banner and the way-home error, are fine.)
+  The Loops `<h1>` is itself `aria-live="polite"` and is also focused on arrival: see TalkBack.
+- **Likely files:** `features/walking/ActiveWalk.tsx` (`Banner`, near line 405), `features/walking/OffRouteNudge.tsx:99,150,221`,
+  `features/summary/OffLeadQuestion.tsx:72`, `features/share/ShareComposer.tsx` (photo-refused `role="status"`).
+- **Fix:** mount one `role="status"` container per screen (like `off-route-live`) and write into it. Add
+  "Find a way home is available" to the off-route live text when `offerWayHome` turns true.
+  Confirm each on TalkBack.
+
+## Minor
+
+### M1. Placeholder text contrast
+
+- **SC:** 1.4.3 Contrast (Minimum).
+- **State:** the postcode field (`goal-location-refused`, `goal-location-off`, `goal-postcode-*`).
+- **What happens:** `placeholder:text-text-disabled` gives "SW4 0AA" 3.04:1 in light and 4.14:1 in dark. Placeholder text is text.
+  The label is separate, so nothing is lost.
+- **Evidence:** `docs/audits/a11y/M-placeholder-postcode.png`. **File:** `features/walk/Field.tsx:51`.
+- **Fix:** `placeholder:text-text-muted` (7.1:1 and 7.6:1 on bg), or drop the placeholder.
+
+### M2. Segmented labels break mid-word at 200%
+
+- **SC:** 1.4.4 Resize Text (nothing is lost, but reading is harder).
+- **States:** `stats-data` (Week, Month, Year), `settings-default` (Kilometres).
+- **What happens:** `[overflow-wrap:anywhere]` on each segment lets a word break anywhere, so "Week" becomes "Wee"
+  and "k", "Kilometres" becomes "Kilometr" and "es".
+- **Evidence:** `docs/audits/a11y/M-segmented-midword-stats-dark-200pct.png`, `M-segmented-midword-settings-200pct.png`.
+- **File:** `apps/web/src/ui/Segmented.tsx:68`.
+- **Fix:** break at words only (`overflow-wrap: break-word`), and when a label does not fit, stack the segments
+  in one column. The component already measures nothing; a `ResizeObserver` like `LoopCard`'s `Stats` would do.
+
+### M3. Targets under 44 px, and one squeezed field
+
+- **SC:** 2.5.8 Target Size (Minimum, 24 px) is met everywhere. DESIGN.md asks for 48 px and the brief for 44.
+- **Under 44 px:** the sheet handle is 28 px tall (the `::before` that should add 8 px is clipped by the sheet's
+  `overflow-hidden`); Stats "Previous period" and "Next period" are 38 to 42 by 46; the share composer's km/mi
+  segments are 38 by 50; Map credits is 46 by 38 at 320 px/200% on Walking.
+- **Squeezed:** at 320 px and 200% the custom-minutes field is 81 px wide beside "Find loops", so three digits do
+  not fit (`goal-custom-error`).
+- **Files:** `ui/Sheet.tsx:18,313`, `features/stats/StatsScreen.tsx` (the `‹` and `›` buttons),
+  `features/walk/GoalScreen.tsx` (the custom form row).
+- **Fix:** make the handle's hit area 44 px (extend it inside the sheet, not above it); `min-w-touch` on the
+  period buttons; stack the custom field and its button when narrow.
+
+### M4. Summary and Walk detail have no `<main>`
+
+- **SC:** 1.3.1 Info and Relationships, 2.4.1 Bypass Blocks (best practice; headings still give a way through).
+- **States:** all seven `summary-*` states, `walk-detail` and `walk-detail-missing` (the delete-dialog variant has the
+  same page behind it). axe: `landmark-one-main`, and `region` on the missing and short-walk-confirm variants.
+- **What happens:** both screens return a bare `<Screen>` (a `<div>`). NotFound, Walking and Recovery have a `<main>`.
+- **Evidence:** `docs/audits/a11y/M-summary-no-main.png` (looks right; the problem is structural).
+- **Files:** `app/Screen.tsx`, `features/summary/SummaryScreen.tsx:37,46,112`, `features/history/WalkDetail.tsx:28,37,74`.
+- **Fix:** let `Screen` render `<main>` (an `as` prop), and use it on both.
+
+### M5. Walking: heading order, and an h1 that is a small truncated line
+
+- **SC:** 1.3.1, 1.4.4.
+- **What happens:** in the off-route states the card's `<h2>` ("Back this way", "Heading home") comes before the
+  screen's `<h1>` in the DOM. The h1 is the loop name in 14 px muted text (`text-small text-text-muted`), and at 200% it is
+  cut off with an ellipsis ("Clapham Common and th…", `scroll 425 > client 343`).
+- **File:** `features/walking/ActiveWalk.tsx:283`.
+- **Fix:** put the h1 first and let it wrap (two lines at most).
+
+### M6. Tab order on map screens
+
+- **SC:** 2.4.3 Focus Order.
+- **What happens:** on Loops and Walking the first Tab stop is the map, and on desktop the next three are the map's
+  own OpenStreetMap, OpenFreeMap and OpenMapTiles links at the bottom, before Back at the top left.
+  A keyboard user crosses the map and its credits to reach Back; the tab order jumps down, then back up.
+- **Files:** `features/loops/LoopOptions.tsx` (Back comes after `WalkMap` in the DOM), `lib/map/WalkMap.tsx`.
+- **Fix:** render Back before the map, and give the map's credits `tabindex=-1` on desktop or a skip.
+
+### M7. Quiet affordances and information in disabled text
+
+- **SC:** 1.4.1 Use of Colour, 1.4.11 Non-text Contrast; 1.4.3 does not apply to disabled controls.
+- **What happens:**
+  - The sheet's handle bar is `border-subtle` at 1.29:1 (light) and 1.53:1 (dark); it is the only visual sign that
+    the sheet resizes.
+  - The carousel dots differ by colour only (`primary` against `border-strong`); the ring is invisible too (B1).
+  - "Saved" and "Try again in N s" are text in a disabled button at 2.8:1 (light) and 3.7:1 (dark). Disabled is
+    exempt, but they carry information.
+- **Files:** `ui/Sheet.tsx:320`, `features/loops/LoopCarousel.tsx:184`, `features/summary/SummaryScreen.tsx:181`,
+  `features/loops/LoopOptions.tsx:97`.
+- **Fix:** handle bar `border-strong` (3.7:1); make the active dot larger or a pill; keep "Saved" and the countdown
+  at body contrast (`aria-disabled`, not the disabled style).
+
+### M8. Confirm dialogs: the body is not the description
+
+- **SC:** 4.1.2 Name, Role, Value; 3.3.4 Error Prevention (advisory).
+- **States:** `walking-end-confirm`, `walking-recovery-discard`, `walk-detail-delete`, `settings-delete-confirm`.
+- **What happens:** the dialogs behave well (focus goes in, Tab stays in, Escape closes, focus returns to the
+  button). Each is named from its title, but "This can't be undone" is a plain paragraph with no
+  `aria-describedby`, so it is not spoken when the dialog opens. Initial focus is the dialog box, not the safe button.
+- **Files:** `features/walking/ConfirmDialog.tsx`, `features/history/DeleteWalkDialog.tsx`.
+- **Fix:** give the paragraph an id and set `aria-describedby`; consider focusing the "Keep" button.
+
+### M9. Invalid markup
+
+- **SC:** 1.3.1, 4.1.2.
+- **What happens:** the Stats streak is `<p aria-label="Walking streak">2 days in a row`: `aria-label` is not allowed
+  on a `<p>` (axe: "needs review"). In `LoopCard` each stat is `<dd>` then `<dt>`, so the value comes before its label,
+  the wrong order for a description list. (A screen reader reads "2.9 km, Distance", which happens to read
+  naturally.) Stats' previous and next buttons show a bare `‹` and `›` with names "Previous period" and "Next
+  period": axe asks to review label in name (2.5.3).
+- **Files:** `features/stats/StatsScreen.tsx:96`, `features/loops/LoopCard.tsx:85`.
+- **Fix:** drop the `aria-label` (the text is the label), or use `role="status"` and a real label; swap to
+  `<dt>` then `<dd>` and reorder visually with `flex-col-reverse`.
+
+### M10. The map for assistive technology and for pointer-only users
+
+- **SC:** 2.5.1 Pointer Gestures and 2.5.7 Dragging Movements (advisory: map pan and pinch are probably essential),
+  1.4.3.
+- **What happens:** the canvas is `role="region"` with one static name ("Map of your loops", "Map of your walk")
+  and `tabindex=0`; arrow keys pan it. It says nothing of what is drawn. The same facts are in the panel (loop name,
+  distance, progress), so nothing is lost. There are no zoom or pan buttons. Map labels in the light style are 4.43:1
+  on wood (`#4D5C52` on `#B3D5BC`); every other pair is 5.2 or above.
+- **Files:** `lib/map/WalkMap.tsx` (the label), `lib/map/style-light.json`, `styles/tokens.css`.
+- **Fix:** keep the label and add a short description from the card ("Route of 2.9 km, 84% green"); darken the
+  light `map-label` slightly. Consider zoom buttons.
+
+### M11. "Swipe to compare" is a gesture instruction
+
+- **SC:** 1.3.3 Sensory Characteristics.
+- **What happens:** the Loops heading reads "Three loops ready. Swipe to compare." Dots, arrow keys and (on
+  TalkBack) swipes all work, but the instruction names one gesture, and TalkBack users swipe to move between items, which is not what the sentence means.
+- **File:** `apps/web/src/strings.ts:62`.
+- **Fix:** "Three loops ready. Pick one to compare." or similar; a separate visible hint can keep the swipe.
+
+## What passed
+
+- **axe:** 49 of 60 states were clean in all of their runs (10 settings each). The failures are the `landmark-one-main` and
+  `region` rules (M4) and `scrollable-region-focusable` (S1).
+- **Reflow and spacing:** no state scrolled sideways at 375, 320 or 1280 px, at any text size. Applying the WCAG
+  1.4.12 text-spacing overrides clipped nothing that was not already clipped. The only horizontal scroller is the
+  loop carousel, which has dots and arrow keys.
+- **Text contrast** (measured, light and dark): all text passes 4.5:1 (3:1 large) except the placeholder (M1).
+  The focus ring is 6.4:1 on `bg`, 5.9:1 on `surface` (light), above 7 in dark. Map labels 4.4 to 8.1:1.
+  Full-strength route 3.7:1 or better on every ground.
+- **Reduced motion:** with `prefers-reduced-motion: reduce` nothing animates in any state (the loading dots become
+  a static "…"). With motion on, the only continuous animation is those three dots while a request is in flight.
+  No flashing, no auto-playing content beyond the 600 ms count-up and the one-off confetti, both off under reduce.
+- **Dialogs:** all four confirm dialogs trap Tab, close on Escape and return focus to the button that opened them.
+- **Forms:** every field has a visible label; errors are tied to the field (`aria-invalid`, described) and focus
+  returns to it; the postcode field has `autocomplete="postal-code"`. The goal screen's status area is a
+  pre-mounted live region and announces "Finding where you are…" and each result.
+- **Structure:** each screen has a title that changes with the route, `lang="en-GB"`, an h1 (the dialogs aside),
+  a tab bar `nav` named "Main", `aria-current` on the active tab, grouped radios with names, a progress bar with
+  value text on Walking, and the summary hides its counting numbers from screen readers and reads the final value once.
+- **Viewport:** zoom is not blocked (`width=device-width, initial-scale=1`), and no orientation is locked
+  (`AndroidManifest.xml` has no `screenOrientation`).
+- **Keyboard:** J1 to J3 (Walk, Loops, Walking, End early, Summary, Done) and J4 (Walks, a walk, delete, Settings,
+  delete all) can be done with Tab, Enter, Space, Escape and the arrow keys alone, at 375 and 1280 px. No trap,
+  nothing unreachable (the hidden "Dismiss" buttons React Aria adds to dialogs are for screen readers on purpose).
+  Back on Walk after Done, focus lands on the h1.
+- **Target size:** nothing is under 24 px (2.5.8). Chips, tabs, segments and the sheet footer buttons are 48 px or more.
+
+## Keyboard journeys
+
+Logged by the spec (`journey-*` in `A11Y_OUT`), at 375 px; 1280 px matches.
+
+| Step                              | Tabs | Where focus is after       |
+| --------------------------------- | ---: | -------------------------- |
+| Walk, to the 20 min chip, Enter   |    3 | Loops: the `<h1>`          |
+| Loops, to Start walk, Enter       |    6 | **body** (S4)              |
+| Walking, to End walk, Enter       |    5 | the dialog                 |
+| Dialog, to End walk, Enter        |    2 | Summary: **body** (S4)     |
+| Summary, to Done, Enter           |    2 | Walk: the `<h1>`           |
+| Walk, to the Walks tab, Enter     |    5 | Walks: the `<h1>`          |
+| Walks, to the first walk, Enter   |    1 | Walk detail: **body** (S4) |
+| Walk detail, Delete walk, Escape  |    3 | back on Delete walk        |
+| Walk, Settings gear, Enter        |    1 | Settings: the `<h1>`       |
+| Settings, theme group, arrow key  |    1 | moves the choice           |
+| Settings, Delete all data, Escape |    6 | back on Delete all data    |
+
+## TalkBack on the A15
+
+Run each journey eyes closed, with TalkBack on, at the phone's usual text size (1.3) and again at the
+largest. Things to listen for, by screen. (`A` is a thing the audit could not hear, `V` is a check of a finding.)
+
+**Everywhere**
+
+- A: tab bar. Does "Walks, tab, selected" or "current page" come through for the active tab (`aria-current`)?
+  Is the gear on Walk "Settings, link"?
+- A: Android back button and the "Back" buttons: where does TalkBack focus land afterwards?
+- A: with TalkBack on, do the 48 px targets work with double tap, and does the bottom sheet stay out of the way of the system gesture bar?
+- A: Display, font size 100%, 130%, largest; Display size largest; Bold text. Re-run B2 and S1 here.
+- A: system "Remove animations" on: does it reach the WebView as `prefers-reduced-motion`? Confetti, the count-up and the map fly must stop.
+- V (S4): after each of Start walk, End walk and opening a walk, where does TalkBack land? It should read the screen's heading.
+
+**Walk (goal) and the start point (J1)**
+
+- A: the chips read as "20 min, radio button, 1 of 4"? The Time/Steps switch as a pair? "Custom" opens a field
+  and focus goes to it.
+- A: the location lead-in ("Where are you starting from?") takes focus on "Use my location". Then the **system
+  permission prompt**: is the lead-in read before it, and does the prompt's answer return focus sensibly?
+- A: refused, unavailable and the native-only **Location off** variant with "Open location settings" (not testable on the web).
+  Is the postcode field focused, and is the helper text read with it?
+- A: an invalid postcode: error read when focus returns to the field. "Find loops" while busy: "busy" or "Loading" announced?
+
+**Loops (J1)**
+
+- V (S6): the heading is `aria-live` and is also focused on arrival. Does it speak twice? Does each state ("Three loops
+  ready...", "Busy morning...") speak once?
+- A: the map region. Does TalkBack land in it, say "Map of your loops", and can you swipe past it? Does the canvas trap swipes?
+- A: the sheet handle: "Resize loop options, expanded, button". Double tap toggles half and full. Does the sheet
+  height change speak? In peek the body is `inert`: do Shuffle and Start walk remain reachable?
+- A: the carousel group and three cards ("Loop 1 of 3: ...", the stats read as value then label). Do TalkBack scroll gestures move the
+  selected loop and update the dots (`aria-current`)? Do "Show loop 2 of 3" buttons work as the alternative?
+- A: Shuffle busy, "Try again in N s" (disabled with a countdown), and offline/error: is each message heard?
+- V (S3): map load failure on a device with the map blocked.
+
+**Walking (J2), the most important run**
+
+- A: the screen-on notice (web only) and, on Android, the **battery-saver** and **Samsung sleeping-apps** cards
+  (`PowerNotice`, not reachable on the web): read, and the buttons reach the system settings and come back.
+- V (S6): "GPS is weak here" announced when it appears? "Looking for your location…"? "Paused. Your walk is waiting."?
+- A: elapsed time and distance (`0:09`, `10 m`): read in a sensible way ("zero nine"?). The progress bar's "1% of the loop".
+- A: Pause becomes Resume in place: does focus stay and the new name get read?
+- V (S6): off route: "You are off the route. The arrow points back." once; the arrow "Back this way: west"; the haptic.
+  Then the offer ("Find a way home from here"): is anything said? "Finding a way home…", the result, "Try again".
+- A: End walk dialog: title read, and is "You're 1% of the way round. Ending now saves the walk as it is." read (M8)?
+  Escape (back gesture) keeps walking.
+- A: location lost mid-walk ("Location was switched off. We paused your walk..."): an alert, read at once.
+- A: **screen off, TalkBack on**, a walk in the pocket: the **recording notification** ("Offlead is recording your walk",
+  "0:12:34 · 1.2 km"): is the time read properly, is the middle dot said, does it update, does a double tap open the app?
+  There are no action buttons in it. Check on the lock screen.
+- A: recovery after the app is killed ("Resume or save your walk?"): heading read, three buttons, "Delete this walk" confirm.
+
+**Summary (J3)**
+
+- A: "Walk done" is read, the stats read once with their final values (not the count-up), the route image says "Your route".
+- A: the off-lead group "Off-lead report: Yes, No, Not sure"; after an answer (S5, S6) where is focus and is "Thanks, that helps the next walker." read?
+- A: "Save loop", the short-walk "Save anyway?" group (S5), "Saved to favourites."
+
+**Walks, Walk detail, Stats**
+
+- A: row names ("Clapham Common loop Wed 28 Oct, 13:37 2.8 km · 41 min"): are the dot and the minus read well? Month headings, "2 walks".
+- A: a long list is windowed (only some rows exist at a time): does TalkBack announce the list size, and can it scroll through 100 walks?
+- A: Walk detail ("Walk this loop again", "Delete walk", the dialog), the route image.
+- A: Stats: the period radios, "Previous period", the week range heading, "Walking streak" (M9), the all-walks map "image" and its label.
+
+**Settings**
+
+- A: theme, distance and pace groups; the manual pace error. "Map credits" opens a panel: is it read, are its links reachable, does Escape or back close it?
+- A: "Privacy policy" and "Terms of use" are plain links to pages that do not exist yet (they load NotFound).
+- A: "Delete all data": dialog, then "All your data is deleted." (S5: where is focus?).
+
+**Share composer** (when it is wired in)
+
+- A: the preview is a slider ("Card preview, Route layout, 1 of 3"), its long description, and the layout chips. The alt
+  text ("alt" of the card) must say what the card shows. The photo picker, "Save image" and the **Android share sheet** after it.
+
+## Fix order
+
+1. B1 (one CSS line plus a test), then B2.
+2. S4 and S5 (focus), S6 (live regions): they share a fix pattern and one TalkBack pass confirms all three.
+3. S1, S2, S3.
+4. The minors in screen order: M4 and M1 are small; M2, M3 and M6 touch shared components.
+
+Re-run the spec after each batch. A fix is done when the spec's output for the state shows no `no ring`, no
+`obscured`, no `clipped` and no axe violations, and the TalkBack item above is ticked.
