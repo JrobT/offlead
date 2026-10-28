@@ -314,6 +314,26 @@ export function namesPart(
   return first.name;
 }
 
+/** How many extra places the "also passes" line names at most. */
+export const MAX_ALSO_PASSES = 2;
+
+/**
+ * Places a loop really passes that its name doesn't already say: named water first (a
+ * pond or lake within WATER_NEAR_M of the route), then parks, gardens and reserves
+ * walked through. Names only, from the map data the loop was scored on: when that
+ * data names nothing else, the answer is empty and no line is shown.
+ */
+export function alsoPasses(
+  passed: readonly PassedPlace[],
+  join = DEFAULT_NAME_FORMAT.join,
+): string[] {
+  const inName = namesPart(passed, join) ?? '';
+  const rest = passed.filter((p) => !inName.includes(p.name));
+  const water = rest.filter((p) => p.kind === 'water');
+  const parks = rest.filter((p) => p.kind !== 'water');
+  return [...water, ...parks].map((p) => p.name).slice(0, MAX_ALSO_PASSES);
+}
+
 /** One loop's auto-name. */
 export function autoName(
   passed: readonly PassedPlace[],

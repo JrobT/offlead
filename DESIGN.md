@@ -365,6 +365,10 @@ never removed.
 - **Loops ready:** "Swipe to compare." became "Swipe or tap the dots to compare."
   (M11). The meaning is the same; a swipe was the only instruction, and the
   dots, which are buttons, are the way for anyone who cannot swipe.
+- **Loops ready, extra line** (needs founder sign-off): under the ready line, only when
+  the map data names a place the shown loop passes that its name doesn't already say,
+  "Passes Mount Pond." or "Passes Mount Pond and Eagle Pond." (at most two, water first).
+  Nothing is shown when the data can't tell.
 - **Way home, spoken** (S6): the offer replaced the "off the route" text and was
   silent to a screen reader. It is now announced once.
 - **Map did not load** (S3): "No signal. Teemo can't sniff out loops offline" is

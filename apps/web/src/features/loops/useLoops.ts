@@ -28,6 +28,7 @@ import {
   goalToDistance,
   loadAreaContext,
   LOOPS_CALLS_PER_REQUEST,
+  MAX_EXCLUDE_SEEDS,
   LoopsResponseSchema,
   recentTracks,
   TileLoadError,
@@ -55,7 +56,7 @@ import { trackLoopsShown } from '../../lib/telemetry';
 import { isOnline } from '../../lib/platform/network';
 
 /** The Worker accepts at most this many excluded seeds (`LoopsRequestSchema`). */
-export const MAX_EXCLUDED_SEEDS = 64;
+export const MAX_EXCLUDED_SEEDS = MAX_EXCLUDE_SEEDS;
 /**
  * Short loops vary most in length (docs/evidence/GH-CAL): up to this target a
  * second top-up lifts "3 loops in the window" from about 80% to over 90%.
@@ -149,7 +150,7 @@ function checkAborted(signal: AbortSignal) {
 /** What every call of one load or shuffle sends besides the query. */
 interface CallIds {
   requestId: string;
-  installHash: string | undefined;
+  installHash: string;
 }
 
 /**
@@ -172,8 +173,8 @@ async function requestCandidates(
     start: startForRequest(start),
     targetMeters,
     requestId: ids.requestId,
+    installHash: ids.installHash,
   };
-  if (ids.installHash) body.installHash = ids.installHash;
   if (excludeSeeds.length > 0) body.excludeSeeds = excludeSeeds;
   const res = await postJson('/loops', body, LoopsResponseSchema, { signal });
   return res.candidates;
@@ -220,10 +221,10 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
   };
   const targetMeters = targetFor(goal, pace);
   const now = Date.now();
-  // One id for this load's calls; no hash (rather than no loops) if Web Crypto is missing.
+  // One id for this load's calls. The hash is required: without Web Crypto the load fails.
   const ids: CallIds = {
     requestId: crypto.randomUUID(),
-    installHash: await installHash(settings.installId, now).catch(() => undefined),
+    installHash: await installHash(settings.installId, now),
   };
   checkAborted(signal);
 

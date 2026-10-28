@@ -56,7 +56,7 @@ const REQ = '0f8b2c1e-4d3a-4b5c-9e7f-1a2b3c4d5e6f';
 const REQ_B = '7c1d9e2f-3a4b-4c5d-8e6f-0a1b2c3d4e5f';
 const reqId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-const body = { start: LONDON, targetMeters: 3000, count: 6 };
+const body = { start: LONDON, targetMeters: 3000, count: 6, installHash: HASH };
 /**
  * For GraphHopper tests about mechanics (fallback, timeouts, breaker, cache): a target above
  * OVERSAMPLE_UP_TO_METERS, so one request generates exactly `count` loops. Oversampling has its
@@ -78,7 +78,7 @@ const cachedCount = (router: 'ors' | 'graphhopper', seeds: number[], bucket = 30
 
 describe('POST /loops (ORS)', () => {
   it('returns candidates mapped from ORS GeoJSON, 8 by default', async () => {
-    const res = await post({ start: LONDON, targetMeters: 3000 });
+    const res = await post({ ...body, count: undefined, targetMeters: 3000 });
     expect(res.status).toBe(200);
     const out = LoopsResponseSchema.parse(await res.json());
     expect(out.cached).toBe(false);
@@ -181,6 +181,7 @@ describe('POST /loops (ORS)', () => {
       start: { lat: 51.4619, lng: -0.1388 },
       targetMeters: 3040,
       count: 6,
+      installHash: HASH,
     });
     expect((await json<{ cached: boolean }>(near)).cached).toBe(true);
     expect(h.callsOf('ors')).toHaveLength(6);
@@ -464,7 +465,7 @@ describe('POST /loops with GraphHopper', () => {
 
     it('generates and returns 12 loops for the default 8 up to 45 minutes', async () => {
       const out = LoopsResponseSchema.parse(
-        await (await post({ start: LONDON, targetMeters: 2880 }, ghEnv())).json(),
+        await (await post({ ...body, count: undefined, targetMeters: 2880 }, ghEnv())).json(),
       );
       expect(seedsCalled('graphhopper')).toEqual(range(0, 11));
       expect(out.candidates.map((c) => c.seed)).toEqual(range(0, 11));
@@ -484,7 +485,7 @@ describe('POST /loops with GraphHopper', () => {
     });
 
     it('a top-up asks for a fresh pool, and a repeat of it comes from the cache', async () => {
-      const request = { start: LONDON, targetMeters: 2_900, count: 6 };
+      const request = { ...body, targetMeters: 2_900, count: 6 };
       const first = LoopsResponseSchema.parse(await (await post(request, ghEnv())).json());
       expect(seedsCalled('graphhopper')).toEqual(range(0, 8));
       const received = first.candidates.map((c) => c.seed);
@@ -500,10 +501,10 @@ describe('POST /loops with GraphHopper', () => {
     });
 
     it('does not generate extra loops above 45 minutes or when ORS is the only router', async () => {
-      await post({ start: LONDON, targetMeters: 3_300 }, ghEnv());
+      await post({ ...body, count: undefined, targetMeters: 3_300 }, ghEnv());
       expect(h.callsOf('graphhopper')).toHaveLength(8);
       h.calls.length = 0;
-      await post({ start: LONDON, targetMeters: 2_000 });
+      await post({ ...body, count: undefined, targetMeters: 2_000 });
       expect(h.callsOf('ors')).toHaveLength(8);
       expect(h.callsOf('graphhopper')).toHaveLength(0);
     });
@@ -788,7 +789,12 @@ describe('POST /loops request checks', () => {
     ['non-integer target', { ...body, targetMeters: 3000.5 }],
     ['count 0', { ...body, count: 0 }],
     ['negative seed', { ...body, excludeSeeds: [-1] }],
+    ['missing installHash', { start: LONDON, targetMeters: 3000, count: 6 }],
     ['malformed installHash', { ...body, installHash: 'nope' }],
+    [
+      'too many excluded seeds',
+      { ...body, excludeSeeds: Array.from({ length: 257 }, (_, i) => i) },
+    ],
   ])('rejects %s with 400 invalid_request', async (_name, payload) => {
     const res = await post(payload);
     expect(res.status).toBe(400);
@@ -908,14 +914,19 @@ describe('POST /loops request checks', () => {
 });
 
 describe('POST /loops per-minute rate limit (Workers Rate Limiting binding)', () => {
-  it('keys by cf-connecting-ip and, when present, installHash', async () => {
+  it('keys by cf-connecting-ip and installHash', async () => {
     const l = fakeLimiter();
     const e = testEnv({ LOOPS_LIMITER: l.binding });
     await post(body, e, { headers: { 'cf-connecting-ip': '203.0.113.9' } });
-    await post({ ...body, installHash: HASH }, e, {
+    await post({ ...body, installHash: HASH_B }, e, {
       headers: { 'cf-connecting-ip': '203.0.113.9' },
     });
-    expect(l.keys).toEqual(['ip:203.0.113.9', 'ip:203.0.113.9', `install:${HASH}`]);
+    expect(l.keys).toEqual([
+      'ip:203.0.113.9',
+      `install:${HASH}`,
+      'ip:203.0.113.9',
+      `install:${HASH_B}`,
+    ]);
   });
 
   it('returns 429 rate_limited with Retry-After and spends no upstream quota', async () => {
@@ -974,9 +985,8 @@ describe('POST /loops hourly limit per install hash (D1)', () => {
     expect(retryAfter).toBeLessThanOrEqual(3600);
     expect(h.calls).toHaveLength(0);
 
-    // Another install is unaffected, and so is a request without a hash.
+    // Another install is unaffected.
     expect((await post({ ...payload, installHash: HASH_B })).status).toBe(200);
-    expect((await post({ ...body, count: 1 })).status).toBe(200);
   });
 
   it('starts a new count the next hour', async () => {
@@ -1188,7 +1198,13 @@ describe('POST /loops request ids: one load or shuffle is one rate-limit unit', 
     const statuses: number[] = [];
     for (let n = 0; n < 10; n++) {
       for (let call = 0; call < LOOPS_CALLS_PER_REQUEST; call++) {
-        statuses.push((await post({ ...body, requestId: reqId(n) }, e, { headers })).status);
+        statuses.push(
+          (
+            await post({ ...body, installHash: 'd'.repeat(64), requestId: reqId(n) }, e, {
+              headers,
+            })
+          ).status,
+        );
       }
     }
     expect(statuses.slice(0, 27)).toEqual(Array<number>(27).fill(200));

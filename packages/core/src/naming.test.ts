@@ -8,6 +8,7 @@ import {
   autoName,
   cleanPlaceName,
   DEFAULT_NAME_FORMAT,
+  alsoPasses,
   genericWord,
   loopDirection,
   nameLoops,
@@ -39,6 +40,42 @@ const park = (
     position: m((x0 + x1) / 2, (y0 + y1) / 2),
     ...(featureId === undefined ? {} : { featureId, parkId: `osm:w${Math.floor(featureId / 10)}` }),
   } as NamedPlace,
+});
+
+describe('alsoPasses', () => {
+  const p = (name: string, kind: PassedPlace['kind'] = 'park', meters = 500): PassedPlace => ({
+    name,
+    kind,
+    meters,
+  });
+
+  it('says nothing when the name already covers what is passed, or nothing else is named', () => {
+    expect(alsoPasses([])).toEqual([]);
+    expect(alsoPasses([p('Clapham Common')])).toEqual([]);
+    expect(alsoPasses([p('Clapham Common'), p('Eagle Pond', 'water', 0)])).toEqual([]);
+  });
+
+  it('names water the title leaves out, before parks, at most two', () => {
+    const passed = [
+      p('Clapham Common'),
+      p('Cedars Park', 'park', 150),
+      p('Eagle Pond', 'water', 0),
+      p('Mount Pond', 'water', 0),
+      p('Long Pond', 'water', 0),
+    ];
+    expect(alsoPasses(passed)).toEqual(['Mount Pond', 'Long Pond']);
+    // "Common & Pond loop" loses both full names, so the line gives them.
+    expect(alsoPasses([p('Tooting Common'), p('Tooting Common Lido Pond', 'water', 0)])).toEqual([
+      'Tooting Common Lido Pond',
+      'Tooting Common',
+    ]);
+  });
+
+  it('adds a second park walked briefly, which the title does not name', () => {
+    expect(alsoPasses([p('Clapham Common'), p('Grafton Square', 'park', 120)])).toEqual([
+      'Grafton Square',
+    ]);
+  });
 });
 
 describe('placesPassed', () => {

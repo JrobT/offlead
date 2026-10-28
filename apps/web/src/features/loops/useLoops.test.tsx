@@ -338,7 +338,7 @@ describe('useLoops', () => {
   });
 
   it('caps excludeSeeds at the Worker limit', () => {
-    expect(MAX_EXCLUDED_SEEDS).toBe(64);
+    expect(MAX_EXCLUDED_SEEDS).toBe(256);
   });
 
   it('aborts the request in flight when the query changes, and ignores its answer', async () => {

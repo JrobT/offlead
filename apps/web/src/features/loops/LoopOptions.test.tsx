@@ -180,6 +180,22 @@ describe('route options: every state', () => {
     expect(screen.queryByRole('button', { name: loopStrings.start })).toBeNull();
   });
 
+  it('ready: the extra line names what the shown loop passes, and only when it has something to name', () => {
+    const [first, ...others] = loops;
+    view(
+      result({ status: 'ready', loops: [{ ...first!, alsoPasses: ['Mount Pond'] }, ...others] }),
+    );
+    expect(screen.getByTestId('loop-passes').textContent).toBe('Passes Mount Pond.');
+    // The status heading keeps its text (and stays the one live region).
+    expect(h1()).toBe('Three loops ready. Swipe or tap the dots to compare.');
+    expect(screen.getByTestId('loop-passes').closest('[aria-live]')).toBeNull();
+  });
+
+  it('ready: no extra line without named places, or when the loops are only partial', () => {
+    view(result({ status: 'ready', loops }));
+    expect(screen.queryByTestId('loop-passes')).toBeNull();
+  });
+
   it('ready: three cards, the shuffle and Start buttons, the first loop on the map', () => {
     view(result({ status: 'ready', loops }));
     expect(h1()).toBe('Three loops ready. Swipe or tap the dots to compare.');

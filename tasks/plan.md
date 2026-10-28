@@ -175,12 +175,13 @@ founder's area stay in the git-ignored `pipeline/out/checkpoint-c/`.
   announcer (axe); one J1 test excludes it. Fix in `ui/Button.tsx`.
 - The off-lead estimate saturates for big parks (`OFF_LEAD_FULL_M` 500 m).
   Tune against the founder's 10 known parks.
-- The "ready" copy is plain ("Three loops ready. Swipe to compare."). Add the
-  conditional line ("passes a pond…") only when the loop really does.
+- ~~The "ready" copy is plain~~ done (task/carried-smalls): a line under it,
+  "Passes Mount Pond.", only when the map data names a place the loop passes that
+  its name doesn't already say (needs founder sign-off; DESIGN.md §9).
 - ~~New error copy needs founder sign-off~~: signed off 2026-10-28 ("Teemo
   couldn't fetch loops just now. Try again in a moment."
-- `installHash` is not sent yet (no salting helper); required at T9 per the
-  contract notes. Do it with C7.
+- ~~`installHash` is not sent yet~~ done: required on `/loops` (core schema and
+  Worker); `/reports` and `/events` already required it.
 - Worker CPU time with the 12-loop pool is unmeasured against the free
   plan's 10 ms (`OVERSAMPLE_FACTOR` in `select.ts` turns the pool off).
 
@@ -194,6 +195,12 @@ founder's area stay in the git-ignored `pipeline/out/checkpoint-c/`.
 - Approve the **CI workflow change:** `pull-requests: read` for gitleaks (it
   fails on PRs) and sharding e2e into two jobs (about 17 → 8–9 min).
 - Review the home loops (C8).
+- **Strict Shape bar (off):** on, it would also hide loops with more than 2
+  self-touches (`messy_shape`) or over 60% road (`mostly_roads`, only with way
+  kinds). On the 20 fixture sets it shows 24 loops instead of 29, and the 5 it
+  hides are all over 60% road (`docs/evidence/SCORING/README.md`, the strict-bar
+  spike files). Cost: fewer loops, so more "only two" sets, in areas with few paths.
+  Say yes or no; `PickOptions.strictShape` stays false until then.
 - ~~R2 enabled in the Cloudflare dashboard~~ done 2026-10-28 (Wrangler is logged in; `cf` CLI
   installed and logged in).
 - Accounts with lead time: **Google Play developer account** (identity
@@ -238,12 +245,13 @@ journal again first.
   out of git; check release logging before T28.
 - At 130% the map strip above the half sheet is ~190 px; moving "Dog spots
   aren't mapped…" into the full-snap details would help (copy decision).
-- `installHash` is optional in the schema; make it required once all
-  clients send it. `excludeSeeds` cap (64) wastes one call on a second
-  shuffle.
+- ~~`installHash` optional; `excludeSeeds` cap (64) wastes a call~~ done: the cap is
+  256 (`MAX_EXCLUDE_SEEDS`; 30 charged loads an hour x 6 to 12 seeds, and the worst case
+  body is under the 2 KiB limit). Past 64 the client dropped its lowest seeds, so the
+  Worker, which picks the lowest free seeds, handed back loops already shown.
 - New copy (location off, way home, recovery, summary, power notice):
   signed off by the founder 2026-10-28.
-- `loopStrings.walking` is unused since T12; remove.
+- ~~`loopStrings.walking` is unused since T12~~ removed (the only dead T12 string).
 
 ### A15 pass on the merged build (2026-10-28)
 

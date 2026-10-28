@@ -68,6 +68,11 @@ export interface Loop {
   offLead: OffLeadScore;
   pins: Pin[];
   parksPassed: string[];
+  /**
+   * Named places the loop passes that `autoName` doesn't say (water first, at most 2), for the
+   * "ready" line. Missing on loops saved before it existed, and when the map names nothing more.
+   */
+  alsoPasses?: string[];
   autoName: string;
   seed: number;
   start: LatLng;

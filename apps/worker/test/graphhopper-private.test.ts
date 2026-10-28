@@ -11,7 +11,7 @@ const h = useHarness();
 const TO = { lat: 51.470912, lng: -0.151377 };
 const loops = (payload: unknown, e = ghEnv()) => postJson('/loops', payload, e);
 // 5000 m: above the oversampling limit, so 6 loops asked = 6 GraphHopper calls.
-const loopsBody = { start: LONDON, targetMeters: 5000, count: 6 };
+const loopsBody = { start: LONDON, targetMeters: 5000, count: 6, installHash: 'a'.repeat(64) };
 
 describe('GRAPHHOPPER_TOKEN: the private endpoint', () => {
   it('sends the token as a bearer token on loops and on walking home', async () => {
