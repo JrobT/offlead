@@ -247,3 +247,46 @@ describe('Segmented thumb', () => {
     expect(thumb.style.transform).toBe('translateX(100%)');
   });
 });
+
+describe('Segmented at large text', () => {
+  const options = [
+    { value: 'a', label: 'Kilometres' },
+    { value: 'b', label: 'Miles' },
+  ];
+
+  it('breaks labels between words only', () => {
+    render(<Segmented aria-label="Units" defaultValue="a" options={options} />);
+    const radio = screen.getByRole('radio', { name: 'Kilometres' }).closest('label')!;
+    expect(radio.className).toContain('[overflow-wrap:break-word]');
+    expect(radio.className).not.toContain('anywhere');
+  });
+
+  it('stacks the segments in one column when the row overflows', () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(300);
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200);
+    try {
+      render(<Segmented aria-label="Units" defaultValue="b" options={options} />);
+      const group = screen.getByRole('radiogroup');
+      expect(group.getAttribute('data-stacked')).toBe('true');
+      expect(group.style.gridTemplateColumns).toBe('minmax(0, 1fr)');
+      expect(screen.getByTestId('segment-thumb').style.transform).toBe('translateY(100%)');
+    } finally {
+      scroll.mockRestore();
+      client.mockRestore();
+    }
+  });
+
+  it('stays in a row when it fits', () => {
+    render(<Segmented aria-label="Units" defaultValue="a" options={options} />);
+    expect(screen.getByRole('radiogroup').getAttribute('data-stacked')).toBeNull();
+  });
+});
+
+describe('focus ring variant', () => {
+  it('also matches :focus-visible, so plain buttons and links show a ring', () => {
+    const css = readFileSync(path.join(__dirname, '../styles/global.css'), 'utf8');
+    const line = css.split('\n').find((l) => l.startsWith('@custom-variant focusring'));
+    expect(line).toContain(':focus-visible');
+    expect(line).toContain('[data-focus-visible]');
+  });
+});

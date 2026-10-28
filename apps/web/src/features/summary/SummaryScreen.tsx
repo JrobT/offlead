@@ -2,7 +2,7 @@
 // confetti fires once. Reduced motion: static values, no confetti.
 import { formatDistance, NO_VALUE } from '@offlead/core';
 import { motion, useReducedMotion } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
 import { Button } from '../../ui/Button';
@@ -32,10 +32,24 @@ export function SummaryScreen() {
   const reduced = useReducedMotion();
   const [step, setStep] = useState<SaveStep>('idle');
   const home = () => navigate('/', { replace: true });
+  const confirmHeading = useRef<HTMLHeadingElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+  // The control that was pressed is replaced (Save loop -> "Save anyway?" ->
+  // Save loop), so move focus to its replacement rather than let it fall to body.
+  useEffect(() => {
+    if (step === 'confirm') {
+      wasConfirming.current = true;
+      confirmHeading.current?.focus();
+    } else if (wasConfirming.current) {
+      wasConfirming.current = false;
+      saveButton.current?.focus();
+    }
+  }, [step]);
 
   if (state.status === 'loading') {
     return (
-      <Screen insetTop>
+      <Screen as="main" insetTop>
         <p role="status" className="text-body text-text-muted">
           {t.loading}
         </p>
@@ -44,7 +58,7 @@ export function SummaryScreen() {
   }
   if (state.status === 'missing') {
     return (
-      <Screen insetTop>
+      <Screen as="main" insetTop>
         <EmptyState
           as="h1"
           title={t.missingTitle}
@@ -110,7 +124,7 @@ export function SummaryScreen() {
   };
 
   return (
-    <Screen insetTop className="flex flex-col gap-space-4">
+    <Screen as="main" insetTop className="flex flex-col gap-space-4">
       <Confetti fire />
       <header className="flex items-center gap-space-3">
         <motion.div
@@ -166,7 +180,12 @@ export function SummaryScreen() {
             aria-labelledby="save-anyway-title"
             className="flex flex-col gap-space-2 rounded-lg bg-surface p-space-3"
           >
-            <h2 id="save-anyway-title" className="font-display text-subtitle font-extrabold">
+            <h2
+              id="save-anyway-title"
+              ref={confirmHeading}
+              tabIndex={-1}
+              className="font-display text-subtitle font-extrabold outline-none"
+            >
               {t.saveAnywayTitle}
             </h2>
             <p className="text-body text-text-muted">{t.saveAnywayBody}</p>
@@ -179,10 +198,13 @@ export function SummaryScreen() {
           </div>
         ) : (
           canSave && (
+            // aria-disabled, not disabled: a disabled button drops focus, and
+            // "Saved" stays readable at full contrast.
             <Button
+              ref={saveButton}
               variant={saved ? 'secondary' : 'primary'}
-              isDisabled={saved}
-              onPress={() => void onSave()}
+              aria-disabled={saved || undefined}
+              onPress={saved ? undefined : () => void onSave()}
             >
               {saved ? t.savedButton : t.save}
             </Button>

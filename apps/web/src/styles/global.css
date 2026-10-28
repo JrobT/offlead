@@ -56,7 +56,7 @@
  */
 @custom-variant hov (&:is([data-hovered], [data-demo~='hover']):not([data-disabled]));
 @custom-variant press (&:is([data-pressed], [data-demo~='pressed']):not([data-disabled]));
-@custom-variant focusring (&:is([data-focus-visible], [data-demo~='focus']));
+@custom-variant focusring (&:is([data-focus-visible], [data-demo~='focus'], :focus-visible));
 
 /*
  * Safe-area insets. In the Android app the page draws edge-to-edge, under the

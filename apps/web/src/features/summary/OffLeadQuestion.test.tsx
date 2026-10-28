@@ -73,4 +73,20 @@ describe('OffLeadQuestion', () => {
     expect(await screen.findByText("Couldn't send that. Try again.")).toBeTruthy();
     expect(screen.getByRole('button', { name: 'No' })).toBeTruthy();
   });
+
+  it('moves focus to the thank-you line when the question goes away', async () => {
+    render(<OffLeadQuestion parkIds={[PARK]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    const thanks = await screen.findByTestId('report-thanks');
+    await waitFor(() => expect(document.activeElement).toBe(thanks));
+  });
+
+  it('does not disable the answers while sending, so focus stays put', () => {
+    render(<OffLeadQuestion parkIds={[PARK]} />);
+    const yes = screen.getByRole('button', { name: 'Yes' });
+    yes.focus();
+    fireEvent.click(yes);
+    expect((yes as HTMLButtonElement).disabled).toBe(false);
+    expect(document.activeElement).toBe(yes);
+  });
 });

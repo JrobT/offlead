@@ -14,13 +14,16 @@ export function Screen({
   children,
   className,
   insetTop = false,
+  as: Tag = 'div',
 }: {
   children: ReactNode;
   className?: string;
   insetTop?: boolean;
+  /** `main` when the screen is the page's one main landmark and no layout provides it. */
+  as?: 'div' | 'main';
 }) {
   return (
-    <div
+    <Tag
       className={cx(
         'mx-auto w-full max-w-[560px] pb-space-4',
         insetTop ? 'pt-[calc(var(--ol-inset-top)+var(--ol-space-3))]' : 'pt-space-3',
@@ -32,7 +35,7 @@ export function Screen({
       )}
     >
       {children}
-    </div>
+    </Tag>
   );
 }
 

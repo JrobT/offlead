@@ -22,14 +22,22 @@ export function DeleteWalkDialog({
       className="fixed inset-0 z-50 flex items-end justify-center bg-text/40 p-space-3 min-[600px]:items-center"
     >
       <Modal className="w-full max-w-[420px] rounded-lg bg-bg p-space-4 text-text">
-        <Dialog role="alertdialog" className="flex flex-col gap-space-3 outline-none">
+        <Dialog
+          role="alertdialog"
+          aria-describedby="delete-walk-body"
+          className="flex flex-col gap-space-3 outline-none"
+        >
           <Heading slot="title" className="m-0 font-display text-subtitle font-extrabold">
             {t.title}
           </Heading>
-          <p className="m-0 text-body text-text-muted">{t.body}</p>
+          <p id="delete-walk-body" className="m-0 text-body text-text-muted">
+            {t.body}
+          </p>
           <div className="flex flex-wrap gap-space-2">
             <Button onPress={onConfirm}>{t.confirm}</Button>
-            <Button variant="quiet" onPress={() => onOpenChange(false)}>
+            {/* The safe choice takes focus, so Enter cannot delete by accident. */}
+            {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+            <Button variant="quiet" autoFocus onPress={() => onOpenChange(false)}>
               {t.cancel}
             </Button>
           </div>
