@@ -4,7 +4,7 @@ Budgets from SPEC §13, reference phone Samsung Galaxy A15 on 4G:
 
 | Budget                                 | Target        | Status                         |
 | -------------------------------------- | ------------- | ------------------------------ |
-| App shell JS (first load)              | ≤ 150 KB gzip | **136.0 KB**, checked in CI    |
+| App shell JS (first load)              | ≤ 150 KB gzip | **141.3 KB**, checked in CI    |
 | Cold start to an interactive goal      | < 2.5 s       | Proxy 1.3 s; A15 not yet timed |
 | Loops shown                            | < 10 s p90    | A15 not yet timed              |
 | Map pans                               | ≥ 50 fps      | A15 not yet timed              |
@@ -21,8 +21,15 @@ statically). Walk (`/`) is the first screen, so this is what Walk loads.
 | Build                     | First-load JS, gzip | Files |
 | ------------------------- | ------------------- | ----- |
 | Before (commit `01c4b93`) | **304.0 KB**        | 2     |
-| After (this task)         | **136.0 KB**        | 15    |
+| After T26                 | **136.0 KB**        | 15    |
+| After T25 (Teemo merged)  | **189.3 KB**        | 21    |
+| After the Teemo split     | **141.3 KB**        | 19    |
 | Budget                    | 150 KB              |       |
+
+T25 put Motion back in the first load (43.5 KB gzip), because Teemo's
+`motion.g` and `useAnimate` sat in the Walk screen's eager import graph. The
+split is described in section 1b; the T26 breakdown below is still the
+description of the other 136 KB.
 
 The first-load CSS is one 9.1 KB gzip file (`app-*.css`). The map's 71 KB CSS
 (10.3 KB gzip) belongs to the lazy map chunk.
@@ -67,7 +74,37 @@ Attributed through a source-map build (share of the entry chunk, gzip):
   its CSS (`WalkMap`), PMTiles, the share renderer and composer, confetti, the
   Capacitor plugins, and Sentry (loaded only when `VITE_SENTRY_DSN` is set).
 
-### What is still in the first load (86 KB entry plus 14 shared chunks)
+### 1b. Teemo: static pose first, Motion lazy
+
+Teemo (`ui/teemo/`) is two layers:
+
+- **Static pose** (`Teemo.tsx`, `TeemoSvg.tsx`, `art.ts`, `motionFor.ts`; about
+  5 KB gzip in the first load). Plain SVG, rendered at once. For a pose whose
+  animation starts away from the drawing (`oops` starts with the head tilted
+  8 degrees), the static render draws that first frame (`FIRST_FRAME`), so the
+  swap does not jump. `motionFor.ts` has only type imports from Motion.
+- **Animated layer** (`TeemoAnimated.tsx`, with `motion/react`; about 45 KB
+  gzip, three lazy chunks). `Teemo` fetches it with a dynamic `import()` from a
+  `requestIdleCallback` (timeout 1.5 s; a 100 ms timer where that is missing),
+  then swaps it in. It draws the same markup with `motion.g` where the static
+  one has `g`, so there is no layout shift (the `svg` is the same size either
+  way; a test compares the path data of both). Once loaded, later Teemos in the
+  session start animated straight away.
+- **Reduced motion never loads it.** `Teemo` reads
+  `(prefers-reduced-motion: reduce)` itself (what `MotionConfig
+reducedMotion="user"` in `main.tsx` follows). The animated layer still obeys
+  a `MotionConfig` of `"always"`.
+- A failed chunk fetch (offline, stale deploy) leaves the still pose, which is
+  a complete Teemo.
+
+`main.tsx` keeps `<MotionConfig>`; the bundle test now also fails if Motion's
+engine (`data-framer-appear-id`) is in a first-load chunk. Other Motion users
+(`Sheet`, `Confetti`, `useCountUp`, `OffRouteNudge`, the map) are in lazy chunks.
+
+First load after the split: 141.3 KB gzip, 19 files; the 5 KB over T26 is
+Teemo's static layer (the art data and the SVG renderer) and the idle loader.
+
+### What was in the first load after T26 (86 KB entry plus 14 shared chunks)
 
 | KB gzip | File                                                                             |
 | ------- | -------------------------------------------------------------------------------- |
@@ -81,7 +118,7 @@ Attributed through a source-map build (share of the entry chunk, gzip):
 | 3.0     | `react`                                                                          |
 | 3.9     | the rest (nine files of 1.7 KB and under)                                        |
 
-There is about 14 KB of headroom. The next candidates, if the budget is ever
+After T26 there was about 14 KB of headroom; with Teemo's static layer there is about 9 KB. The next candidates, if the budget is ever
 tight again: replace react-aria's `Button`, `ToggleButton` and `RadioGroup` on
 the goal screen with plain elements (an estimated 20 to 25 KB, not measured, and it gives up
 their accessibility handling, so run the a11y suite first), and lazy-load the
@@ -93,7 +130,8 @@ Capacitor core on the web build (3 KB).
 | ------- | ----------------------------- | -------------------------------------- |
 | 290.9   | `WalkMap` (MapLibre, PMTiles) | the first map (loops, walking, detail) |
 | 147.5   | `maplibre-gl-worker`          | with the first map                     |
-| 43.6    | `react` (motion)              | with the loops screen                  |
+| 24.7    | `react` (motion)              | idle after the first paint (Teemo)     |
+| 20.3    | `use-reduced-motion` (motion) | with the `react` chunk above           |
 | 33.7    | Sentry (`esm`)                | only when a DSN is set                 |
 | 31.2    | `schema` (Dexie)              | right after the first paint            |
 | 25.6    | `api` (zod)                   | after the first paint                  |
@@ -113,7 +151,7 @@ a temp folder (about a second with Vite 8), reads `index.html`, follows the
 static imports, and fails when:
 
 - the first-load JS is over 150 KB gzip (the message lists the biggest files);
-- MapLibre, Dexie, zod, Sentry or the share renderer appears in a first-load
+- MapLibre, Dexie, zod, Sentry, Motion or the share renderer appears in a first-load
   chunk. Each is found by a string only that library leaves in a minified
   chunk, and the test also checks that some lazy chunk still holds the string,
   so a library update that changes the string fails loudly instead of passing
@@ -195,7 +233,7 @@ Record the date, build and result in the table below.
       `--charged`), Doze as in real use.
 - [ ] **Recorded distance within ±5% of the loop**, on a loop of known length.
 - [ ] **Shell on the device:** confirm the Capacitor build's first load matches
-      the web's 136 KB (assets are local, so only parse and execute time
+      the web's 141 KB (assets are local, so only parse and execute time
       count), and time `Walk` visible on the phone.
 - [ ] Re-run `pnpm check:bundle` on the release build commit.
 

@@ -1,204 +1,92 @@
 import {
-  motion,
-  useAnimate,
-  useReducedMotionConfig,
-  type AnimationOptions,
-  type AnimationSequence,
-  type DOMKeyframesDefinition,
-} from 'motion/react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { cx } from '../cx';
-import {
-  isGroup,
-  placeTransform,
-  SILHOUETTE_ROLES,
-  TEEMO_ART,
-  TEEMO_BOX,
-  type Group,
-  type Part,
-  type TeemoPose,
-} from './art';
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type CSSProperties,
+} from 'react';
+import { FIRST_FRAME } from './motionFor';
+import { TeemoSvg, type Slots, type TeemoProps } from './TeemoSvg';
 
 export type { TeemoPose } from './art';
 export { TEEMO_POSES } from './art';
+export { IDLE_LIMIT_S, motionFor, SPRING_TEEMO } from './motionFor';
+export type { TeemoProps } from './TeemoSvg';
 
-export interface TeemoProps {
-  /**
-   * idle (home: breathes, blinks, one wag), sniff (loading loops), celebrate
-   * (summary: one hop and a wag), rest (empty states: lying down) and oops
-   * (gentle errors: a head tilt).
-   */
-  pose?: TeemoPose;
-  /** Pixel size of the square. DESIGN.md §6 empty states use 120. */
-  size?: number;
-  /**
-   * The accessible name. Leave it out where Teemo sits beside text that says
-   * the same thing (every current use): he is then decorative and hidden
-   * from screen readers.
-   */
-  label?: string;
-  /**
-   * `auto` outlines him only in the dark theme (DESIGN.md §7, a 3px
-   * `#cbd7cf` line); `always` is the sticker look; `never` turns it off.
-   */
-  outline?: 'auto' | 'always' | 'never';
-  className?: string;
+// Teemo is two layers (the Walk screen's first-load budget, docs/perf.md):
+//
+//  1. The static pose, a plain SVG with no Motion. It renders at once, in the
+//     first load, with the pose's first animation frame already drawn.
+//  2. The animated layer (TeemoAnimated.tsx, with Motion), a separate chunk that
+//     is fetched when the browser is idle after the first paint. It draws the
+//     same markup, so the swap changes nothing on screen until he starts moving.
+//
+// Under the system's reduced-motion setting the second chunk is never fetched.
+
+const REDUCED = '(prefers-reduced-motion: reduce)';
+
+function subscribe(onChange: () => void) {
+  const query = window.matchMedia?.(REDUCED);
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
 }
 
-const role = (r: string) => `var(--ol-teemo-${r})`;
-
-/** DESIGN.md §5 `spring-teemo`. */
-export const SPRING_TEEMO = { type: 'spring', stiffness: 400, damping: 22 } as const;
-/** Idle movement stops by this point (WCAG 2.2.2; DESIGN.md §5). */
-export const IDLE_LIMIT_S = 5;
-
-function renderPart(p: Part, key: string, silhouette: string | null): ReactNode {
-  if (silhouette) {
-    if (!p.fill || !SILHOUETTE_ROLES.has(p.fill)) return null;
-    return <path key={key} d={p.d} style={{ fill: silhouette, stroke: silhouette }} />;
-  }
-  if (p.stroke) {
-    return (
-      <path
-        key={key}
-        d={p.d}
-        fill="none"
-        strokeWidth={p.width ?? 1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        style={{ stroke: role(p.stroke) }}
-      />
-    );
-  }
-  return <path key={key} d={p.d} style={{ fill: role(p.fill ?? 'fur') }} />;
-}
-
-function renderGroup(g: Group, key: string, silhouette: string | null): ReactNode {
-  const children = g.children.map((c, i) =>
-    isGroup(c)
-      ? renderGroup(c, `${key}.${i}`, silhouette)
-      : renderPart(c, `${key}.${i}`, silhouette),
-  );
-  // The placement is an attribute; the animation is a CSS transform on an
-  // inner group, so the two never overwrite each other.
-  // A motion.g keeps the view-box pivot while it animates (a plain element
-  // animated by useAnimate is switched to fill-box, which moves the pivot).
-  const inner = g.name ? (
-    <motion.g
-      data-g={g.name}
-      style={{
-        transformBox: 'view-box',
-        originX: `${g.pivot?.[0] ?? 0}px`,
-        originY: `${g.pivot?.[1] ?? 0}px`,
-      }}
-    >
-      {children}
-    </motion.g>
-  ) : (
-    children
-  );
-  const transform = placeTransform(g.place);
-  return transform ? (
-    <g key={key} transform={transform}>
-      {inner}
-    </g>
-  ) : (
-    <g key={key}>{inner}</g>
+/** The system setting that `<MotionConfig reducedMotion="user">` (main.tsx) follows. */
+function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia?.(REDUCED).matches ?? false,
+    () => false,
   );
 }
 
-const sel = (name: string) => `[data-g="${name}"]`;
-const rand = (min: number, max: number) => min + Math.random() * (max - min);
+type AnimatedLayer = ComponentType<TeemoProps>;
+let loaded: AnimatedLayer | null = null;
+let loading: Promise<AnimatedLayer> | null = null;
 
-/** One looping track (sniff only): which group, what it does, and how. */
-type Loop = [selector: string, keyframes: DOMKeyframesDefinition, options: AnimationOptions];
-
-export interface PoseMotion {
-  /** One-shot movement, played once as a Motion sequence (segments may share a group). */
-  once?: AnimationSequence;
-  /** Loops that run until the pose changes (only while loading). */
-  loops?: Loop[];
+/** Fetches the animated layer once; a failed fetch can be tried again later. */
+function loadAnimated(): Promise<AnimatedLayer> {
+  loading ??= import('./TeemoAnimated').then(
+    (m) => (loaded = m.default),
+    (error: unknown) => {
+      loading = null;
+      throw error;
+    },
+  );
+  return loading;
 }
 
-/** One blink: the eyes close for a moment and open again. */
-const blink = (at: number): AnimationSequence[number] => [
-  sel('eyes'),
-  { scaleY: [1, 0.1, 1] },
-  { duration: 0.2, at, ease: 'easeInOut' },
-];
-
-/** How each pose moves. Everything but sniff ends, idle within IDLE_LIMIT_S. */
-export function motionFor(pose: TeemoPose): PoseMotion {
-  switch (pose) {
-    case 'idle': {
-      // Two slow breaths, a greeting wag, and two blinks about 3 s apart.
-      const first = rand(1, 1.5);
-      return {
-        once: [
-          [
-            sel('body'),
-            { scaleY: [1, 1.022, 1, 1.022, 1] },
-            { duration: 4.6, ease: 'easeInOut', at: 0 },
-          ],
-          [
-            sel('tail'),
-            { rotate: [0, 10, -5, 8, 0] },
-            { duration: 1.1, ease: 'easeInOut', at: 0.2 },
-          ],
-          blink(first),
-          blink(first + rand(3, 3.2)),
-        ],
-      };
-    }
-    case 'sniff':
-      // Sniff, sniff, pause, with the tail going: a loading indicator, so it
-      // loops until the loops arrive.
-      return {
-        loops: [
-          [
-            sel('head'),
-            { rotate: [0, -7, 0, -7, 0, 0] },
-            { duration: 1.4, times: [0, 0.12, 0.24, 0.36, 0.48, 1], repeat: Infinity },
-          ],
-          [
-            sel('tail'),
-            { rotate: [0, 14, -6, 14, 0] },
-            { duration: 1.1, repeat: Infinity, ease: 'easeInOut' },
-          ],
-        ],
-      };
-    case 'celebrate':
-      // One hop that lands on spring-teemo, and a happy thump of the tail:
-      // about 1.2 s (dur-celebrate).
-      return {
-        once: [
-          [sel('body'), { y: -14, scaleY: 1.03 }, { duration: 0.22, ease: [0.2, 0, 0, 1], at: 0 }],
-          [sel('shadow'), { scaleX: 0.82, opacity: 0.6 }, { duration: 0.22, at: 0 }],
-          [sel('body'), { y: 0, scaleY: 1 }, { ...SPRING_TEEMO, at: 0.22 }],
-          [sel('shadow'), { scaleX: 1, opacity: 1 }, { ...SPRING_TEEMO, at: 0.22 }],
-          [
-            sel('tail'),
-            { rotate: [0, 16, -6, 16, -6, 0] },
-            { duration: 1.1, ease: 'easeInOut', at: 0.1 },
-          ],
-        ],
-      };
-    case 'rest':
-      // Two slow, sleepy breaths, then still.
-      return {
-        once: [
-          [sel('chest'), { scaleY: [1, 1.035, 1, 1.035, 1] }, { duration: 4.8, ease: 'easeInOut' }],
-        ],
-      };
-    case 'oops':
-      // The head tilts in on spring-teemo, once.
-      return {
-        once: [
-          [sel('head'), { rotate: [8, 0] }, { ...SPRING_TEEMO, at: 0 }],
-          [sel('ear'), { rotate: [-10, 0] }, { ...SPRING_TEEMO, at: 0.05 }],
-        ],
-      };
+/** Runs `run` once the browser is idle (after the first paint); returns a cancel. */
+function whenIdle(run: () => void): () => void {
+  if (typeof requestIdleCallback === 'function') {
+    const id = requestIdleCallback(run, { timeout: 1500 });
+    return () => cancelIdleCallback(id);
   }
+  const id = setTimeout(run, 100);
+  return () => clearTimeout(id);
+}
+
+/** Plain groups, with the first animation frame for poses that start tilted. */
+function staticSlots(pose: TeemoProps['pose'], startFrame: boolean): Slots {
+  return {
+    named: (name, [px, py], children) => {
+      const transform = startFrame && pose ? FIRST_FRAME[pose]?.[name] : undefined;
+      // The same view-box pivot the animated layer's motion.g uses.
+      const style: CSSProperties | undefined = transform
+        ? { transformBox: 'view-box', transformOrigin: `${px}px ${py}px`, transform }
+        : undefined;
+      return (
+        <g data-g={name} style={style}>
+          {children}
+        </g>
+      );
+    },
+    shadow: (children) => (
+      <g data-g="shadow" style={{ transformBox: 'fill-box', transformOrigin: '50% 50%' }}>
+        {children}
+      </g>
+    ),
+  };
 }
 
 /**
@@ -213,62 +101,25 @@ export function Teemo({
   outline = 'auto',
   className,
 }: TeemoProps) {
-  // Honours <MotionConfig reducedMotion> (main.tsx: "user", the system setting).
-  const reduced = Boolean(useReducedMotionConfig());
-  const [scope, animate] = useAnimate<SVGSVGElement>();
-  const [done, setDone] = useState<string | null>(null);
-  const art = TEEMO_ART[pose];
-  const running = !reduced && done !== pose;
+  const reduced = usePrefersReducedMotion();
+  const [Animated, setAnimated] = useState<AnimatedLayer | null>(() => loaded);
 
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || Animated) return;
     let live = true;
-    const { once, loops = [] } = motionFor(pose);
-    const controls = loops.map(([target, keyframes, options]) =>
-      animate(target, keyframes, options),
-    );
-    if (once) {
-      const played = animate(once);
-      controls.push(played);
-      // A stopped animation also settles, so only a live effect marks the pose done.
-      played.then(() => live && setDone(pose)).catch(() => undefined);
-    }
+    const cancel = whenIdle(() => {
+      loadAnimated()
+        .then((layer) => live && setAnimated(() => layer))
+        // Offline or a stale chunk: he stays a still, which is a complete Teemo.
+        .catch(() => undefined);
+    });
     return () => {
       live = false;
-      controls.forEach((c) => c.stop());
+      cancel();
     };
-  }, [animate, pose, reduced]);
+  }, [reduced, Animated]);
 
-  // Outline: 3 px at any size, drawn as a stroke twice that width behind the art.
-  const outlineColour =
-    outline === 'never' ? null : outline === 'always' ? 'var(--ol-share-outline)' : role('outline');
-  const outlineWidth = (2 * Math.max(1.5, Math.min(3, size / 40)) * TEEMO_BOX) / size;
-
-  return (
-    <svg
-      ref={scope}
-      viewBox={`0 0 ${TEEMO_BOX} ${TEEMO_BOX}`}
-      width={size}
-      height={size}
-      overflow="visible"
-      data-testid="teemo"
-      data-pose={pose}
-      data-animated={running ? 'true' : 'false'}
-      className={cx('shrink-0', className)}
-      {...(label
-        ? { role: 'img', 'aria-label': label }
-        : { 'aria-hidden': true, focusable: false })}
-    >
-      {label && <title>{label}</title>}
-      <motion.g data-g="shadow" style={{ transformBox: 'fill-box', transformOrigin: '50% 50%' }}>
-        {renderPart(art.shadow, 'shadow', null)}
-      </motion.g>
-      {outlineColour && (
-        <g data-layer="outline" strokeWidth={outlineWidth} strokeLinejoin="round">
-          {renderGroup(art.root, 'o', outlineColour)}
-        </g>
-      )}
-      <g data-layer="art">{renderGroup(art.root, 'a', null)}</g>
-    </svg>
-  );
+  const props = { pose, size, label, outline, className };
+  if (!reduced && Animated) return <Animated {...props} />;
+  return <TeemoSvg {...props} slots={staticSlots(pose, !reduced)} animated={false} />;
 }
