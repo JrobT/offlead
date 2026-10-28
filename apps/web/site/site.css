@@ -1,0 +1,533 @@
+/*
+ * Styles for the static pages (landing, privacy, terms). Plain CSS, no
+ * JavaScript, no external requests. Every colour, size and radius is a
+ * DESIGN.md token from the app's own tokens.css (light and dark follow the
+ * system setting); fonts are the same self-hosted Nunito and Figtree.
+ */
+@import '../src/styles/tokens.css';
+
+@font-face {
+  font-family: 'Nunito Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800 900;
+  src: url('../src/assets/fonts/nunito-latin-wght-normal.woff2') format('woff2-variations');
+}
+@font-face {
+  font-family: 'Figtree Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 600;
+  src: url('../src/assets/fonts/figtree-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--ol-bg);
+  color: var(--ol-text);
+  font-family: var(--ol-font-body);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--ol-font-display);
+  text-wrap: balance;
+  margin: 0;
+}
+p {
+  margin: 0;
+}
+a {
+  color: var(--ol-primary);
+  text-underline-offset: 2px;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+:focus-visible {
+  outline: 2px solid var(--ol-accent);
+  outline-offset: 2px;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-inline: max(var(--ol-space-3), env(safe-area-inset-left));
+}
+@media (min-width: 600px) {
+  .wrap {
+    padding-inline: var(--ol-space-4);
+  }
+}
+
+.skip {
+  position: absolute;
+  left: var(--ol-space-3);
+  top: -100px;
+  background: var(--ol-bg);
+  padding: var(--ol-space-2) var(--ol-space-3);
+  border-radius: var(--ol-radius-md);
+  z-index: 10;
+}
+.skip:focus {
+  top: var(--ol-space-2);
+}
+
+/* Header */
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 72px;
+}
+.wordmark {
+  font-family: var(--ol-font-display);
+  font-weight: 900;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+  color: var(--ol-primary);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ol-touch);
+}
+.bar nav {
+  display: flex;
+  gap: var(--ol-space-3);
+}
+.bar nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ol-touch);
+  font-weight: 600;
+}
+
+/* Buttons: primary has the 4px lip and presses down onto it (DESIGN.md section 6). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ol-control);
+  padding: 0 var(--ol-space-4);
+  border-radius: var(--ol-radius-md);
+  font-family: var(--ol-font-body);
+  font-weight: 600;
+  font-size: 1rem;
+  text-decoration: none;
+  background: var(--ol-primary);
+  color: var(--ol-on-primary);
+  box-shadow: var(--ol-shadow-lip-lg);
+  transition:
+    transform var(--ol-dur-instant) var(--ol-ease-out),
+    box-shadow var(--ol-dur-instant) var(--ol-ease-out);
+}
+.btn:hover {
+  background: var(--ol-primary-hover);
+  text-decoration: none;
+}
+.btn:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+/* Hero */
+.hero {
+  display: grid;
+  gap: var(--ol-space-5);
+  padding-block: var(--ol-space-4) var(--ol-space-6);
+  align-items: center;
+}
+@media (min-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ol-space-6);
+    padding-block: var(--ol-space-6) var(--ol-space-7);
+  }
+}
+.eyebrow {
+  font-weight: 600;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ol-accent);
+}
+.hero h1 {
+  font-weight: 900;
+  font-size: clamp(2.25rem, 7vw, 3.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  margin-top: var(--ol-space-2);
+}
+.hero .lede {
+  margin-top: var(--ol-space-3);
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  color: var(--ol-text-muted);
+  max-width: 34rem;
+}
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ol-space-3) var(--ol-space-4);
+  margin-top: var(--ol-space-5);
+}
+.cta .soon {
+  color: var(--ol-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/* The map picture: the app's own map colours, a route drawn on its casing, one loop card. */
+.map-art {
+  position: relative;
+  border-radius: var(--ol-radius-lg);
+  overflow: hidden;
+  background: var(--ol-map-land);
+  aspect-ratio: 400 / 470;
+  max-height: 600px;
+  width: 100%;
+}
+.map-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.map-art .land {
+  fill: var(--ol-map-land);
+}
+.map-art .park {
+  fill: var(--ol-map-park);
+}
+.map-art .wood {
+  fill: var(--ol-map-wood);
+}
+.map-art .water {
+  fill: var(--ol-map-water);
+}
+.map-art .road-casing {
+  stroke: var(--ol-map-road-casing);
+  stroke-width: 15;
+  fill: none;
+  stroke-linecap: round;
+}
+.map-art .road {
+  stroke: var(--ol-map-road);
+  stroke-width: 11;
+  fill: none;
+  stroke-linecap: round;
+}
+.map-art .route-casing {
+  stroke: var(--ol-route-casing);
+  stroke-width: 11;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.map-art .route {
+  stroke: var(--ol-route);
+  stroke-width: 6;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.map-art .start-ring {
+  fill: var(--ol-route-casing);
+}
+.map-art .start {
+  fill: var(--ol-primary);
+}
+.map-art .pin {
+  fill: var(--ol-bg);
+  stroke: var(--ol-border-strong);
+  stroke-width: 2;
+}
+.map-art .pin-glyph {
+  fill: var(--ol-text);
+}
+.loop-card {
+  position: absolute;
+  left: var(--ol-space-3);
+  right: var(--ol-space-3);
+  bottom: var(--ol-space-3);
+  background: var(--ol-bg);
+  border-radius: var(--ol-radius-lg);
+  padding: var(--ol-space-3);
+  display: grid;
+  gap: var(--ol-space-1);
+}
+.loop-card .name {
+  font-family: var(--ol-font-display);
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+}
+.loop-card .stats {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--ol-text-muted);
+  font-weight: 500;
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ol-space-2);
+  margin-top: var(--ol-space-1);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 var(--ol-space-2);
+  border-radius: var(--ol-radius-pill);
+  background: var(--ol-surface);
+  color: var(--ol-text);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.badge.est {
+  color: var(--ol-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .map-art .route {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: draw 1.6s var(--ol-ease-in-out) 0.3s forwards;
+  }
+  @keyframes draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+}
+
+/* Sections */
+.section {
+  padding-block: var(--ol-space-6);
+}
+@media (min-width: 860px) {
+  .section {
+    padding-block: var(--ol-space-7);
+  }
+}
+.section h2 {
+  font-weight: 900;
+  font-size: clamp(1.75rem, 4.5vw, 2.25rem);
+  line-height: 1.15;
+  max-width: 24ch;
+}
+.steps {
+  list-style: none;
+  margin: var(--ol-space-5) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ol-space-5);
+}
+@media (min-width: 760px) {
+  .steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ol-space-5) var(--ol-space-6);
+  }
+}
+.steps li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--ol-space-3);
+  align-items: baseline;
+}
+.steps .n {
+  font-family: var(--ol-font-display);
+  font-weight: 900;
+  font-size: 2.75rem;
+  line-height: 3rem;
+  color: var(--ol-primary);
+  font-variant-numeric: tabular-nums;
+}
+.steps h3 {
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+}
+.steps p {
+  grid-column: 2;
+  margin-top: var(--ol-space-1);
+  color: var(--ol-text-muted);
+  max-width: 28rem;
+}
+
+.band {
+  background: var(--ol-surface);
+}
+.split {
+  display: grid;
+  gap: var(--ol-space-5);
+}
+@media (min-width: 860px) {
+  .split {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: var(--ol-space-6);
+    align-items: start;
+  }
+}
+.facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ol-space-4);
+}
+.facts li {
+  max-width: 34rem;
+}
+.facts strong {
+  display: block;
+  font-family: var(--ol-font-display);
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+}
+.facts span {
+  color: var(--ol-text-muted);
+}
+.more {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ol-touch);
+  font-weight: 600;
+  margin-top: var(--ol-space-2);
+}
+
+.origin {
+  display: grid;
+  gap: var(--ol-space-4);
+  align-items: center;
+}
+@media (min-width: 600px) {
+  .origin {
+    grid-template-columns: auto 1fr;
+    gap: var(--ol-space-5);
+  }
+}
+/* Placeholder for Teemo until the founder's Rive art arrives (T25). Never drawn in code. */
+.teemo-slot {
+  width: 160px;
+  height: 160px;
+  border-radius: var(--ol-radius-lg);
+  border: 1px solid var(--ol-border-subtle);
+  background: var(--ol-surface);
+  color: var(--ol-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.origin p {
+  max-width: 40rem;
+  color: var(--ol-text-muted);
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+
+/* Footer */
+.foot {
+  padding-block: var(--ol-space-5) var(--ol-space-6);
+  color: var(--ol-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ol-space-4);
+}
+.foot nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ol-touch);
+  font-weight: 600;
+}
+.foot p {
+  margin-top: var(--ol-space-2);
+  max-width: 40rem;
+}
+
+/* Legal pages */
+.legal {
+  max-width: 65ch;
+  padding-block: var(--ol-space-4) var(--ol-space-6);
+}
+.legal h1 {
+  font-weight: 900;
+  font-size: 2rem;
+  line-height: 2.375rem;
+}
+.legal h2 {
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+  margin-top: var(--ol-space-5);
+}
+.legal p,
+.legal ul {
+  margin-top: var(--ol-space-2);
+}
+.legal ul {
+  padding-left: var(--ol-space-4);
+  display: grid;
+  gap: var(--ol-space-2);
+}
+.legal .meta {
+  color: var(--ol-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.legal .note {
+  background: var(--ol-surface);
+  border-radius: var(--ol-radius-md);
+  padding: var(--ol-space-3);
+  color: var(--ol-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  margin-top: var(--ol-space-3);
+}
+.legal .lede {
+  margin-top: var(--ol-space-4);
+}
+.legal mark {
+  background: var(--ol-primary-soft);
+  color: var(--ol-text);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.toc ol {
+  margin: var(--ol-space-2) 0 0;
+  padding-left: var(--ol-space-4);
+  display: grid;
+}
+.toc h2 {
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+}
+.toc a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}

@@ -7,6 +7,11 @@
     <meta name="theme-color" content="#0C1410" media="(prefers-color-scheme: dark)" />
     <title>Offlead</title>
     <!--
+      Every app route is kept out of search (T27, T32). The only indexable pages are the
+      static ones: landing/, privacy/ and terms/ (see vite.site.ts and sitemap.xml).
+    -->
+    <meta name="robots" content="noindex, nofollow" />
+    <!--
       Applies a saved theme before first paint, so there is no flash. Dexie is
       the source of truth but is asynchronous, so the app mirrors the choice
       to localStorage ('offlead.theme', see src/lib/settings.ts) and this reads
