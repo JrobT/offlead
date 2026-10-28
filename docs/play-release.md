@@ -592,16 +592,35 @@ them in **light mode** first (the default look), with a couple in dark mode.
 Use a **park away from home**, or the emulator, so no street near where you live
 shows: the map shows real streets, and nothing in the images should reveal home.
 
-| #   | Screen                                                                              | Caption (on the image, if you add one)   |
-| --- | ----------------------------------------------------------------------------------- | ---------------------------------------- |
-| 1   | Home: "How long have you got?" with the 20/40/60 min chips                          | How long have you got?                   |
-| 2   | Loops: the map with the route, the loop card (distance, time, % green) and the dots | Three green loops, to the minute         |
-| 3   | A loop with the "Off-lead likely" badge and "Estimate" label                        | Off-lead likely, and clearly an estimate |
-| 4   | Walking: map, progress bar, time and distance, Pause and End walk                   | Pocket the phone. It keeps recording     |
-| 5   | The notification shade with "Recording your walk" (screen off, still recording)     | Recording with the screen off            |
-| 6   | Summary: "Walk done" with stats and the share card                                  | Share the walk. Not where you live       |
-| 7   | History or Stats: past walks, totals                                                | Every walk, kept on your phone           |
-| 8   | Dark mode: loops or walking                                                         | Easy on the eyes at dawn                 |
+| #   | File                   | Screen                                                                      | Caption                              |
+| --- | ---------------------- | --------------------------------------------------------------------------- | ------------------------------------ |
+| 1   | `01-choose-a-goal.png` | Home with Teemo: "How long have you got?" and the 20/40/60 chips            | Tell Teemo how long you have         |
+| 2   | `02-three-loops.png`   | Loops: the map with the route, the first card, the dots                     | Three loops, to the minute           |
+| 3   | `03-loop-detail.png`   | A second loop: distance, time, % green, "Off-lead likely", "Estimate"       | Green, and clearly an estimate       |
+| 4   | `04-walking.png`       | Walking: the route filling in, progress, time, distance, Pause and End walk | Pocket the phone. It keeps recording |
+| 5   | `05-walk-done.png`     | Summary: "Walk done", Teemo celebrating, the stats                          | A walk done. Teemo approves          |
+| 6   | `06-walks.png`         | Walks history                                                               | Every walk, kept on your phone       |
+| 7   | `07-stats.png`         | Stats for the month                                                         | Steps, distance and new parks        |
+| 8   | `08-share-card.png`    | The share card composer (**dark theme**)                                    | Share the walk. Not where you live   |
+
+The files are in [`docs/play-assets/screenshots/`](play-assets/screenshots/): 1,080 × 2,160
+px PNG (9:18, the tallest Play accepts, as its long side may be at most twice the short
+side), each well under 8 MB. The top 240 px is a caption band in Nunito (DESIGN.md's
+display face); the app is the real build in a 360 × 640 viewport at 3×, on London fixture
+data (Clapham Common, fake loops, a mocked location stream, seeded walks). No real person's
+data or location is anywhere in them.
+
+- **Regenerating them:** `MAP_LIVE=1 PLAY_SHOTS=1 PORT=5179 pnpm --filter @offlead/web exec
+playwright test play-screenshots --project=mobile-light --workers=1` (needs the network,
+  for OpenFreeMap tiles). `PLAY_SHOTS_CAPTIONS=0` writes the bare app screenshots with no
+  caption band. The spec is `apps/web/e2e/play-screenshots.spec.ts`; it is skipped in the
+  normal run. Look at every image before uploading.
+- **Not shown on purpose:** the notification shade (screen 5 in the old plan) needs a real
+  device or emulator; take it there if you want it. The web build's "keep this screen on"
+  notice is dismissed in shot 4, as the Android app doesn't show it.
+- **Known mismatches to decide on:** shots 2 and 3 show the card line "Dog spots aren't
+  mapped here yet. Loops still work." (dog data is off in production, decision 8), and the
+  loop sketch in shots 5 and 8 is the synthetic fixture walk, a wobbly rectangle.
 
 Also:
 
