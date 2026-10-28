@@ -22,6 +22,10 @@ vi.mock('maplibre-gl', async () => {
     setStyle = vi.fn();
     remove = vi.fn();
     once = vi.fn();
+    zoomIn = vi.fn();
+    zoomOut = vi.fn();
+    canvas = document.createElement('canvas');
+    getCanvas = () => this.canvas;
     constructor(public options: Record<string, unknown>) {
       Object.assign(this, this.fake.spies);
       this.once = vi.fn();
@@ -46,6 +50,9 @@ type Fake = {
   touchZoomRotate: { disableRotation: ReturnType<typeof vi.fn> };
   setStyle: ReturnType<typeof vi.fn>;
   remove: ReturnType<typeof vi.fn>;
+  zoomIn: ReturnType<typeof vi.fn>;
+  zoomOut: ReturnType<typeof vi.fn>;
+  canvas: HTMLCanvasElement;
 };
 const instances = () => shared.instances as Fake[];
 const lastMap = () => instances()[instances().length - 1] as Fake;
@@ -95,6 +102,35 @@ describe('<WalkMap> and the map it creates', () => {
     const { container } = await mount({ 'aria-label': 'Loop map' });
     expect(lastMap().options.locale).toEqual({ 'Map.Title': 'Loop map' });
     expect(container.querySelector('[role="region"]')).toBeNull();
+  });
+
+  it('describes what is drawn: the canvas points at a description for screen readers (M10)', async () => {
+    const view = await mount({ 'aria-label': 'Loop map', description: 'The loop is 2.9 km.' });
+    const described = lastMap().canvas.getAttribute('aria-describedby');
+    expect(described).toBeTruthy();
+    const text = view.container.querySelector(`[id="${described}"]`);
+    expect(text?.textContent).toBe('The loop is 2.9 km.');
+    expect(text?.className).toContain('sr-only');
+  });
+
+  it('drops the description with the prop', async () => {
+    const view = await mount({ description: 'A loop.' });
+    expect(lastMap().canvas.getAttribute('aria-describedby')).toBeTruthy();
+    const { default: WalkMap } = await import('./WalkMap');
+    view.rerender(<WalkMap />);
+    expect(lastMap().canvas.hasAttribute('aria-describedby')).toBe(false);
+    expect(view.container.querySelector('[data-testid=walk-map-description]')).toBeNull();
+  });
+
+  it('has zoom buttons only when asked, and they zoom the map', async () => {
+    await mount();
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+    cleanup();
+    await mount({ zoomControls: true });
+    screen.getByRole('button', { name: 'Zoom in' }).click();
+    screen.getByRole('button', { name: 'Zoom out' }).click();
+    expect(lastMap().zoomIn).toHaveBeenCalledTimes(1);
+    expect(lastMap().zoomOut).toHaveBeenCalledTimes(1);
   });
 
   it('has no pins layer, and reads no pins archive, unless it is given one', async () => {
@@ -350,7 +386,7 @@ describe('the position dot and walked prop', () => {
       geometry: { coordinates: [-0.14, 51.465] },
     });
     expect(live.fake.layer('offlead-route-line').paint['line-width']).toBe(3);
-    expect(live.fake.layer('offlead-route-line').paint['line-opacity']).toBe(0.45);
+    expect(live.fake.layer('offlead-route-line').paint['line-opacity']).toBe(0.65);
   });
 });
 

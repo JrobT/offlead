@@ -33,7 +33,7 @@
   --ol-map-water: #cde2f0;
   --ol-map-road: #ffffff;
   --ol-map-road-casing: #e2e6e0;
-  --ol-map-label: #4d5c52;
+  --ol-map-label: #47554b;
   --ol-segment-thumb: #ffffff;
   --ol-surface-hover: color-mix(in srgb, var(--ol-surface), var(--ol-text) 4%);
   --ol-primary-soft-hover: color-mix(in srgb, var(--ol-primary-soft), var(--ol-text) 6%);

@@ -7,7 +7,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './walkmap.css';
 import { useReducedMotionConfig } from 'motion/react';
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import {
   allowedHosts,
   BasemapFailover,
@@ -19,6 +19,7 @@ import {
   type BasemapStatus,
   type MapFallback,
 } from './basemap';
+import { MapZoom } from './MapZoom';
 import {
   DEFAULT_PADDING,
   fitBoundsTo,
@@ -111,6 +112,13 @@ export interface WalkMapProps {
   pinsUrl?: string | null;
   onBasemapStatus?: (status: BasemapStatus) => void;
   'aria-label'?: string;
+  /**
+   * What is drawn, in words ("The loop is 2.9 km, 84% green"), for screen readers: the name says
+   * what the map is, this says what is on it. Read when the map is focused. (T26, M10)
+   */
+  description?: string;
+  /** Zoom in and out buttons, on wide screens (a pinch has no single-pointer alternative). */
+  zoomControls?: boolean;
 }
 
 export default function WalkMap({
@@ -132,7 +140,10 @@ export default function WalkMap({
   pinsUrl = null,
   onBasemapStatus,
   'aria-label': ariaLabel = 'Map',
+  description,
+  zoomControls = false,
 }: WalkMapProps) {
+  const descriptionId = useId();
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const controllerRef = useRef<RouteController | null>(null);
@@ -427,6 +438,14 @@ export default function WalkMap({
   }, [ariaLabel]);
 
   useEffect(() => {
+    // The canvas is the map's one landmark; the description is a sibling element it points at.
+    const canvas = mapRef.current?.getCanvas?.();
+    if (!canvas) return;
+    if (description) canvas.setAttribute('aria-describedby', descriptionId);
+    else canvas.removeAttribute('aria-describedby');
+  }, [description, descriptionId]);
+
+  useEffect(() => {
     if (firstRender.current) return;
     controllerRef.current?.setPosition(position);
   }, [position]);
@@ -524,6 +543,18 @@ export default function WalkMap({
       {/* Inline style: maplibre-gl.css (unlayered) outranks Tailwind's layered utilities and
           would make this position: relative with no height, so the canvas would be clipped. */}
       <div ref={container} style={{ position: 'absolute', inset: 0 }} />
+      {description && (
+        <span id={descriptionId} className="sr-only" data-testid="walk-map-description">
+          {description}
+        </span>
+      )}
+      {zoomControls && (
+        <MapZoom
+          className="absolute top-1/2 right-space-3 z-10 hidden -translate-y-1/2 md:flex"
+          onZoomIn={() => mapRef.current?.zoomIn(isReduced() ? { duration: 0 } : undefined)}
+          onZoomOut={() => mapRef.current?.zoomOut(isReduced() ? { duration: 0 } : undefined)}
+        />
+      )}
       <Credits ref={creditsRef} attribution={attribution} extra={extraAttribution} />
     </div>
   );

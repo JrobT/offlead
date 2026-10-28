@@ -104,11 +104,52 @@ describe('OffRouteNudge', () => {
     expect(live.textContent).toBe('');
     again(r, { update: upd({ event: 'nudge' }) });
     expect(live.textContent).toBe(s.announce);
-    again(r, { update: upd({ status: 'farOff', event: 'offerWayHome' }), offerWayHome: true });
-    expect(screen.getByTestId('off-route-live')).toBe(live);
+    // Still off route and nothing new to say: the same words are not spoken again.
+    again(r, { update: upd({ event: null, distanceM: 120 }) });
     expect(live.textContent).toBe(s.announce);
     again(r, { update: upd({ status: 'on', distanceM: 1 }), offerWayHome: false });
+    expect(screen.getByTestId('off-route-live')).toBe(live);
     expect(live.textContent).toBe('');
+  });
+
+  it('announces the way-home offer when it appears, once (S6: it was silent)', () => {
+    const r = setup({ update: upd({ event: 'nudge' }) });
+    const live = screen.getByTestId('off-route-live');
+    expect(live.textContent).toBe(s.announce);
+    again(r, { update: upd({ status: 'farOff', event: 'offerWayHome' }), offerWayHome: true });
+    // The nudge was spoken already: only what is new is said now.
+    expect(live.textContent).toBe(s.announceOffer);
+    again(r, {
+      update: upd({ status: 'farOff', event: null, distanceM: 400 }),
+      offerWayHome: true,
+    });
+    expect(live.textContent).toBe(s.announceOffer);
+    expect(screen.getByTestId('off-route-live')).toBe(live);
+  });
+
+  it('says both, once, when the nudge was skipped and the offer comes first', () => {
+    setup({ update: upd({ status: 'farOff', event: 'offerWayHome' }), offerWayHome: true });
+    expect(screen.getByTestId('off-route-live').textContent).toBe(
+      `${s.announce} ${s.announceOffer}`,
+    );
+  });
+
+  it('speaks looking and the way home from the same region, and keeps the cards quiet', () => {
+    const r = setup({ update: upd({ status: 'farOff' }), offerWayHome: true });
+    const live = screen.getByTestId('off-route-live');
+    again(r, { wayHome: { status: 'loading' } });
+    expect(live.textContent).toBe(s.loading);
+    again(r, {
+      update: upd({ status: 'on', distanceM: 0 }),
+      wayHome: { status: 'active', coordinates: [[0, 0]], distanceMeters: 1240 },
+    });
+    expect(live.textContent).toBe(`${s.activeTitle}. ${s.activeBody('1.2 km')}`);
+    // Only the one live region: the cards no longer insert their own `role="status"`.
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    again(r, { wayHome: { status: 'error' } });
+    expect(live.textContent).toBe('');
+    // A failed lookup is the card's own alert.
+    expect(screen.getByRole('alert').textContent).toBe(s.error);
   });
 
   it('offers a way home, and "Not now" dismisses', () => {
@@ -147,7 +188,8 @@ describe('OffRouteNudge', () => {
       },
     });
     expect(screen.getByRole('heading', { name: s.activeTitle })).toBeTruthy();
-    expect(screen.getByText('1.2 km to the start. We’re still recording.')).toBeTruthy();
+    // The card shows it, and the live region says it (one `role=status` for the card).
+    expect(screen.getAllByText(/1\.2 km to the start\. We’re still recording\./)).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: s.activeAction }));
     expect(props.onDismiss).toHaveBeenCalledTimes(1);
   });

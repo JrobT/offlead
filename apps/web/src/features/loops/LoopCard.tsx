@@ -81,11 +81,12 @@ export function LoopThumbnail({ line }: { line: Line }) {
  */
 function Stat({ value, label }: { value: string; label: string }) {
   return (
-    <div className="flex min-w-0 flex-col">
+    // A description list reads term then detail; the value is shown above its label.
+    <div className="flex min-w-0 flex-col-reverse">
+      <dt className="text-small text-text-muted">{label}</dt>
       <dd className="m-0 font-display text-display-l font-black tabular-nums group-data-[compact=true]/stats:text-title">
         {value}
       </dd>
-      <dt className="text-small text-text-muted">{label}</dt>
     </div>
   );
 }

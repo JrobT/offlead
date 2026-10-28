@@ -56,7 +56,11 @@ test('the offer, loading, then the way home, then dismiss', async ({ page }, tes
   await page.getByRole('button', { name: 'Find a way home from here' }).click();
   await expect(page.getByText('Finding a way home…').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Heading home' })).toBeVisible();
-  await expect(page.getByText('1.2 km to the start. We’re still recording.')).toBeVisible();
+  // The card shows it; the live region (outside the card) says it, so look inside the card.
+  await expect(nudge(page).getByText('1.2 km to the start. We’re still recording.')).toBeVisible();
+  await expect(page.getByTestId('off-route-live')).toHaveText(
+    /Heading home\. 1\.2 km to the start/,
+  );
   await evidence(page, testInfo, 'j2-active');
   await page.getByRole('button', { name: 'Back to the loop' }).click();
   await expect(nudge(page)).toHaveCount(0);
@@ -70,6 +74,13 @@ test('a failed lookup says so plainly and retry works', async ({ page }, testInf
   await evidence(page, testInfo, 'j2-error');
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { name: 'Heading home' })).toBeVisible();
+});
+
+test('the way-home offer is announced, once, by the live region that was already there (S6)', async ({
+  page,
+}) => {
+  await open(page, 'offer');
+  await expect(page.getByTestId('off-route-live')).toContainText('You can find a way home');
 });
 
 test('"Not now" closes the offer', async ({ page }) => {

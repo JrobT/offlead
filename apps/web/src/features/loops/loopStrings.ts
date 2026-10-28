@@ -7,6 +7,13 @@ export const loopStrings = {
   title: 'Loops',
   mapLabel: 'Map of your loops',
   sheetLabel: 'Loop options',
+  /** Names the sheet's body when it scrolls (at large text), so a keyboard can reach it. */
+  bodyLabel: 'Loop options, scrollable',
+  /** What the map shows, for screen readers (T26, M10). */
+  mapDescription: (distance: string, greenPercent: number) =>
+    `Route of ${distance}, ${greenPercent}% green.`,
+  /** The map's chunk failed to load but the loops did: said in the sheet, where it can be seen (S3). */
+  mapFailed: "The map didn't load.",
   handleLabel: 'Resize loop options',
   carouselLabel: 'Loop options',
 

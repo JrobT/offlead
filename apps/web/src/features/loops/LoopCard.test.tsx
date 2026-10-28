@@ -128,6 +128,15 @@ describe('LoopCard', () => {
     ).toBeTruthy();
   });
 
+  it('lists each stat as a term then its detail (M9), the value still shown above its label', () => {
+    card(loop());
+    for (const group of screen.getByTestId('loop-stats').children) {
+      expect(group.firstElementChild?.tagName).toBe('DT');
+      expect(group.lastElementChild?.tagName).toBe('DD');
+      expect(group.className).toContain('flex-col-reverse');
+    }
+  });
+
   it('draws the loop’s shape as a thumbnail, hidden from screen readers', () => {
     const el = card(loop());
     const svg = within(el).getByTestId('loop-thumbnail');

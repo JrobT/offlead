@@ -1,6 +1,6 @@
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { Shuffle } from '@phosphor-icons/react/dist/csr/Shuffle';
-import type { Goal, Loop } from '@offlead/core';
+import { formatDistance, type Goal, type Loop } from '@offlead/core';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { useDocumentTitle } from '../../app/Screen';
@@ -92,16 +92,23 @@ function RetryButton({
     const id = window.setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
     return () => window.clearInterval(id);
   }, [seconds]);
+  const waiting = left > 0;
   return (
+    // aria-disabled, not disabled: while it counts down the button keeps focus, and its text (the
+    // seconds left are information) stays at body contrast instead of the disabled style (M7).
     <Button
       variant={variant}
-      onPress={onPress}
-      isDisabled={left > 0}
+      onPress={waiting ? undefined : onPress}
+      aria-disabled={waiting || undefined}
       data-testid="loop-retry"
-      className={className}
+      className={cx(
+        className,
+        waiting && 'cursor-not-allowed bg-surface text-text-muted shadow-none',
+        waiting && variant === 'primary' && 'press:translate-y-0',
+      )}
     >
       {icon}
-      {left > 0 ? loopStrings.retryIn(left) : loopStrings.retry}
+      {waiting ? loopStrings.retryIn(left) : loopStrings.retry}
     </Button>
   );
 }
@@ -125,6 +132,22 @@ function useInsetTop(probe: React.RefObject<HTMLElement | null>): number {
   return inset;
 }
 
+/**
+ * How far down the map's own controls reach (Back, Re-centre, the credits "i"), plus a gap: the
+ * sheet never rises past it (S1). Measured from the Back button, because a row of 48 px targets
+ * is a fixed size but its top is the status bar's inset.
+ */
+function useControlsBottom(back: React.RefObject<HTMLElement | null>, inset: number): number {
+  const [bottom, setBottom] = useState(0);
+  useLayoutEffect(() => {
+    const el = back.current;
+    if (!el) return;
+    const read = () => setBottom(el.offsetTop + el.offsetHeight + 8);
+    read();
+  }, [back, inset]);
+  return bottom;
+}
+
 export interface LoopOptionsViewProps {
   query: LoopQuery;
   result: UseLoopsResult;
@@ -141,6 +164,10 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
   const mapRef = useRef<WalkMapHandle>(null);
   const insetProbe = useRef<HTMLDivElement>(null);
   const insetTop = useInsetTop(insetProbe);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const controlsBottom = useControlsBottom(backRef, insetTop);
+  // The map's chunk failed to load: its own message sits under the sheet, so the sheet says it.
+  const [mapRetry, setMapRetry] = useState<(() => void) | null>(null);
   const [snap, setSnap] = useState<SheetSnap>('half');
   const [sheetHeight, setSheetHeight] = useState(0);
 
@@ -188,8 +215,18 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
   );
 
   const units = settings?.units ?? 'km';
+  const mapDescription = selected
+    ? loopStrings.mapDescription(
+        formatDistance(selected.distanceM, units),
+        Math.round(Math.min(1, Math.max(0, selected.greenShare)) * 100),
+      )
+    : undefined;
   const text = loopsStateCopy(holding && state.status === 'loading' ? kept : state);
   const retryAfter = state.status === 'busy' ? state.retryAfterSec : undefined;
+
+  function setMapRetryFrom(retry: (() => void) | null) {
+    setMapRetry(() => retry);
+  }
 
   function start() {
     if (!selected) return;
@@ -229,7 +266,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
             {loopStrings.shuffle}
           </Button>
         )}
-        <Button onPress={start} className="min-w-0 flex-1">
+        <Button onPress={start} className="min-w-fit flex-1">
           {loopStrings.start}
         </Button>
       </>
@@ -243,7 +280,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
           {shuffleIcon}
           {loopStrings.retry}
         </Button>
-        <Button onPress={goBack} className="min-w-0 flex-1">
+        <Button onPress={goBack} className="min-w-fit flex-1">
           {loopStrings.changeTime}
         </Button>
       </>
@@ -254,7 +291,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
         <Button variant="secondary" onPress={goBack} className="shrink-0">
           {loopStrings.changeTime}
         </Button>
-        <RetryButton onPress={retry} seconds={retryAfter} className="min-w-0 flex-1" />
+        <RetryButton onPress={retry} seconds={retryAfter} className="min-w-fit flex-1" />
       </>
     );
   }
@@ -283,16 +320,10 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
         className="pointer-events-none absolute left-0 top-0 h-[var(--ol-inset-top)] w-0"
       />
       <div className="absolute inset-0 md:static md:min-w-0 md:flex-1 max-md:[&_[data-testid=map-credits]]:hidden">
-        <WalkMap
-          ref={mapRef}
-          className="size-full"
-          aria-label={loopStrings.mapLabel}
-          route={line}
-          pinsUrl={configuredDogData()?.pins ?? null}
-          initialView={{ center: [query.start.lng, query.start.lat], zoom: 14 }}
-          padding={padding}
-        />
+        {/* Back and the map's controls come first in the page, so Tab reaches them before the map
+            canvas and its credit links; z-20 keeps them above the map on screen (M6). */}
         <button
+          ref={backRef}
           type="button"
           onClick={goBack}
           aria-label={strings.nav.back}
@@ -306,11 +337,23 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
           <CaretLeft size={24} weight="regular" aria-hidden />
         </button>
         {/* Back is top-left; the map's controls are top-right, in the same row, so they are always
-            above the sheet (it never rises past 88%), whatever the snap or the text size. */}
+            above the sheet (it never rises into them: its `topReserve`), whatever the snap or text size. */}
         <div className="pointer-events-none absolute right-[max(var(--ol-space-2),var(--ol-inset-right))] top-[calc(var(--ol-inset-top)+var(--ol-space-3))] z-20 flex items-start md:right-space-3">
           {recentre}
           <MapCredits placement="below" className="md:hidden" />
         </div>
+        <WalkMap
+          ref={mapRef}
+          className="size-full"
+          aria-label={loopStrings.mapLabel}
+          description={mapDescription}
+          zoomControls
+          onFailure={setMapRetryFrom}
+          route={line}
+          pinsUrl={configuredDogData()?.pins ?? null}
+          initialView={{ center: [query.start.lng, query.start.lat], zoom: 14 }}
+          padding={padding}
+        />
       </div>
 
       <Sheet
@@ -319,20 +362,31 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
         snap={snap}
         onSnapChange={setSnap}
         onSettled={(info) => setSheetHeight(info.height)}
+        topReserve={controlsBottom || undefined}
+        bodyLabel={loopStrings.bodyLabel}
         header={
           <div className="flex flex-col gap-space-1 px-space-3 pb-space-2 md:pt-[calc(var(--ol-inset-top)+var(--ol-space-5))]">
             <h1
               aria-live="polite"
               data-testid="loop-status"
-              className="m-0 font-display text-subtitle font-extrabold"
+              // When the sheet is squeezed (200% text) the heading drops a size, so the card keeps room.
+              className="m-0 font-display text-subtitle font-extrabold group-data-[squeezed=true]/sheet:text-body"
             >
               {text}
             </h1>
+            {mapRetry && (
+              <div role="alert" className="flex flex-wrap items-center gap-x-space-2">
+                <p className="m-0 text-body">{loopStrings.mapFailed}</p>
+                <Button variant="quiet" className="-ml-space-2" onPress={mapRetry}>
+                  {loopStrings.retry}
+                </Button>
+              </div>
+            )}
           </div>
         }
         footer={
           actions && (
-            <div className="flex gap-space-2 px-space-3 pt-space-2 pb-[max(var(--ol-space-3),var(--ol-inset-bottom))]">
+            <div className="flex flex-wrap gap-space-2 px-space-3 pt-space-2 pb-[max(var(--ol-space-3),var(--ol-inset-bottom))]">
               {actions}
             </div>
           )

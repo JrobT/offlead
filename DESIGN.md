@@ -85,15 +85,21 @@ large text, icons, borders and the route line need ≥ 3:1.
 | `map-water`       | `#CDE2F0` | `#1C2B35` |
 | `map-road`        | `#FFFFFF` | `#2A342E` |
 | `map-road-casing` | `#E2E6E0` | `#1E2722` |
-| `map-label`       | `#4D5C52` | `#A2B3A8` |
+| `map-label`       | `#47554B` | `#A2B3A8` |
 
+- **`map-label` (light)** was `#4D5C52`, 4.43:1 on `map-wood`; it is now
+  `#47554B` (4.9 on wood, 5.8 on park, 7.0 on land) so every label clears 4.5:1
+  (T26, M10). The dark value is unchanged.
 - **Route:** 5px line in `route`, drawn on a 9px `route-casing`, with round
   caps and joins. Start/end marker: a 12px `primary` dot with a 2.5px casing.
 - **Recorded track** (history): `primary` at 4px.
-- **While walking** (revised after the T8 review): the **remaining** loop is
-  `route` at **45% opacity, 3px** on the 9px casing; the **walked** part is full
+- **While walking** (revised after the T8 review, and again after the T26
+  accessibility audit, S2): the **remaining** loop is `route` at **65%
+  opacity, 3px** on the 9px casing (3.3:1 against the casing in both themes;
+  45% was 2.2:1, under the 3:1 a graphic needs); the **walked** part is full
   `route` at 5px; a **position dot** (12px `route` with a 2.5px `route-casing`)
-  marks the walker. Progress must be readable at a glance in both themes.
+  marks the walker. Progress must be readable at a glance in both themes, and
+  by more than colour: the walked part is also thicker.
 - Keep the map quiet: labels in `map-label`, no POI icons except our dog pins.
 
 ### Rules
@@ -322,7 +328,7 @@ never removed.
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Home greeting        | "Morning! How long have you got?"                                                                                                        |
 | Loading loops        | "Teemo's sniffing out loops near you…"                                                                                                   |
-| Loops ready          | "Three loops ready. Swipe to compare." (a line about what a loop passes, like a pond, only when it's true)                               |
+| Loops ready          | "Three loops ready. Swipe or tap the dots to compare." (a line about what a loop passes, like a pond, only when it's true)               |
 | Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                          |
 | Weak loops hidden    | "Only one loop here is worth walking. Try 30 or 50 minutes for more."                                                                    |
 | No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                    |
@@ -330,6 +336,8 @@ never removed.
 | Start                | "Start walk"                                                                                                                             |
 | Off route            | "Back this way"                                                                                                                          |
 | Way home             | "Find a way home from here"                                                                                                              |
+| Way home, spoken     | "You can find a way home from here." (said once when the offer appears; screen-reader only)                                              |
+| Map did not load     | "The map didn't load." with "Try again" (in the loops sheet, where it can be seen)                                                       |
 | Way home loading     | "Finding a way home…"                                                                                                                    |
 | Way home found       | "Heading home" · "1.2 km to the start. We’re still recording." with "Back to the loop"                                                   |
 | Way home failed      | "Couldn’t find a way home just now. Check your signal and try again." with "Try again" / "Not now"                                       |
@@ -350,6 +358,20 @@ never removed.
 | Empty history        | "Your walks will live here." with the button "Find a walk"                                                                               |
 | Dog spots not mapped | "Dog spots aren't mapped here yet. Loops still work."                                                                                    |
 | Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                     |
+
+**Copy changes from the T26 accessibility fixes** (need founder sign-off):
+
+- **Loops ready:** "Swipe to compare." became "Swipe or tap the dots to compare."
+  (M11). The meaning is the same; a swipe was the only instruction, and the
+  dots, which are buttons, are the way for anyone who cannot swipe.
+- **Way home, spoken** (S6): the offer replaced the "off the route" text and was
+  silent to a screen reader. It is now announced once.
+- **Map did not load** (S3): "No signal. Teemo can't sniff out loops offline" is
+  wrong when the loops loaded and only the map chunk failed. The loops sheet says
+  the short line above and keeps the old line for screens with no sheet.
+- **Spoken only:** the map's description ("Route of 2.9 km, 84% green." on Loops;
+  "The loop is 2.9 km. You have walked 42% of it." on Walking) and the names of
+  regions that scroll ("Notices", "Loop options, scrollable").
 
 **Do:** use verbs on buttons ("Start walk", "Save image"); give numbers with
 units; say what happens next.

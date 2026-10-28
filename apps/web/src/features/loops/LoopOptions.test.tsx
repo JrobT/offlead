@@ -22,6 +22,8 @@ const mapSpy = vi.hoisted(() => ({
   handlers: new Map<string, Set<() => void>>(),
   flyToLoop: vi.fn(),
   isMoving: false,
+  description: undefined as string | undefined,
+  onFailure: undefined as ((retry: (() => void) | null) => void) | undefined,
 }));
 const PX = 0.001;
 const fakeMap = {
@@ -53,12 +55,18 @@ vi.mock('../../lib/map', async () => {
     lineBounds: lines.lineBounds,
     WalkMap: ({
       route,
+      description,
+      onFailure,
       ref,
     }: {
       route?: Line | null;
+      description?: string;
+      onFailure?: (retry: (() => void) | null) => void;
       ref?: React.Ref<{ map: unknown; flyToLoop: unknown }>;
     }) => {
       mapSpy.routes.push(route ?? null);
+      mapSpy.description = description;
+      mapSpy.onFailure = onFailure;
       useImperativeHandle(ref, () => ({ map: fakeMap, flyToLoop: mapSpy.flyToLoop }), []);
       return <div data-testid="walk-map" data-has-route={route ? 'true' : 'false'} />;
     },
@@ -119,6 +127,49 @@ function view(r: UseLoopsResult) {
 const h1 = () => screen.getByRole('heading', { level: 1 }).textContent;
 const names = (...n: string[]) => n.map((x) => screen.getByRole('button', { name: x }));
 
+describe('accessibility (T26)', () => {
+  it('S3: a map that failed to load says so in the sheet, with Try again, where it can be seen', () => {
+    view(result({ status: 'ready', loops }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    const retry = vi.fn();
+    act(() => mapSpy.onFailure?.(retry));
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain(loopStrings.mapFailed);
+    // It is in the sheet (always in view, even at peek), not behind it.
+    expect(alert.closest('[data-testid=sheet]')).not.toBeNull();
+    fireEvent.click(within(alert).getByRole('button', { name: loopStrings.retry }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    // The map says it is trying again: the notice goes.
+    act(() => mapSpy.onFailure?.(null));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('M10: the map is described by the loop on it', () => {
+    view(result({ status: 'ready', loops }));
+    expect(mapSpy.description).toMatch(/^Route of [\d.]+ km, \d+% green\.$/);
+  });
+
+  it('M6: Back comes before the map in the page, so Tab reaches it first', () => {
+    view(result({ status: 'ready', loops }));
+    const back = screen.getByRole('button', { name: 'Back' });
+    const map = screen.getByTestId('walk-map');
+    expect(back.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('M7: the current dot is wider as well as darker', () => {
+    view(result({ status: 'ready', loops }));
+    const dots = screen.getAllByTestId('loop-dot').map((d) => d.firstElementChild as HTMLElement);
+    expect(dots[0]?.className).toContain('w-space-4');
+    expect(dots[1]?.className).toContain('w-space-2');
+  });
+
+  it('S1: the footer wraps instead of running off the edge', () => {
+    view(result({ status: 'ready', loops }));
+    const start = screen.getByRole('button', { name: loopStrings.start });
+    expect(start.parentElement?.className).toContain('flex-wrap');
+  });
+});
+
 describe('route options: every state', () => {
   it('loading: the Teemo placeholder sniffing, the §9 copy, no buttons', () => {
     view(result({ status: 'loading' }));
@@ -131,7 +182,7 @@ describe('route options: every state', () => {
 
   it('ready: three cards, the shuffle and Start buttons, the first loop on the map', () => {
     view(result({ status: 'ready', loops }));
-    expect(h1()).toBe('Three loops ready. Swipe to compare.');
+    expect(h1()).toBe('Three loops ready. Swipe or tap the dots to compare.');
     expect(screen.getAllByTestId('loop-card')).toHaveLength(3);
     names('Shuffle', 'Start walk');
     expect(screen.getByTestId('loop-options').getAttribute('data-selected-loop')).toBe(
@@ -365,7 +416,10 @@ describe('route options: a refused or failed shuffle', () => {
     to({ status: 'busy', retryAfterSec: 3 });
     const retry = screen.getByTestId('loop-retry') as HTMLButtonElement;
     expect(retry.textContent).toBe('Try again in 3 s');
-    expect(retry.disabled).toBe(true);
+    // aria-disabled, not disabled: it keeps focus, and the seconds stay readable (M7).
+    expect(retry.getAttribute('aria-disabled')).toBe('true');
+    expect(retry.disabled).toBe(false);
+    expect(retry.className).toContain('text-text-muted');
     fireEvent.click(retry);
     expect(r.retry).not.toHaveBeenCalled();
     act(() => {
@@ -376,7 +430,7 @@ describe('route options: a refused or failed shuffle', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(retry.textContent).toBe('Try again');
-    expect(retry.disabled).toBe(false);
+    expect(retry.hasAttribute('aria-disabled')).toBe(false);
     fireEvent.click(retry);
     expect(r.retry).toHaveBeenCalledTimes(1);
   });
@@ -386,7 +440,7 @@ describe('route options: a refused or failed shuffle', () => {
     to({ status: 'busy' });
     to({ status: 'loading' });
     expect(screen.getAllByTestId('loop-card')).toHaveLength(3);
-    expect(h1()).toBe('Three loops ready. Swipe to compare.');
+    expect(h1()).toBe('Three loops ready. Swipe or tap the dots to compare.');
     expect(screen.getByTestId('loop-options').getAttribute('data-shuffling')).toBe('true');
     expect(screen.queryByTestId('loop-teemo')).toBeNull();
   });

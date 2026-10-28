@@ -13,6 +13,12 @@ export const offRouteStrings = {
   /** Distance to the route, rounded by `formatDistance`. */
   away: (distance: string) => `The route is about ${distance} away.`,
 
+  /**
+   * Spoken when "Find a way home from here" appears (a polite live region), since the offer
+   * replaces the nudge's text and was otherwise silent. New copy (T26, S6): founder sign-off.
+   */
+  announceOffer: 'You can find a way home from here.',
+
   offerTitle: strings.walking.wayHome,
   offerBody: 'We keep recording while we look.',
   offerAction: strings.walking.wayHome,
