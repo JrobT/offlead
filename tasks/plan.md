@@ -330,22 +330,23 @@ should-fixes (`docs/reviews/`), per-address cap shares, routing that
 survives D1 errors, the parks loader (28,845 GB parks incl. public gardens,
 6 days at 10k rows a day), stale-chunk recovery after deploys.
 
-1. **Unblocked, queued (don't start until asked):**
+1. **Unblocked, queued (decided 2026-10-28; SPEC decisions 51–59):**
    - Last 8 parks batches and 0007's backfill (after 00:00 UTC).
-   - Dexie index on `walks.recording` so the Walks list stops loading every
-     walk (schema version bump with a migration; owner approved 2026-10-28).
-   - Strict loop-shape filter **on**, with the road limit at **50%** (was
-     60%): hide loops with more than 2 self-touches or over 50% road (owner
-     decision 2026-10-28).
-   - Sentry native crashes: turn native reporting back on with a Java
-     `BeforeSendCallback` that scrubs coordinates, once Sentry is set up.
+   - `/privacy`: contact `jacktrute@gmail.com` (temporary); counters kept
+     13 months, plus the cron that deletes older counters (decisions 51, 52).
+   - Sentry native crash reports on, with a Java coordinate scrubber, once
+     Sentry is set up (53).
+   - GPX export of a walk and of all walks (55).
+   - CI security hardening: pin actions to SHAs, `persist-credentials:
+false`, weekly full-history gitleaks, audit level moderate (56).
+   - Strict loop-shape filter on, road limit 50% (57).
+   - Dexie index on `walks.recording` (58).
    - Low-priority clean-up: the 7 low security findings, Worker review nits
      N5/N6, chunked fix storage.
-   - Copy is signed off automatically from 2026-10-28 (owner).
-     **Owner, waiting:** contact email and counter retention for `/privacy`;
-     the one-year goal; walk export in release 1; CI changes (hardening,
-     auto-deploy, weekly parks refresh); accounts (Sentry, GraphHopper host,
-     Play, trademark check, domain).
+   - At launch: automatic deploy from GitHub and the weekly parks refresh
+     (each needs a scoped Cloudflare token from the owner) (56).
+     **Owner, waiting:** accounts only (Sentry, GraphHopper host, Google Play,
+     trademark check, domain) and final testing on the A15.
 2. **Final testing (the very end, with the owner and the A15):** the
    40-minute screen-off walk (Checkpoint D), TalkBack walkthroughs, C5
    Location off, summary Save, share, the signed release APK smoke test,
