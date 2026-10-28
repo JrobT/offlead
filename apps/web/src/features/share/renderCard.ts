@@ -8,8 +8,8 @@
 //   - the walk time, distance, steps and % green
 //   - the route as an abstract line fitted to its own bounding box, with the
 //     first and last 200 m trimmed off and no start marker (privacy)
-//   - a placeholder slot labelled "Teemo" (the founder's art arrives in T25;
-//     never draw mascot art here)
+//   - Teemo as a sticker with an outline (T25), drawn from the same path data
+//     as the app's Teemo component (ui/teemo), with Path2D: never an image
 //   - the user's own photo, full-bleed, in the photo style
 // Never map tiles, coordinates or place names. This file makes no network
 // requests, imports no map code and draws no images except the user's photo.
@@ -17,6 +17,7 @@ import type { Line } from '@offlead/core';
 import { cardText, type CardText, type StatText } from './cardText';
 import { DEFAULT_PRIVACY_TRIM_METERS, routePolyline, type Pt, type Rect } from './routeGeometry';
 import type { CardLayout, CardStyle, ShareCardData, Units } from './shareTypes';
+import { drawTeemo, readTeemoPalette, type TeemoPalette } from '../../ui/teemo/canvas';
 
 export {
   allowedCardStrings,
@@ -67,6 +68,8 @@ export interface CardTokens {
   scrimTopAlpha: number;
   fontDisplay: string;
   fontBody: string;
+  /** Teemo's coat colours (`--ol-teemo-*`); read from the document when left out. */
+  teemo?: TeemoPalette;
 }
 
 interface CommonOptions {
@@ -138,6 +141,7 @@ export function readCardTokens(el: Element = document.documentElement): CardToke
     scrimTopAlpha: Number.isFinite(alpha) ? alpha : 0.65,
     fontDisplay: get('--ol-font-display'),
     fontBody: get('--ol-font-body'),
+    teemo: readTeemoPalette(el),
   };
 }
 
@@ -263,17 +267,6 @@ function measure(
   const width = s.ctx.measureText(value).width;
   setLetterSpacing(s.ctx, 0);
   return width;
-}
-
-function roundedRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
 }
 
 const MARGIN = 90;
@@ -428,31 +421,33 @@ function drawRoute(s: Scene, line: Line, rect: Rect, widthScale = 1) {
   ctx.stroke();
 }
 
-/** Placeholder for Teemo: a rounded rectangle labelled "Teemo". Never mascot art. */
-function drawTeemoSlot(s: Scene, rect: Rect) {
-  const { ctx } = s;
-  const radius = Math.min(rect.w, rect.h) * 0.2;
-  roundedRectPath(ctx, rect.x, rect.y, rect.w, rect.h, radius);
-  ctx.fillStyle = s.overlay ? withAlpha(s.t.scrim, s.sticker ? 0.7 : 0.55) : s.t.lip;
-  ctx.fill();
-  ctx.setLineDash([16, 14]);
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = s.t.outline;
-  ctx.stroke();
-  ctx.setLineDash([]);
-  drawText(s, s.text.teemo, rect.x + rect.w / 2, rect.y + rect.h / 2 + rect.h * 0.045, {
-    font: 'body',
-    size: Math.max(28, Math.min(72, rect.h * 0.11)),
-    weight: 600,
-    align: 'center',
-    alpha: 0.8,
-  });
+/** Teemo's colours: from the tokens, else from the document (never throws). */
+function teemoPalette(t: CardTokens): TeemoPalette {
+  if (t.teemo) return t.teemo;
+  if (typeof document !== 'undefined') return readTeemoPalette();
+  return { outline: t.outline } as TeemoPalette;
+}
+
+/**
+ * Teemo celebrating the walk, as a sticker: the coat outlined in
+ * `share-outline` (DESIGN.md sections 7 and 8), sitting on the bottom of
+ * `rect` and centred across it.
+ */
+function drawTeemoSticker(s: Scene, rect: Rect) {
+  const size = Math.min(rect.w, rect.h);
+  drawTeemo(
+    s.ctx,
+    'celebrate',
+    { x: rect.x + (rect.w - size) / 2, y: rect.y + rect.h - size, size },
+    { ...teemoPalette(s.t), outline: s.t.outline },
+    { outline: Math.max(4, size * 0.028) },
+  );
 }
 
 // ---------------------------------------------------------------------------
 // Layouts. Each is drawn in its own coordinates (y = 0 at the top of the
 // block) and `height` is the block's height, so it can be centred in the
-// safe area. Teemo's small slot sits bottom-right on Route and Stats alike.
+// safe area. Small Teemo sits bottom-right on Route and Stats alike.
 // ---------------------------------------------------------------------------
 
 interface LayoutDef {
@@ -474,7 +469,7 @@ const layoutRoute: LayoutDef = {
     drawHeader(s, 56, MARGIN, 64, true);
     drawRoute(s, line, { x: MARGIN, y: 130, w: 900, h: 820 });
     drawTime(s, MARGIN, 1200, 200, 610, 'left');
-    drawTeemoSlot(s, slotAt(1020));
+    drawTeemoSticker(s, slotAt(1020));
     drawStatsLine(s, MARGIN, 1310, STATS_LINE_SIZE, 900, 'left');
   },
 };
@@ -485,7 +480,7 @@ const layoutStats: LayoutDef = {
     drawHeader(s, 56, MARGIN, 64, true);
     drawRoute(s, line, { x: MARGIN, y: 130, w: 900, h: 400 }, 0.85);
     drawTime(s, MARGIN, 900, 340, 640, 'left');
-    drawTeemoSlot(s, slotAt(740));
+    drawTeemoSticker(s, slotAt(740));
     const columns: Array<[StatText, number]> = [
       [s.text.distance, 240],
       [s.text.steps, 540],
@@ -510,7 +505,7 @@ const layoutTeemo: LayoutDef = {
   height: 1155,
   draw(s, line) {
     drawHeader(s, 56, MARGIN, 64, true);
-    drawTeemoSlot(s, { x: MARGIN, y: 130, w: 540, h: 640 });
+    drawTeemoSticker(s, { x: MARGIN, y: 130, w: 540, h: 640 });
     // The route sits in a round badge beside the tile, clear of it.
     const { ctx } = s;
     const centre = { x: 820, y: 450 };
@@ -641,7 +636,7 @@ export async function renderCard(data: ShareCardData, opts: RenderOptions): Prom
 /**
  * The Instagram sticker: a transparent PNG to place over any photo in
  * Instagram. White route and stats with a dark casing and shadow, and the
- * small Teemo slot. No panel, no background, no date.
+ * small Teemo sticker. No panel, no background, no date.
  */
 export async function renderSticker(
   data: ShareCardData,
@@ -664,7 +659,7 @@ export async function renderSticker(
   drawHeader(s, 84, STICKER_MARGIN, 48, false);
   drawRoute(s, data.line, { x: STICKER_MARGIN, y: 130, w: 960, h: 440 });
   drawTime(s, STICKER_MARGIN, 800, 200, 700, 'left');
-  drawTeemoSlot(s, {
+  drawTeemoSticker(s, {
     x: STICKER_WIDTH - STICKER_MARGIN - SMALL_SLOT,
     y: 640,
     w: SMALL_SLOT,

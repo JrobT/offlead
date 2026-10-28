@@ -17,7 +17,7 @@ export const strings = {
   },
 
   teemo: {
-    /** The placeholder slot's label until the Rive art lands (T25). */
+    /** Teemo's accessible name where he is not decorative (T25; every current use is decorative). */
     label: 'Teemo',
   },
 

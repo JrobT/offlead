@@ -52,12 +52,14 @@ describe('routes', () => {
     expect(screen.queryByRole('navigation', { name: strings.nav.label })).toBeNull();
   });
 
-  it('empty states say what will appear, with the Teemo slot', async () => {
+  it('empty states say what will appear, with Teemo lying down', async () => {
     at('/walks');
     // The Walks tab reads Dexie first, so the empty state arrives a tick later.
     expect(await screen.findByText(strings.walks.emptyTitle)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Find a walk' })).toBeTruthy();
-    expect(screen.getByTestId('teemo-slot').textContent).toBe('Teemo');
+    const teemo = screen.getByTestId('teemo');
+    expect(teemo.getAttribute('data-pose')).toBe('rest');
+    expect(teemo.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('unknown URLs show the not-found screen', () => {

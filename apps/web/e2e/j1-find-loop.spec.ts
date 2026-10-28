@@ -350,7 +350,7 @@ test.describe('every state', () => {
       }
       if (c.state === 'loading') {
         await expect(page.getByTestId('loop-teemo')).toHaveAttribute('data-pose', 'sniff');
-        await expect(page.getByTestId('teemo-slot')).toBeVisible();
+        await expect(page.getByTestId('teemo')).toHaveAttribute('data-pose', 'sniff');
       }
       if (c.cards > 0) await waitForLoops(page);
       else await expect(map(page)).toHaveAttribute('data-map-loaded', 'true');

@@ -37,6 +37,7 @@ export function WalkDetail() {
       <Screen as="main" insetTop>
         <EmptyState
           as="h1"
+          pose="oops"
           title={t.missingTitle}
           body={t.missingBody}
           action={<Button onPress={toWalks}>{t.missingAction}</Button>}

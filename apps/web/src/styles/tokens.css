@@ -128,6 +128,40 @@
   --ol-share-scrim-top-alpha: 0.65; /* its strongest opacity, fading out over ~450px */
 }
 
+/*
+ * Teemo (DESIGN.md section 7). His coat is the same in both themes; only the
+ * outline changes: none on light, a 3px `#cbd7cf` line on dark so a black dog
+ * never disappears into a dark background. Read by ui/teemo (SVG) and by the
+ * share renderer (canvas).
+ */
+:root {
+  --ol-teemo-fur: #1b1e1c;
+  --ol-teemo-fur-deep: #0f1211; /* far legs, the ear: one step darker than the coat */
+  --ol-teemo-sheen: #4a5751; /* the coat's highlight lines (a black Lab's blue-grey sheen) */
+  --ol-teemo-muzzle: #3a413c;
+  --ol-teemo-nose: #0a0c0b; /* = pupil */
+  --ol-teemo-eye: #ffffff;
+  --ol-teemo-pupil: #0a0c0b;
+  --ol-teemo-tongue: #e9798f;
+  --ol-teemo-mouth: #5a1f2c; /* inside an open mouth */
+  --ol-teemo-collar: #1f7a45; /* brand pine, lifted so it reads on black fur */
+  --ol-teemo-tag: #86dca8; /* = primary (dark), the mint tag */
+  --ol-teemo-shadow: rgba(18, 33, 23, 0.12); /* the pill-shaped ground shadow */
+  --ol-teemo-outline: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --ol-teemo-shadow: rgba(0, 0, 0, 0.45);
+    --ol-teemo-outline: #cbd7cf;
+  }
+}
+
+:root[data-theme='dark'] {
+  --ol-teemo-shadow: rgba(0, 0, 0, 0.45);
+  --ol-teemo-outline: #cbd7cf;
+}
+
 /* Non-colour tokens are theme independent. */
 :root {
   --ol-radius-sm: 8px;

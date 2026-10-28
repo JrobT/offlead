@@ -53,7 +53,7 @@ test.describe('goal screen', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: strings.home.greeting }),
     ).toBeVisible();
-    await expect(page.getByTestId('teemo-slot')).toBeVisible();
+    await expect(page.getByTestId('teemo')).toBeVisible();
     for (const name of [t.minutes(20), t.minutes(40), t.minutes(60), t.custom]) {
       await expect(chip(page, name)).toBeVisible();
     }

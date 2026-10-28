@@ -101,15 +101,15 @@ test.describe('tabs and navigation', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: strings.home.greeting }),
     ).toBeVisible();
-    await expect(page.getByTestId('teemo-slot')).toHaveText('Teemo');
+    await expect(page.getByTestId('teemo')).toHaveAttribute('data-pose', 'idle');
     await ready(page);
-    // The slot has a 1px border-subtle outline so it reads on `bg` in light.
-    const slot = await page.getByTestId('teemo-slot').evaluate((el) => {
-      const cs = getComputedStyle(el);
-      return { width: cs.borderTopWidth, style: cs.borderTopStyle, colour: cs.borderTopColor };
-    });
-    expect(slot).toMatchObject({ width: '1px', style: 'solid' });
-    expect(parseRgb(slot.colour)).toEqual(rgb(expected[scheme(testInfo)].subtle));
+    // A black dog needs the 3px #cbd7cf outline on dark (DESIGN.md section 7), none on light.
+    const outline = await page
+      .locator('[data-testid="teemo"] [data-layer="outline"] path')
+      .first()
+      .evaluate((el) => getComputedStyle(el).fill);
+    if (scheme(testInfo) === 'dark') expect(parseRgb(outline)).toEqual(rgb('#cbd7cf'));
+    else expect(outline).toBe('rgba(0, 0, 0, 0)');
     await evidence(page, testInfo, 'walk');
 
     await tab(page, 'Stats').click();
@@ -123,7 +123,7 @@ test.describe('tabs and navigation', () => {
     await expect(page).toHaveURL(/\/walks$/);
     await expect(page.getByRole('heading', { level: 1, name: strings.walks.title })).toBeVisible();
     await expect(page.getByText(strings.walks.emptyTitle)).toBeVisible();
-    await expect(page.getByTestId('teemo-slot')).toHaveText('Teemo');
+    await expect(page.getByTestId('teemo')).toHaveAttribute('data-pose', 'rest');
     await evidence(page, testInfo, 'walks');
 
     // The empty-state button leads back to Walk.
