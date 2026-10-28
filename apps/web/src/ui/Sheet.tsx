@@ -16,9 +16,11 @@ const ORDER: readonly SheetSnap[] = ['peek', 'half', 'full'];
 
 /** Grab-handle strip: 36x4 pill inside a full-width target, 28px high (DESIGN.md §6). */
 export const SHEET_HANDLE_HEIGHT = 28;
-/** `half` never grows past this share of the screen; the body scrolls instead. */
-export const HALF_MAX_SHARE = 0.62;
-/** `full` leaves the top of the map showing, for its controls. */
+/**
+ * `full` leaves the top of the map showing, for its controls. It is also the most `half` may
+ * take: `half` is sized to its content, so that a card is never cut (at 130% text the card is
+ * taller than the old 62% cap), and only a body taller than this scrolls.
+ */
 export const FULL_SHARE = 0.88;
 /** `half` shows at least this much body, even when the content is shorter. */
 export const MIN_BODY = 96;
@@ -35,14 +37,17 @@ export interface SheetMeasure {
   content: number;
 }
 
-/** The three resting heights in px. Always peek <= half <= full <= container. */
+/**
+ * The three resting heights in px. Always peek <= half <= full <= container. `half` fits the
+ * content (up to `FULL_SHARE` of the container, where the body scrolls instead).
+ */
 export function sheetHeights({
   container,
   chrome,
   content,
 }: SheetMeasure): Record<SheetSnap, number> {
   const peek = Math.min(chrome, container);
-  const cap = Math.max(peek, container * HALF_MAX_SHARE);
+  const cap = Math.max(peek, container * FULL_SHARE);
   const half = Math.min(Math.max(chrome + content, peek + MIN_BODY), cap);
   const full = Math.min(container, Math.max(half, container * FULL_SHARE));
   return { peek, half, full };
@@ -90,7 +95,9 @@ export interface SheetProps {
   expanded?: ReactNode;
   /**
    * Rides on the sheet's top edge, outside it (not clipped, always visible whatever the snap).
-   * For what the sheet would otherwise cover, like the map's credit line. Bottom sheet only.
+   * For map controls, like a re-centre button. Its box doesn't catch pointer events (the map
+   * stays draggable under it): what is clickable in it sets `pointer-events: auto`. Bottom
+   * sheet only.
    */
   aboveEdge?: ReactNode;
   /** Fires when the sheet is at rest (first layout, after a snap or a window resize). */
@@ -286,7 +293,9 @@ export function Sheet({
       style={measured ? { height } : undefined}
       className={cx('absolute inset-x-0 bottom-0 z-10', className)}
     >
-      {aboveEdge && <div className="absolute inset-x-0 bottom-full">{aboveEdge}</div>}
+      {aboveEdge && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-full">{aboveEdge}</div>
+      )}
       <div className="flex h-full flex-col overflow-hidden rounded-t-lg bg-bg text-text shadow-sheet">
         <motion.button
           type="button"

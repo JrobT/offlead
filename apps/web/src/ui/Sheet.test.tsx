@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FULL_SHARE,
-  HALF_MAX_SHARE,
   MIN_BODY,
   nearestSnap,
   Sheet,
@@ -68,9 +67,18 @@ describe('sheetHeights', () => {
     expect(h.full).toBe(container * FULL_SHARE);
   });
 
-  it('caps half at a share of the screen, so a tall body scrolls', () => {
+  it('never cuts the content at half when it fits the screen (130% text: a card taller than 62%)', () => {
+    // 740 px screen, 130% text: handle, header and footer 200 px, a card and its dots 440 px.
+    const h = sheetHeights({ container: 740, chrome: 200, content: 440 });
+    expect(h.half).toBe(640);
+    expect(h.half).toBeGreaterThan(740 * 0.62);
+    expect(h.full).toBe(h.half > 740 * FULL_SHARE ? h.half : 740 * FULL_SHARE);
+  });
+
+  it('caps half at the full share of the screen, so a body taller than that scrolls', () => {
     const h = sheetHeights({ container, chrome: 150, content: 2000 });
-    expect(h.half).toBe(container * HALF_MAX_SHARE);
+    expect(h.half).toBe(container * FULL_SHARE);
+    expect(h.full).toBe(h.half);
   });
 
   it('keeps a minimum body at half, even for a short one', () => {
@@ -137,6 +145,12 @@ describe('Sheet', () => {
     setWide(true);
     sheet('half');
     expect(screen.queryByText('Credits')).toBeNull();
+  });
+
+  it('lets the map underneath be dragged through the above-edge strip; only what is in it can opt in', () => {
+    sheet('half');
+    const strip = screen.getByText('Credits').parentElement;
+    expect(strip?.className).toContain('pointer-events-none');
   });
 
   it('shows the extra body only when full', () => {
