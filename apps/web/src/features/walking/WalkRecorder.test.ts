@@ -224,9 +224,7 @@ describe('starting', () => {
       return async () => {};
     });
     const starting = r.recorder.start();
-    await tick();
-    await tick();
-    expect(r.watch).toHaveBeenCalled();
+    await vi.waitFor(() => expect(r.watch).toHaveBeenCalled());
     r.recorder.dispose();
     release();
     await starting;

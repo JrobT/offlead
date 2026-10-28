@@ -30,6 +30,8 @@ import type { OffleadDB } from '../../lib/db/schema';
 import { GeoError } from '../../lib/platform/geoError';
 import type { GeoProvider } from '../../lib/platform/types';
 import { isOpenPause, mergeFixes, newDraft, type Pause } from './draft';
+import { markWalkDeleted, setDraftHint } from './draftHints';
+import { requestPersistence } from '../../lib/settings';
 import { trackWalkStarted } from '../../lib/telemetry';
 import { isValidPoint } from './trackUtils';
 import { walkingStrings } from './walkingStrings';
@@ -181,6 +183,8 @@ export class WalkRecorder {
     // The walker left while the permission prompt was up: no walk was started.
     if (this.disposed) return;
     const draft = this.draft ?? newDraft(this.deps.now(), this.options.loop);
+    // The hint goes first, so a draft is never hidden behind an earlier "no draft" (S11).
+    setDraftHint(draft.id);
     try {
       // The draft goes in first: a journal with no walk means the walk was deleted.
       await this.deps.db.walks.put(draft);
@@ -190,10 +194,12 @@ export class WalkRecorder {
     }
     if (this.disposed) {
       this.closed = true;
-      await this.deps.db.walks.delete(draft.id).catch(() => {});
+      await this.dropDraft(draft.id);
       return;
     }
     this.draft = draft;
+    // Ask the browser to keep this walk when storage is tight (S5). Start is a user action.
+    void requestPersistence({ afterUserAction: true });
     if (await this.begin()) trackWalkStarted();
   }
 
@@ -455,7 +461,7 @@ export class WalkRecorder {
       this.stopWatch = undefined;
       // Nothing was recorded; don't leave a draft that would prompt for a resume.
       if (!this.resumeSource) {
-        await this.deps.db.walks.delete(draft.id).catch(() => {});
+        await this.dropDraft(draft.id);
         this.draft = null;
       }
       this.failToIdle(
@@ -469,7 +475,7 @@ export class WalkRecorder {
       await this.stopWatcher();
       if (!this.resumeSource) {
         this.closed = true;
-        await this.deps.db.walks.delete(draft.id).catch(() => {});
+        await this.dropDraft(draft.id);
       }
       return false;
     }
@@ -477,6 +483,12 @@ export class WalkRecorder {
     if (this.dirty) void this.save();
     if (loop) void this.deps.prefetch(loop).catch(() => {});
     return true;
+  }
+
+  /** Deletes a new walk's draft that recorded nothing (its journal, if any, goes on launch). */
+  private async dropDraft(walkId: string): Promise<void> {
+    markWalkDeleted(walkId);
+    await this.deps.db.walks.delete(walkId).catch(() => {});
   }
 
   private attach(): void {
