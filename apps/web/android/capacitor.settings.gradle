@@ -10,3 +10,6 @@ project(':capacitor-haptics').projectDir = new File('../../../node_modules/.pnpm
 
 include ':capacitor-share'
 project(':capacitor-share').projectDir = new File('../../../node_modules/.pnpm/@capacitor+share@8.0.3_@capacitor+core@8.5.3/node_modules/@capacitor/share/android')
+
+include ':sentry-capacitor'
+project(':sentry-capacitor').projectDir = new File('../../../node_modules/.pnpm/@sentry+capacitor@4.4.0_@capacitor+core@8.5.3_@sentry+react@11.9.0_react-router@8.5.0_@_ebd1d71ff51a44eb8e27ca198ea39200/node_modules/@sentry/capacitor/android')
