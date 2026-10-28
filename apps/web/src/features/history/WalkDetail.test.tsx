@@ -89,4 +89,19 @@ describe('WalkDetail', () => {
     expect(await screen.findByText('Walks list')).toBeTruthy();
     expect(await db.walks.get('w1')).toBeUndefined();
   });
+
+  it("is the page's main landmark, and the delete dialog is described by its body", async () => {
+    await db.walks.put(fixtureFinished('w1', { durationSec: 41 * 60 }));
+    renderAt('w1');
+    expect(await screen.findByRole('main')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: t.detail.delete }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.getAttribute('aria-describedby')).toBe('delete-walk-body');
+    expect(document.getElementById('delete-walk-body')?.textContent).toBe(t.confirmDelete.body);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: t.confirmDelete.cancel }),
+      ),
+    );
+  });
 });

@@ -181,6 +181,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### B1. No visible focus on plain buttons and links
 
+> **Fixed** in `d408466`: the `focusring:` variant also matches `:focus-visible`; test in `ui/ui.test.tsx`. Re-run: no "no ring" in any state. Plain elements in files owned by the map builder (Sheet, carousel, credits) get the ring through the same class.
+
 - **SC:** 2.4.7 Focus Visible (AA), 1.4.11 Non-text Contrast.
 - **Screens and states:** Loops (every state: Back, Map credits, the sheet handle, the carousel, the dots, Re-centre),
   Walking (every state: Dismiss on the screen-on notice, Map credits, Centre on me), Walks (every row and favourite),
@@ -287,6 +289,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### S4. Focus is lost after Start walk, after a walk ends and on opening a walk
 
+> **Fixed** in `d408466` and `e7ebf9d`: `RouteFocus` watches for the h1 (5 s) and follows a swapped h1; tests in `app/RouteFocus.test.tsx`. Re-run journeys: Walking opened focuses its h1.
+
 - **SC:** 2.4.3 Focus Order, 4.1.3 Status Messages.
 - **States:** Loops to Walking, Walking to Summary, Walks to Walk detail, Recovery.
 - **What happens:** `RouteFocus` moves focus to the new screen's `<h1>` on a route change, but it looks for it
@@ -303,6 +307,8 @@ Not reachable in a browser, or not built yet (so not covered here):
   or have `RouteFocus` observe the DOM until an h1 appears (with a timeout). Test each route change.
 
 ### S5. Focus is lost when a control is swapped or disabled in place
+
+> **Fixed** in `d408466`: Summary (save group heading, back to Save loop, `aria-disabled` Saved), `OffLeadQuestion` (thank-you line, `aria-disabled` while sending), Settings Delete all data (`aria-disabled` while working).
 
 - **SC:** 2.4.3 Focus Order.
 - **States:** `summary-short-confirm`, `summary-offlead-thanked`, `summary-saved`, `settings-delete-done`.
@@ -338,6 +344,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M1. Placeholder text contrast
 
+> **Fixed** in `d408466`: `placeholder:text-text-muted`.
+
 - **SC:** 1.4.3 Contrast (Minimum).
 - **State:** the postcode field (`goal-location-refused`, `goal-location-off`, `goal-postcode-*`).
 - **What happens:** `placeholder:text-text-disabled` gives "SW4 0AA" 3.04:1 in light and 4.14:1 in dark. Placeholder text is text.
@@ -346,6 +354,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 - **Fix:** `placeholder:text-text-muted` (7.1:1 and 7.6:1 on bg), or drop the placeholder.
 
 ### M2. Segmented labels break mid-word at 200%
+
+> **Fixed** in `d408466`: breaks at words only; segments stack in one column when the row overflows.
 
 - **SC:** 1.4.4 Resize Text (nothing is lost, but reading is harder).
 - **States:** `stats-data` (Week, Month, Year), `settings-default` (Kilometres).
@@ -357,6 +367,8 @@ Not reachable in a browser, or not built yet (so not covered here):
   in one column. The component already measures nothing; a `ResizeObserver` like `LoopCard`'s `Stats` would do.
 
 ### M3. Targets under 44 px, and one squeezed field
+
+> **Partly fixed** in `d408466` and `e7ebf9d`: Stats period buttons, segmented radios (48 px), custom-minutes form stacks when narrow. **Left:** sheet handle (`ui/Sheet.tsx`) and Map credits on Walking, owned by the map builder.
 
 - **SC:** 2.5.8 Target Size (Minimum, 24 px) is met everywhere. DESIGN.md asks for 48 px and the brief for 44.
 - **Under 44 px:** the sheet handle is 28 px tall (the `::before` that should add 8 px is clipped by the sheet's
@@ -370,6 +382,8 @@ Not reachable in a browser, or not built yet (so not covered here):
   period buttons; stack the custom field and its button when narrow.
 
 ### M4. Summary and Walk detail have no `<main>`
+
+> **Fixed** in `d408466`: `Screen` takes `as="main"`.
 
 - **SC:** 1.3.1 Info and Relationships, 2.4.1 Bypass Blocks (best practice; headings still give a way through).
 - **States:** all seven `summary-*` states, `walk-detail` and `walk-detail-missing` (the delete-dialog variant has the
@@ -399,6 +413,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M7. Quiet affordances and information in disabled text
 
+> **Partly fixed** in `d408466`: "Saved" is `aria-disabled` at full contrast. **Left:** sheet handle bar, carousel dots and the "Try again in N s" text (`ui/Sheet.tsx`, `features/loops/*`).
+
 - **SC:** 1.4.1 Use of Colour, 1.4.11 Non-text Contrast; 1.4.3 does not apply to disabled controls.
 - **What happens:**
   - The sheet's handle bar is `border-subtle` at 1.29:1 (light) and 1.53:1 (dark); it is the only visual sign that
@@ -413,6 +429,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M8. Confirm dialogs: the body is not the description
 
+> **Partly fixed** in `d408466`: the Walk detail delete dialog has `aria-describedby` and focuses Keep walk. **Left:** `features/walking/ConfirmDialog.tsx` (walking/Settings/Recovery dialogs).
+
 - **SC:** 4.1.2 Name, Role, Value; 3.3.4 Error Prevention (advisory).
 - **States:** `walking-end-confirm`, `walking-recovery-discard`, `walk-detail-delete`, `settings-delete-confirm`.
 - **What happens:** the dialogs behave well (focus goes in, Tab stays in, Escape closes, focus returns to the
@@ -422,6 +440,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 - **Fix:** give the paragraph an id and set `aria-describedby`; consider focusing the "Keep" button.
 
 ### M9. Invalid markup
+
+> **Partly fixed** in `d408466`: streak `aria-label` removed; Stats previous/next use icons instead of a glyph. **Left:** `<dd>` before `<dt>` in `features/loops/LoopCard.tsx`.
 
 - **SC:** 1.3.1, 4.1.2.
 - **What happens:** the Stats streak is `<p aria-label="Walking streak">2 days in a row`: `aria-label` is not allowed

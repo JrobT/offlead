@@ -266,8 +266,10 @@ export function SettingsScreen() {
             <Button
               variant="secondary"
               className="mt-space-3 w-full"
-              isDisabled={deleteState === 'working'}
-              onPress={() => setConfirmOpen(true)}
+              // aria-disabled, not disabled: a disabled button drops the focus
+              // the dialog just handed back, and the "Deleting…" text stays readable.
+              aria-disabled={deleteState === 'working' || undefined}
+              onPress={deleteState === 'working' ? undefined : () => setConfirmOpen(true)}
             >
               {deleteState === 'working' ? t.deleteAll.working : t.deleteAll.button}
             </Button>

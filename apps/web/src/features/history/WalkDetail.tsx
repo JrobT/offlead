@@ -25,7 +25,7 @@ export function WalkDetail() {
 
   if (state.status === 'loading') {
     return (
-      <Screen insetTop>
+      <Screen as="main" insetTop>
         <p role="status" className="text-body text-text-muted">
           {t.loading}
         </p>
@@ -34,7 +34,7 @@ export function WalkDetail() {
   }
   if (state.status === 'missing') {
     return (
-      <Screen insetTop>
+      <Screen as="main" insetTop>
         <EmptyState
           as="h1"
           title={t.missingTitle}
@@ -71,7 +71,7 @@ export function WalkDetail() {
   };
 
   return (
-    <Screen insetTop className="flex flex-col gap-space-4">
+    <Screen as="main" insetTop className="flex flex-col gap-space-4">
       <Button variant="quiet" className="self-start" onPress={toWalks}>
         {t.back}
       </Button>

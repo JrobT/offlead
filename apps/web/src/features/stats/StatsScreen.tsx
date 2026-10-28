@@ -9,6 +9,8 @@ import {
   type Period,
   type Walk,
 } from '@offlead/core';
+import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
+import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
@@ -93,7 +95,7 @@ export function Dashboard({ walks, now }: { walks: Walk[]; now?: number }) {
   return (
     <div className="mt-space-4 flex flex-col gap-space-5">
       {streak.current > 0 && (
-        <p data-testid="streak" aria-label={t.streakLabel} className="text-body text-text-muted">
+        <p data-testid="streak" className="text-body text-text-muted">
           {t.streak(streak.current)}
         </p>
       )}
@@ -110,19 +112,25 @@ export function Dashboard({ walks, now }: { walks: Walk[]; now?: number }) {
           className="w-full"
         />
         <div className="flex items-center justify-between gap-space-2">
-          <Button variant="quiet" aria-label={t.previous} onPress={() => setOffset((o) => o - 1)}>
-            <span aria-hidden="true">‹</span>
+          <Button
+            variant="quiet"
+            className="min-w-touch"
+            aria-label={t.previous}
+            onPress={() => setOffset((o) => o - 1)}
+          >
+            <CaretLeft size={24} weight="bold" aria-hidden />
           </Button>
           <h2 data-testid="period-label" className="text-center text-subtitle font-extrabold">
             {label}
           </h2>
           <Button
             variant="quiet"
+            className="min-w-touch"
             aria-label={t.next}
             isDisabled={offset >= 0}
             onPress={() => setOffset((o) => Math.min(0, o + 1))}
           >
-            <span aria-hidden="true">›</span>
+            <CaretRight size={24} weight="bold" aria-hidden />
           </Button>
         </div>
 

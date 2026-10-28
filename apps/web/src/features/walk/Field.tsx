@@ -48,7 +48,7 @@ export function Field({
         spellCheck={false}
         className={cx(
           'min-h-control w-full rounded-md bg-bg px-space-3 font-body text-body text-text',
-          'border-[1.5px] border-border-strong placeholder:text-text-disabled',
+          'border-[1.5px] border-border-strong placeholder:text-text-muted',
           'hov:border-text-muted data-[focused]:border-primary',
           'data-[invalid]:border-error',
           focusRing,
