@@ -4,6 +4,7 @@ import {
   isAllowedDim,
   LOOPS_CALLS_PER_REQUEST,
   LoopsRequestSchema,
+  MAX_EXCLUDE_SEEDS,
   ParkIdSchema,
   ReportRequestSchema,
 } from './api';
@@ -42,8 +43,34 @@ describe('ParkIdSchema', () => {
   });
 });
 
-describe('LoopsRequestSchema requestId', () => {
+describe('LoopsRequestSchema installHash and excludeSeeds', () => {
   const base = { start: { lat: 51.5, lng: -0.1 }, targetMeters: 1440 };
+  const installHash = 'a'.repeat(64);
+
+  it('requires a well-formed installHash', () => {
+    expect(LoopsRequestSchema.safeParse(base).success).toBe(false);
+    expect(LoopsRequestSchema.safeParse({ ...base, installHash: 'abc' }).success).toBe(false);
+    expect(LoopsRequestSchema.safeParse({ ...base, installHash }).success).toBe(true);
+  });
+
+  it('takes up to MAX_EXCLUDE_SEEDS seeds, and the worst case fits the Worker body limit', () => {
+    const seeds = (n: number) => Array.from({ length: n }, (_, i) => 9000 + i);
+    const ok = { ...base, installHash, excludeSeeds: seeds(MAX_EXCLUDE_SEEDS) };
+    expect(LoopsRequestSchema.safeParse(ok).success).toBe(true);
+    expect(
+      LoopsRequestSchema.safeParse({ ...ok, excludeSeeds: seeds(MAX_EXCLUDE_SEEDS + 1) }).success,
+    ).toBe(false);
+    const full = { ...ok, requestId: '0f8b2c1e-4d3a-4b5c-9e7f-1a2b3c4d5e6f', count: 8 };
+    expect(JSON.stringify(full).length).toBeLessThan(2048); // apps/worker/src/index.ts
+  });
+});
+
+describe('LoopsRequestSchema requestId', () => {
+  const base = {
+    start: { lat: 51.5, lng: -0.1 },
+    targetMeters: 1440,
+    installHash: 'a'.repeat(64),
+  };
 
   it('is optional, and accepts a lower-case UUID', () => {
     expect(LoopsRequestSchema.safeParse(base).success).toBe(true);

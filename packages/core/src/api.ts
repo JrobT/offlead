@@ -27,6 +27,12 @@ export const WayKindSchema = z.enum(['path', 'road', 'other']);
 export type WayKind = z.infer<typeof WayKindSchema>;
 
 // POST /loops ---------------------------------------------------------------
+/**
+ * Most seeds one request may exclude. A load or shuffle gets 6 to 12 seeds, and the
+ * install limit is 30 charged requests an hour, so 256 covers an hour of shuffles. It
+ * keeps a worst-case body (256 four-digit seeds) inside the Worker's 2 KiB limit.
+ */
+export const MAX_EXCLUDE_SEEDS = 256;
 export const LoopsRequestSchema = z.object({
   start: LatLngSchema,
   targetMeters: z.number().int().min(500).max(20_000),
@@ -34,15 +40,12 @@ export const LoopsRequestSchema = z.object({
    * Every seed the client has already received for this start and target
    * (shown or not); the Worker picks fresh ones.
    */
-  excludeSeeds: z.array(z.number().int().nonnegative()).max(64).optional(),
+  excludeSeeds: z.array(z.number().int().nonnegative()).max(MAX_EXCLUDE_SEEDS).optional(),
   /**
    * Weekly-salted SHA-256 of the install id, used for rate limiting.
-   * Optional until the client sends it (T9/T10); then required.
+   * Required: the app always sends it.
    */
-  installHash: z
-    .string()
-    .regex(/^[a-f0-9]{64}$/)
-    .optional(),
+  installHash: z.string().regex(/^[a-f0-9]{64}$/),
   /** Number of candidates to generate (default 8; max 8 keeps the Worker under 50 subrequests). */
   count: z.number().int().min(1).max(8).optional(),
   /**

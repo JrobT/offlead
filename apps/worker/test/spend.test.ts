@@ -181,9 +181,14 @@ describe('rows written per request, measured (fresh address and install hash eac
   it('a charged /loops load and its two follow-ups', async () => {
     const s = fresh();
     const headers = { 'cf-connecting-ip': s.ip };
-    const warmed = await postJson('/loops', { start: LONDON, targetMeters: 3000 }, ghEnv(), {
-      headers: { 'cf-connecting-ip': fresh().ip },
-    });
+    const warmed = await postJson(
+      '/loops',
+      { start: LONDON, targetMeters: 3000, installHash: 'a'.repeat(64) },
+      ghEnv(),
+      {
+        headers: { 'cf-connecting-ip': fresh().ip },
+      },
+    );
     expect(warmed.status).toBe(200);
     const requestId = crypto.randomUUID();
     const writes = await lifetimeWrites(async (db) => {
@@ -333,7 +338,15 @@ describe('global daily caps: an attacker with fresh addresses and install hashes
       statuses.push(res.status);
     }
     expect(statuses).toEqual([202, 202, 429, 429]);
-    expect((await postJson('/loops', { start: LONDON, targetMeters: 3000 }, e)).status).toBe(200);
+    expect(
+      (
+        await postJson(
+          '/loops',
+          { start: LONDON, targetMeters: 3000, installHash: 'a'.repeat(64) },
+          e,
+        )
+      ).status,
+    ).toBe(200);
   });
 
   it('loops: stop at the daily load cap, before any upstream call', async () => {
@@ -388,7 +401,11 @@ describe('global daily caps: an attacker with fresh addresses and install hashes
 
   it('GraphHopper: a spent budget falls back to ORS; GraphHopper is never called past it', async () => {
     const e = ghEnv(spendEnv({ GRAPHHOPPER_DAILY_BUDGET: '3' }));
-    const res = await postJson('/loops', { start: LONDON, targetMeters: 3000 }, e);
+    const res = await postJson(
+      '/loops',
+      { start: LONDON, targetMeters: 3000, installHash: 'a'.repeat(64) },
+      e,
+    );
     expect(res.status).toBe(200);
     expect(h.callsOf('graphhopper')).toHaveLength(0); // 6 seeds do not fit in 3
     expect(h.callsOf('ors').length).toBeGreaterThan(0);
@@ -403,7 +420,8 @@ describe('kill switches', () => {
       [
         'routing',
         'POST /loops',
-        () => postJson('/loops', { start: LONDON, targetMeters: 3000 }, e),
+        () =>
+          postJson('/loops', { start: LONDON, targetMeters: 3000, installHash: 'a'.repeat(64) }, e),
       ],
       [
         'routing',
@@ -466,7 +484,15 @@ describe('kill switches', () => {
 
   it('one switch leaves the other features working', async () => {
     const e = env({ EVENTS_SERVING: 'off' });
-    expect((await postJson('/loops', { start: LONDON, targetMeters: 3000 }, e)).status).toBe(200);
+    expect(
+      (
+        await postJson(
+          '/loops',
+          { start: LONDON, targetMeters: 3000, installHash: 'a'.repeat(64) },
+          e,
+        )
+      ).status,
+    ).toBe(200);
     expect((await get('/park-scores?bbox=-0.2,51.4,-0.1,51.5', e)).status).toBe(200);
   });
 

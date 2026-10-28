@@ -374,6 +374,13 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
             >
               {text}
             </h1>
+            {fresh?.status === 'ready' &&
+              selected?.alsoPasses &&
+              selected.alsoPasses.length > 0 && (
+                <p data-testid="loop-passes" className="m-0 text-small text-text-muted">
+                  {loopStrings.alsoPasses(selected.alsoPasses)}
+                </p>
+              )}
             {mapRetry && (
               <div role="alert" className="flex flex-wrap items-center gap-x-space-2">
                 <p className="m-0 text-body">{loopStrings.mapFailed}</p>

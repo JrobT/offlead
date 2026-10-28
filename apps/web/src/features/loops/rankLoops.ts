@@ -5,6 +5,7 @@ import {
   encodePolyline,
   excludeShown,
   favouriteMatcher,
+  alsoPasses,
   loopDirection,
   loopId,
   nameLoops,
@@ -139,6 +140,7 @@ export function rankLoops(input: RankInput): Ranked {
   const loops = described.map(({ pick, line, passed }, i): Loop => {
     const geometry = encodePolyline(line);
     const distanceM = Math.round(pick.candidate.distanceMeters);
+    const also = alsoPasses(passed, strings.loops.naming.join);
     return {
       id: loopId(geometry),
       geometry,
@@ -148,6 +150,7 @@ export function rankLoops(input: RankInput): Ranked {
       offLead: estimateFor(pick.candidate),
       pins: pinsNearLine(line, dog.pins),
       parksPassed: [...new Set(passed.flatMap((p) => (p.parkId ? [p.parkId] : [])))],
+      ...(also.length > 0 ? { alsoPasses: also } : {}),
       autoName: names[i]!,
       seed: pick.candidate.seed,
       start: { lat: start.lat, lng: start.lng },

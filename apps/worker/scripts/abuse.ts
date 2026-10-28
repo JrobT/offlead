@@ -295,6 +295,7 @@ const loopsBody = (extra: Record<string, unknown> = {}) => ({
   targetMeters: 3000,
   count: 3,
   requestId: randomUUID(),
+  installHash: freshHash(),
   ...extra,
 });
 const PARK_ID = 'osm:w1'; // a made-up park, loaded into the throwaway D1 below

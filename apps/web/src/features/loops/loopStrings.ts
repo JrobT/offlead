@@ -44,15 +44,11 @@ export const loopStrings = {
   /** A loop with no dog pins on it: not mapped here (or none along the way). */
   noPins: strings.loops.noDogData,
   passes: (parks: string[]) => `Passes ${list(parks)}`,
+  /** The line under "ready": named places the shown loop passes (owner sign-off, DESIGN.md §9). */
+  alsoPasses: (names: string[]) => `Passes ${list(names)}.`,
   detailsTitle: 'About this loop',
   /** The map's re-centre button, once the loop has been panned out of view. */
   recentre: 'Re-centre on this loop',
-
-  walking: {
-    title: 'Walking',
-    body: 'The walking screen arrives in the next build.',
-    back: 'Back to loops',
-  },
 } as const;
 
 function list(items: string[]): string {
