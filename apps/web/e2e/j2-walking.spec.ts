@@ -34,12 +34,13 @@ const LOOP_M = lineLengthMeters(line);
 const walk = syntheticWalk(line, { startT: T0 + 5_000, speedMps: 1.9, seed: 7 });
 const START_FIX: Fix = { ...walk.fixes[0]!, t: T0, accuracy: 5 };
 /**
- * The replayed stream: one fix every 3 s (the T05 field spacing). One a second
- * redraws the map a thousand times per walk, more than the 2-vCPU CI runner
- * can do inside a test's time limit; the recorder's accuracy at 1 Hz is
- * covered by its unit tests.
+ * The replayed stream: one fix every 6 s. Each fix redraws the map, and the
+ * 2-vCPU CI runner draws it in software, so a 1 Hz walk is over a thousand
+ * slow frames (even every 3 s timed out there). The recorder's accuracy at
+ * 1 Hz is covered by its unit tests.
  */
-const fixes = walk.fixes.filter((_, i) => i % 3 === 0);
+const FIX_EVERY_S = 6;
+const fixes = walk.fixes.filter((_, i) => i % FIX_EVERY_S === 0);
 
 test.use({ viewport: { width: 375, height: 740 } });
 
@@ -182,7 +183,7 @@ test('records a walk round the loop, fills the line, and ends itself back at the
   page,
 }, testInfo) => {
   longReplayOnly(testInfo);
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -229,14 +230,14 @@ test('reloading mid-walk offers to resume, and resuming carries on with the same
   page,
 }, testInfo) => {
   longReplayOnly(testInfo);
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openWalking(page);
   await playWalk(page);
   await runUntil(page, 4 * 60);
   const walkId = await attr(page, 'data-walk-id');
   const inMemory = Number(await attr(page, 'data-fix-count'));
-  expect(inMemory).toBeGreaterThan(60); // 4 min at one fix per 3 s is 80;
+  expect(inMemory).toBeGreaterThan(30); // 4 min at one fix per 6 s is 40;
   await expect.poll(async () => (await storedWalks(page))[0]?.track.length ?? 0).toBeGreaterThan(0);
   const [before] = await storedWalks(page);
   expect(before!.recording).toBe(true);
@@ -275,7 +276,7 @@ test('"Save walk" on the recovery prompt finishes the walk as it is', async ({
   const walkId = await attr(page, 'data-walk-id');
   await expect
     .poll(async () => (await storedWalks(page))[0]?.track.length ?? 0)
-    .toBeGreaterThan(25); // 2 min at one fix per 3 s is 40;
+    .toBeGreaterThan(12); // 2 min at one fix per 6 s is 20;
   await page.reload();
   await page.getByRole('button', { name: walkingStrings.recovery.save }).click();
   await expect(page).toHaveURL(new RegExp(`/walk/summary/${walkId}$`));
@@ -349,6 +350,7 @@ test('End early asks first; keeping on walking closes it, ending saves the walk'
   page,
 }, testInfo) => {
   longReplayOnly(testInfo);
+  test.setTimeout(180_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openWalking(page);
   await playWalk(page);
@@ -368,7 +370,7 @@ test('End early asks first; keeping on walking closes it, ending saves the walk'
   await expect(page).toHaveURL(/\/walk\/summary\/[^/]+$/);
   const [saved] = await storedWalks(page);
   expect(saved!.recording).toBeUndefined();
-  expect(saved!.track.length).toBeGreaterThan(25);
+  expect(saved!.track.length).toBeGreaterThan(12);
 });
 
 test('refused location explains what to do and can try again', async ({ page }, testInfo) => {
