@@ -344,19 +344,27 @@ query reads the whole **latitude band** of the box, across the country.
 - **The calls are already capped.** `GRAPHHOPPER_DAILY_BUDGET` defaults to
   30,000 a day, fails closed, and can only be lowered. That is at most 930k
   requests a month. Each loop load uses about 12 to 36.
-- **What it costs depends on the host:**
-  - **A fixed-price server** (a VPS, or a free-tier VM with a hard limit):
-    the bill does not move with requests. The budget only spreads load, and
-    the plan's egress allowance is the thing to check: about 10 KB a
-    response, so 930k is about 9 GB a month.
-  - **A metered or serverless host** (per request, per CPU-second or per GB,
-    with no cap): the budget **is** the cap.
-    - Set it to what the free tier covers: `GRAPHHOPPER_DAILY_BUDGET` =
+- **What it costs depends on the host.** The two candidates are in
+  `services/graphhopper/README.md` (T3b).
+  - **Oracle Always Free (ARM):**
+    - £0, with 10 TB of outbound traffic a month. At about 10 KB a
+      response, the 930k-a-month cap is about 9 GB, far under that.
+    - The risk is the account, not the requests. Oracle needs a card, and
+      upgrading to pay-as-you-go (the usual fix for idle reclaim) means
+      anything outside Always Free is billed.
+    - If upgraded: create nothing outside Always Free, and set an Oracle
+      budget alert at £1.
+  - **A small VPS:**
+    - About €9 to 11 a month, whatever the traffic. **That is a charge to
+      the founder.** The budget doesn't change it; it is a decision to make
+      knowingly.
+    - The plan's included traffic (usually TBs) is far above the cap.
+  - **A metered or serverless host** (per request, CPU-second or GB, with no
+    hard stop):
+    - The budget **is** the cap. Set `GRAPHHOPPER_DAILY_BUDGET` to the
       monthly free requests ÷ 31.
-    - Turn on the host's own spend cap or alerts.
-    - Never use a host that bills with no way to stop.
-  - **A host with a free tier that bills past it** (like Workers Paid): the
-    same as metered.
+    - Turn on the host's own spend cap.
+    - Avoid any host that bills with no way to stop.
 - **If the host can't stop billing,** keep it behind the kill switch
   (`ROUTING_SERVING=off` stops all routing at once) and a budget alert at
   $0.01.
