@@ -15,7 +15,7 @@ import {
   sharedShare,
   type AreaInput,
 } from './geometry';
-import { TARGET_TOLERANCE } from './goal';
+import { DEFAULT_PACE, TARGET_TOLERANCE } from './goal';
 import {
   loopShape,
   remapWayKinds,
@@ -382,7 +382,11 @@ export const MIN_GREEN_SHARE = 0.15;
  * MIN_GREEN_SHARE first.
  */
 export const SHORT_WALK_MIN_GREEN_SHARE = 0.1;
-export const SHORT_WALK_MAX_METERS = 45 * 72;
+/**
+ * 45 minutes at the default pace (3,240 m). The Worker oversamples GraphHopper
+ * loops up to the same length (`OVERSAMPLE_UP_TO_METERS` in apps/worker).
+ */
+export const SHORT_WALK_MAX_METERS = 45 * DEFAULT_PACE.metresPerMinute;
 
 /** The green bar for a target length. */
 export function minGreenShareFor(targetMeters: number): number {
@@ -510,11 +514,11 @@ export interface PickOptions extends QualityBarOptions {
   qualityBar?: boolean;
 }
 
-/** Whether a loop was in the window as sent and isn't once its spurs are cut. */
+/** Whether a loop was in the window as sent and isn't once its spurs and detours (C8) are cut. */
 function trimmedOutOfWindow(loop: ScoredLoop): boolean {
   return (
     !loop.score.inWindow &&
-    loop.spurs.length > 0 &&
+    (loop.spurs.length > 0 || loop.detours.length > 0) &&
     withinWindow(loop.original.distanceMeters, loop.metrics.targetMeters)
   );
 }
@@ -563,7 +567,7 @@ export function pickBest(
     if (!loop.score.inWindow) {
       const off = ((distanceMeters - targetMeters) / targetMeters) * 100;
       const cut = trimmedOutOfWindow(loop)
-        ? ` (${Math.round(loop.original.distanceMeters)} m before cutting spurs)`
+        ? ` (${Math.round(loop.original.distanceMeters)} m before cutting spurs and detours)`
         : '';
       dropped.push({
         loop,
