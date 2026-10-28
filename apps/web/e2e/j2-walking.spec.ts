@@ -460,3 +460,80 @@ test('at 130% text the panel still fits and the buttons are reachable', async ({
   );
   await shot(page, testInfo, 'walking-130pct');
 });
+
+// T26, B2: at 200% text the cards over the map (the screen-on notice, "Back this way", the way-home
+// offer) used to spill over the panel and cover Pause, End walk and the numbers. The cards now sit
+// in the map's box and scroll there; Pause and End walk stay on screen and are what a tap hits.
+test('at 200% text, off route, nothing covers Pause and End walk', async ({ page }, testInfo) => {
+  longReplayOnly(testInfo);
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openWalking(page);
+  await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+  // Join the loop, then walk north away from it: off the route, then (after a minute) the way-home
+  // offer.
+  for (const fix of walk.fixes.slice(0, 4)) {
+    await page.clock.runFor(1000);
+    await emitNow(page, { lat: fix.lat, lng: fix.lng, accuracy: 5 });
+  }
+  // From the vertex furthest from the loop's centre, straight outwards at 1.9 m/s.
+  const cx = line.reduce((sum, p) => sum + p[0], 0) / line.length;
+  const cy = line.reduce((sum, p) => sum + p[1], 0) / line.length;
+  const far = line.reduce((best, p) =>
+    Math.hypot(p[0] - cx, p[1] - cy) > Math.hypot(best[0] - cx, best[1] - cy) ? p : best,
+  );
+  const mLat = 111_320;
+  const mLng = 111_320 * Math.cos((far[1] * Math.PI) / 180);
+  const norm = Math.hypot((far[0] - cx) * mLng, (far[1] - cy) * mLat);
+  const dx = ((far[0] - cx) * mLng) / norm;
+  const dy = ((far[1] - cy) * mLat) / norm;
+  await page.clock.runFor(1000);
+  await emitNow(page, { lat: far[1], lng: far[0], accuracy: 5 });
+  for (let s = 1; s <= 100; s++) {
+    await page.clock.runFor(1000);
+    await emitNow(page, {
+      lat: far[1] + (dy * 1.9 * s) / mLat,
+      lng: far[0] + (dx * 1.9 * s) / mLng,
+      accuracy: 5,
+    });
+  }
+  await expect(page.getByRole('button', { name: 'Find a way home from here' })).toBeAttached({
+    timeout: 10_000,
+  });
+
+  const viewport = page.viewportSize()!;
+  for (const name of [walkingStrings.pause, walkingStrings.end]) {
+    const button = page.getByRole('button', { name });
+    await expect(button).toBeVisible();
+    const box = (await button.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    // What is at the middle of the button is the button (nothing is on top of it).
+    const hit = await button.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return top !== null && el.contains(top);
+    });
+    expect(hit).toBe(true);
+  }
+  // The cards end where the panel's title begins: they never reach over it.
+  const notices = (await page.getByTestId('walk-notices').boundingBox())!;
+  const title = (await page.getByTestId('walk-title').boundingBox())!;
+  expect(notices.y + notices.height).toBeLessThanOrEqual(title.y + 1);
+  // A card taller than its strip of map scrolls; its button is still reachable by keyboard, and
+  // focusing it scrolls it into view.
+  const offer = page.getByRole('button', { name: 'Find a way home from here' });
+  await offer.focus();
+  await expect(offer).toBeFocused();
+  expect(
+    await offer.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const box = document.querySelector('[data-testid=walk-notices]')!.getBoundingClientRect();
+      // At 200% the button's text wraps to four lines and is taller than the strip: some of it
+      // is in view, and none of it spills below the strip, over the panel.
+      return r.bottom > box.top && r.top < box.bottom;
+    }),
+  ).toBe(true);
+  await shot(page, testInfo, 'walking-200pct-off-route');
+});

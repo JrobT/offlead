@@ -364,8 +364,9 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           }}
         />
 
-        {/* The notices sit over the top of the map, never over the panel: they are as tall as
-            the map beside them and no taller, and scroll inside that. At 200% text the map is
+        {/* The notices sit over the top of the map, never over the panel or the buttons at its
+            bottom corners (56 px: a 48 px button and its 8 px gap): they are as tall as the map
+            beside them and no taller, and scroll inside that. At 200% text the map is
             a strip, so a card that is taller than it scrolls instead of covering Pause (B2). */}
         <div
           ref={noticesRef}
@@ -374,7 +375,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           tabIndex={noticesScroll ? 0 : undefined}
           data-testid="walk-notices"
           className={cx(
-            'pointer-events-none absolute inset-x-0 top-0 z-20 flex max-h-full flex-col gap-space-2 overflow-y-auto overscroll-contain md:right-auto md:w-[28rem]',
+            'pointer-events-none absolute inset-x-0 top-0 z-20 flex max-h-[calc(100%-56px)] flex-col gap-space-2 overflow-y-auto md:max-h-full overscroll-contain md:right-auto md:w-[28rem]',
             'pt-[calc(var(--ol-inset-top)+var(--ol-space-3))] pr-[max(var(--ol-space-3),var(--ol-inset-right))] pb-space-1 pl-[max(var(--ol-space-3),var(--ol-inset-left))] [&>*]:pointer-events-auto',
             noticesScroll && focusRing,
           )}
@@ -399,13 +400,14 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
               {t.locationLost.body}
             </Banner>
           )}
-          {showNotice && (
+          {showNotice && !nudging && (
             <Banner testId="screen-on-notice" onDismiss={() => setNoticeDismissed(true)}>
               <strong className="font-semibold">{t.screenOn.title}.</strong> {noticeText}
             </Banner>
           )}
           {/* One card over the map at a time (at large text two covered it): finding the
-              way back matters more than the power warning, which returns afterwards. */}
+              way back matters more than the screen-on and power notices, which return afterwards
+              (the screen-on text was already spoken when it first appeared). */}
           {!nudging && <PowerNotice />}
           <OffRouteNudge
             update={view.offRoute}
@@ -425,7 +427,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
 
         <MapCredits
           placement="above"
-          className="absolute bottom-space-6 left-[max(var(--ol-space-3),var(--ol-inset-left))] z-20 md:hidden"
+          className="absolute bottom-space-2 left-[max(var(--ol-space-3),var(--ol-inset-left))] z-20 md:hidden"
         />
         {!follow.following && (
           <button
@@ -434,7 +436,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
             onClick={follow.recentre}
             aria-label={t.recentre}
             className={cx(
-              'absolute right-[max(var(--ol-space-3),var(--ol-inset-right))] bottom-space-6 z-20',
+              'absolute right-[max(var(--ol-space-3),var(--ol-inset-right))] bottom-space-2 z-20 md:bottom-space-6',
               'flex size-touch cursor-pointer items-center justify-center rounded-pill bg-bg text-text',
               'hover:bg-surface active:scale-95 motion-reduce:transition-none',
               focusRing,
