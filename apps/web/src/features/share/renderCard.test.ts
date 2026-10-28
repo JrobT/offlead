@@ -307,21 +307,35 @@ describe('what a card draws', () => {
     }
   });
 
-  it('puts the small Teemo slot bottom-right on Route and Stats alike (Teemo-hero differs)', async () => {
-    const slotRect = async (layout: 'route' | 'stats' | 'teemo') => {
+  it('puts the small Teemo bottom-right on Route and Stats alike (Teemo-hero differs)', async () => {
+    // Teemo is drawn with Path2D (jsdom has none): the box is the translate
+    // and scale just before his first path.
+    vi.stubGlobal(
+      'Path2D',
+      class {
+        constructor(public d: string) {}
+      },
+    );
+    const teemoBox = async (layout: 'route' | 'stats' | 'teemo') => {
       const { canvas, calls } = recordingCanvas();
       await renderCard(londonWalk, { layout, style: 'photo', photo: fakePhoto, canvas, tokens });
-      // The slot is the first rounded rectangle: moveTo(x + r, y) then arcTo(x + w, y, ...).
-      const arc = calls.find((c) => c.name === 'arcTo');
-      return arc?.args as number[];
+      const scale = calls.findIndex((c) => c.name === 'scale');
+      const [x = NaN, y = NaN] = calls[scale - 1]?.args as number[];
+      const [k = NaN] = calls[scale]?.args as number[];
+      const paths = calls.filter((c) => c.args[0] instanceof Path2D);
+      return { x, y, size: k * 120, paths: paths.length };
     };
-    const route = await slotRect('route');
-    const stats = await slotRect('stats');
-    const teemo = await slotRect('teemo');
-    // Right edge x = 990 on both small layouts.
-    expect(route[0]).toBe(990);
-    expect(stats[0]).toBe(990);
-    expect(teemo[0]).not.toBe(990);
+    const route = await teemoBox('route');
+    const stats = await teemoBox('stats');
+    const teemo = await teemoBox('teemo');
+    // Right edge x = 990 on both small layouts, and the same size.
+    expect(route.x + route.size).toBe(990);
+    expect(stats.x + stats.size).toBe(990);
+    expect(route.size).toBe(stats.size);
+    expect(teemo.size).toBeGreaterThan(2 * route.size);
+    // Drawn as paths (outline, then the art), never as an image.
+    expect(route.paths).toBeGreaterThan(20);
+    vi.unstubAllGlobals();
   });
 
   it('centres the graphic cards and the stats-hero in the safe area (250 to 1620)', async () => {
@@ -374,7 +388,7 @@ describe('what a card draws', () => {
       expect(drawn.length).toBeGreaterThan(5);
       for (const text of drawn) expect(allowed, `unexpected text "${text}"`).toContain(text);
       // The fields the card must show.
-      for (const must of ['offlead', '27 Oct 2026', '41', 'min', 'Teemo']) {
+      for (const must of ['offlead', '27 Oct 2026', '41', 'min']) {
         expect(drawn).toContain(must);
       }
       const joined = drawn.join(' ');
@@ -429,13 +443,21 @@ describe('what a card draws', () => {
     expect([sticker.canvas.width, sticker.canvas.height]).toEqual([1080, 960]);
   });
 
-  it('the sticker has no photo and no date, only the wordmark, stats and Teemo slot', async () => {
+  it('the sticker has no photo and no date, only the wordmark, stats and Teemo', async () => {
+    vi.stubGlobal(
+      'Path2D',
+      class {
+        constructor(public d: string) {}
+      },
+    );
     const { canvas, texts, calls } = recordingCanvas();
     await renderSticker(londonWalk, { canvas, tokens, timeZone: 'Europe/London' });
     expect(texts()).not.toContain('27 Oct 2026');
     expect(texts()).toContain('offlead');
-    expect(texts()).toContain('Teemo');
+    // Teemo is paths (his outline is stroked in share-outline), never an image.
+    expect(calls.filter((c) => c.args[0] instanceof Path2D).length).toBeGreaterThan(20);
     expect(calls.some((c) => c.name === 'drawImage')).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('draws miles when asked, and hours for long walks', async () => {
@@ -562,8 +584,14 @@ describe('the renderer source', () => {
     }
   });
 
-  it('draws no mascot art, only a labelled placeholder', () => {
-    expect(source).toMatch(/Placeholder for Teemo/);
-    expect(source).not.toMatch(/ellipse\(|bezierCurveTo\(/);
+  it('draws Teemo from the shared path data (ui/teemo), with no image or network', () => {
+    expect(source).toMatch(/drawTeemo\(/);
+    const teemo = readFileSync(
+      path.join(import.meta.dirname, '../../ui/teemo/canvas.ts'),
+      'utf8',
+    ).replace(/^\s*\/\/.*$/gm, '');
+    for (const banned of [/\bfetch\s*\(/, /new Image\b/, /drawImage/, /createImageBitmap/]) {
+      expect(teemo, String(banned)).not.toMatch(banned);
+    }
   });
 });

@@ -10,7 +10,7 @@ import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
 import { Chip, ChipGroup } from '../../ui/Chip';
 import { Segmented } from '../../ui/Segmented';
-import { TeemoSlot } from '../../ui/TeemoSlot';
+import { Teemo } from '../../ui/teemo/Teemo';
 import { LOOPS_PATH, type LoopQuery, type StartSource } from '../loops/contract';
 import { Field } from './Field';
 import {
@@ -194,7 +194,7 @@ export function GoalScreen() {
         </Link>
       </div>
       <div className="mt-space-4 flex flex-col items-start gap-space-4">
-        <TeemoSlot size={120} />
+        <Teemo pose="idle" size={120} />
         <h1 className="font-display text-title font-black text-balance min-[480px]:text-display-l">
           {strings.home.greeting}
         </h1>

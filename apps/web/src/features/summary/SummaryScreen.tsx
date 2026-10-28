@@ -1,13 +1,12 @@
 // The walk summary (SPEC J3, F6): stats count up over 600 ms, Teemo celebrates,
 // confetti fires once. Reduced motion: static values, no confetti.
 import { formatDistance, NO_VALUE } from '@offlead/core';
-import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
-import { TeemoSlot } from '../../ui/TeemoSlot';
+import { Teemo } from '../../ui/teemo/Teemo';
 import { isShortWalk } from '../../lib/db/favourites';
 import { formatTimeParts } from '../share/cardText';
 import { ShareWalk } from '../share/ShareWalk';
@@ -29,7 +28,6 @@ export function SummaryScreen() {
   const { state, save, saveError } = useWalkSummary(walkId);
   const ready = state.status === 'ready';
   const progress = useCountUp(ready);
-  const reduced = useReducedMotion();
   const [step, setStep] = useState<SaveStep>('idle');
   const home = () => navigate('/', { replace: true });
   const confirmHeading = useRef<HTMLHeadingElement>(null);
@@ -63,6 +61,7 @@ export function SummaryScreen() {
           as="h1"
           title={t.missingTitle}
           body={t.missingBody}
+          pose="oops"
           action={<Button onPress={home}>{t.missingAction}</Button>}
         />
       </Screen>
@@ -127,13 +126,7 @@ export function SummaryScreen() {
     <Screen as="main" insetTop className="flex flex-col gap-space-4">
       <Confetti fire />
       <header className="flex items-center gap-space-3">
-        <motion.div
-          initial={false}
-          animate={reduced ? undefined : { y: [0, -18, 0] }}
-          transition={{ type: 'spring', stiffness: 400, damping: 22 }}
-        >
-          <TeemoSlot size={96} />
-        </motion.div>
+        <Teemo pose="celebrate" size={96} />
         <div>
           <h1 className="font-display text-display-l font-black">{t.heading}</h1>
           <p className="text-body text-text-muted">{t.line(minutes, distance(walk.distanceM))}</p>

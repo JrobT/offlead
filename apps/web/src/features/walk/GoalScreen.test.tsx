@@ -61,7 +61,7 @@ describe('GoalScreen', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText(t.explainerTitle)).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: strings.home.greeting })).toBeTruthy();
-    expect(screen.getByTestId('teemo-slot')).toBeTruthy();
+    expect(screen.getByTestId('teemo').getAttribute('data-pose')).toBe('idle');
   });
 
   it('with location granted, one fix goes straight to the loops screen', async () => {

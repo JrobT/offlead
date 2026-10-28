@@ -213,23 +213,27 @@ Nothing else gets a shadow.
   progress bar eases.
 - **Summary:** stats count up over 600ms, Teemo celebrates, and
   canvas-confetti fires once.
-- **Teemo (Rive state machine):** `idle` (breathe, blink every 3–6s),
-  `wag`, `sniff` (loading loops), `point` (loops ready), `celebrate` (walk
-  done), `sleepy` (empty states), `oops` (errors). Idle loops stop after 5s
-  (WCAG 2.2.2).
+- **Teemo** (hand-made SVG animated with Motion, `ui/teemo`; SPEC decision
+  49): `idle` (home: two breaths, one wag, blinks about 3 s apart, still
+  within 5 s), `sniff` (loading loops: sniff, sniff, pause, tail going; it
+  loops only while loading, as a loading indicator), `celebrate` (summary:
+  one hop that lands on `spring-teemo`, tail thumping, about 1.2 s within
+  `dur-celebrate`), `rest` (empty states: lying down, two sleepy breaths),
+  `oops` (errors and not found: the head tilts in on `spring-teemo`). Idle
+  movement stops within 5 s (WCAG 2.2.2).
 
 **Reduced motion (`prefers-reduced-motion: reduce`, set via
 `<MotionConfig reducedMotion="user">`):**
 
 - Transitions become 150ms opacity crossfades only.
 - The route appears instantly; the map jumps instead of flying.
-- Teemo shows static WebP poses, with no idle loop.
+- Teemo shows each pose still, with no idle loop and no sniff loop.
 - No confetti and no count-up; numbers simply appear.
 - Sheets snap without spring.
 
-**Low-end fallback:** if the Rive runtime fails to load, or the frame rate
-measured during the first animation falls below 45fps, use the static Teemo
-poses.
+**Low-end phones:** Teemo has no runtime to load and animates only
+transforms on a few SVG groups, at 96–120 px; a pose is a few KB of
+markup. There is no separate fallback.
 
 ---
 
@@ -274,7 +278,8 @@ never removed.
 - **Dog pins on the map:** a 28px `bg` circle, a 1.5px `border-strong` ring
   and a 16px Phosphor glyph. Types: water (`Drop`), dog bin (`Trash`), dog
   park (`PawPrint`), dog-friendly pub (`BeerStein`).
-- **Teemo, a black Labrador** (the founder draws him; animated in Rive):
+- **Teemo, a black Labrador** (hand-made SVG by the builder from Labrador
+  references, animated with Motion; SPEC decision 50, which replaces Rive):
   - **Duolingo's rules:** about 15 shapes built from rounded rectangles,
     circles and rounded triangles; nothing pointy; geometric eyes (no ovals);
     flat colour; pill-shaped ground shadows; a strong silhouette; a slight
@@ -282,6 +287,20 @@ never removed.
   - **Colours:** fur `#1B1E1C`, muzzle `#3A413C`, eye whites `#FFFFFF`,
     pupils `#0A0C0B`, tongue `#E9798F`. In dark mode, and on dark share
     cards, add a 3px `#CBD7CF` outline so he never disappears.
+    Added in T25 (tokens `--ol-teemo-*`): `fur-deep` `#0F1211` (far legs,
+    the ear), `sheen` `#4A5751` (tapered highlights: a black Lab's
+    blue-grey shine), `mouth` `#5A1F2C`, `collar` `#1F7A45` (pine, lifted so
+    it reads on black fur) with a `tag` in mint `#86DCA8`, and a pill
+    `shadow` (12% `text` on light, 45% black on dark). Share cards always
+    outline him (the sticker look).
+  - **Breed cues** (Kennel Club standard): broad skull with a defined stop;
+    a deep, square muzzle as long as the skull; ears that hang close and are
+    set rather far back; a short-coupled body; the thick, tapering otter
+    tail. He faces right in a slight quarter turn, with one eye showing.
+  - **Where:** home greeting `idle` (120px); loading loops `sniff` and loop
+    errors `oops` (96px); summary `celebrate` (96px); empty states `rest`
+    and not found / missing walk `oops` (120px); share cards `celebrate`
+    as a sticker. Always decorative next to text that says the same thing.
   - **Appears at:** first open and greeting, loading loops, loops ready,
     walk summary, empty states, errors, milestones (e.g. the 100th walk).
   - **Never** on the walking screen. There, a small paw marker shows your

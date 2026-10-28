@@ -14,6 +14,7 @@ export function NotFound() {
         <EmptyState
           as="h1"
           className="mt-space-5"
+          pose="oops"
           title={strings.notFound.title}
           body={strings.notFound.body}
           action={

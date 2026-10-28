@@ -171,11 +171,11 @@ describe('accessibility (T26)', () => {
 });
 
 describe('route options: every state', () => {
-  it('loading: the Teemo placeholder sniffing, the §9 copy, no buttons', () => {
+  it('loading: Teemo sniffing, the §9 copy, no buttons', () => {
     view(result({ status: 'loading' }));
     expect(h1()).toBe("Teemo's sniffing out loops near you…");
     expect(screen.getByTestId('loop-teemo').getAttribute('data-pose')).toBe('sniff');
-    expect(screen.getByTestId('teemo-slot')).toBeTruthy();
+    expect(screen.getByTestId('teemo').getAttribute('data-pose')).toBe('sniff');
     expect(screen.queryByTestId('loop-card')).toBeNull();
     expect(screen.queryByRole('button', { name: loopStrings.start })).toBeNull();
   });

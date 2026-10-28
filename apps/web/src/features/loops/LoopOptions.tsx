@@ -14,7 +14,7 @@ import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { Sheet, type SheetSnap } from '../../ui/Sheet';
-import { TeemoSlot } from '../../ui/TeemoSlot';
+import { Teemo } from '../../ui/teemo/Teemo';
 import { useMediaQuery, WIDE_QUERY } from '../../ui/useMediaQuery';
 import { WALKING_PATH } from '../walking/paths';
 import { type LoopQuery, type LoopsState, type UseLoopsResult } from './contract';
@@ -428,7 +428,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
             data-pose={state.status === 'loading' ? 'sniff' : 'oops'}
             className="flex justify-center pt-space-2 pb-space-3"
           >
-            <TeemoSlot size={96} />
+            <Teemo pose={state.status === 'loading' ? 'sniff' : 'oops'} size={96} />
           </div>
         )}
       </Sheet>
