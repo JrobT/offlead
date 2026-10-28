@@ -4,8 +4,8 @@
 // so a weight reads as "how many points of green share this is worth".
 // Tune SCORE_WEIGHTS here; everything else derives from it.
 //
-// Every candidate has its dead-end spurs cut out first (trimCandidate), and
-// is measured and shown without them.
+// Every candidate has its dead-end spurs and its short closed detours cut out
+// first (trimCandidate), and is measured and shown without them.
 import type { LoopCandidate } from './api';
 import type { Line } from './geo';
 import {
@@ -19,8 +19,10 @@ import { TARGET_TOLERANCE } from './goal';
 import {
   loopShape,
   remapWayKinds,
-  trimSpurs,
+  trimExcursions,
   wayKindShares,
+  type Detour,
+  type DetourOptions,
   type Spur,
   type SpurOptions,
 } from './shape';
@@ -135,6 +137,9 @@ export interface LoopMetrics {
   /** Dead-end spurs cut out before measuring, and the length they took. */
   spursTrimmed: number;
   spurMeters: number;
+  /** Short closed detours (C8) cut out before measuring, and the length they took. */
+  detoursTrimmed: number;
+  detourMeters: number;
   /** 0–1 shares from the router's `wayKinds`; undefined without them. */
   roadShare?: number | undefined;
   pathShare?: number | undefined;
@@ -194,28 +199,38 @@ export function scoreLoop(metrics: LoopMetrics, weights: ScoreWeights = SCORE_WE
 // Trimming and measuring candidates
 
 export interface TrimmedCandidate {
-  /** The candidate without its spurs: coordinates, distance, duration and way kinds. */
+  /** The candidate without its spurs and detours: coordinates, distance, duration and way kinds. */
   candidate: LoopCandidate;
-  /** Length cut out (m). */
+  /** Length cut out, spurs and detours (m). */
   trimmedMeters: number;
   spurs: Spur[];
+  detours: Detour[];
+  /** Of `trimmedMeters`, what the spurs and what the detours took. */
+  spurMeters: number;
+  detourMeters: number;
 }
 
 /**
- * Cuts dead-end spurs out of a candidate (see `trimSpurs`): dead ends up to
- * SPUR_MAX_RETURN_M (600 m) in and out, including those ending in a turning
- * circle. Longer dead ends stay on the loop, where `retraced` charges for
- * them, so a loop can still be shown with one. Recomputes the distance (the
- * router's distance less what was cut) and scales the duration to match.
- * Way kinds are re-indexed onto the new coordinates. Returns the same
- * candidate when there is nothing to cut.
+ * Cuts dead-end spurs and short closed detours out of a candidate (see
+ * `trimExcursions`):
+ * - dead ends up to SPUR_MAX_RETURN_M (600 m) in and out, including those
+ *   ending in a turning circle. Longer dead ends stay on the loop, where
+ *   `retraced` charges for them, so a loop can still be shown with one;
+ * - closed detours up to DETOUR_MAX_M (200 m): a self-touch enclosing a
+ *   little sub-loop (C8). Longer sub-loops stay, and `selfTouches` charges.
+ *
+ * Recomputes the distance (the router's distance less what was cut) and
+ * scales the duration to match. Way kinds are re-indexed onto the new
+ * coordinates. Returns the same candidate when there is nothing to cut.
  */
 export function trimCandidate(
   candidate: LoopCandidate,
-  options: SpurOptions = {},
+  options: SpurOptions & DetourOptions = {},
 ): TrimmedCandidate {
-  const trimmed = trimSpurs(candidate.coordinates as Line, options);
-  if (trimmed.spurs.length === 0) return { candidate, trimmedMeters: 0, spurs: [] };
+  const trimmed = trimExcursions(candidate.coordinates as Line, options);
+  if (trimmed.spurs.length === 0 && trimmed.detours.length === 0) {
+    return { candidate, trimmedMeters: 0, spurs: [], detours: [], spurMeters: 0, detourMeters: 0 };
+  }
   const distanceMeters = Math.max(0, candidate.distanceMeters - trimmed.trimmedMeters);
   const scale = candidate.distanceMeters > 0 ? distanceMeters / candidate.distanceMeters : 1;
   const out: LoopCandidate = {
@@ -225,7 +240,14 @@ export function trimCandidate(
     durationSeconds: Math.round(candidate.durationSeconds * scale),
   };
   if (candidate.wayKinds) out.wayKinds = remapWayKinds(candidate.wayKinds, trimmed.sourceIndex);
-  return { candidate: out, trimmedMeters: trimmed.trimmedMeters, spurs: trimmed.spurs };
+  return {
+    candidate: out,
+    trimmedMeters: trimmed.trimmedMeters,
+    spurs: trimmed.spurs,
+    detours: trimmed.detours,
+    spurMeters: trimmed.spurMeters,
+    detourMeters: trimmed.detourMeters,
+  };
 }
 
 export interface ScoreContext {
@@ -249,6 +271,8 @@ export interface ScoredLoop {
   original: LoopCandidate;
   /** The spurs cut out of `original`. */
   spurs: Spur[];
+  /** The short closed detours cut out of `original`. */
+  detours: Detour[];
   metrics: LoopMetrics;
   score: LoopScore;
 }
@@ -269,7 +293,9 @@ function measureTrimmed(
     stemMeters: shape.stemMeters,
     selfTouches: shape.selfTouches,
     spursTrimmed: trimmed.spurs.length,
-    spurMeters: trimmed.trimmedMeters,
+    spurMeters: trimmed.spurMeters,
+    detoursTrimmed: trimmed.detours.length,
+    detourMeters: trimmed.detourMeters,
     roadShare: ways?.road,
     pathShare: ways?.path,
     parkPathShare: ways?.parkPath,
@@ -306,6 +332,7 @@ export function scoreCandidates(
       candidate: trimmed.candidate,
       original,
       spurs: trimmed.spurs,
+      detours: trimmed.detours,
       metrics,
       score: scoreLoop(metrics, context.weights),
     };

@@ -4,6 +4,8 @@ import type { LoopCandidate } from './api';
 import type { Line, Position } from './geo';
 import { distanceMeters, lineLengthMeters, outAndBackRatio, prepareAreas } from './geometry';
 import {
+  DETOUR_MAX_M,
+  findDetours,
   findSpurs,
   loopShape,
   remapWayKinds,
@@ -12,6 +14,7 @@ import {
   SPUR_DEFAULTS,
   SPUR_MAX_RETURN_M,
   STEM_ALLOWANCE_M,
+  trimExcursions,
   trimSpurs,
   wayKindShares,
 } from './shape';
@@ -707,5 +710,253 @@ describe('spur radius 14 m (opposite pavements)', () => {
     );
     expect(findSpurs(hairpin, { radiusMeters: 8 })).toEqual([]);
     expect(findSpurs(hairpin).length).toBeGreaterThan(0);
+  });
+});
+
+describe('findDetours and trimExcursions (C8: short closed detours)', () => {
+  /**
+   * A 600 × 500 m loop whose first side has a little loop of its own: east
+   * along y = 0 through X = (300, 0), on to (300 + w, 0), north, back west,
+   * and south across X again, then on east. The sub-loop is 4w long.
+   */
+  const withDetour = (w: number): Line =>
+    lineM(
+      [0, 0],
+      [300, 0],
+      [300 + w, 0],
+      [300 + w, w],
+      [300, w],
+      [300, -30],
+      [600, -30],
+      [600, 500],
+      [0, 500],
+      [0, 0],
+    );
+  const plain = lineM([0, 0], [600, 0], [600, 500], [0, 500], [0, 0]);
+
+  it('finds a 180 m sub-loop and joins the two passes at the crossing', () => {
+    const line = withDetour(45);
+    expect(loopShape(line).selfTouches).toBe(1);
+    const detours = findDetours(line);
+    expect(detours).toHaveLength(1);
+    const detour = detours[0]!;
+    // Cut where the loop crosses itself, (300, 0).
+    expect(distanceMeters(detour.entry, m(300, 0))).toBeLessThan(4);
+    expect(distanceMeters(detour.exit, m(300, 0))).toBeLessThan(4);
+    expect(detour.lengthMeters).toBeGreaterThan(170);
+    expect(detour.lengthMeters).toBeLessThan(190);
+    // The tip is the far corner of the sub-loop.
+    const [tx, ty] = toM(detour.tip);
+    expect(tx).toBeGreaterThan(335);
+    expect(ty).toBeGreaterThan(40);
+  });
+
+  it('cuts it out like a spur: the sub-loop and its self-touch are gone, the rest stays', () => {
+    const line = withDetour(45);
+    const trimmed = trimExcursions(line);
+    expect(trimmed.spurs).toHaveLength(0);
+    expect(trimmed.detours).toHaveLength(1);
+    expect(trimmed.detourMeters).toBeCloseTo(180, -1);
+    expect(trimmed.trimmedMeters).toBeCloseTo(trimmed.detourMeters, 6);
+    expect(lineLengthMeters(trimmed.line)).toBeCloseTo(lineLengthMeters(line) - 180, -1);
+    // None of the sub-loop's far side is left; the way on past it is.
+    expect(trimmed.line.some((p) => toM(p)[0] > 310 && toM(p)[0] < 590)).toBe(false);
+    expect(trimmed.line.some((p) => toM(p)[1] > 100)).toBe(true);
+    expect(loopShape(trimmed.line).selfTouches).toBe(0);
+    expect(retracedShare(trimmed.line)).toBe(0);
+    // Ends where it started.
+    expect(distanceMeters(trimmed.line[0]!, line[0]!)).toBe(0);
+    expect(distanceMeters(trimmed.line.at(-1)!, line.at(-1)!)).toBe(0);
+  });
+
+  it('leaves a sub-loop longer than DETOUR_MAX_M alone (a real lobe)', () => {
+    expect(DETOUR_MAX_M).toBe(200);
+    const lobe = withDetour(75); // 300 m round
+    expect(loopShape(lobe).selfTouches).toBe(1);
+    expect(findDetours(lobe)).toEqual([]);
+    expect(trimExcursions(lobe).trimmedMeters).toBe(0);
+    // The limit is an option.
+    expect(findDetours(lobe, { maxDetourMeters: 350 })).toHaveLength(1);
+    expect(findDetours(withDetour(45), { maxDetourMeters: 0 })).toEqual([]);
+  });
+
+  it('cuts a detour whose second pass then carries on along the first, the same way', () => {
+    // East to (315, 0), a 45 m square of path north (180 m round from (270, 0)),
+    // then back onto the path at (270, 0) and east over the same 45 m again.
+    const line = lineM(
+      [0, 0],
+      [315, 0],
+      [315, 45],
+      [270, 45],
+      [270, 0],
+      [600, 0],
+      [600, 500],
+      [0, 500],
+      [0, 0],
+    );
+    expect(loopShape(line).selfTouches).toBe(1);
+    const trimmed = trimExcursions(line);
+    expect(trimmed.detours).toHaveLength(1);
+    expect(trimmed.detourMeters).toBeGreaterThan(170);
+    expect(trimmed.detourMeters).toBeLessThan(200);
+    expect(retracedShare(trimmed.line)).toBe(0);
+    expect(loopShape(trimmed.line).selfTouches).toBe(0);
+    expect(lineLengthMeters(trimmed.line)).toBeCloseTo(2200, -1);
+  });
+
+  it('has nothing to cut where a bypass leaves the path and rejoins without a touch', () => {
+    const line = lineM(
+      [0, 0],
+      [250, 0],
+      [250, 60],
+      [310, 60],
+      [310, 0],
+      [600, 0],
+      [600, 500],
+      [0, 500],
+      [0, 0],
+    );
+    expect(loopShape(line).selfTouches).toBe(0);
+    expect(findDetours(line)).toEqual([]);
+  });
+
+  /**
+   * A 600 × 500 m loop with a lollipop off its first side: a 60 m stem north
+   * from (300, 0), a square of path `w` m a side at its end, and the stem
+   * back (120 m of stem, 4w of loop).
+   */
+  const withLollipop = (w: number): Line =>
+    lineM(
+      [0, 0],
+      [300, 0],
+      [300, 60],
+      [300 + w, 60],
+      [300 + w, 60 + w],
+      [300, 60 + w],
+      [300, 60],
+      [300, 0],
+      [600, 0],
+      [600, 500],
+      [0, 500],
+      [0, 0],
+    );
+
+  it('cuts a short stem and its little loop back to where the stem leaves the route', () => {
+    const line = withLollipop(45);
+    // Not a dead end the spur finder knows: the loop at its end is 180 m round.
+    expect(findSpurs(line)).toEqual([]);
+    expect(loopShape(line).selfTouches).toBe(1);
+    const [detour] = findDetours(line);
+    expect(detour).toBeDefined();
+    expect(detour!.kind).toBe('lollipop');
+    expect(distanceMeters(detour!.entry, m(300, 0))).toBeLessThan(15);
+    expect(distanceMeters(detour!.exit, m(300, 0))).toBeLessThan(15);
+    // 60 m in, 180 m round, 60 m out.
+    expect(detour!.lengthMeters).toBeGreaterThan(270);
+    expect(detour!.lengthMeters).toBeLessThan(310);
+
+    const trimmed = trimExcursions(line);
+    expect(trimmed.detours).toHaveLength(1);
+    expect(trimmed.spurs).toHaveLength(0);
+    expect(lineLengthMeters(trimmed.line)).toBeCloseTo(2200, -1);
+    expect(trimmed.line.some((p) => toM(p)[1] > 20 && toM(p)[0] > 250 && toM(p)[0] < 350)).toBe(
+      false,
+    );
+    expect(loopShape(trimmed.line).selfTouches).toBe(0);
+    expect(retracedShare(trimmed.line)).toBe(0);
+  });
+
+  it('leaves a stem with a loop at its end that is longer than 200 m alone', () => {
+    const line = withLollipop(80); // 320 m round
+    expect(loopShape(line).selfTouches).toBe(1);
+    expect(findDetours(line)).toEqual([]);
+    // Nor does a dead end with no loop count: that is a spur.
+    expect(findDetours(withSpur)).toEqual([]);
+  });
+
+  it('does not treat a dead end (a fold) as a detour', () => {
+    // A 150 m dead end: its fold is a self-touch, but it is a spur's job.
+    expect(loopShape(withSpur).selfTouches).toBe(1);
+    expect(findDetours(withSpur)).toEqual([]);
+    const trimmed = trimExcursions(withSpur);
+    expect(trimmed.spurs).toHaveLength(1);
+    expect(trimmed.detours).toHaveLength(0);
+    expect(trimmed.trimmedMeters).toBeCloseTo(trimSpurs(withSpur).trimmedMeters, 6);
+  });
+
+  it('leaves a plain loop, and one that crosses itself at the start, alone', () => {
+    expect(findDetours(plain)).toEqual([]);
+    expect(trimExcursions(plain).line).toEqual(plain);
+    // Both passes inside the first 120 m: the start, not a detour.
+    const atHome = lineM(
+      [0, 0],
+      [40, 0],
+      [40, 15],
+      [20, 15],
+      [20, -200],
+      [600, -200],
+      [600, 500],
+      [0, 500],
+      [0, 0],
+    );
+    expect(loopShape(atHome).selfTouches).toBe(0);
+    expect(findDetours(atHome)).toEqual([]);
+  });
+
+  it('finds spurs first, then a detour that cutting the spur uncovered', () => {
+    // The detour sits on the line after a 100 m dead end north of (150, 0).
+    const line = lineM(
+      [0, 0],
+      [150, 0],
+      [150, 100],
+      [150, 0],
+      [300, 0],
+      [345, 0],
+      [345, 45],
+      [300, 45],
+      [300, -30],
+      [600, -30],
+      [600, 500],
+      [0, 500],
+      [0, 0],
+    );
+    const trimmed = trimExcursions(line);
+    expect(trimmed.spurs).toHaveLength(1);
+    expect(trimmed.detours).toHaveLength(1);
+    expect(trimmed.spurMeters).toBeCloseTo(200, -1);
+    expect(trimmed.detourMeters).toBeCloseTo(180, -1);
+    expect(loopShape(trimmed.line).selfTouches).toBe(0);
+  });
+
+  it('carries way kinds across a cut detour', () => {
+    const line = withDetour(45);
+    // Vertices: 0 (0,0), 1 X-ward, 2, 3, 4, 5, 6, 7, 8, 9. Segment i runs i -> i + 1.
+    const kinds: [number, number, 'path' | 'road'][] = [
+      [0, 2, 'road'],
+      [2, 5, 'path'],
+      [5, 9, 'road'],
+    ];
+    const trimmed = trimExcursions(line);
+    const remapped = remapWayKinds(kinds, trimmed.sourceIndex);
+    // The sub-loop's path stretches are gone. What is left of the path is the 30 m
+    // after the crossing, on the way to (300, -30).
+    expect(trimmed.line).toHaveLength(9);
+    expect(remapped).toEqual([
+      [0, 3, 'road'],
+      [3, 4, 'path'],
+      [4, 8, 'road'],
+    ]);
+  });
+
+  it('never makes a London fixture loop worse', () => {
+    for (const loop of [clapham, greenwich]) {
+      const before = loopShape(loop);
+      const trimmed = trimExcursions(loop);
+      const after = loopShape(trimmed.line);
+      expect(after.selfTouches).toBeLessThanOrEqual(before.selfTouches);
+      expect(lineLengthMeters(trimmed.line)).toBeLessThanOrEqual(lineLengthMeters(loop) + 1);
+      // Everything cut is a short stub or a short detour.
+      for (const d of trimmed.detours) expect(d.lengthMeters).toBeLessThanOrEqual(DETOUR_MAX_M);
+    }
   });
 });

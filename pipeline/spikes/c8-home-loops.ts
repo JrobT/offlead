@@ -111,6 +111,7 @@ for (const { min, cands } of cells) {
         retraced: Math.round(m.retraced * 100),
         selfTouches: m.selfTouches,
         spursTrimmed: m.spursTrimmed,
+        detoursTrimmed: m.detoursTrimmed,
         roadShare: m.roadShare === undefined ? null : Math.round(m.roadShare * 100),
         offLead: l.offLead.score,
         line: decodePolyline(l.geometry),

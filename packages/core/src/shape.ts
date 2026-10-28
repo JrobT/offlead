@@ -17,6 +17,9 @@
 // - findSpurs / trimSpurs find dead-end excursions (in and back out the same
 //   way, ≤ ~400 m return trip) so they can be cut before measuring and
 //   showing a loop.
+// - findDetours / trimExcursions also cut a short closed detour (a self-touch
+//   enclosing a sub-loop under DETOUR_MAX_M, C8), so a loop keeps the park
+//   without the pointless little loop.
 // - wayKindShares reads the router's optional per-stretch way kinds.
 import type { LoopCandidate, WayKind } from './api';
 import type { Line, Position } from './geo';
@@ -300,6 +303,14 @@ export interface SelfTouch {
   /** Along-line position of the later pass (m from the start). */
   fromMeters: number;
   toMeters: number;
+  /**
+   * Where the earlier pass was, as along-line positions (m): the first and the
+   * last piece of the stretch the later pass matched. For a crossing they are
+   * about equal; they run the same way as `fromMeters`..`toMeters` when the
+   * later pass follows the earlier one, and the other way for a fold.
+   */
+  earlierFromMeters: number;
+  earlierToMeters: number;
 }
 
 export interface LoopShape {
@@ -447,10 +458,16 @@ export function loopShape(line: Line, options: LoopShapeOptions = {}): LoopShape
   // Outside the home zone at either end.
   const zone = Math.max(opts.homeZoneMeters, stemMeters);
   const touches: SelfTouch[] = [];
-  for (const { from, to } of merged) {
+  for (const { from, to, partnerFrom, partnerTo } of merged) {
     if (to <= zone || from >= L - zone) continue;
     const [mx, my] = pointAt(p, (from + to) / 2);
-    touches.push({ at: unproject(p, mx, my), fromMeters: from, toMeters: to });
+    touches.push({
+      at: unproject(p, mx, my),
+      fromMeters: from,
+      toMeters: to,
+      earlierFromMeters: partnerFrom,
+      earlierToMeters: partnerTo,
+    });
   }
 
   return {
@@ -727,6 +744,22 @@ export interface TrimmedLine {
 const SPUR_ROUNDS = 4;
 
 /**
+ * Chains two cuts' source maps: `source` maps the current line's vertices to
+ * the original's, `cut` maps the next line's vertices to the current line's.
+ */
+function composeSource(source: readonly number[], cut: readonly number[]): number[] {
+  return cut.map((u) => {
+    const k = Math.floor(u);
+    const f = u - k;
+    const a = source[k]!;
+    const b = source[Math.min(k + 1, source.length - 1)]!;
+    // Interpolate within one source segment; a join between two cuts keeps
+    // the index where it leaves.
+    return f > 0 && b - a <= 1 ? a + (b - a) * f : a;
+  });
+}
+
+/**
  * The line with its dead-end spurs cut out (see findSpurs), so a loop is
  * never shown with a stub, plus the length removed. Repeats a few times so a
  * spur branching off a spur goes too.
@@ -744,25 +777,226 @@ export function trimSpurs(line: Line, options: SpurOptions = {}): TrimmedLine {
     const after = project(cut.line);
     trimmedMeters += before.length - after.length;
     spurs.push(...found);
-    source = cut.sourceIndex.map((u) => {
-      const k = Math.floor(u);
-      const f = u - k;
-      const a = source[k]!;
-      const b = source[Math.min(k + 1, source.length - 1)]!;
-      // Interpolate within one source segment; a join between two cuts keeps
-      // the index where it leaves.
-      return f > 0 && b - a <= 1 ? a + (b - a) * f : a;
-    });
+    source = composeSource(source, cut.sourceIndex);
     current = cut.line;
   }
   return { line: current, trimmedMeters, spurs, sourceIndex: source };
 }
 
-/** Cuts [fromMeters, toMeters] of each spur out of the line. */
+// ---------------------------------------------------------------------------
+// Small closed detours (C8)
+
+/**
+ * Longest closed detour cut from a loop (m): a self-touch that encloses a
+ * sub-loop up to this long. The founder's "blue" loop went through the park
+ * and then round a pointless little loop; longer sub-loops are real
+ * figure-of-eight lobes and stay (the self-touch penalty charges for them).
+ */
+export const DETOUR_MAX_M = 200;
+
+export interface DetourOptions {
+  /** Longest sub-loop to cut (m); 0 turns detour cutting off. */
+  maxDetourMeters?: number;
+  /**
+   * Longest cut when the way into the sub-loop is walked back out the same way
+   * (a stem and a small loop at its end, a "lollipop"): the stem in and out,
+   * plus the loop (m). Default SPUR_MAX_RETURN_M, as for any dead end.
+   */
+  maxLollipopMeters?: number;
+  /** How the self-touches are found. */
+  shape?: LoopShapeOptions;
+}
+
+/** A closed sub-loop: the loop passes the same place at `fromMeters` and again at `toMeters`. */
+export interface Detour {
+  /** The point of the cut-out stretch furthest from where it is cut ([lng, lat]). */
+  tip: Position;
+  /** Where the detour is cut: the first and the last pass (≈ the same place). */
+  entry: Position;
+  exit: Position;
+  /** Along-line positions of the cut on the line it was found on (m). */
+  fromMeters: number;
+  toMeters: number;
+  /** Length removed by cutting it out, net of the short join (m). */
+  lengthMeters: number;
+  /** How the loop meets itself: crossing the way it came, or walking its stem back. */
+  kind: 'crossing' | 'lollipop';
+}
+
+/**
+ * A dead end whose loop is shorter than this (m) is a plain spur or a turning
+ * circle, which `findSpurs` cuts, not a lollipop. The measure floors at the
+ * shape metrics' 60 m minimum gap (a plain dead end reads ~65 m), so a real
+ * loop has to be clearly longer.
+ */
+const MIN_LOLLIPOP_LOOP_M = 80;
+/** How far either side of a touch's earlier pass the cut is looked for (m). */
+const DETOUR_SEARCH_M = 20;
+/** Step of the search for the cut (m). */
+const DETOUR_STEP_M = 2;
+
+/**
+ * Short closed detours: places where the loop comes back onto itself and the
+ * stretch between the two passes is a little loop of its own. Two kinds:
+ *
+ * - **crossing** (or a rejoin that carries on the same way): the second pass
+ *   comes back across, or onto, the first and leaves the same way as the
+ *   first did, after at most `maxDetourMeters` (200 m) of line. Cut at the
+ *   closest pair of points across the two passes, so a crossing is cut at the
+ *   crossing;
+ * - **lollipop**: the second pass walks the first back (a fold, the stem of a
+ *   dead end) and the loop at the end of the stem is at most
+ *   `maxDetourMeters` round: a little loop on a short stem. Both the stem and
+ *   the loop are cut, back to where the stem leaves the route, up to
+ *   `maxLollipopMeters`. (A dead end with no loop is a spur: `findSpurs`.)
+ *
+ * Returned in order along the line, without overlaps; of overlapping
+ * detours the longer one is kept.
+ */
+export function findDetours(line: Line, options: DetourOptions = {}): Detour[] {
+  const max = options.maxDetourMeters ?? DETOUR_MAX_M;
+  const maxLollipop = options.maxLollipopMeters ?? SPUR_MAX_RETURN_M;
+  if (max <= 0 || line.length < 3) return [];
+  const { touches } = loopShape(line, options.shape);
+  if (touches.length === 0) return [];
+  const p = project(line);
+  const L = p.length;
+  // The two passes must really meet: a touch is within the retrace radius.
+  const joinMax = (options.shape?.radiusMeters ?? LOOP_SHAPE_DEFAULTS.radiusMeters) * 2;
+  const found: Detour[] = [];
+  for (const touch of touches) {
+    const lollipop = touch.earlierToMeters < touch.earlierFromMeters - DETOUR_STEP_M;
+    // The loop part: the line from the first pass of the place the two passes
+    // meet to the second (for a lollipop, from the far end of the stem).
+    const loopLength = touch.fromMeters - touch.earlierFromMeters;
+    if (loopLength > max + 2 * DETOUR_SEARCH_M) continue;
+    if (lollipop && loopLength < MIN_LOLLIPOP_LOOP_M) continue;
+    // Cut from where the earlier pass meets the route to where the later one leaves it.
+    const aCentre = lollipop ? touch.earlierToMeters : touch.earlierFromMeters;
+    const bFrom = lollipop ? touch.toMeters : touch.fromMeters;
+    const bTo = touch.toMeters;
+    let best = { d: Infinity, a: aCentre, b: bFrom };
+    for (
+      let a = Math.max(0, aCentre - DETOUR_SEARCH_M);
+      a <= aCentre + DETOUR_SEARCH_M;
+      a += DETOUR_STEP_M
+    ) {
+      const [ax, ay] = pointAt(p, a);
+      const limit = Math.min(L, bTo + DETOUR_SEARCH_M);
+      for (let b = Math.max(a, bFrom - DETOUR_SEARCH_M); b <= limit; b += DETOUR_STEP_M) {
+        const [bx, by] = pointAt(p, b);
+        const d = Math.hypot(bx - ax, by - ay);
+        // Ties: along a stem walked in and out every pair of points matches, so
+        // a lollipop takes the longest cut (no stub of stem left); a crossing, or
+        // a stretch shared the same way, the shortest.
+        const longer = (b - a - (best.b - best.a)) * (lollipop ? -1 : 1) < 0;
+        if (d < best.d - 0.5 || (d < best.d + 0.5 && longer)) {
+          best = { d, a, b };
+        }
+      }
+    }
+    const { a: from, b: to } = best;
+    if (best.d > joinMax || to <= from) continue;
+    if (to - from > (lollipop ? maxLollipop : max)) continue;
+    const [fx, fy] = pointAt(p, from);
+    const [ex, ey] = pointAt(p, to);
+    // The cut-out stretch's point furthest from the cut.
+    let tipAt = from;
+    let tipD = -1;
+    for (let t = from; t <= to; t += DETOUR_STEP_M) {
+      const [tx, ty] = pointAt(p, t);
+      const d = Math.hypot(tx - fx, ty - fy);
+      if (d > tipD) {
+        tipD = d;
+        tipAt = t;
+      }
+    }
+    const [tx, ty] = pointAt(p, tipAt);
+    found.push({
+      tip: unproject(p, tx, ty),
+      entry: unproject(p, fx, fy),
+      exit: unproject(p, ex, ey),
+      fromMeters: from,
+      toMeters: to,
+      lengthMeters: to - from - best.d,
+      kind: lollipop ? 'lollipop' : 'crossing',
+    });
+  }
+  // Keep the longest of any overlapping detours.
+  found.sort((a, b) => b.lengthMeters - a.lengthMeters);
+  const kept: Detour[] = [];
+  for (const detour of found) {
+    if (kept.every((k) => detour.toMeters <= k.fromMeters || detour.fromMeters >= k.toMeters)) {
+      kept.push(detour);
+    }
+  }
+  return kept.sort((a, b) => a.fromMeters - b.fromMeters);
+}
+
+export interface TrimmedExcursions extends TrimmedLine {
+  detours: Detour[];
+  /** Of `trimmedMeters`, what the spurs and what the detours took. */
+  spurMeters: number;
+  detourMeters: number;
+}
+
+/** How many times to look again for what cutting one uncovered. */
+const EXCURSION_ROUNDS = 6;
+
+/**
+ * The line with its dead-end spurs and its short closed detours cut out, so
+ * a loop is never shown with a stub or a pointless little loop. Spurs go
+ * first (a spur's turn can look like a touch); each round cuts either the
+ * spurs or, when there are none, the detours, and repeats, because cutting
+ * one can uncover the other.
+ */
+export function trimExcursions(
+  line: Line,
+  options: SpurOptions & DetourOptions = {},
+): TrimmedExcursions {
+  let current: Line = line;
+  let source = line.map((_, i) => i);
+  let spurMeters = 0;
+  let detourMeters = 0;
+  const spurs: Spur[] = [];
+  const detours: Detour[] = [];
+  for (let round = 0; round < EXCURSION_ROUNDS; round++) {
+    const foundSpurs = findSpurs(current, options);
+    const foundDetours = foundSpurs.length > 0 ? [] : findDetours(current, options);
+    const cuts: readonly Cut[] = foundSpurs.length > 0 ? foundSpurs : foundDetours;
+    if (cuts.length === 0) break;
+    const before = project(current);
+    const cut = cutLine(current, before, cuts);
+    const removed = before.length - project(cut.line).length;
+    if (foundSpurs.length > 0) {
+      spurMeters += removed;
+      spurs.push(...foundSpurs);
+    } else {
+      detourMeters += removed;
+      detours.push(...foundDetours);
+    }
+    source = composeSource(source, cut.sourceIndex);
+    current = cut.line;
+  }
+  return {
+    line: current,
+    trimmedMeters: spurMeters + detourMeters,
+    spurs,
+    detours,
+    spurMeters,
+    detourMeters,
+    sourceIndex: source,
+  };
+}
+
+/** Where a spur or a detour is cut out of a line. */
+type Cut = Pick<Spur, 'entry' | 'exit' | 'fromMeters' | 'toMeters'>;
+
+/** Cuts [fromMeters, toMeters] of each spur or detour out of the line. */
 function cutLine(
   line: Line,
   p: Projected,
-  spurs: readonly Spur[],
+  spurs: readonly Cut[],
 ): { line: Line; sourceIndex: number[] } {
   const out: Position[] = [];
   const src: number[] = [];
