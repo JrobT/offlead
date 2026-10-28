@@ -331,8 +331,11 @@ survives D1 errors, the parks loader (28,845 GB parks incl. public gardens,
 6 days at 10k rows a day), stale-chunk recovery after deploys.
 
 1. **Owner decisions waiting:**
-   - Apply migration `0007` (drops an unused index) and start the daily
-     parks load (`docs/runbook.md`, "Load parks into the production D1").
+   - ~~Apply 0007 and start the parks load~~ done 2026-10-28 (owner
+     approved): 0007 applied; first batch loaded (4,500 parks); the local
+     scheduled task `offlead-daily-parks-load` runs the loader at about
+     01:30 GMT daily and backfills park-score positions when complete
+     (about 6 days). Disable it afterwards.
    - Sentry: native Android crash reports are off (they skipped the
      scrubber); keep it so?
    - Dexie index on `recording` so the Walks list stops loading every walk
