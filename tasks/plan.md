@@ -236,13 +236,40 @@ journal again first.
   power notice (DESIGN.md §9).
 - `loopStrings.walking` is unused since T12; remove.
 
+### A15 pass on the merged build (2026-10-28)
+
+Font scale 1.3, from home through the rig. Screenshots show the founder's
+area and stay out of git.
+
+- **Works:** C10 heading (2 lines); C1 card fits, stats side by side,
+  badges above the buttons; C2 loop framed; C3 "i" credits; C4 re-centre
+  after a pan; Start walk → foreground service (type location) and
+  notification; recording continued with the screen off and the phone
+  dozing; killed mid-walk (reinstall) → "Resume or save your walk?" with
+  the track; Resume; End early confirm; summary; on end the notification
+  and journal are cleared.
+- **Fixed after the pass:** the notification froze (the page sent plain
+  text; it now sends `{time}`/`{distance}` templates plus `pausedMs`); the
+  walking screen's full credits box (now the "i"); stacked cards over the
+  map (one at a time: off-route nudge, then Battery saver, then the
+  Samsung tip); the End-early dialog under the nav bar; the summary
+  borrowing the loop's 49% green for a 40 m walk (now needs 15% of the
+  loop).
+- **Open:** the notification's distance is the service's own estimate and
+  drifts up with GPS jitter while standing (30 m vs 10 m on screen).
+  Battery saver was on on the phone: turn it off for the real walk.
+- **CI:** the e2e job (552 tests) no longer fits in one 30-minute job; it
+  is cancelled at the limit. Needs the founder's decision on the CI change
+  (shard into 2 jobs, or a longer limit). Everything else in CI passes;
+  the full suite passes locally, and the walking spec passes at 8× CPU
+  throttling.
+
 ### Next steps (resume here)
 
-1. **A15 pass on the merged build** (the phone dropped off adb when Auto
-   Blocker re-enabled): `bash scripts/device-rig.sh`, then at font scale
-   1.3 check C1–C4 on the loops screen, C10 on the goal screen, C5 with
-   Location off (founder toggles it), Start walk → walking screen →
-   notification → screen off a few minutes → End → summary → Save.
+1. **CI decision (founder):** shard e2e into 2 jobs or raise the limit;
+   until then e2e is cancelled at 30 minutes on `main`. Still to check on
+   the A15: C5 with Location off (founder toggles it) and Save on the
+   summary.
 2. **Checkpoint D itself (founder):** a real 40-minute screen-off walk with
    Teemo on the A15, battery above 60% at the start, per
    `docs/evidence/T14/real-walk-checklist.md`; testers recruited.
