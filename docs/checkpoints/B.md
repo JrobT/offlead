@@ -1,4 +1,4 @@
-# Checkpoint B: foundation (draft, 2026-10-27)
+# Checkpoint B: foundation (2026-10-27, phone checks 2026-10-28)
 
 **Question:** is the foundation (design system, app shell, map, share cards,
 plus the routing and walk-logic groundwork) right before we build the
@@ -7,10 +7,15 @@ journeys (W3 onwards)?
 ## Status
 
 - ✅ Built, reviewed and merged on `main`. See the W2 table below.
-- ⏳ **Founder review on the A15:** the look (both themes) against the
-  moodboard, plus the **real map pan frame rate** (target ≥ 50 fps).
-  Waiting on the phone being plugged in.
-- ⏳ GraphHopper tuning towards the founder's own route: in progress.
+- ✅ **On the A15 (2026-10-28):** `/dev/ui` and the loops map look right in
+  light and dark. **Map pan: 60 fps average, p95 frame 16.8 ms, no frame
+  over 33 ms** with real touches (target ≥ 50 fps).
+- ⏭️ **Founder look review: skipped by the founder** (2026-10-27), to go
+  straight to Checkpoint C.
+- ✅ GraphHopper tuning towards the founder's own route: merged
+  (`docs/evidence/ROUTER/`, `GH-WIRE/`, `GH-CAL/`).
+- Found on the phone: dev pages ignore safe-area insets (C9 in
+  `tasks/plan.md`).
 
 ## What W2 delivered
 

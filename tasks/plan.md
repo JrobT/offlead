@@ -2,9 +2,11 @@
 
 > **Inputs:** [`docs/spec/SPEC.md`](../docs/spec/SPEC.md) ·
 > [`DESIGN.md`](../DESIGN.md) · **Created:** 2026-10-27 · **Status
-> (2026-10-27, end of day):** W0 and W1 are built, reviewed and merged on
-> `main`, with CI green. **Checkpoint A is in progress:** the founder's two
-> walks are pending. See "Progress log" below; resume from "Next steps".
+> (2026-10-28, morning):** W0–W3 are built, reviewed and merged on `main`,
+> with CI green. **Checkpoint C ran on the founder's A15:** J1 works end to
+> end (real loops from home, swipe, 3 taps to Start walk, loops in 1–5 s).
+> It found 10 bugs and changes, listed in "Fixes from Checkpoints B and C".
+> **Resume from "Next steps (resume here)": the fixes, then Checkpoint D.**
 
 ## Progress log (2026-10-27)
 
@@ -44,8 +46,8 @@
   - The GPX and renders are **local only** (git-ignored): `pipeline/out/home/`,
     `pipeline/out/home-gpx/`, `pipeline/out/home-renders/`,
     `pipeline/out/starts-home.json`.
-- **Founder's phone:** Samsung Galaxy A15 5G, **SM-A156B, Android 16**,
-  adb serial `<the A15 serial>`.
+- **Founder's phone:** Samsung Galaxy A15 5G, **SM-A156B, Android 16**.
+  Its adb serial is never written down; read it with `adb devices`.
   - The debug APK (spike T5, built from `main` @ `ca170df`) is installed.
   - The three GPX files are in `/sdcard/Download/Offlead/` on the phone.
   - The founder has installed Organic Maps to follow the GPX loops. The app
@@ -100,26 +102,124 @@
     vs a small paid VPS (about €9–11 a month).
   - The W2 Worker batch switches `/loops` to GraphHopper first.
 
+### W2 and W3 (2026-10-27 to 28)
+
+| Work                    | Result                                                                                                                                                                | Evidence                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| W2                      | T7 shell, T8 map, T17 share cards, core walk logic, Worker batch, router spike, scoring: all merged                                                                   | `docs/checkpoints/B.md`      |
+| GraphHopper wiring      | Tuned server profile `foot_green_tuned`, `round_trip.points` 4, spread headings; spur radius 14 m; `services/graphhopper/` (config, models, README; no deploy)        | `docs/evidence/GH-WIRE/`     |
+| GraphHopper calibration | Request 0.75 × target; up to 45 min the Worker draws 12 and returns the 8 nearest the window; cache key `loops/v4`                                                    | `docs/evidence/GH-CAL/`      |
+| T9 goal screen          | Chips, Time/Steps, last goal remembered, location explainer, postcode fallback via `/geocode`                                                                         | `docs/evidence/T09/`         |
+| T10 loops hook          | `useLoops` per `features/loops/contract.ts`: scoring, variety (7 days), off-lead estimate, naming, Dexie; one top-up, **two up to 45 min**; `/loops` limit 9 a minute | `docs/evidence/T10/`         |
+| T11 loop cards          | Sheet (peek, half, full), scroll-snap carousel, fly 600 ms and draw, every state, 3 taps                                                                              | `docs/evidence/T11/`         |
+| Device rig              | `scripts/device-rig.sh`: GraphHopper (founder-area graph, git-ignored) and the Worker on the Mac, `adb reverse`, debug APK with `VITE_API_BASE`; `--stop`             | `docs/evidence/RIG/`         |
+| CI                      | Map e2e made deterministic (fake clock, app signals), CI-only 2 workers and 60 s timeout; carousel e2e scrolls with the wheel (CDP gestures do nothing on Linux)      | `docs/evidence/CI-E2E/`      |
+| Tests on `main`         | core 318 (+1 skipped), pipeline 87, web 398, worker 472 unit tests; 408 e2e (375 pass, 33 expected skips)                                                             | `pnpm test`, `pnpm test:e2e` |
+
+### Checkpoint B: founder skipped the review; phone checks done on 2026-10-28
+
+- **Both themes on the A15:** `/dev/ui` and the loops screen look right in
+  light and dark (screenshots local only, `pipeline/out/checkpoint-c/`).
+- **Map pan on the A15:** **60 fps average, p95 frame 16.8 ms, no frame over
+  33 ms** while panning with real touches (target ≥ 50 fps). Measured with a
+  `requestAnimationFrame` counter over CDP.
+- Founder look review against the moodboard: **skipped by the founder.**
+
+### Checkpoint C: ran on the founder's A15 (2026-10-28); full pack in `docs/checkpoints/C.md`
+
+- ✅ **Real goal → real loops from home:** 40 min gave 3 loops (2.7–2.9 km).
+- ✅ **Swipe:** the map flies to each loop and draws it.
+- ✅ **3 taps** (chip, card, Start walk) reach the walking placeholder with
+  the chosen loop.
+- ✅ **Time to cards: 1.2–5.0 s** over 7 successful loads (p90 about 5 s;
+  target < 10 s). Shuffles took 0.4–2.3 s.
+- ⚠️ **20 min gave only 2 loops** (partial), both times.
+- ⚠️ **5 of 17 rapid tries hit "Busy morning"** (the 9 a minute limit).
+- ⏳ **Founder review of the loops** ("considered", not "nearest park"):
+  pending. The loops shown were 49% green, "Off-lead unlikely" (loop 1);
+  one with a short dead-end tail (loop 2); one that crosses itself with two
+  small lollipop spurs through estate streets (loop 3).
+
+### Fixes from Checkpoints B and C (do these first)
+
+Each has a bug ID for commits and evidence. Phone screenshots that show the
+founder's area stay in the git-ignored `pipeline/out/checkpoint-c/`.
+
+| ID  | Severity                        | What happens                                                                                                                                                                                                                                                     | Change to make                                                                                                                                                                                                                                                      | Where                                                                      |
+| --- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| C1  | High                            | At the A15's text size (font scale 1.3, density 480) the loop card doesn't fit the half sheet: distance and time stack vertically, and the green and off-lead badges are hidden behind Shuffle and Start walk.                                                   | Size the half snap to the card's measured height (never cut a card); keep distance and time side by side, wrapping only when they truly can't fit; add e2e at 130% and 200% text that asserts the badges are visible above the buttons.                             | `ui/Sheet.tsx`, `features/loops/LoopCard.tsx`, `e2e/j1-find-loop.spec.ts`  |
+| C2  | High                            | The first loop isn't framed: its bottom is hidden behind the sheet and the map credits. (T10 saw this too; T11's e2e passed only at default text size.)                                                                                                          | Fit padding from the sheet's real top edge (ResizeObserver), plus the credits height; re-fit when the sheet snaps or resizes; e2e at 130% text checks the whole loop is above the sheet.                                                                            | `features/loops/LoopOptions.tsx`, `lib/map/*`                              |
+| C3  | Medium                          | The map credits box is large: it covers the route, and at the full snap it overlaps the Back button.                                                                                                                                                             | Compact attribution (an "i" button that expands; OSM permits this on small screens), placed clear of Back and the sheet.                                                                                                                                            | `MapCredits`, `lib/map/*`                                                  |
+| C4  | Medium                          | After panning away there is no way back to the loop except swiping cards.                                                                                                                                                                                        | A re-centre button on the map (shown once the loop is out of view) that re-fits the selected loop.                                                                                                                                                                  | `features/loops/LoopOptions.tsx`                                           |
+| C5  | Medium                          | With Location switched off on the phone, tapping a chip says "No problem. Type a postcode…", as if the founder had refused.                                                                                                                                      | Tell "location off" from "refused": say location is off, offer to open the phone's location settings (check whether `@capacitor/geolocation` exposes this; any new plugin is an ask-first dependency), keep the postcode field as the fallback. New DESIGN.md copy. | `features/walk/startPointApi.ts`, `GoalScreen.tsx`, `lib/platform/*`       |
+| C6  | High                            | 20 min from home gave only 2 loops both times; the calibration was fitted on London only.                                                                                                                                                                        | Run `pipeline/spikes/gh-calibrate.ts` against the founder-area graph through the rig (outputs git-ignored); then tune the short-loop calibration, pool size or window for real suburban starts. Report only aggregates.                                             | `apps/worker/src/router/graphhopper.ts`, `select.ts`                       |
+| C7  | Medium                          | Normal brisk use hit "Busy morning" in 5 of 17 tries: a load can take 3 `/loops` calls (first + two top-ups) and a shuffle up to 3, against 9 a minute. The D1 hourly limit (30 per install) would allow only about 10 loads an hour once `installHash` is sent. | Count a load's top-ups as one limiter unit (the hook sends a request id; the Worker charges the first call only, capped at 3 calls per id), or raise the minute limit; re-check the hourly limit.                                                                   | `apps/worker/src/loops.ts`, `limits.ts`, `features/loops/useLoops.ts`      |
+| C8  | Medium (pending founder review) | Home loops include a dead-end tail, self-crossings with small lollipop spurs, and a loop that circles a green on roads ("Off-lead unlikely", 49% green).                                                                                                         | After the founder's review: widen spur and lollipop trimming (small closed spurs < 150 m), penalise self-crossings harder, and check whether `foot_green_tuned` favours estate streets over paths here.                                                             | `packages/core/src/shape.ts`, `scoring.ts`, `services/graphhopper/models/` |
+| C9  | Low                             | `/dev/*` pages ignore safe-area insets: the title sits under the status bar and the bottom under the nav bar.                                                                                                                                                    | Wrap dev pages in the app's inset layout.                                                                                                                                                                                                                           | `app/dev/*`                                                                |
+| C10 | Low                             | At font scale 1.3 the goal heading takes 3 lines and pushes the chips down.                                                                                                                                                                                      | Check at 200% text; consider a smaller display size on narrow screens.                                                                                                                                                                                              | `features/walk/GoalScreen.tsx`                                             |
+
+**Carried over (smaller, already known):**
+
+- `updateSettings` doesn't republish to `useSettings`; T9 works round it with
+  a module cache in `features/walk/goal.ts`. Make it republish and remove
+  the cache.
+- react-aria's pending Button leaves an unnamed `role="img"` in its live
+  announcer (axe); one J1 test excludes it. Fix in `ui/Button.tsx`.
+- The off-lead estimate saturates for big parks (`OFF_LEAD_FULL_M` 500 m).
+  Tune against the founder's 10 known parks.
+- The "ready" copy is plain ("Three loops ready. Swipe to compare."). Add the
+  conditional line ("passes a pond…") only when the loop really does.
+- New error copy needs founder sign-off: "Teemo couldn't fetch loops just
+  now. Try again in a moment."
+- `installHash` is not sent yet (no salting helper); required at T9 per the
+  contract notes. Do it with C7.
+- Worker CPU time with the 12-loop pool is unmeasured against the free
+  plan's 10 ms (`OVERSAMPLE_FACTOR` in `select.ts` turns the pool off).
+
+**Waiting on the founder:**
+
+- Approve a **history rewrite** to remove the phone's adb serial from commit
+  `5fb621e` (`tasks/plan.md`); it is removed from the current file.
+- Approve the **CI workflow change:** `pull-requests: read` for gitleaks (it
+  fails on PRs) and sharding e2e into two jobs (about 17 → 8–9 min).
+- Review the home loops (C8).
+- R2 enabled in the Cloudflare dashboard (Wrangler is logged in; `cf` CLI
+  installed and logged in).
+- Accounts with lead time: **Google Play developer account** (identity
+  checks, then a 14-day closed test with 12+ testers), testers, Meta App ID,
+  Sentry DSN, GraphHopper hosting choice.
+- Checkpoint A leftovers: walk the 3 home loops and say which you'd pick;
+  the 40-minute screen-off walk with the battery above 60%.
+
 ### Next steps (resume here)
 
-1. **Founder walks the 3 home loops.** Follow the GPX in Organic Maps and
-   record with the Offlead test app (Start before setting off, Stop at
-   home). Then the founder says which loops they'd choose and why.
-2. **Founder does the 40-minute screen-off walk** on the A15, with the
-   battery above 60% at the start (it was at 26%). Follow
-   `docs/evidence/T05/real-walk-checklist.md`. Pull the export with
-   `adb shell run-as app.offlead`.
-3. **Pass or adjust Checkpoint A** in `docs/checkpoints/A.md`. Then start
-   **W2** (T7, T8, T17, the core batch, the Worker batch). The Worker batch
-   now includes:
-   - ORS calibration;
-   - `count` 8 by default;
-   - postcodes.io `/geocode`;
-   - D1 hourly and daily limits;
-   - `vitest-pool-workers`.
-4. **Prompt the founder when needed** (see "When the founder is asked for
-   things"): `wrangler login` and R2 before the T22 publish and T23; a Meta
-   App ID for T18; a Sentry DSN for T24.
+1. **Fix wave (W3.5), in parallel worktrees** (ports from `tasks/agents.md`):
+   - Sonnet · high: **C1 + C2 + C3 + C4** (one builder: they share the
+     loops screen and sheet).
+   - Sonnet · medium: **C5 + C9 + C10** and the `updateSettings` republish.
+   - Opus · high: **C6 + C7** (Worker and hook; needs the rig and the
+     founder-area graph; outputs git-ignored, aggregates only).
+   - C8 waits for the founder's loop review.
+     Every UI fix is checked on the A15 through the rig at the phone's own
+     text size (font scale 1.3), not just in Playwright.
+2. **Checkpoint D (J2: walk it), W4/W5 per the wave table:**
+   - **T12 walking screen (web recording)**, Sonnet · high: replaces
+     `WalkingPlaceholder` at `WALKING_PATH` (`features/walking/paths.ts`,
+     router state `{ loopId, loop }`); uses core's track filter (accuracy
+     ≤ 20 m, speed ≤ 15 km/h), progress and the while-walking map rule
+     (DESIGN.md).
+   - **T13 off-route nudge and "Find a way home"**, Sonnet · medium: core
+     off-route is done; UI plus `/route-home`.
+   - **T14 Android walking integration**, **Opus · xhigh**: the
+     background-geolocation foreground service with the native journal
+     (decision 43), screen off for 40+ minutes, survives process death.
+   - **T15 summary and favourites** can start alongside (it only needs a
+     saved walk).
+   - **Checkpoint D itself:** a real 40-minute screen-off walk on the A15
+     (battery above 60% at the start), recorded with T14, then summary;
+     testers recruited.
+3. **Prompt the founder** for C8 review, the history rewrite, the CI change
+   and the accounts above when each is needed.
 
 ### Known environment gotchas (also in `docs/evidence/lessons.md`)
 
@@ -140,6 +240,17 @@
   `undici` is overridden to 7.30.1 (GHSA-xjj6-f33q-929c).
 - **The pipeline data build** is `pnpm pipeline:build` (`data:build`), never
   `build`.
+- **Device rig:** run with `bash scripts/device-rig.sh` (not `zsh`), from the
+  repo root; `adb` is at `~/Library/Android/sdk/platform-tools/adb` (not on
+  `PATH`). The phone must be **unlocked** and **Location on**; the founder
+  unlocks it. Drive the WebView over CDP: `adb forward tcp:9333
+localabstract:webview_devtools_remote_$(adb shell pidof app.offlead)`, then
+  `Runtime.evaluate`. Taps by coordinate: screenshots are 1080×2340.
+- **The A15 runs font scale 1.3 and density 480:** test layouts at 130% text.
+- **Local gate before every commit:** `pnpm lint && pnpm format:check &&
+pnpm typecheck && pnpm test && git commit` (CI also runs `format:check`).
+- **Wrangler** lives in the worker package: `pnpm --filter @offlead/worker
+exec wrangler …`. It is logged in to the founder's Cloudflare account.
 
 ## Overview
 
@@ -669,9 +780,11 @@ buttons; it writes points to Dexie and shows the point count and distance.
 > Checkpoint C. Phone review happens only once everything, fixes included,
 > is pushed.
 
-- [ ] Tests pass, the build is clean, and the shell bundle is within budget.
-- [ ] `/dev/ui` and the map look right in both themes on the A15.
-- [ ] Founder reviews the look against the moodboard. **Teemo art can start
+- [x] Tests pass, the build is clean, and the shell bundle is within budget.
+- [x] `/dev/ui` and the map look right in both themes on the A15 (pan
+      60 fps).
+- [ ] Founder reviews the look against the moodboard (skipped by the
+      founder). **Teemo art can start
       now.** T22 (the data pipeline) can start in parallel from here.
 
 ---
@@ -783,9 +896,9 @@ already shown. The chosen loops are saved to Dexie.
 
 ### ✅ Checkpoint C: J1 works end to end
 
-- [ ] A real goal on the A15 gives real loops, swiping works, and "Start
-      walk" is reachable in 3 taps.
-- [ ] The J1 e2e test, unit tests, lint and typecheck pass.
+- [x] A real goal on the A15 gives real loops, swiping works, and "Start
+      walk" is reachable in 3 taps (2026-10-28; fixes C1–C10 found).
+- [x] The J1 e2e test, unit tests, lint and typecheck pass.
 - [ ] Founder review: are the loops "considered", not "nearest park"?
 
 ---

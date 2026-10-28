@@ -32,7 +32,12 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
       start _(Checkpoint A)_
 - [ ] Turn Samsung Auto Blocker back on after testing
 - [ ] Choose GraphHopper hosting: Oracle Always Free vs a small paid VPS _(before T3b deploy)_
-- [ ] `pnpm --filter @offlead/worker exec wrangler login` and R2 enabled _(T22 upload)_
+- [x] `pnpm --filter @offlead/worker exec wrangler login` _(done 2026-10-28)_
+- [ ] R2 enabled in the Cloudflare dashboard _(T22 upload)_
+- [ ] **Google Play developer account** (identity checks take days; then a 14-day closed test) _(T28)_
+- [ ] Approve the history rewrite removing the phone serial from commit `5fb621e`
+- [ ] Approve the CI change: gitleaks `pull-requests: read`, e2e in two shards
+- [ ] Review the home loops for Checkpoint C (C8)
 - [ ] Draw Teemo and build the Rive file _(from Checkpoint B; needed by T25)_
 - [ ] Recruit 12+ closed testers _(by Checkpoint D)_
 - [ ] Meta App ID _(T18)_
@@ -61,14 +66,15 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [x] T8 Map component · W2 · Sonnet · high
 - [x] Core batch: progress, off-route, summary and new parks, stats, pace and units · W2 · Opus · high
 - [x] Worker batch: `/geocode`, `/route-home`, `/reports` + migration, `/events` + migration · W2 · Sonnet · medium
-- [ ] **Checkpoint B: foundation reviewed** (Teemo art can start)
+- [x] **Checkpoint B: foundation reviewed** _(phone checks passed; founder skipped the look review)_ (Teemo art can start)
 
 ## Phase 2: Find a loop (J1)
 
-- [ ] T9 Goal screen and start point · W3 · Sonnet · medium
-- [ ] T10 Loop fetching and scoring · W3 · Opus · high
-- [ ] T11 Loop cards and map sync · W3 · Sonnet · high
-- [ ] **Checkpoint C: J1 works end to end on the A15**
+- [x] T9 Goal screen and start point · W3 · Sonnet · medium
+- [x] T10 Loop fetching and scoring · W3 · Opus · high
+- [x] T11 Loop cards and map sync · W3 · Sonnet · high
+- [ ] **Checkpoint C: J1 works end to end on the A15** _(ran 2026-10-28: works; fixes C1–C10 in `tasks/plan.md`; founder loop review pending)_
+- [ ] **Fix wave W3.5:** C1–C4 (sheet, card, framing, credits, re-centre) · C5, C9, C10 (location off, insets, heading) · C6, C7 (short loops at home, rate limit) · C8 after the founder's review
 
 ## Phase 3: Walk it (J2)
 
