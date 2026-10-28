@@ -336,10 +336,13 @@ survives D1 errors, the parks loader (28,845 GB parks incl. public gardens,
      batches). The last 8 batches need one more run of the loader after
      00:00 UTC (`docs/runbook.md`), then 0007's backfill. The desktop
      scheduled task was dropped as unreliable.
-   - **Proposed:** a parks step in the weekly GitHub Actions dog-data
-     workflow (weekly diff load, progress kept in D1, not on a laptop).
-     Needs the owner's OK for the CI change and a Cloudflare API token
-     scoped to D1 edit on `offlead`, stored as a GitHub secret.
+   - **Later (low priority, owner approved 2026-10-28):** a parks step in
+     the weekly GitHub Actions dog-data workflow: after the rebuild, load only
+     what changed (`parks:batches --since`), with the loader's progress kept
+     in D1 instead of a local state file. Needs a Cloudflare API token scoped
+     to D1 edit on `offlead`, saved as a GitHub secret (the owner creates it;
+     write the steps). Until then, refresh by hand now and then; the table
+     only gates which parks can be reported on.
    - Sentry: native Android crash reports are off (they skipped the
      scrubber); keep it so?
    - Dexie index on `recording` so the Walks list stops loading every walk

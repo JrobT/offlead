@@ -115,4 +115,5 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [ ] T31 Security audit · W8 · Opus · high _(2026-10-28; no open high/medium; CI hardening recommended)_
 - [x] T32 SEO audit · W8 · Sonnet · medium _(2026-10-28; Lighthouse 100s; domain items open)_
 - [ ] T33 Rate limits and spend guards (R2, Workers, D1, ORS, Sentry, GraphHopper host) · W8 · Opus · high _(2026-10-28; caps, budgets, kill switches, abuse script; dashboard steps for you)_
+- [ ] Weekly parks refresh in the dog-data GitHub Action (low priority; needs a D1-scoped token secret)
 - [ ] **Checkpoint H: launched** _(after T26, T30–T33 pass)_
