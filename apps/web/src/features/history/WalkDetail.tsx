@@ -1,0 +1,127 @@
+// One finished walk (SPEC J4): the recorded route, the stats, "Walk this loop
+// again" (starts T12 with the saved geometry, no new generation) and delete.
+import { NO_VALUE } from '@offlead/core';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { Screen, useDocumentTitle } from '../../app/Screen';
+import { Button } from '../../ui/Button';
+import { EmptyState } from '../../ui/EmptyState';
+import { RoutePreview } from '../summary/RoutePreview';
+import { WALKING_PATH, type WalkingRouteState } from '../walking/paths';
+import { DeleteWalkDialog } from './DeleteWalkDialog';
+import { distanceText, durationText, whenText } from './format';
+import { historyStrings } from './historyStrings';
+import { useWalkDetail } from './useWalkDetail';
+
+const t = historyStrings.detail;
+
+export function WalkDetail() {
+  useDocumentTitle(t.title);
+  const { walkId = '' } = useParams();
+  const navigate = useNavigate();
+  const { state, remove, deleteFailed } = useWalkDetail(walkId);
+  const [confirming, setConfirming] = useState(false);
+  const toWalks = () => void navigate('/walks', { replace: true });
+
+  if (state.status === 'loading') {
+    return (
+      <Screen insetTop>
+        <p role="status" className="text-body text-text-muted">
+          {t.loading}
+        </p>
+      </Screen>
+    );
+  }
+  if (state.status === 'missing') {
+    return (
+      <Screen insetTop>
+        <EmptyState
+          as="h1"
+          title={t.missingTitle}
+          body={t.missingBody}
+          action={<Button onPress={toWalks}>{t.missingAction}</Button>}
+        />
+      </Screen>
+    );
+  }
+
+  const { walk, loop, units, segments } = state;
+  const name = loop?.autoName || historyStrings.freeWalk;
+  const stats = [
+    { id: 'distance', label: t.stats.distance, value: distanceText(walk.distanceM, units) },
+    { id: 'steps', label: t.stats.steps, value: walk.stepsEst.toLocaleString('en-GB') },
+    {
+      id: 'green',
+      label: t.stats.green,
+      // 0% green means "not measured" (a free walk; see finishWalk.ts).
+      value: walk.greenShare > 0 ? `${Math.round(walk.greenShare * 100)}%` : NO_VALUE,
+    },
+    { id: 'parks', label: t.stats.parks, value: String(walk.parksPassed.length) },
+    { id: 'new-parks', label: t.stats.newParks, value: String(walk.newParks.length) },
+  ];
+
+  const again = () => {
+    if (!loop) return;
+    const route: WalkingRouteState = { loopId: loop.id, loop };
+    void navigate(WALKING_PATH, { state: route });
+  };
+  const confirmDelete = async () => {
+    setConfirming(false);
+    if (await remove()) toWalks();
+  };
+
+  return (
+    <Screen insetTop className="flex flex-col gap-space-4">
+      <Button variant="quiet" className="self-start" onPress={toWalks}>
+        {t.back}
+      </Button>
+      <header>
+        <h1 className="m-0 font-display text-display-l font-black">{name}</h1>
+        <p className="m-0 text-body text-text-muted">{whenText(walk.startedAt)}</p>
+      </header>
+
+      <section aria-label={t.statsLabel} className="flex flex-col gap-space-3">
+        <div className="rounded-lg bg-surface p-space-3">
+          <p className="m-0 text-caption font-semibold text-text-muted">{t.stats.time}</p>
+          <p data-testid="detail-time" className="m-0 font-display text-display-xl font-black">
+            {durationText(walk.durationSec)}
+          </p>
+        </div>
+        <dl className="m-0 grid grid-cols-2 gap-space-2">
+          {stats.map((s) => (
+            <div key={s.id} className="rounded-lg bg-surface p-space-3">
+              <dt className="text-caption font-semibold text-text-muted">{s.label}</dt>
+              <dd
+                data-testid={`detail-${s.id}`}
+                className="m-0 font-display text-title font-extrabold"
+              >
+                {s.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      {segments.length > 0 ? (
+        <RoutePreview segments={segments} />
+      ) : (
+        <p className="text-body text-text-muted">{t.noRoute}</p>
+      )}
+
+      <div className="flex flex-col gap-space-2">
+        {loop && <Button onPress={again}>{t.again}</Button>}
+        <Button variant="quiet" onPress={() => setConfirming(true)}>
+          {t.delete}
+        </Button>
+        <p role="status" className="min-h-6 text-body text-text-muted">
+          {deleteFailed ? t.deleteFailed : ''}
+        </p>
+      </div>
+      <DeleteWalkDialog
+        isOpen={confirming}
+        onOpenChange={setConfirming}
+        onConfirm={() => void confirmDelete()}
+      />
+    </Screen>
+  );
+}
