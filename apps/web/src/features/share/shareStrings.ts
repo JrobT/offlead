@@ -24,11 +24,18 @@ export const shareStrings = {
     photoRefused: 'No photo access. The graphic card works without one.',
     photoFailed: "Couldn't open that photo. Try another one.",
     photoNeeded: 'Pick a photo to use as the background.',
-    // DESIGN.md section 9: "Save image".
+    // DESIGN.md section 9: "Share to Stories" · "Save image".
+    shareToStories: 'Share to Stories',
+    shareFailed: "Couldn't share the image. Try again.",
     saveImage: 'Save image',
     saved: 'Image saved.',
     saveFailed: "Couldn't save the image. Try again.",
     drawFailed: "Couldn't draw the card. Try again.",
+  },
+  /** The summary's entry point (T18). */
+  walk: {
+    open: 'Share your walk',
+    loading: 'Getting your card ready…',
   },
   card: {
     wordmark: 'offlead',
