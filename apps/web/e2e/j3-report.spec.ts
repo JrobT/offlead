@@ -49,7 +49,7 @@ test.describe('J3 off-lead report', () => {
     });
     await openSummary(page);
     await page.getByRole('button', { name: t.yes, exact: true }).click();
-    await expect(page.getByText(t.thanks)).toBeVisible();
+    await expect(page.getByTestId('report-thanks')).toHaveText(t.thanks);
     expect(bodies).toHaveLength(1);
     expect(Object.keys(bodies[0]!).sort()).toEqual(['answer', 'installHash', 'parkId']);
     expect(bodies[0]).toMatchObject({ parkId: PARK, answer: 'yes' });
@@ -66,7 +66,7 @@ test.describe('J3 off-lead report', () => {
     await openSummary(page);
     await page.getByRole('button', { name: t.no, exact: true }).click();
     await expect(page.getByTestId('off-lead-question')).toHaveCount(0);
-    await expect(page.getByText(t.thanks)).toHaveCount(0);
+    await expect(page.getByTestId('report-thanks')).toHaveCount(0);
     await expect(page.getByText(t.failed)).toHaveCount(0);
   });
 });

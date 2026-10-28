@@ -113,7 +113,10 @@ test.describe('J3 summary', () => {
     // Freeze time before the summary opens, so the count-up has not started.
     await page.clock.pauseAt(Date.now() + 10_000);
     await page.goto(summaryPath(walkIds.long));
-    await page.getByRole('heading', { level: 1, name: t.heading }).waitFor();
+    // The screen loads lazily: step the paused clock until it is there.
+    const heading = page.getByRole('heading', { level: 1, name: t.heading });
+    for (let i = 0; i < 100 && !(await heading.isVisible()); i++) await page.clock.runFor(20);
+    await expect(heading).toBeVisible();
     const early = Number((await value(page, 'steps').textContent())!.replace(/,/g, ''));
     expect(early).toBeLessThan(long.stepsEst);
     await page.clock.runFor(300);

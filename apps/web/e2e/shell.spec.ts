@@ -357,7 +357,8 @@ test.describe('theme', () => {
     const label = strings.settings.theme[pick];
     await page.goto('/settings');
     await ready(page);
-    await expect.poll(() => storedSettings(page)).toBeDefined();
+    // Settings is a lazy route: allow for a loaded machine.
+    await expect.poll(() => storedSettings(page), { timeout: 15_000 }).toBeDefined();
     const first = await storedSettings(page);
 
     await page.locator('label', { hasText: new RegExp(`^${label}$`) }).click();

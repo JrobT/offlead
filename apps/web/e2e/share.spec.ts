@@ -137,7 +137,11 @@ test('when photo access is refused only the graphic style is offered', async ({
   page,
 }, testInfo) => {
   const c = refusedComposer(page);
-  await expect(c.getByText('No photo access. The graphic card works without one.')).toBeVisible();
+  await expect(
+    c.locator('p:not([role=status])', {
+      hasText: 'No photo access. The graphic card works without one.',
+    }),
+  ).toBeVisible();
   await expect(c.getByRole('radio', { name: 'Photo' })).toHaveCount(0);
   await expect(c.getByRole('radio', { name: 'Graphic' })).toHaveCount(0);
   await expect(c.getByTestId('photo-input')).toHaveCount(0);
@@ -198,7 +202,11 @@ test('closing the picker without a photo turns the composer to the graphic-only 
   await c.locator('label', { hasText: /^Photo$/ }).click();
   // What the browser fires when the file dialog is closed with nothing chosen.
   await c.getByTestId('photo-input').dispatchEvent('cancel');
-  await expect(c.getByText('No photo access. The graphic card works without one.')).toBeVisible();
+  await expect(
+    c.locator('p:not([role=status])', {
+      hasText: 'No photo access. The graphic card works without one.',
+    }),
+  ).toBeVisible();
   await expect(c.getByRole('radio', { name: 'Photo' })).toHaveCount(0);
   await expect(preview(page)).toHaveAttribute('data-style', 'graphic');
   await expect(c.getByRole('button', { name: 'Save image' })).toBeEnabled();
