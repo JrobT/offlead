@@ -567,6 +567,10 @@ test.describe('accessibility', () => {
       await evidence(page, testInfo, `${name}-200pct`);
     }
     await page.goto('/settings');
+    // Settings is a lazy chunk (the shell budget, SPEC §13): wait for the screen before measuring it.
+    await expect(
+      page.getByRole('heading', { level: 1, name: strings.settings.title }),
+    ).toBeVisible();
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
     await ready(page);
     const scroll = await page.evaluate(

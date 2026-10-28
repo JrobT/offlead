@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Loop } from '@offlead/core';
 import type { LoopQuery, LoopsState, UseLoops, UseLoopsResult } from './contract';
 import { makeLoops } from './fixtures';
+import { bootSearch } from './bootSearch';
 import { FORCED_STATES, type ForcedState } from './forcedStates';
 
 /** How long the fake "sniffs" before answering, and how long a shuffle takes. */
@@ -30,7 +31,7 @@ export function forcedStateFromSearch(search: string): ForcedState | null {
  * screen without a query string, so `/?state=busy` is remembered from the first
  * load, and a `?state=` on the loops address itself wins.
  */
-const bootState = forcedStateFromSearch(window.location.search);
+const bootState = forcedStateFromSearch(bootSearch);
 
 /** The forced state this page load asked for (useLoopsSource picks the fake when there is one). */
 export function forcedStateOnLoad(): ForcedState | null {

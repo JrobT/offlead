@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { Outlet, Route, Routes } from 'react-router';
 import { WALK_DETAIL_PATH } from '../features/history/paths';
+// Read at load, before the router moves on: the lazy loops chunk would see the query too late.
+import '../features/loops/bootSearch';
 import { LOOPS_PATH } from '../features/loops/contract';
 import { PRIVACY_PATH, TERMS_PATH } from '../features/settings/paths';
 import { SUMMARY_PATH, WALKING_PATH } from '../features/walking/paths';
