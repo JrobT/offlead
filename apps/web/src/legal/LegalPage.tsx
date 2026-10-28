@@ -6,7 +6,7 @@ import { EFFECTIVE_DATE, privacy, splitPlaceholders, terms, type Block } from '.
 import type { LegalDocument } from './content';
 import { legalStrings as t } from './legalStrings';
 
-/** Text with every `[FOUNDER: ...]` highlighted, so a reviewer cannot miss one. */
+/** Text with every `[OWNER: ...]` highlighted, so a reviewer cannot miss one. */
 function Text({ children }: { children: string }) {
   return (
     <>

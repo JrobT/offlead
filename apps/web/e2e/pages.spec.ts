@@ -47,7 +47,7 @@ test('the static legal pages are indexable and show the draft markers', async ({
   for (const path of ['/privacy/', '/terms/']) {
     await page.goto(path);
     expect(await robots(page), path).toBe('index, follow');
-    await expect(page.locator('mark').first()).toContainText('[FOUNDER:');
+    await expect(page.locator('mark').first()).toContainText('[OWNER:');
   }
 });
 

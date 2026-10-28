@@ -156,8 +156,8 @@ name = "offlead-worker-production"
   [[env.production.d1_databases]]
   binding = "DB"
   database_name = "offlead"
-  # Placeholder: replace with the id from `wrangler d1 create offlead` at T27.
-  database_id = "00000000-0000-0000-0000-000000000000"
+  # Created 2026-10-28 in WEUR (wrangler d1 create offlead --location weur).
+  database_id = "dbf0637b-35bf-4d85-afaf-41d4cefaf330"
   migrations_dir = "migrations"
 
   [env.production.triggers]

@@ -11,7 +11,7 @@ import { robotsTxt, sitemapXml } from './src/site/seo';
  *  - fills in `%SITE_URL%` (site.config.ts) in their canonical and Open Graph tags,
  *  - renders the legal article into the two legal pages from src/legal/content.ts,
  *  - writes `sitemap.xml` and `robots.txt`, in the build and in the dev server,
- *  - warns at build time while `[FOUNDER: ...]` placeholders remain.
+ *  - warns at build time while `[OWNER: ...]` placeholders remain.
  * No headers or CSP here: T31 owns `_headers`.
  */
 export function siteFiles(): Plugin {
@@ -22,7 +22,7 @@ export function siteFiles(): Plugin {
     buildStart() {
       const left = foundersPlaceholders();
       if (left.length > 0 && this.environment.config.command === 'build') {
-        this.warn(`legal pages still have ${left.length} [FOUNDER: ...] placeholders`);
+        this.warn(`legal pages still have ${left.length} [OWNER: ...] placeholders`);
       }
     },
     transformIndexHtml: {

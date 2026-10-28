@@ -302,22 +302,24 @@ and `docs/audits/`.
 
 ### Next steps (resume here)
 
-1. **Founder, unblocks the most:**
-   - Checkpoint D walk on the A15 (40 min, screen off, Battery saver off).
-   - Approve D1 migrations `0005_report_guards` and `0006_park_scores_position`.
-   - Sentry: restart Claude Code (the Sentry plugin is installed), authorise
-     it with `/mcp`, then "get started with Sentry" (org `properapps`); set
-     `VITE_SENTRY_DSN` outside git; Sentry project switches per
-     `docs/audits/privacy.md`.
-   - Accounts and choices: Google Play, Meta App ID, GraphHopper host,
-     domain, Teemo drawing; legal facts for `/privacy` and `/terms`; the
-     dashboard steps in `docs/audits/spend.md` (budget alerts, lifecycle,
-     token scope).
-   - Sign off the new copy from the accessibility fixes (DESIGN.md §9).
-2. **On the A15 with the founder:** TalkBack walkthroughs (list in
-   `docs/audits/accessibility.md`), C5 Location off, summary Save, share.
-3. **Then:** T25 Teemo in Rive, T26 performance and bundle check, T27
-   deploys, T28 Play release.
+**Who:** Offlead is Jack Trute's personal app, under the made-up trading
+name ProperApps, built to gauge interest. Older entries say "founder"; read
+it as "owner". No domain until it works (free `pages.dev` / `workers.dev`),
+no Meta App ID (system share sheet), Claude draws Teemo (SVG + Motion).
+
+1. **Done 2026-10-28 (owner approved):** production D1 `offlead` created in
+   WEUR and migrations 0001–0006 applied; R2 bucket `offlead-data` created
+   (WEUR, empty, public URL off, lifecycle rules); budget alerts at $0.01
+   and $1 (plus the default $10); Workers is on the Free plan.
+2. **In progress:** Teemo drawn in SVG (T25 revised); sharing without
+   Instagram's direct path; first deploy to the free Cloudflare addresses.
+3. **Owner, when convenient:** Sentry setup (restart Claude Code, `/mcp`,
+   "get started with Sentry", org `properapps`); a contact email for the
+   privacy policy; Google Play account; GraphHopper host.
+4. **Final testing (the very end, with the owner and the A15):** the
+   40-minute screen-off walk (Checkpoint D), TalkBack walkthroughs (list in
+   `docs/audits/accessibility.md`), C5 Location off, summary Save, share,
+   then T28's closed test.
 
 ### Known environment gotchas (also in `docs/evidence/lessons.md`)
 

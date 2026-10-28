@@ -1,9 +1,9 @@
 /*
- * DRAFT FOR FOUNDER AND LEGAL REVIEW. This is not legal advice and has not been
+ * DRAFT FOR THE OWNER'S AND LEGAL REVIEW. This is not legal advice and has not been
  * reviewed by a solicitor. Written from SPEC section 13 and from the code as it
  * stands (Dexie schema, the Worker and its D1 migrations, the Android manifest).
  *
- * Every place that needs a fact only the founder has is marked [FOUNDER: ...]
+ * Every place that needs a fact only the owner has is marked [OWNER: ...]
  * (legal name, address, contact email, effective date, and a few decisions).
  * `foundersPlaceholders()` lists them, and the build prints a warning while any
  * remain, so none ships by accident.
@@ -35,16 +35,14 @@ export interface LegalDocument {
 const p = (text: string): Block => ({ kind: 'p', text });
 const ul = (...items: string[]): Block => ({ kind: 'ul', items });
 
-export const FOUNDER_EMAIL = '[FOUNDER: contact email for privacy requests]';
-export const FOUNDER_NAME =
-  '[FOUNDER: legal name or trading name of the person or company running Offlead]';
-export const FOUNDER_ADDRESS =
-  '[FOUNDER: postal address, or confirm that an email address is enough]';
-export const EFFECTIVE_DATE = '[FOUNDER: effective date]';
+export const OWNER_EMAIL = '[OWNER: contact email for privacy requests]';
+/** A personal project: Jack Trute, trading under the made-up name ProperApps (not a company). */
+export const OWNER_NAME = 'Jack Trute, trading as ProperApps';
+export const EFFECTIVE_DATE = '[OWNER: effective date, set on first public release]';
 
-const PLACEHOLDER = /\[FOUNDER:[^\]]*\]/g;
+const PLACEHOLDER = /\[OWNER:[^\]]*\]/g;
 
-/** Splits text into plain and `[FOUNDER: ...]` pieces, so both renderers can highlight the latter. */
+/** Splits text into plain and `[OWNER: ...]` pieces, so both renderers can highlight the latter. */
 export function splitPlaceholders(text: string): { text: string; placeholder: boolean }[] {
   const parts: { text: string; placeholder: boolean }[] = [];
   let last = 0;
@@ -68,7 +66,7 @@ function textsOf(doc: LegalDocument): string[] {
   ];
 }
 
-/** Every `[FOUNDER: ...]` still in the documents (and the effective date). */
+/** Every `[OWNER: ...]` still in the documents (and the effective date). */
 export function foundersPlaceholders(docs: LegalDocument[] = [privacy, terms]): string[] {
   const found = new Set<string>([EFFECTIVE_DATE]);
   for (const doc of docs) {
@@ -102,8 +100,8 @@ export const privacy: LegalDocument = {
       id: 'who',
       title: 'Who is responsible',
       blocks: [
-        p(`The controller of your data is ${FOUNDER_NAME}, "we" in this policy.`),
-        p(`Contact: ${FOUNDER_EMAIL}. Postal address: ${FOUNDER_ADDRESS}.`),
+        p(`The controller of your data is ${OWNER_NAME}, "we" in this policy.`),
+        p(`Contact: ${OWNER_EMAIL}.`),
         p(
           'Offlead is for dog owners, and is not aimed at children. If you think a child has used it and you want data removed, use the contact above.',
         ),
@@ -162,9 +160,7 @@ export const privacy: LegalDocument = {
         p(
           'You can switch the counters off. In Settings, "Share anonymous usage counts" is on by default. When you switch it off, the app stops counting at once, throws away any counts it has not sent yet, and does not send your hashed install code for counting. This does not affect off-lead reports, which you send only when you answer.',
         ),
-        p(
-          'Aggregate daily counters are kept for [FOUNDER: how long to keep aggregate counters, or "indefinitely"].',
-        ),
+        p('Aggregate daily counters are kept for 13 months.'),
       ],
     },
     {
@@ -196,14 +192,14 @@ export const privacy: LegalDocument = {
         ul(
           'Cloudflare (Pages, Workers, D1, R2): hosts the website, the server and our database. Requests to our site and server pass through Cloudflare.',
           'openrouteservice, run by HeiGIT: draws walking routes from the start point we send. Requests come from our server.',
-          'The GraphHopper server we use for walking routes: it receives the same route requests. [FOUNDER: name the hosting company and country once chosen]',
+          'The GraphHopper server we use for walking routes: it receives the same route requests. [OWNER: name the hosting company and country once chosen; until then routes come from openrouteservice only]',
           'OpenFreeMap: serves the map tiles and map fonts straight to your device, so it sees your IP address and the map area you view. It does not need an account from you.',
           'postcodes.io: turns a UK postcode into a place. We send it only the postcode you type, from our server.',
           'Sentry: crash reports, once switched on (see above).',
           'Google Play: if you install the Android app from Google Play, Google handles the download, updates and any data Play collects under its own policy.',
         ),
         p(
-          "Some of these are outside the UK. Where personal data is transferred, it is covered by the UK adequacy regulations, the UK addendum to standard contractual clauses, or the provider's own approved safeguards. [FOUNDER: confirm transfer mechanisms with each provider]",
+          "Some of these are outside the UK. Where personal data is transferred, it is covered by the UK adequacy regulations, the UK addendum to standard contractual clauses, or the provider's own approved safeguards. [OWNER: confirm transfer mechanisms with each provider]",
         ),
       ],
     },
@@ -237,7 +233,7 @@ export const privacy: LegalDocument = {
           'Server-side data: we do not hold anything that identifies you, so we usually cannot find your data to show or delete it. Reports hold nothing that links them to anyone once their day is over, and counters are keyed to a code that changes weekly and is scrambled. If you think we hold something about you, write to us and we will look and answer within one month.',
           "Complain: if you are unhappy, tell us first. You can also complain to the Information Commissioner's Office at ico.org.uk.",
         ),
-        p(`To use any right, or ask a question, contact ${FOUNDER_EMAIL}.`),
+        p(`To use any right, or ask a question, contact ${OWNER_EMAIL}.`),
       ],
     },
     {
@@ -265,7 +261,7 @@ export const terms: LegalDocument = {
       title: 'What Offlead is',
       blocks: [
         p(
-          `Offlead is a free app and website, provided by ${FOUNDER_NAME}, that suggests dog-walk loops, guides you round them and records your walk. It has no accounts.`,
+          `Offlead is a free app and website, provided by ${OWNER_NAME}, that suggests dog-walk loops, guides you round them and records your walk. It has no accounts.`,
         ),
       ],
     },
@@ -306,7 +302,7 @@ export const terms: LegalDocument = {
       title: 'Our responsibility',
       blocks: [
         p(
-          'The service is provided as it is, free, and may change or stop. We take care over it but cannot promise it is always available or that routes are accurate. Nothing in these terms limits liability that cannot be limited by law, such as for death or personal injury caused by negligence, or for fraud. Subject to that, we are not liable for loss that was not reasonably foreseeable, or for loss from relying on a route or an off-lead estimate. [FOUNDER: legal review of this paragraph]',
+          'The service is provided as it is, free, and may change or stop. We take care over it but cannot promise it is always available or that routes are accurate. Nothing in these terms limits liability that cannot be limited by law, such as for death or personal injury caused by negligence, or for fraud. Subject to that, we are not liable for loss that was not reasonably foreseeable, or for loss from relying on a route or an off-lead estimate. [OWNER: legal review of this paragraph]',
         ),
       ],
     },
@@ -317,7 +313,7 @@ export const terms: LegalDocument = {
         p(
           'We may update these terms, and the date above shows when. Continuing to use Offlead means you accept the update. These terms are governed by the law of England and Wales, and its courts have jurisdiction, though if you are a consumer elsewhere in the UK you keep the rights you have under your local law.',
         ),
-        p(`Questions: ${FOUNDER_EMAIL}.`),
+        p(`Questions: ${OWNER_EMAIL}.`),
       ],
     },
   ],

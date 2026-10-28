@@ -8,19 +8,18 @@ import { renderLegalArticle } from './renderHtml';
 afterEach(cleanup);
 
 describe('legal content', () => {
-  it('splits [FOUNDER: ...] placeholders out of text', () => {
-    expect(splitPlaceholders('Write to [FOUNDER: email] now')).toEqual([
+  it('splits [OWNER: ...] placeholders out of text', () => {
+    expect(splitPlaceholders('Write to [OWNER: email] now')).toEqual([
       { text: 'Write to ', placeholder: false },
-      { text: '[FOUNDER: email]', placeholder: true },
+      { text: '[OWNER: email]', placeholder: true },
       { text: ' now', placeholder: false },
     ]);
   });
 
-  it('marks the founder facts: contact, name, address and date', () => {
+  it('names the owner and marks the facts still to fill: contact and date', () => {
     const found = foundersPlaceholders().join('\n');
-    for (const word of ['contact email', 'legal name', 'postal address', 'effective date']) {
-      expect(found).toContain(word);
-    }
+    for (const word of ['contact email', 'effective date']) expect(found).toContain(word);
+    expect(JSON.stringify(privacy)).toContain('Jack Trute, trading as ProperApps');
   });
 
   it('privacy covers what SPEC section 13 and T30 require', () => {
@@ -58,7 +57,7 @@ describe('static article', () => {
   it('renders every section, escapes text and highlights placeholders', () => {
     const html = renderLegalArticle(privacy);
     for (const s of privacy.sections) expect(html).toContain(`id="${s.id}-h"`);
-    expect(html).toContain('<mark>[FOUNDER: effective date]</mark>');
+    expect(html).toContain('<mark>[OWNER: effective date, set on first public release]</mark>');
     expect(html).not.toContain('<script');
     expect(html).toContain('Information Commissioner&#39;s Office');
   });
@@ -75,6 +74,6 @@ describe('app routes', () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy();
-    expect(screen.getAllByText(/\[FOUNDER:/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\[OWNER:/).length).toBeGreaterThan(0);
   });
 });
