@@ -1,10 +1,21 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isGroup, TEEMO_ART, TEEMO_POSES, type Group, type Part } from './art';
 import { drawTeemo, type TeemoPalette } from './canvas';
+import { FIRST_FRAME } from './motionFor';
 import { IDLE_LIMIT_S, motionFor, SPRING_TEEMO, Teemo } from './Teemo';
+
+/** The system's reduced-motion setting, which Teemo reads before loading the animated layer. */
+function stubReducedMotion(reduce: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: reduce && query.includes('prefers-reduced-motion'),
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+}
 
 afterEach(() => {
   cleanup();
@@ -39,21 +50,40 @@ describe('Teemo', () => {
     expect(img.getAttribute('aria-hidden')).toBeNull();
   });
 
-  it('animates when motion is allowed', () => {
+  it('animates when motion is allowed, once the animated layer has loaded', async () => {
     render(
       <MotionConfig reducedMotion="never">
         <Teemo pose="idle" />
       </MotionConfig>,
     );
-    expect(screen.getByTestId('teemo').getAttribute('data-animated')).toBe('true');
+    await waitFor(
+      () => expect(screen.getByTestId('teemo').getAttribute('data-animated')).toBe('true'),
+      { timeout: 5000 },
+    );
+  });
+
+  it('swaps in the animated layer without changing the drawing', async () => {
+    const drawing = () =>
+      [...screen.getByTestId('teemo').querySelectorAll('path')].map((p) => p.getAttribute('d'));
+    for (const pose of TEEMO_POSES) {
+      const { unmount } = render(
+        <MotionConfig reducedMotion="never">
+          <Teemo pose={pose} />
+        </MotionConfig>,
+      );
+      const before = drawing();
+      await waitFor(
+        () => expect(screen.getByTestId('teemo').getAttribute('data-animated')).toBe('true'),
+        { timeout: 5000 },
+      );
+      expect(drawing(), pose).toEqual(before);
+      unmount();
+    }
   });
 
   it.each(TEEMO_POSES)('is a still %s pose under reduced motion', async (pose) => {
-    render(
-      <MotionConfig reducedMotion="always">
-        <Teemo pose={pose} />
-      </MotionConfig>,
-    );
+    stubReducedMotion(true);
+    render(<Teemo pose={pose} />);
     const svg = screen.getByTestId('teemo');
     expect(svg.getAttribute('data-animated')).toBe('false');
     await new Promise((r) => setTimeout(r, 120));
@@ -109,6 +139,17 @@ describe('the drawing', () => {
 });
 
 describe('motion', () => {
+  it('FIRST_FRAME is the first keyframe of the tracks it names', () => {
+    for (const pose of TEEMO_POSES) {
+      for (const [group, transform] of Object.entries(FIRST_FRAME[pose] ?? {})) {
+        const seg = (motionFor(pose).once ?? []).find(
+          (s) => (s as unknown[])[0] === `[data-g="${group}"]`,
+        ) as unknown as [string, { rotate: number[] }];
+        expect(transform, `${pose} ${group}`).toBe(`rotate(${seg[1].rotate[0]}deg)`);
+      }
+    }
+  });
+
   const end = (pose: (typeof TEEMO_POSES)[number]) =>
     Math.max(
       ...(motionFor(pose).once ?? []).map((seg) => {

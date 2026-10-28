@@ -17,7 +17,7 @@ import {
 
 // The app shell budget (SPEC §13, T26): the JS the first screen downloads is at most 150 KB gzip.
 // This builds the app for real into a temp folder (about a second) and measures what
-// index.html loads, so a PR that pulls the map, Dexie, zod, Sentry or the share renderer back
+// index.html loads, so a PR that pulls the map, Dexie, zod, Sentry, Motion or the share renderer back
 // into the first load fails here, in `pnpm test`, which CI runs. `pnpm check:bundle` runs just
 // this file; BUNDLE_REPORT=1 prints the per-chunk table that docs/perf.md quotes.
 
@@ -31,6 +31,9 @@ const LAZY_MARKERS: Record<string, string> = {
   zod: 'ZodError',
   Sentry: 'sentry.javascript',
   'the share renderer': 'toBlob',
+  // Motion's animation engine (T25 put it in the first load; Teemo loads it lazily). The shell
+  // may keep only <MotionConfig>.
+  Motion: 'data-framer-appear-id',
 };
 
 beforeAll(async () => {
@@ -86,7 +89,7 @@ describe('app shell bundle budget (SPEC §13)', () => {
     ).toBeLessThanOrEqual(SHELL_BUDGET_BYTES);
   });
 
-  it('keeps the map, Dexie, zod, Sentry and the share renderer out of the first load', () => {
+  it('keeps the map, Dexie, zod, Sentry, Motion and the share renderer out of the first load', () => {
     const shell = shellChunks(dist);
     const lazy = allChunks(dist).filter((c) => !shell.some((s) => s.file === c.file));
     const read = (file: string) => readFileSync(path.join(dist, 'assets', file), 'utf8');
