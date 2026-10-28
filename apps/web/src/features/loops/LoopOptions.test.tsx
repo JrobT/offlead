@@ -1,24 +1,65 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useImperativeHandle } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { decodePolyline, type Line, type Loop } from '@offlead/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOOPS_PATH, type LoopsState, type UseLoopsResult } from './contract';
 import { LONDON_QUERY, makeLoops } from './fixtures';
 import { mostVisible } from './LoopCarousel';
+import { lineBounds } from '../../lib/map/lines';
 import { LoopOptions, LoopOptionsView, readLoopQuery } from './LoopOptions';
 import { loopStrings } from './loopStrings';
 import { contains } from './useMapSignals';
 import { WALKING_PATH } from '../walking/paths';
 
 // MapLibre needs WebGL; the map has its own tests (src/lib/map) and e2e. Here it is a stand-in
-// that records the route it was given.
-const mapSpy = vi.hoisted(() => ({ routes: [] as (Line | null)[] }));
+// that records the route it was given, and hands the screen a map to read the camera from: one
+// pixel is 0.001 degree, with its top-left corner at (`west`, `north`).
+const mapSpy = vi.hoisted(() => ({
+  routes: [] as (Line | null)[],
+  west: -0.2,
+  north: 51.5,
+  handlers: new Map<string, Set<() => void>>(),
+  flyToLoop: vi.fn(),
+  isMoving: false,
+}));
+const PX = 0.001;
+const fakeMap = {
+  getContainer: () => ({ clientWidth: 360, clientHeight: 740 }),
+  unproject: ([x, y]: [number, number]) => ({
+    lng: mapSpy.west + x * PX,
+    lat: mapSpy.north - y * PX,
+  }),
+  project: ([lng, lat]: [number, number]) => ({
+    x: (lng - mapSpy.west) / PX,
+    y: (mapSpy.north - lat) / PX,
+  }),
+  on: (event: string, fn: () => void) => {
+    if (!mapSpy.handlers.has(event)) mapSpy.handlers.set(event, new Set());
+    mapSpy.handlers.get(event)?.add(fn);
+  },
+  off: (event: string, fn: () => void) => mapSpy.handlers.get(event)?.delete(fn),
+  loaded: () => true,
+  isMoving: () => mapSpy.isMoving,
+};
+/** The map finishes a move (a pan, a fly): its `moveend` listeners run. */
+const endMove = () => {
+  mapSpy.handlers.get('movestart')?.forEach((fn) => fn());
+  mapSpy.handlers.get('moveend')?.forEach((fn) => fn());
+};
 vi.mock('../../lib/map', async () => {
   const lines = await import('../../lib/map/lines');
   return {
     lineBounds: lines.lineBounds,
-    WalkMap: ({ route }: { route?: Line | null }) => {
+    WalkMap: ({
+      route,
+      ref,
+    }: {
+      route?: Line | null;
+      ref?: React.Ref<{ map: unknown; flyToLoop: unknown }>;
+    }) => {
       mapSpy.routes.push(route ?? null);
+      useImperativeHandle(ref, () => ({ map: fakeMap, flyToLoop: mapSpy.flyToLoop }), []);
       return <div data-testid="walk-map" data-has-route={route ? 'true' : 'false'} />;
     },
   };
@@ -37,6 +78,11 @@ class FakeIntersectionObserver {
 
 beforeEach(() => {
   mapSpy.routes.length = 0;
+  mapSpy.west = -0.2;
+  mapSpy.north = 51.5;
+  mapSpy.handlers.clear();
+  mapSpy.flyToLoop.mockClear();
+  mapSpy.isMoving = false;
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
   Element.prototype.scrollIntoView = vi.fn();
@@ -47,6 +93,7 @@ afterEach(() => {
 });
 
 const loops = makeLoops(LONDON_QUERY);
+const lineBoundsOf = (loop: Loop) => lineBounds(decodePolyline(loop.geometry));
 
 function result(state: LoopsState, over: Partial<UseLoopsResult> = {}): UseLoopsResult {
   return { state, shuffle: vi.fn(), shuffling: false, retry: vi.fn(), ...over };
@@ -195,6 +242,79 @@ describe('route options: choosing and starting', () => {
     view(result({ status: 'error' }));
     fireEvent.click(screen.getByRole('button', { name: 'Change time' }));
     expect(screen.getByText('Walk')).toBeTruthy();
+  });
+});
+
+describe('route options: the way back to the loop (C4)', () => {
+  const recentre = () => screen.queryByRole('button', { name: loopStrings.recentre });
+  const screenEl = () => screen.getByTestId('loop-options');
+
+  /** The screen with its map attached (it polls for the map a frame at a time). */
+  async function ready() {
+    view(result({ status: 'ready', loops }));
+    await waitFor(() => expect(mapSpy.handlers.get('moveend')?.size).toBe(1));
+  }
+
+  it('is not shown while the loop is in view', async () => {
+    await ready();
+    expect(screenEl().getAttribute('data-framed-loop')).toBe(loops[0]!.id);
+    expect(recentre()).toBeNull();
+    // A move that leaves the loop in view (a nudge) doesn't bring it up either.
+    act(() => {
+      mapSpy.west -= 0.001;
+      endMove();
+    });
+    expect(recentre()).toBeNull();
+  });
+
+  it('appears once a pan has taken the loop out of view, and flies back to it when pressed', async () => {
+    await ready();
+    act(() => {
+      mapSpy.west += 1; // a degree east: the loop is far off the left edge
+      endMove();
+    });
+    expect(screenEl().getAttribute('data-framed-loop')).toBe('');
+    const button = recentre();
+    expect(button).not.toBeNull();
+    fireEvent.click(button!);
+    const bounds = mapSpy.flyToLoop.mock.calls[0]?.[0];
+    expect(bounds).toEqual(lineBoundsOf(loops[0]!));
+    // The fly ends with the loop in view: the button goes.
+    act(() => {
+      mapSpy.west = -0.2;
+      endMove();
+    });
+    expect(recentre()).toBeNull();
+    expect(screenEl().getAttribute('data-framed-loop')).toBe(loops[0]!.id);
+  });
+
+  it('stays hidden while the map is moving, and waits for a move to finish after a new pick', async () => {
+    await ready();
+    act(() => {
+      mapSpy.west += 1;
+      mapSpy.handlers.get('movestart')?.forEach((fn) => fn());
+    });
+    expect(recentre()).toBeNull(); // still moving
+    act(() => {
+      mapSpy.handlers.get('moveend')?.forEach((fn) => fn());
+    });
+    expect(recentre()).not.toBeNull();
+    // Picking another loop: the old frame doesn't hold it, but the map has not moved yet, so no flash.
+    fireEvent.click(screen.getByRole('button', { name: loopStrings.showLoop(2, 3) }));
+    expect(recentre()).toBeNull();
+    act(() => {
+      endMove(); // the fly to the new loop has finished (still off screen here)
+    });
+    expect(recentre()).not.toBeNull();
+  });
+
+  it('reports where the loop is on the screen, for the tests that check it', async () => {
+    await ready();
+    const [x0, y0, x1, y1] = (screenEl().getAttribute('data-route-box') ?? '')
+      .split(',')
+      .map(Number);
+    expect(x1! - x0!).toBeGreaterThan(0);
+    expect(y1! - y0!).toBeGreaterThan(0);
   });
 });
 

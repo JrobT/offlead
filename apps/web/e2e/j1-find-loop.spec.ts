@@ -404,13 +404,21 @@ test('on a phone the loops are on a bottom sheet you can resize; wide, a panel b
   }
   await expect(sheet).toHaveAttribute('data-sheet-mode', 'sheet');
   await expect(sheet).toHaveAttribute('data-snap', 'half');
-  // The sheet covers the map's own credit line, so the same credits ride on its top edge.
+  // The sheet covers the map's own credit line, so the credits are a compact "i" at the top right
+  // (C3), clear of Back: closed to start with, and opening the same credit line.
   const credits = page.getByTestId('sheet-credits');
-  await expect(credits).toContainText('© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles');
   await expect(page.getByTestId('map-credits')).toBeHidden();
+  await expect(page.getByTestId('credits-panel')).toHaveCount(0);
+  const creditsButton = page.getByRole('button', { name: 'Map credits' });
+  await creditsButton.click();
+  await expect(page.getByTestId('credits-panel')).toContainText(
+    '© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles',
+  );
+  await creditsButton.click();
+  await expect(page.getByTestId('credits-panel')).toHaveCount(0);
   const edge = await credits.boundingBox();
   const top = (await sheet.boundingBox())?.y ?? 0;
-  expect(edge && edge.y + edge.height).toBeLessThanOrEqual(top + 1);
+  expect(edge && edge.y + edge.height).toBeLessThanOrEqual(top);
   const handle = page.getByTestId('sheet-handle');
   const heightAt = async () => (await sheet.boundingBox())?.height ?? 0;
   await expect(sheet).toHaveAttribute('data-settled', 'true');

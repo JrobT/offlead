@@ -198,7 +198,9 @@ Nothing else gets a shadow.
   Motion as the fallback.
 - **Primary button press:** moves down 4px as the lip disappears, over 100ms.
 - **Chip selection:** fill colour changes and the lip appears, over 100ms.
-- **Bottom sheet:** dragging follows the finger; snaps over 250ms.
+- **Bottom sheet:** dragging follows the finger; snaps over 250ms. The half
+  snap is sized to its content, so a card is never cut (at 130% text it is
+  taller than half the screen); only a body taller than the full snap scrolls.
 - **Loop cards:** swipe with momentum. The map flies to the selected loop over
   600ms, and its route draws.
 - **Walking:** the walked part of the route fills along the loop. The
@@ -281,7 +283,13 @@ never removed.
 - **Photos:** only the user's own, as share-card backgrounds. No stock photos.
 - **Map credits** are always visible (`caption`): "© OpenStreetMap
   contributors · OpenFreeMap · OpenMapTiles", and in GB "Contains OS data ©
-  Crown copyright and database right".
+  Crown copyright and database right". Where a bottom sheet would cover the
+  line (phones), the credits are a compact "i" button instead (28px circle,
+  48px target) at the top right of the map, in the row with Back, and it
+  opens the same line in a small panel (OpenStreetMap's attribution guidance
+  allows this on small screens). The wide layout keeps the line.
+- **Re-centre** (`lib/map/RecenterButton`): a Map control at the top right of
+  the map, shown only once the loop (or the walker) has left the view.
 
 ---
 

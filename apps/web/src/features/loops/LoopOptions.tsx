@@ -1,11 +1,12 @@
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { Shuffle } from '@phosphor-icons/react/dist/csr/Shuffle';
 import type { Goal, Loop } from '@offlead/core';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { useDocumentTitle } from '../../app/Screen';
 import { useGoBack } from '../../app/back';
 import { lineBounds, WalkMap, type WalkMapHandle } from '../../lib/map';
+import { RecenterButton } from '../../lib/map/RecenterButton';
 import { useSettings } from '../../lib/settings';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
@@ -103,6 +104,25 @@ function RetryButton({
   );
 }
 
+/**
+ * The top safe-area inset in px (the status bar, edge to edge on Android), which is a CSS
+ * expression (`--ol-inset-top`), so it is measured on a zero-width probe element.
+ */
+function useInsetTop(probe: React.RefObject<HTMLElement | null>): number {
+  const [inset, setInset] = useState(0);
+  useLayoutEffect(() => {
+    const el = probe.current;
+    if (!el) return;
+    const read = () => setInset(el.offsetHeight);
+    read();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [probe]);
+  return inset;
+}
+
 export interface LoopOptionsViewProps {
   query: LoopQuery;
   result: UseLoopsResult;
@@ -117,9 +137,10 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
   const docked = useMediaQuery(WIDE_QUERY);
   const { settings } = useSettings();
   const mapRef = useRef<WalkMapHandle>(null);
+  const insetProbe = useRef<HTMLDivElement>(null);
+  const insetTop = useInsetTop(insetProbe);
   const [snap, setSnap] = useState<SheetSnap>('half');
   const [sheetHeight, setSheetHeight] = useState(0);
-  const signals = useMapSignals(mapRef, docked ? 0 : sheetHeight);
 
   // The last loops we had. A shuffle that fails (the Worker allows 6 /loops a minute and a
   // shuffle can use 2) replaces the state with busy, offline or error; the loops are still
@@ -140,7 +161,29 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
   const selected = loops[index] ?? null;
   const routeLine = selected ? decodeLoopLine(selected.geometry) : null;
   const line = routeLine && routeLine.length >= 2 ? routeLine : null;
-  const framed = contains(signals.view, line ? lineBounds(line) : null) ? selected?.id : '';
+  const loopBounds = line ? lineBounds(line) : null;
+  const signals = useMapSignals(mapRef, docked ? 0 : sheetHeight, loopBounds);
+  const inView = contains(signals.view, loopBounds);
+  const framed = inView ? selected?.id : '';
+
+  // The re-centre button: once the loop has left the part of the map the sheet doesn't cover.
+  // Not before a move has finished since this loop was picked: the map is still on its way to it.
+  const selectedId = selected?.id ?? '';
+  const [seen, setSeen] = useState({ id: selectedId, moves: signals.moves });
+  if (seen.id !== selectedId) setSeen({ id: selectedId, moves: signals.moves });
+  const showRecentre =
+    loopBounds !== null &&
+    signals.view !== null &&
+    signals.moves > seen.moves &&
+    !signals.moving &&
+    !inView;
+  const recentre = (
+    <RecenterButton
+      visible={showRecentre}
+      label={loopStrings.recentre}
+      onPress={() => mapRef.current?.flyToLoop(loopBounds ?? undefined)}
+    />
+  );
 
   const units = settings?.units ?? 'km';
   const text = loopsStateCopy(holding && state.status === 'loading' ? kept : state);
@@ -151,9 +194,13 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
     void navigate(WALKING_PATH, { state: { loopId: selected.id, loop: selected } });
   }
 
+  // On a phone the map is what the sheet doesn't cover, and the loop is framed in that strip: above
+  // the sheet's real top edge (plus 24 px), and below the row of Back and the credits "i" (the
+  // status bar's inset, then 16 + 48 px). The map frames again whenever the sheet's height
+  // changes: a snap, a card that needs more room, a text size.
   const padding = docked
     ? { top: 48, right: 48, bottom: 48, left: 48 }
-    : { top: 72, right: 32, bottom: sheetHeight + 48, left: 32 };
+    : { top: insetTop + 64, right: 32, bottom: sheetHeight + 24, left: 32 };
 
   const shuffleIcon = <Shuffle size={20} weight="regular" aria-hidden />;
   let actions: ReactNode;
@@ -218,13 +265,20 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
       data-selected-loop={selected?.id ?? ''}
       data-selected-index={selected ? index : ''}
       data-framed-loop={framed ?? ''}
+      data-route-box={signals.routeBox?.join(',') ?? ''}
       data-map-moves={signals.moves}
       data-map-last-move-ms={signals.lastMoveMs}
       data-map-moving={signals.moving ? 'true' : 'false'}
       data-map-idle={signals.idle ? 'true' : 'false'}
       className="relative flex h-dvh flex-col overflow-hidden bg-bg text-text md:flex-row"
     >
-      {/* Under the sheet the map's own credit line is hidden; MapCredits rides on the sheet's edge. */}
+      {/* On a phone the map's own credit line is hidden (the sheet would cover it) and the credits
+          are the "i" at the top right, clear of Back and of the sheet. */}
+      <div
+        ref={insetProbe}
+        aria-hidden="true"
+        className="pointer-events-none absolute left-0 top-0 h-[var(--ol-inset-top)] w-0"
+      />
       <div className="absolute inset-0 md:static md:min-w-0 md:flex-1 max-md:[&_[data-testid=map-credits]]:hidden">
         <WalkMap
           ref={mapRef}
@@ -247,6 +301,12 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
         >
           <CaretLeft size={24} weight="regular" aria-hidden />
         </button>
+        {/* Back is top-left; the map's controls are top-right, in the same row, so they are always
+            above the sheet (it never rises past 88%), whatever the snap or the text size. */}
+        <div className="pointer-events-none absolute right-[max(var(--ol-space-2),var(--ol-inset-right))] top-[calc(var(--ol-inset-top)+var(--ol-space-3))] z-20 flex items-start md:right-space-3">
+          {recentre}
+          <MapCredits placement="below" className="md:hidden" />
+        </div>
       </div>
 
       <Sheet
@@ -277,7 +337,6 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
           )
         }
         expanded={selected && <LoopDetails loop={selected} />}
-        aboveEdge={<MapCredits />}
       >
         {shown ? (
           <LoopCarousel

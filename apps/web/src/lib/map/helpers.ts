@@ -17,6 +17,67 @@ export interface CameraOptions {
 
 export const DEFAULT_PADDING = 48;
 export const DEFAULT_MAX_ZOOM = 17;
+/** However much padding a screen asks for, this much of the map is left to frame a loop in. */
+export const MIN_FRAME_PX = 48;
+
+export interface Sides {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** A number (all four sides) or a partial `PaddingOptions`, as four numbers. */
+export function paddingSides(
+  padding: number | PaddingOptions | undefined = DEFAULT_PADDING,
+): Sides {
+  if (typeof padding === 'number') {
+    return { top: padding, right: padding, bottom: padding, left: padding };
+  }
+  return {
+    top: padding.top ?? 0,
+    right: padding.right ?? 0,
+    bottom: padding.bottom ?? 0,
+    left: padding.left ?? 0,
+  };
+}
+
+/**
+ * The padding to frame a route with: what the screen asked for, plus `extraBottom` (the map's own
+ * credit line, which sits over the bottom edge), pulled in if the sides together would leave less
+ * than `MIN_FRAME_PX` to frame in. MapLibre refuses to fit bounds in no space at all, and at 200%
+ * text a bottom sheet leaves a strip of only about 90 px. Top gives way first (it holds a button
+ * row the route can pass beside) and the bottom, which is the sheet, last; left and right give way
+ * together.
+ */
+export function framePadding(
+  padding: number | PaddingOptions | undefined,
+  {
+    extraBottom = 0,
+    width = 0,
+    height = 0,
+  }: { extraBottom?: number; width?: number; height?: number },
+): Sides {
+  const sides = paddingSides(padding);
+  sides.bottom += extraBottom;
+  if (height > 0) {
+    const room = Math.max(0, height - MIN_FRAME_PX);
+    if (sides.top + sides.bottom > room) {
+      sides.bottom = Math.min(sides.bottom, room);
+      sides.top = room - sides.bottom;
+    }
+  }
+  if (width > 0) {
+    const room = Math.max(0, width - MIN_FRAME_PX);
+    const used = sides.left + sides.right;
+    if (used > room) {
+      const k = room / used;
+      sides.left = Math.floor(sides.left * k);
+      sides.right = Math.floor(sides.right * k);
+    }
+  }
+  return sides;
+}
 
 /**
  * Flies the map to a loop over 600 ms (DESIGN.md §5). With reduced motion the
@@ -42,15 +103,19 @@ export function flyToLoop(map: MapLibreMap, bounds: Bounds, options: CameraOptio
   });
 }
 
-/** Frames a line straight away (no animation): for the first view of a route. */
-export function fitLine(map: MapLibreMap, line: LineInput, options: CameraOptions = {}): void {
-  const bounds = lineBounds(toLine(line));
-  if (!bounds) return;
+/** Frames bounds straight away (no animation). */
+export function fitBoundsTo(map: MapLibreMap, bounds: Bounds, options: CameraOptions = {}): void {
   map.fitBounds(bounds, {
     padding: options.padding ?? DEFAULT_PADDING,
     maxZoom: options.maxZoom ?? DEFAULT_MAX_ZOOM,
     duration: 0,
   });
+}
+
+/** Frames a line straight away (no animation): for the first view of a route. */
+export function fitLine(map: MapLibreMap, line: LineInput, options: CameraOptions = {}): void {
+  const bounds = lineBounds(toLine(line));
+  if (bounds) fitBoundsTo(map, bounds, options);
 }
 
 // One route controller per map, created by the WalkMap.

@@ -36,6 +36,8 @@ export const loopStrings = {
   pins: (n: number) => `${n} dog ${n === 1 ? 'spot' : 'spots'}`,
   passes: (parks: string[]) => `Passes ${list(parks)}`,
   detailsTitle: 'About this loop',
+  /** The map's re-centre button, once the loop has been panned out of view. */
+  recentre: 'Re-centre on this loop',
 
   walking: {
     title: 'Walking',

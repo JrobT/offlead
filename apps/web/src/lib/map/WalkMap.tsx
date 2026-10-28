@@ -21,8 +21,10 @@ import {
 } from './basemap';
 import {
   DEFAULT_PADDING,
+  fitBoundsTo,
   fitLine as fitLineOn,
   flyToLoop as flyToLoopOn,
+  framePadding,
   registerRouteController,
   type CameraOptions,
 } from './helpers';
@@ -74,7 +76,11 @@ export interface WalkMapProps {
   track?: LineInput | null;
   /** Where to look until there is a route. */
   initialView?: { center: [number, number]; zoom: number };
-  /** Space to keep clear when framing (a bottom sheet, say). */
+  /**
+   * Space to keep clear when framing (a bottom sheet, say). The map adds the height of its own
+   * credit line to the bottom, and frames again when the padding (or that height) changes, so a
+   * sheet that snaps or resizes doesn't leave the route behind it.
+   */
   padding?: CameraOptions['padding'];
   /** Basemap to switch to, once, if OpenFreeMap fails to load. */
   fallback?: MapFallback | null;
@@ -120,6 +126,12 @@ export default function WalkMap({
   const [attribution, setAttribution] = useState(() => primaryStyle(resolveTheme()).attribution);
   const [routeState, setRouteState] = useState<'idle' | 'drawing' | 'drawn'>('idle');
   const [loaded, setLoaded] = useState(false);
+  // The credit line sits over the map's bottom edge; framing keeps clear of it (0 when hidden).
+  const creditsRef = useRef<HTMLParagraphElement>(null);
+  const [creditsHeight, setCreditsHeight] = useState(0);
+  const paddingKey = JSON.stringify(
+    framePadding(padding, { extraBottom: creditsHeight, width: 0, height: 0 }),
+  );
 
   // The latest props, read by effects that must not re-run when they change.
   const motionConfigReduced = useReducedMotionConfig();
@@ -128,6 +140,8 @@ export default function WalkMap({
     reducedMotion,
     motionConfigReduced,
     padding,
+    paddingKey,
+    creditsHeight,
     fit,
     animateRoute,
     onBasemapStatus,
@@ -139,12 +153,16 @@ export default function WalkMap({
       reducedMotion,
       motionConfigReduced,
       padding,
+      paddingKey,
+      creditsHeight,
       fit,
       animateRoute,
       onBasemapStatus,
       extraHosts,
     };
   });
+  // The padding the camera was last framed with, so a change of it frames again (once).
+  const framedWith = useRef('');
   const statusRef = useRef<BasemapStatus>('loading');
   const themeRef = useRef(theme);
   const hadRoute = useRef(false);
@@ -166,6 +184,16 @@ export default function WalkMap({
       live.current.motionConfigReduced,
       prefersReducedMotion(),
     );
+
+  /** What to frame with: the screen's padding and the credit line, squeezed to fit the map. */
+  function framing(custom?: CameraOptions['padding']) {
+    const box = container.current;
+    return framePadding(custom ?? live.current.padding, {
+      extraBottom: live.current.creditsHeight,
+      width: box?.clientWidth ?? 0,
+      height: box?.clientHeight ?? 0,
+    });
+  }
 
   function changeStatus(next: BasemapStatus) {
     if (statusRef.current === next) return;
@@ -291,7 +319,8 @@ export default function WalkMap({
     if (start.route) {
       const line = toLine(start.route);
       const bounds = lineBounds(line);
-      if (bounds && live.current.fit) fitLineOn(map, line, { padding: live.current.padding });
+      if (bounds && live.current.fit) fitLineOn(map, line, { padding: framing() });
+      framedWith.current = live.current.paddingKey;
       controller.setRoute(line, { animate: live.current.animateRoute });
       hadRoute.current = true;
     }
@@ -326,13 +355,38 @@ export default function WalkMap({
     const line = toLine(route);
     if (live.current.fit) {
       const bounds = lineBounds(line);
-      const options = { padding: live.current.padding, reducedMotion: isReduced() };
+      const options = { padding: framing(), reducedMotion: isReduced() };
       if (bounds && hadRoute.current) flyToLoopOn(map, bounds, options);
       else fitLineOn(map, line, options);
+      framedWith.current = live.current.paddingKey;
     }
     controller.setRoute(line, { animate: live.current.animateRoute });
     hadRoute.current = true;
   }, [route]);
+
+  // A new padding (a sheet that snapped or resized, a credit line that wrapped) frames the same
+  // route again: the camera was set for the old one and the route may now sit under the sheet.
+  // The route effect above has just framed with the new padding when the route changed too.
+  useEffect(() => {
+    if (firstRender.current) return;
+    if (framedWith.current === paddingKey) return;
+    framedWith.current = paddingKey;
+    const map = mapRef.current;
+    const framed = routeBounds(controllerRef.current);
+    if (!map || !framed || !hadRoute.current || !live.current.fit) return;
+    fitBoundsTo(map, framed, { padding: framing() });
+  }, [paddingKey]);
+
+  // Watch the credit line's height (it wraps at large text sizes), to keep framing clear of it.
+  useEffect(() => {
+    const el = creditsRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const read = () => setCreditsHeight(el.offsetHeight);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (firstRender.current) return;
@@ -375,10 +429,17 @@ export default function WalkMap({
         const map = mapRef.current;
         if (!map) return;
         const target = bounds ?? routeBounds(controllerRef.current);
-        if (target) flyToLoopOn(map, target, { reducedMotion: isReduced(), ...options });
+        if (target) {
+          flyToLoopOn(map, target, {
+            reducedMotion: isReduced(),
+            ...options,
+            padding: framing(options?.padding),
+          });
+        }
       },
       fitLine(line, options) {
-        if (mapRef.current) fitLineOn(mapRef.current, line, options);
+        if (mapRef.current)
+          fitLineOn(mapRef.current, line, { ...options, padding: framing(options?.padding) });
       },
       setWalked(fraction) {
         controllerRef.current?.setWalked(fraction);
@@ -405,7 +466,7 @@ export default function WalkMap({
       {/* Inline style: maplibre-gl.css (unlayered) outranks Tailwind's layered utilities and
           would make this position: relative with no height, so the canvas would be clipped. */}
       <div ref={container} style={{ position: 'absolute', inset: 0 }} />
-      <Credits attribution={attribution} extra={extraAttribution} />
+      <Credits ref={creditsRef} attribution={attribution} extra={extraAttribution} />
     </div>
   );
 }
@@ -443,10 +504,19 @@ const LINKS: Record<string, string> = {
  * a button. Each source name links to its page; the text stays exactly the
  * style's attribution string.
  */
-function Credits({ attribution, extra }: { attribution: string; extra?: string }) {
+function Credits({
+  ref,
+  attribution,
+  extra,
+}: {
+  ref?: Ref<HTMLParagraphElement>;
+  attribution: string;
+  extra?: string;
+}) {
   const parts = attribution.split(/(OpenStreetMap|OpenFreeMap|OpenMapTiles|Protomaps)/);
   return (
     <p
+      ref={ref}
       data-testid="map-credits"
       className="pointer-events-none absolute right-0 bottom-0 left-0 m-0 flex flex-wrap justify-end gap-x-space-2 px-space-2 py-[2px] text-right font-body text-caption font-semibold text-text-muted"
     >
