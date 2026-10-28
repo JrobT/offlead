@@ -2,6 +2,10 @@
 // packages/core (walking stats arrive with T12/T15); these stay small and
 // spike-only on purpose.
 import { DEFAULT_PACE, type LatLng, type TrackPoint, type Walk } from '@offlead/core';
+import { isValidPoint } from '../features/walking/trackUtils';
+
+// Moved to the walking feature (T12); the spike and its tests keep importing them from here.
+export { isValidPoint, uuidv7 } from '../features/walking/trackUtils';
 
 const EARTH_RADIUS_M = 6_371_008.8;
 
@@ -124,27 +128,6 @@ export function walkToGeoJSON(walk: Walk, extra: Record<string, number> = {}) {
   };
 }
 
-/** A usable fix: finite coordinates in range, a finite time, a finite accuracy ≥ 0. */
-export function isValidPoint(value: unknown): value is TrackPoint {
-  if (typeof value !== 'object' || value === null) return false;
-  const { lat, lng, t, accuracy } = value as Record<string, unknown>;
-  return (
-    typeof lat === 'number' &&
-    Number.isFinite(lat) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    typeof lng === 'number' &&
-    Number.isFinite(lng) &&
-    lng >= -180 &&
-    lng <= 180 &&
-    typeof t === 'number' &&
-    Number.isFinite(t) &&
-    typeof accuracy === 'number' &&
-    Number.isFinite(accuracy) &&
-    accuracy >= 0
-  );
-}
-
 /** The walk with its totals worked out for `track`. */
 export function withTrack(
   walk: Walk,
@@ -186,19 +169,4 @@ export function foldJournal(
   const track = [...byTime.values()].sort((a, b) => a.t - b.t);
   const endedAt = Math.max(walk.endedAt, track.at(-1)!.t);
   return { walk: withTrack(walk, track, endedAt, trackDistance(track).distanceM), recovered };
-}
-
-/** RFC 9562 UUIDv7: 48-bit ms timestamp, then random bits. */
-export function uuidv7(now: number = Date.now()): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  let ts = now;
-  for (let i = 5; i >= 0; i--) {
-    bytes[i] = ts % 256;
-    ts = Math.floor(ts / 256);
-  }
-  bytes[6] = (bytes[6]! & 0x0f) | 0x70;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }

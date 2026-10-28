@@ -138,7 +138,7 @@ test('3 taps from opening the app: chip, choose a card, Start walk', async ({ pa
   await page.getByRole('button', { name: loopStrings.start }).click();
   taps.push('start');
   await expect(page).toHaveURL(new RegExp(`${WALKING_PATH}$`));
-  await expect(page.getByTestId('walking-loop')).toHaveAttribute('data-loop-id', ids[1] ?? '');
+  await expect(page.getByTestId('walking-screen')).toHaveAttribute('data-loop-id', ids[1] ?? '');
 
   expect(taps).toEqual(['chip', 'card', 'start']);
   expect(errors).toEqual([]);
