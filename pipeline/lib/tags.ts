@@ -39,10 +39,37 @@ export type GreenKind =
   | 'wood'
   | 'forest'
   | 'common'
-  | 'nature_reserve';
+  | 'nature_reserve'
+  | 'garden';
+
+/**
+ * A public garden is smaller than a park, so tiny planters and front lawns
+ * must not count: below this area (m2) a `leisure=garden` is dropped. The
+ * check needs the geometry, so build.ts applies it (see `gardenBigEnough`).
+ */
+export const MIN_GARDEN_AREA_M2 = 400;
+
+export const gardenBigEnough = (areaM2: number): boolean => areaM2 >= MIN_GARDEN_AREA_M2;
+
+/**
+ * Whether a `leisure=garden` is one a walker may pass through. Most mapped
+ * gardens are private: drop `access=private|no`, `garden:type=residential|
+ * private`, and gardens that belong to a building or to residential land.
+ */
+export function isPublicGarden(tags: Tags): boolean {
+  if (tags.leisure !== 'garden') return false;
+  if (['private', 'no'].includes((tags.access ?? '').trim().toLowerCase())) return false;
+  if (['residential', 'private'].includes((tags['garden:type'] ?? '').trim().toLowerCase()))
+    return false;
+  if (tags.building && tags.building !== 'no') return false;
+  if (tags['building:part'] && tags['building:part'] !== 'no') return false;
+  if (tags.landuse === 'residential') return false;
+  return true;
+}
 
 /** OSM tags that make a polygon a green space. Returns null for the rest. */
 export function greenKindFor(tags: Tags): GreenKind | null {
+  if (tags.leisure === 'garden') return isPublicGarden(tags) ? 'garden' : null;
   switch (tags.leisure) {
     case 'park':
     case 'dog_park':

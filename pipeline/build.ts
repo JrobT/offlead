@@ -21,7 +21,14 @@ import { downloadCached, findOsGreenspace } from './lib/download';
 import { readOsSites, unzip } from './lib/os-greenspace';
 import { AliasSelector, OVERLAP_THRESHOLD } from './lib/alias';
 import { GridIndex, areaM2, intersectionArea, type Bbox } from './lib/overlap';
-import { ALIAS_KINDS, greenKindFor, parkIdFor, pinTypeFor, type Tags } from './lib/tags';
+import {
+  ALIAS_KINDS,
+  gardenBigEnough,
+  greenKindFor,
+  parkIdFor,
+  pinTypeFor,
+  type Tags,
+} from './lib/tags';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, 'out');
@@ -219,6 +226,7 @@ async function buildCountry(
     dog_pub: 0,
     bin: 0,
     green_osm: 0,
+    green_garden: 0, // public gardens: counted here only, so green_osm stays comparable
     green_os: 0,
     green_os_aliased: 0,
   };
@@ -246,6 +254,9 @@ async function buildCountry(
 
     const kind = greenKindFor(tags);
     if (kind && f.geometry.type !== 'Point') {
+      if (kind === 'garden' && !gardenBigEnough(areaM2(f.geometry as Polygon | MultiPolygon))) {
+        continue;
+      }
       const props: Record<string, string> = { park_id: id, kind, source: 'osm' };
       if (tags.name) props.name = tags.name;
       if (tags.dog) props.dog = tags.dog;
@@ -258,7 +269,8 @@ async function buildCountry(
       greenOut.write(
         JSON.stringify({ type: 'Feature', geometry: f.geometry, properties: props }) + '\n',
       );
-      counts.green_osm!++;
+      if (kind === 'garden') counts.green_garden!++;
+      else counts.green_osm!++;
     }
   }
 

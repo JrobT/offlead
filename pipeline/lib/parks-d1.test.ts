@@ -56,6 +56,13 @@ describe('keepPark', () => {
     expect(keepPark(null, 'reportable')).toBe(false);
   });
 
+  it('keeps named public gardens, so a garden label does not 404', () => {
+    expect(
+      keepPark({ park_id: 'osm:w9', kind: 'garden', name: 'Fenton Gardens' }, 'reportable'),
+    ).toBe(true);
+    expect(keepPark({ park_id: 'osm:w9', kind: 'garden' }, 'reportable')).toBe(false);
+  });
+
   it('keeps everything with --filter all (parkRowFor still checks the id and geometry)', () => {
     expect(keepPark({ park_id: 'osm:w1', kind: 'grass' }, 'all')).toBe(true);
     expect(keepPark(null, 'all')).toBe(true);

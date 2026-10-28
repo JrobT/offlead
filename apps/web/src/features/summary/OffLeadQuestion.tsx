@@ -22,9 +22,13 @@ type Status = 'asking' | 'sending' | 'thanked' | 'gone';
 
 const ANSWERS: readonly Answer[] = OffLeadAnswer.options;
 
-/** The first id of a walk's parks that is a real park id (not a fixture slug). */
+/**
+ * The first id of a walk's parks that the Worker can know. The parks table
+ * only holds named OSM areas (`osm:` ids), so a fixture slug or an `os:` id
+ * would only get a 404: never ask about those.
+ */
 export function reportablePark(parkIds: readonly string[]): string | undefined {
-  return parkIds.find((id) => ParkIdSchema.safeParse(id).success);
+  return parkIds.find((id) => id.startsWith('osm:') && ParkIdSchema.safeParse(id).success);
 }
 
 /** Sends one report; resolves 'sent', 'duplicate' (409) or 'failed'. */

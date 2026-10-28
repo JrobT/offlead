@@ -260,10 +260,13 @@ with no positions or names.
 
 ## Limits and follow-ups
 
-- **Gardens.** The client also turns basemap `garden` labels into park ids.
-  The pipeline doesn't extract `leisure=garden`, so a garden report 404s.
-  This was already the case before this work. The fix is in the pipeline's
-  green kinds, then add `garden` to `REPORTABLE_KINDS`.
+- **Gardens (fixed).** The pipeline now extracts public `leisure=garden`
+  (kind `garden`, id scheme unchanged) and `garden` is in `REPORTABLE_KINDS`.
+  Excluded: `access=private|no`, `garden:type=residential|private`, building
+  or `landuse=residential` gardens, and gardens under 400 m2. The summary
+  question also only asks about `osm:` ids. Counted separately as
+  `green_garden`. On a London bbox extract: 31,349 tagged gardens, 1,734 kept,
+  422 of them named (reportable).
 - **Data freshness.**
   - A park added to OSM after the pipeline's snapshot 404s until the next
     weekly load.

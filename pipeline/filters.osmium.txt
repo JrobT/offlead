@@ -10,6 +10,6 @@ nwr/dog
 # Pins and green polygons
 nwr/leisure=dog_park
 # Green polygons
-nwr/leisure=park,common,nature_reserve
+nwr/leisure=park,common,nature_reserve,garden
 nwr/landuse=grass,recreation_ground,forest
 nwr/natural=wood
