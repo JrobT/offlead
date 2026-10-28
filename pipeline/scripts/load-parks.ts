@@ -11,6 +11,8 @@
 // most --max-writes (default 10k), never take the day past 60k, and keep
 // --reserve (default 90k) of D1's free 100k for the app; see runBudget in
 // lib/parks-load.ts and docs/evidence/PARKS/README.md.
+// Each batch is charged D1_WRITES_PER_ROW (2) a row before it runs; if D1 reports
+// more rows written than that, the run stops (the figure is stale).
 // Progress lives in out/parks-d1/load-state.json (git-ignored). Nothing here
 // prints park positions or names: wrangler's output goes to a log file.
 import { spawnSync } from 'node:child_process';
@@ -220,6 +222,16 @@ async function main() {
         `  ${batch.file} ${batch.kind} ${batch.rows} rows: ok` +
           (written === null ? '' : `, ${written} rows written`),
       );
+      if (written !== null && written > cost) {
+        // The charge is a worst case, so D1 writing more means D1_WRITES_PER_ROW is stale
+        // (a new index on `parks`?). Stop before the day's budget is spent on a wrong figure.
+        console.error(
+          `${batch.file} wrote ${written} rows but was charged ${cost} (${D1_WRITES_PER_ROW} a row). ` +
+            'Stopping: re-measure the cost of a park (apps/worker/test/parks-load.test.ts) before loading more.',
+        );
+        process.exitCode = 1;
+        return;
+      }
     }
     if (actual !== null && opts.target === 'remote') {
       console.log(`rows written this run (D1's count): ${actual} of ${plan.writes} charged`);

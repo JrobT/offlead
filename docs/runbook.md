@@ -156,7 +156,7 @@ abuse".
 - `LOOPS_DAILY_BUDGET` and `ROUTE_HOME_DAILY_BUDGET` (they counted loads and
   calls) are gone: if either is still set in the dashboard, delete it.
 - **Lower them, never raise them.** The Worker ignores a value above the
-  default. Raising a cap is a code change in `apps/worker/src/limits.ts`
+  default. Raising a cap is a code change in `apps/worker/src/limits/`
   and an update of the spend audit; `test/spend.test.ts` fails if the total
   passes 90k rows a day.
 - **Once the GraphHopper host is chosen:** if it is metered, set
@@ -191,12 +191,15 @@ running (below), which you should stop.
 The Worker's daily caps are sized to use at most **90,000** of D1's 100k
 rows written a day, so a bulk load gets **at most 10,000 rows a day** on a
 day of full traffic. Each park costs 2 rows written (the row and its primary
-key), new or replaced by `INSERT OR REPLACE`, once migration 0007 has
-dropped `parks_position` (3 before; measured in
-`apps/worker/test/migrations.test.ts`). Apply 0007 before the load.
+key) when the loader's upsert inserts it, once migration 0007 has dropped
+`parks_position` (3 before; measured in `apps/worker/test/migrations.test.ts`
+and `parks-load.test.ts`). A park that has not changed writes nothing. Apply 0007 before the load.
 
-- Load at most **4,000 parks a day** (about 8,000 rows) while the app is
-  live, or
+- Load at most **4,000 parks a day** (8,000 rows, `--max-writes 8000`) while
+  the app is live. The loader's default is 10,000 rows (5,000 parks): the
+  whole margin, with nothing left for races, so use it only on a quiet day.
+  The loader also reads the day's rows written first and never takes the day
+  past 60,000. Or
 - on a load day, lower the caps first with the Worker variables (for
   example `EVENTS_DAILY_WRITES=0` frees 7,000 rows, `REPORTS_DAILY_WRITES=0`
   7,600), and set them back afterwards. A cap set to `0` turns that
@@ -276,7 +279,7 @@ runs). The full reasoning is in `docs/evidence/PARKS/README.md`.
 2. `pnpm --filter @offlead/pipeline parks:load -- --manifest <path>
 --remote --i-understand-this-writes-to-production --dry-run`, then the same
    command without `--dry-run`.
-   - Run it once a day until it says "load complete" (GB: about 9 days).
+   - Run it once a day until it says "load complete" (GB: about 6 days).
    - It reads the day's rows written first. It applies at most 10k a run and
      never takes the day past 60k.
 3. Weekly: run `parks:batches -- --country gb --since <last completed
