@@ -1,14 +1,8 @@
 // Test support: tiny pins and green PMTiles archives built in memory from a few
 // features, so unit and e2e tests read dog data without the real extract, the
 // pipeline or (above all) the real R2 bucket. Never imported by app code.
-import {
-  encodeMvtTile,
-  lngLatToTile,
-  tilesForBbox,
-  type MvtFeature,
-  type Position,
-  type TileId,
-} from '@offlead/core';
+import { lngLatToTile, tilesForBbox, type Position, type TileId } from '@offlead/core';
+import { encodeMvtTile, type MvtFeature } from '@offlead/core/mvt';
 import { gzipSync } from 'node:zlib';
 import { buildPmtiles } from '../map/pmtiles-fixture';
 
