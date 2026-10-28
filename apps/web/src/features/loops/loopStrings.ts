@@ -34,6 +34,8 @@ export const loopStrings = {
   fromReports: (verdict: string) => `${verdict}, from walkers’ reports`,
   offLeadWhy: strings.loops.offLeadTooltip,
   pins: (n: number) => `${n} dog ${n === 1 ? 'spot' : 'spots'}`,
+  /** A loop with no dog pins on it: not mapped here (or none along the way). */
+  noPins: strings.loops.noDogData,
   passes: (parks: string[]) => `Passes ${list(parks)}`,
   detailsTitle: 'About this loop',
   /** The map's re-centre button, once the loop has been panned out of view. */

@@ -110,11 +110,18 @@ describe('LoopCard', () => {
     expect(within(el).getByText(/from walkers/)).toBeTruthy();
   });
 
-  it('summarises pins, and shows nothing while there are none', () => {
-    expect(within(card(loop({ pins: [] }))).queryByText(/dog spot/)).toBeNull();
+  it('summarises pins, and says so while none are mapped', () => {
+    const none = card(loop({ pins: [] }));
+    expect(within(none).queryByText(/^\d+ dog spot/)).toBeNull();
+    expect(within(none).getByTestId('loop-no-pins').textContent).toBe(
+      "Dog spots aren't mapped here yet. Loops still work.",
+    );
     cleanup();
     const pin = { id: 'a', type: 'water' as const, lat: 51.46, lng: -0.14 };
-    expect(within(card(loop({ pins: [pin] }))).getByText('1 dog spot')).toBeTruthy();
+    const one = card(loop({ pins: [pin] }));
+    expect(within(one).getByText('1 dog spot')).toBeTruthy();
+    // With pins there is no "not mapped" line.
+    expect(within(one).queryByTestId('loop-no-pins')).toBeNull();
     cleanup();
     expect(
       within(card(loop({ pins: [pin, { ...pin, id: 'b' }] }))).getByText('2 dog spots'),

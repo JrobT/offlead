@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { useDocumentTitle } from '../../app/Screen';
 import { useGoBack } from '../../app/back';
+import { configuredDogData } from '../../lib/dogData/config';
 import { lineBounds, WalkMap, type WalkMapHandle } from '../../lib/map';
 import { RecenterButton } from '../../lib/map/RecenterButton';
 import { useSettings } from '../../lib/settings';
@@ -285,6 +286,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
           className="size-full"
           aria-label={loopStrings.mapLabel}
           route={line}
+          pinsUrl={configuredDogData()?.pins ?? null}
           initialView={{ center: [query.start.lng, query.start.lat], zoom: 14 }}
           padding={padding}
         />
@@ -324,9 +326,6 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
             >
               {text}
             </h1>
-            {shown && !holding && selected && selected.pins.length === 0 && (
-              <p className="m-0 text-small text-text-muted">{strings.loops.noDogData}</p>
-            )}
           </div>
         }
         footer={

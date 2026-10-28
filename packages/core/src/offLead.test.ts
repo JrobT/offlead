@@ -6,13 +6,17 @@ import { contextFromTile } from './areaContext';
 import type { Line } from './geo';
 import {
   awayFactor,
+  DOG_PARK_SIZE_FACTOR,
   estimateOffLead,
+  fullLength,
   OFF_LEAD_ESTIMATE_CONFIDENCE,
+  OFF_LEAD_FULL_M,
+  OFF_LEAD_FULL_SHARE,
   OffLeadEstimator,
   offLeadVerdict,
   sizeFactor,
 } from './offLead';
-import { lineM, rect } from './test-helpers';
+import { lineM, m, rect } from './test-helpers';
 
 // A 600 × 600 m park (36 ha) with a road along its south edge (y = -10).
 const park = rect(0, 0, 600, 600);
@@ -107,6 +111,103 @@ describe('estimateOffLead', () => {
     const withPond = rect(0, 0, 600, 600, [[100, 100, 500, 500]]);
     const o = new OffLeadEstimator({ green: [withPond], roads: [] }).measure(middle);
     expect(o.greenMeters).toBe(0);
+  });
+});
+
+describe('dog park inside (T23)', () => {
+  // A 2 ha park, far from any road: too small to count on its own (size 0.23),
+  // so a 400 m walk round it scores 0.18 of a full 500 m.
+  const smallPark = rect(0, 0, 200, 100);
+  const walk = lineM([20, 20], [180, 20], [180, 80], [20, 80], [20, 20]);
+  const inside = m(100, 50);
+  const outside = m(1000, 1000);
+
+  it('raises the estimate when a dog park is mapped inside the park', () => {
+    const without = estimateOffLead(walk, { green: [smallPark], roads: [] });
+    const withDogPark = estimateOffLead(walk, {
+      green: [smallPark],
+      roads: [],
+      dogParks: [inside],
+    });
+    expect(without.score).toBeGreaterThan(0);
+    expect(withDogPark.score).toBeGreaterThan(without.score * 2);
+    // Small parks with a dog park rate as at least DOG_PARK_SIZE_FACTOR big.
+    const e = new OffLeadEstimator({ green: [smallPark], roads: [], dogParks: [inside] });
+    const measured = e.measure(walk);
+    expect(measured.suitableMeters).toBeCloseTo(measured.greenMeters * DOG_PARK_SIZE_FACTOR, 0);
+  });
+
+  it('does nothing for a dog park somewhere else', () => {
+    const without = estimateOffLead(walk, { green: [smallPark], roads: [] });
+    const elsewhere = estimateOffLead(walk, {
+      green: [smallPark],
+      roads: [],
+      dogParks: [outside],
+    });
+    expect(elsewhere).toEqual(without);
+  });
+
+  it('still keeps the road distance for the rest of the park', () => {
+    const hugging = lineM([10, 5], [190, 5], [190, 15], [10, 15], [10, 5]);
+    const roadAlong = lineM([-100, 0], [300, 0]);
+    const o = estimateOffLead(hugging, {
+      green: [smallPark],
+      roads: [roadAlong],
+      dogParks: [inside],
+    });
+    expect(o.score).toBeLessThan(0.1);
+  });
+
+  it('counts a dog park polygon in full, fenced off from the roads around it', () => {
+    const dogPark = {
+      type: 'Feature' as const,
+      geometry: rect(0, 0, 200, 100),
+      properties: { parkId: 'osm:w9', kind: 'dog_park' },
+    };
+    const roadRound = lineM([-10, -5], [210, -5]);
+    const own = new OffLeadEstimator({ green: [dogPark], roads: [roadRound] });
+    const m1 = own.measure(walk);
+    expect(m1.dogParkMeters).toBeCloseTo(m1.greenMeters, 5);
+    expect(m1.suitableMeters).toBeCloseTo(m1.greenMeters, 5);
+    // The same ground as a plain small park, next to the same road, is far less.
+    const plain = new OffLeadEstimator({ green: [smallPark], roads: [roadRound] }).measure(walk);
+    expect(m1.suitableMeters).toBeGreaterThan(plain.suitableMeters * 3);
+  });
+
+  it('ties a park together across tiles by park id as well as feature id', () => {
+    const piece = (x0: number, x1: number): Feature<Polygon> => ({
+      type: 'Feature',
+      geometry: rect(x0, 0, x1, 100),
+      properties: { parkId: 'osm:w42' },
+    });
+    const split = new OffLeadEstimator({ green: [piece(0, 100), piece(100, 200)], roads: [] });
+    expect(split.measure(lineM([20, 50], [80, 50])).largestAreaM2).toBeCloseTo(20_000, -2);
+  });
+});
+
+describe('long loops do not all saturate at 1 (carried: "saturates for big parks")', () => {
+  // A park of 100 ha with no road: every metre inside counts in full.
+  const heath = rect(0, 0, 1000, 1000);
+  const estimator = new OffLeadEstimator({ green: [heath], roads: [] });
+  const long = (inside: number, outside: number) =>
+    lineM([100, 500], [100 + inside, 500], [100 + inside + outside, 500]);
+
+  it('keeps the 500 m full length for loops up to about 1.7 km', () => {
+    expect(OFF_LEAD_FULL_M).toBe(500);
+    expect(fullLength(1000)).toBe(500);
+    expect(fullLength(OFF_LEAD_FULL_M / OFF_LEAD_FULL_SHARE)).toBeCloseTo(500, 5);
+    expect(estimator.estimate(lineM([100, 500], [700, 500])).score).toBe(1);
+  });
+
+  it('needs a third of a longer loop to be suitable before it scores 1', () => {
+    expect(fullLength(4000)).toBeCloseTo(1200, 5);
+    // 4 km, of which 600 m is in the park: it used to read 1.0, as did 4 km all in it.
+    const some = new OffLeadEstimator({ green: [rect(0, 0, 700, 1000)], roads: [] });
+    const partial = lineM([100, 500], [700, 500], [3600, 500], [4100, 500]);
+    expect(some.estimate(partial).score).toBeCloseTo(0.5, 1);
+    const all = new OffLeadEstimator({ green: [rect(0, 0, 4200, 1000)], roads: [] });
+    expect(all.estimate(partial).score).toBe(1);
+    expect(estimator.estimate(long(500, 3500)).score).toBeLessThan(all.estimate(partial).score);
   });
 });
 
