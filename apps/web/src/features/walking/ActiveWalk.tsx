@@ -304,7 +304,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           <p
             role="status"
             data-testid="walk-status"
-            className="m-0 min-h-[1.25rem] text-small text-text-muted"
+            className="m-0 min-h-[1.25rem] text-small text-text-muted empty:-mt-space-3 empty:min-h-0"
           >
             {view.status === 'paused' && !view.locationLost
               ? t.paused
@@ -394,7 +394,7 @@ function Banner({
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Dismiss"
+          aria-label={t.dismiss}
           className={cx(
             '-m-space-2 flex size-touch shrink-0 cursor-pointer items-center justify-center rounded-pill',
             focusRing,

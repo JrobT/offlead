@@ -28,7 +28,7 @@ import {
 } from '@offlead/core';
 import type { OffleadDB } from '../../lib/db/schema';
 import { GeoError } from '../../lib/platform/geoError';
-import type { GeoPermission, GeoProvider } from '../../lib/platform/types';
+import type { GeoProvider } from '../../lib/platform/types';
 import { isOpenPause, mergeFixes, newDraft, type Pause } from './draft';
 import { isValidPoint } from './trackUtils';
 import { walkingStrings } from './walkingStrings';
@@ -168,13 +168,7 @@ export class WalkRecorder {
     this.status = 'starting';
     this.failure = null;
     this.publish();
-    let permission: GeoPermission;
-    try {
-      permission = await this.deps.geo.requestPermission();
-    } catch {
-      permission = 'denied';
-    }
-    if (permission !== 'granted') return this.failToIdle('denied');
+    if (!(await this.locationAllowed())) return this.failToIdle('denied');
     const draft = this.draft ?? newDraft(this.deps.now(), this.options.loop);
     try {
       // The draft goes in first: a journal with no walk means the walk was deleted.
@@ -206,13 +200,7 @@ export class WalkRecorder {
     this.dirty = true;
     this.status = 'starting';
     this.publish();
-    let permission: GeoPermission;
-    try {
-      permission = await this.deps.geo.requestPermission();
-    } catch {
-      permission = 'denied';
-    }
-    if (permission !== 'granted') return this.failToIdle('denied');
+    if (!(await this.locationAllowed())) return this.failToIdle('denied');
     await this.begin();
   }
 
@@ -223,6 +211,16 @@ export class WalkRecorder {
       return this.resumeSource ? this.resume(this.resumeSource) : this.start();
     }
     return Promise.resolve();
+  }
+
+  /** Already allowed, or asks (a browser prompts only when it is given a position to find). */
+  private async locationAllowed(): Promise<boolean> {
+    try {
+      if ((await this.deps.geo.permission()) === 'granted') return true;
+      return (await this.deps.geo.requestPermission()) === 'granted';
+    } catch {
+      return false;
+    }
   }
 
   pause(): void {
@@ -240,13 +238,7 @@ export class WalkRecorder {
     if (this.status !== 'paused') return;
     if (this.locationLost) {
       // Still switched off? Stay paused and keep saying why.
-      let permission: GeoPermission = 'denied';
-      try {
-        permission = await this.deps.geo.requestPermission();
-      } catch {
-        permission = 'denied';
-      }
-      if (permission !== 'granted') return;
+      if (!(await this.locationAllowed())) return;
       this.locationLost = false;
     }
     const open = this.pauses.find(isOpenPause);

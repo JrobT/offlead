@@ -22,6 +22,7 @@ export const walkingStrings = {
   end: 'End walk',
   paused: 'Paused. Your walk is waiting.',
   recentre: 'Centre on me',
+  dismiss: 'Dismiss',
 
   gpsWeak: strings.walking.gpsWeak,
   waitingForGps: 'Looking for your location…',
@@ -67,8 +68,8 @@ export const walkingStrings = {
 
   recovery: {
     title: 'Resume or save your walk?',
-    body: (when: string, distance: string) =>
-      `We found a walk that didn't finish. It was ${when}, and you'd gone ${distance}.`,
+    body: (time: string, distance: string) =>
+      `We found a walk that didn't finish. It started at ${time}, and you'd gone ${distance}.`,
     resume: 'Resume walk',
     save: 'Save walk',
     discard: 'Delete this walk',
@@ -79,7 +80,6 @@ export const walkingStrings = {
     checking: 'Checking for a walk in progress…',
     saving: 'Saving your walk…',
     failed: "We couldn't do that just now. Try again.",
-    startedAt: (time: string) => `started at ${time}`,
   },
 
   notification: {

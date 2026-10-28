@@ -330,6 +330,9 @@ never removed.
 | No signal            | "No signal. Teemo can't sniff out loops offline. Try again when you're connected."                                                   |
 | Routing busy         | "Busy morning. Try again in a minute."                                                                                               |
 | GPS weak             | "GPS is weak here. We'll keep recording."                                                                                            |
+| Resume a walk        | "Resume or save your walk?" with "Resume walk" / "Save walk" / "Delete this walk"                                                    |
+| End a walk early     | "End the walk early?" "You're 30% of the way round. Ending now saves the walk as it is." with "Keep walking" / "End walk"            |
+| Screen stays on      | "Keep this screen on. Your browser can't record with the screen off, so we'll keep it awake while you walk." (web only)              |
 | Empty history        | "Your walks will live here." with the button "Find a walk"                                                                           |
 | Dog spots not mapped | "Dog spots aren't mapped here yet. Loops still work."                                                                                |
 | Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                 |

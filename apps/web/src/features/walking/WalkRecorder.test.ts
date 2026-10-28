@@ -173,6 +173,7 @@ describe('starting', () => {
     let permission: GeoPermission = 'denied';
     const r = rig();
     r.geo.requestPermission = async () => permission;
+    r.geo.permission = async () => permission;
     await r.recorder.start();
     expect(r.recorder.getSnapshot().failure).toBe('denied');
     permission = 'granted';
@@ -313,6 +314,7 @@ describe('pause and resume', () => {
     let permission: GeoPermission = 'granted';
     const r = rig();
     r.geo.requestPermission = async () => permission;
+    r.geo.permission = async () => permission;
     let onError: (e: Error) => void = () => {};
     r.watch.mockImplementationOnce(async (_o: unknown, _p: unknown, e?: (x: Error) => void) => {
       onError = e!;

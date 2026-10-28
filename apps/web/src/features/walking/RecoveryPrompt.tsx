@@ -85,9 +85,7 @@ export function RecoveryPrompt({
         <Heading level={1} className="m-0 font-display text-display-l font-black">
           {t.title}
         </Heading>
-        <p className="m-0 text-body">
-          {t.body(t.startedAt(timeFormat.format(draft.startedAt)), distance)}
-        </p>
+        <p className="m-0 text-body">{t.body(timeFormat.format(draft.startedAt), distance)}</p>
         {loop && <p className="m-0 text-small text-text-muted">{loop.autoName}</p>}
         {failed && (
           <p role="alert" className="m-0 text-body text-error">

@@ -1,0 +1,410 @@
+// J2, the walking screen (T12): a recorded walk on a mocked location stream and
+// Playwright's fake clock (docs/evidence/CI-E2E: never wall-clock waits), in both
+// themes, with axe on every state.
+//
+// The fixes come from core's synthetic walk (GPS spikes, excursions, a London loop),
+// delivered to the page by `geo-support.ts` when the page's own clock reaches their
+// times. The heavy tests ask for reduced motion, so following the walker jumps instead
+// of easing for 900 ms of every second: on the 2-vCPU CI runner the software-rendered
+// map can't draw hundreds of animation frames per simulated minute.
+import AxeBuilder from '@axe-core/playwright';
+import { decodePolyline, lineLengthMeters, type Line } from '@offlead/core';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { syntheticWalk } from '../../../packages/core/src/syntheticWalk';
+import { LONDON_START, makeLoops } from '../src/features/loops/fixtures';
+import { WALKING_PATH } from '../src/features/walking/paths';
+import { walkingStrings } from '../src/features/walking/walkingStrings';
+import { installFakeGeolocation, type Fix } from './geo-support';
+import { stubBasemap } from './map-support';
+
+/** Where the page's fake clock starts. */
+const T0 = Date.UTC(2026, 9, 28, 9, 0, 0);
+
+// A 20-minute loop from the fixtures: London (Clapham), never anyone's real route.
+const loop = makeLoops({
+  goal: { kind: 'time', minutes: 20 },
+  start: LONDON_START,
+  startSource: 'gps',
+})[0]!;
+const line: Line = decodePolyline(loop.geometry);
+const LOOP_M = lineLengthMeters(line);
+/** The walker sets off 5 s after the page loads and walks the whole loop at 1.9 m/s (6.8 km/h). */
+const walk = syntheticWalk(line, { startT: T0 + 5_000, speedMps: 1.9, seed: 7 });
+const START_FIX: Fix = { ...walk.fixes[0]!, t: T0, accuracy: 5 };
+
+test.use({ viewport: { width: 375, height: 740 } });
+
+const isReduced = (testInfo: TestInfo) => testInfo.project.name === 'mobile-reduced-motion';
+const isDesktop = (testInfo: TestInfo) => testInfo.project.name === 'desktop-light';
+
+test.beforeEach(async ({ page }, testInfo) => {
+  await stubBasemap(page);
+  await installFakeGeolocation(page);
+  await page.clock.install({ time: T0 });
+  if (isDesktop(testInfo)) await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+// -- helpers -----------------------------------------------------------------------
+
+const screen = (page: Page) => page.getByTestId('walking-screen');
+const attr = (page: Page, name: string) => screen(page).getAttribute(name);
+const text = (page: Page, id: string) => page.getByTestId(id).innerText();
+
+/**
+ * Opens the walking screen the way the loops screen's Start button does: a history
+ * entry at WALKING_PATH whose router state is the loop. (The J1 spec covers the
+ * button itself; this skips the loops map, which costs seconds of CPU per run.)
+ */
+async function openWalking(page: Page) {
+  await page.goto('/');
+  await page.evaluate(
+    ({ loop: l, first, path }) => {
+      window.__geo.set(first);
+      const state = { usr: { loopId: l.id, loop: l }, key: 'e2e-walk', idx: 1 };
+      history.pushState(state, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate', { state }));
+    },
+    { loop, first: START_FIX, path: WALKING_PATH },
+  );
+  await expect(screen(page)).toHaveAttribute('data-status', 'recording');
+}
+
+/** Moves the page's clock on in 30 s steps (each fires the due timers), until `done`. */
+async function runUntil(page: Page, seconds: number, done?: () => Promise<boolean>) {
+  for (let s = 0; s < seconds; s += 30) {
+    if (done && (await done())) return;
+    await page.clock.runFor(Math.min(30, seconds - s) * 1000);
+  }
+}
+
+/** One fix now, on the page's clock. */
+async function emitNow(page: Page, fix: Omit<Fix, 't'>) {
+  await page.evaluate((f) => window.__geo.emit({ ...f, t: Date.now() }), fix);
+}
+
+/** The walk saved in IndexedDB, straight from the database (not through the app). */
+async function storedWalks(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<
+        {
+          id: string;
+          recording?: boolean;
+          endedAt: number;
+          distanceM: number;
+          track: { t: number }[];
+          pauses?: { from: number; to: number }[];
+        }[]
+      >((resolve, reject) => {
+        const open = indexedDB.open('offlead');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const all = open.result.transaction('walks').objectStore('walks').getAll();
+          all.onsuccess = () => {
+            open.result.close();
+            resolve(all.result);
+          };
+          all.onerror = () => reject(all.error);
+        };
+      }),
+  );
+}
+
+async function noAxeViolations(page: Page) {
+  await page.evaluate(() => document.fonts.ready);
+  // The map canvas is the one thing axe can't see into; it has its own name.
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+}
+
+/** A viewport screenshot (not full page: that would clear the WebGL canvas). */
+async function shot(page: Page, testInfo: TestInfo, name: string) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  const file = `${name}--${testInfo.project.name}.png`;
+  const body = await page.screenshot();
+  const task = process.env.EVIDENCE_TASK;
+  if (task) {
+    const dir = path.resolve(import.meta.dirname, '../../../docs/evidence', task);
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, file), body);
+  }
+  await testInfo.attach(file, { body, contentType: 'image/png' });
+}
+
+// -- the journey ---------------------------------------------------------------------
+
+test('records a walk round the loop, fills the line, and ends itself back at the start', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const errors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await openWalking(page);
+  await expect(page.getByTestId('walk-status')).toHaveText(walkingStrings.waitingForGps);
+  await expect(page.getByTestId('walk-title')).toHaveText(loop.autoName);
+  await expect(page.getByTestId('screen-on-notice')).toBeVisible();
+  await shot(page, testInfo, 'walking-start');
+
+  await page.evaluate((fixes) => window.__geo.play(fixes), walk.fixes);
+  // Eight minutes in: part way round.
+  await runUntil(page, 8 * 60);
+  const progress = Number(await attr(page, 'data-progress'));
+  expect(progress).toBeGreaterThan(0.3);
+  expect(progress).toBeLessThan(0.7);
+  await expect(screen(page)).toHaveAttribute('data-progress-phase', 'tracking');
+  expect(Number(await attr(page, 'data-distance-m'))).toBeGreaterThan(LOOP_M * 0.3);
+  // The clock reads like a clock, and the distance carries its unit.
+  expect(await text(page, 'walk-elapsed')).toMatch(/^[0-9]+:[0-9]{2}$/);
+  expect(await text(page, 'walk-distance')).toMatch(/ (km|m)$/);
+  await expect(page.getByTestId('walk-progress-text')).toHaveText(
+    walkingStrings.progressValue(Math.round(progress * 100)),
+  );
+  await expect(screen(page)).toHaveAttribute('data-following', 'true');
+  await expect(screen(page)).toHaveAttribute('data-map-idle', 'true');
+  await shot(page, testInfo, 'walking-half-way');
+  await noAxeViolations(page);
+
+  // On round to the start: after 50% of the loop, within 30 m of it, the walk ends by itself.
+  await runUntil(page, 10 * 60, async () => /\/walk\/summary\//.test(page.url()));
+  await expect(page).toHaveURL(/\/walk\/summary\/[^/]+$/);
+  const [saved] = await storedWalks(page);
+  expect(saved!.recording).toBeUndefined();
+  expect(saved!.endedAt).toBeGreaterThan(T0);
+  // Raw fixes only: every fix up to the moment it ended (the last few metres to the door
+  // come after the auto-end).
+  expect(saved!.track.length).toBeGreaterThan(walk.fixes.length * 0.95);
+  const truth = walk.walkedM.at(-1)!;
+  expect(Math.abs(saved!.distanceM - truth) / truth).toBeLessThan(0.05);
+  expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
+});
+
+test('reloading mid-walk offers to resume, and resuming carries on with the same walk', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWalking(page);
+  await page.evaluate((fixes) => window.__geo.play(fixes), walk.fixes);
+  await runUntil(page, 4 * 60);
+  const walkId = await attr(page, 'data-walk-id');
+  const inMemory = Number(await attr(page, 'data-fix-count'));
+  expect(inMemory).toBeGreaterThan(150);
+  await expect.poll(async () => (await storedWalks(page))[0]?.track.length ?? 0).toBeGreaterThan(0);
+  const [before] = await storedWalks(page);
+  expect(before!.recording).toBe(true);
+  // At most 10 s of track (about 11 fixes) is not yet in IndexedDB.
+  expect(inMemory - before!.track.length).toBeLessThanOrEqual(12);
+
+  await page.reload();
+  // The phone still knows where it is (the fake starts empty on every load).
+  await page.evaluate((first) => window.__geo.set(first), START_FIX);
+  const prompt = page.getByTestId('recovery-prompt');
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toHaveAttribute('data-walk-id', walkId ?? '');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(walkingStrings.recovery.title);
+  await shot(page, testInfo, 'recovery-prompt');
+  await noAxeViolations(page);
+
+  await page.getByRole('button', { name: walkingStrings.recovery.resume }).click();
+  await expect(screen(page)).toHaveAttribute('data-status', 'recording');
+  await expect(screen(page)).toHaveAttribute('data-walk-id', walkId ?? '');
+  // The saved fixes were replayed: the line, progress and distance are back where they were.
+  expect(Number(await attr(page, 'data-fix-count'))).toBeGreaterThanOrEqual(before!.track.length);
+  expect(Number(await attr(page, 'data-progress'))).toBeGreaterThan(0.2);
+  expect(Number(await attr(page, 'data-distance-m'))).toBeGreaterThan(LOOP_M * 0.2);
+  await shot(page, testInfo, 'walking-resumed');
+});
+
+test('"Save walk" on the recovery prompt finishes the walk as it is', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWalking(page);
+  await page.evaluate((fixes) => window.__geo.play(fixes), walk.fixes);
+  await runUntil(page, 2 * 60);
+  const walkId = await attr(page, 'data-walk-id');
+  await expect
+    .poll(async () => (await storedWalks(page))[0]?.track.length ?? 0)
+    .toBeGreaterThan(50);
+  await page.reload();
+  await page.getByRole('button', { name: walkingStrings.recovery.save }).click();
+  await expect(page).toHaveURL(new RegExp(`/walk/summary/${walkId}$`));
+  const [saved] = await storedWalks(page);
+  expect(saved!.recording).toBeUndefined();
+  expect(saved!.endedAt).toBeGreaterThan(saved!.track[0]!.t);
+});
+
+test('"GPS is weak here" shows after 15 s of poor accuracy, and goes with a good fix', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWalking(page);
+  const here = walk.fixes[0]!;
+  const poor = { lat: here.lat, lng: here.lng, accuracy: 80 };
+  for (let i = 0; i < 14; i++) {
+    await page.clock.runFor(1000);
+    await emitNow(page, poor);
+  }
+  await expect(page.getByTestId('gps-weak')).toHaveCount(0);
+  for (let i = 0; i < 3; i++) {
+    await page.clock.runFor(1000);
+    await emitNow(page, poor);
+  }
+  await expect(page.getByTestId('gps-weak')).toHaveText(walkingStrings.gpsWeak);
+  await expect(screen(page)).toHaveAttribute('data-weak-gps', 'true');
+  await shot(page, testInfo, 'walking-gps-weak');
+  await noAxeViolations(page);
+  await page.clock.runFor(1000);
+  await emitNow(page, { lat: here.lat, lng: here.lng, accuracy: 6 });
+  await expect(page.getByTestId('gps-weak')).toHaveCount(0);
+});
+
+test('no fixes at all for 15 s also says the GPS is weak', async ({ page }) => {
+  await openWalking(page);
+  await page.clock.runFor(14_000);
+  await expect(page.getByTestId('gps-weak')).toHaveCount(0);
+  await page.clock.runFor(2_000);
+  await expect(page.getByTestId('gps-weak')).toBeVisible();
+});
+
+test('pause stops the clock and the distance; resume carries on', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWalking(page);
+  await page.evaluate((fixes) => window.__geo.play(fixes), walk.fixes);
+  await runUntil(page, 90);
+  await page.getByRole('button', { name: walkingStrings.pause }).click();
+  await expect(screen(page)).toHaveAttribute('data-status', 'paused');
+  await expect(page.getByTestId('walk-status')).toHaveText(walkingStrings.paused);
+  const elapsed = await text(page, 'walk-elapsed');
+  const distance = await attr(page, 'data-distance-m');
+  const count = await attr(page, 'data-fix-count');
+  await shot(page, testInfo, 'walking-paused');
+  await runUntil(page, 60);
+  expect(await text(page, 'walk-elapsed')).toBe(elapsed);
+  expect(await attr(page, 'data-distance-m')).toBe(distance);
+  expect(await attr(page, 'data-fix-count')).toBe(count);
+  await page.getByRole('button', { name: walkingStrings.resume }).click();
+  await expect(screen(page)).toHaveAttribute('data-status', 'recording');
+  await runUntil(page, 30);
+  expect(await text(page, 'walk-elapsed')).not.toBe(elapsed);
+  await expect.poll(async () => (await storedWalks(page))[0]?.pauses?.length ?? 0).toBe(1);
+});
+
+test('End early asks first; keeping on walking closes it, ending saves the walk', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWalking(page);
+  await page.evaluate((fixes) => window.__geo.play(fixes), walk.fixes);
+  await runUntil(page, 2 * 60);
+  await page.getByRole('button', { name: walkingStrings.end }).click();
+  const dialog = page.getByTestId('confirm-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(walkingStrings.confirmEnd.title);
+  await shot(page, testInfo, 'walking-confirm-end');
+  await noAxeViolations(page);
+  await dialog.getByRole('button', { name: walkingStrings.confirmEnd.keep }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(screen(page)).toHaveAttribute('data-status', 'recording');
+
+  await page.getByRole('button', { name: walkingStrings.end }).click();
+  await dialog.getByRole('button', { name: walkingStrings.confirmEnd.end }).click();
+  await expect(page).toHaveURL(/\/walk\/summary\/[^/]+$/);
+  const [saved] = await storedWalks(page);
+  expect(saved!.recording).toBeUndefined();
+  expect(saved!.track.length).toBeGreaterThan(50);
+});
+
+test('refused location explains what to do and can try again', async ({ page }, testInfo) => {
+  await page.goto('/');
+  await page.evaluate(
+    ({ loop: l, path }) => {
+      window.__geo.deny();
+      const state = { usr: { loopId: l.id, loop: l }, key: 'e2e-denied', idx: 1 };
+      history.pushState(state, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate', { state }));
+    },
+    { loop, path: WALKING_PATH },
+  );
+  const failed = page.getByTestId('walking-failed');
+  await expect(failed).toHaveAttribute('data-failure', 'denied');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(walkingStrings.denied.title);
+  await shot(page, testInfo, 'walking-denied');
+  await noAxeViolations(page);
+  expect(await storedWalks(page)).toEqual([]);
+  // Allowed in the settings now: the phone knows where it is again.
+  await page.evaluate((first) => {
+    window.__geo.deny(false);
+    window.__geo.set(first);
+  }, START_FIX);
+  await page.getByRole('button', { name: walkingStrings.denied.retry }).click();
+  await expect(screen(page)).toHaveAttribute('data-status', 'recording');
+});
+
+test('with no walk to resume, the walking address goes back to Walk', async ({ page }) => {
+  await page.goto(WALKING_PATH);
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('following the walker eases the map along, and a drag stops it until "Centre on me"', async ({
+  page,
+}, testInfo) => {
+  test.skip(isReduced(testInfo), 'Under reduced motion the map jumps; the other tests cover it.');
+  await openWalking(page);
+  // Three fixes a second apart: the first jumps to street level, the next two ease along.
+  // (A few seconds only: every eased second is about 55 software-rendered frames.)
+  for (const fix of walk.fixes.slice(0, 3)) {
+    await page.clock.runFor(1000);
+    await emitNow(page, { lat: fix.lat, lng: fix.lng, accuracy: 5 });
+  }
+  await page.clock.runFor(1000);
+  await expect(screen(page)).toHaveAttribute('data-following', 'true');
+  const moves = Number(await attr(page, 'data-map-moves'));
+  expect(moves).toBeGreaterThan(0);
+  // The walker pans the map away: following stops and the control appears.
+  const box = (await page.getByTestId('walk-map').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(screen(page)).toHaveAttribute('data-following', 'false');
+  const recentre = page.getByRole('button', { name: walkingStrings.recentre });
+  await expect(recentre).toBeVisible();
+  await shot(page, testInfo, 'walking-panned');
+  await recentre.click();
+  await expect(screen(page)).toHaveAttribute('data-following', 'true');
+  await expect(recentre).toHaveCount(0);
+});
+
+test('at 130% text the panel still fits and the buttons are reachable', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openWalking(page);
+  // The A15 runs font scale 1.3 (docs/evidence/lessons.md): the root size scales every rem.
+  await page.addStyleTag({ content: 'html { font-size: 130% !important; }' });
+  await page.evaluate((fixes) => window.__geo.play(fixes), walk.fixes);
+  await runUntil(page, 3 * 60);
+  const panel = (await page.getByTestId('walk-panel').boundingBox())!;
+  const viewport = page.viewportSize()!;
+  // The controls are on screen and the panel leaves the map most of the screen.
+  for (const name of [walkingStrings.pause, walkingStrings.end]) {
+    const box = (await page.getByRole('button', { name }).boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  }
+  expect(panel.height).toBeLessThan(viewport.height * 0.6);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await shot(page, testInfo, 'walking-130pct');
+});
