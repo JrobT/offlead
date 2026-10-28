@@ -239,7 +239,7 @@ describe('what leaves the device', () => {
 describe('Delete all data', () => {
   // PRIV-04: the offline tile cache keeps up to 800 tile URLs whose z/x/y
   // trace the areas of past walks; "All your data is deleted" must cover it.
-  it.skip('PRIV-04: also empties the offline map tile cache', async () => {
+  it('PRIV-04: also empties the offline map tile cache', async () => {
     const deleted: string[] = [];
     vi.stubGlobal('caches', {
       delete: vi.fn(async (name: string) => {
@@ -254,6 +254,46 @@ describe('Delete all data', () => {
     const db = new OffleadDB(`privacy-delete-${Date.now()}`);
     await deleteAllData(db, { list: async () => [], clear: async () => {} });
     expect(deleted).toContain(TILE_CACHE);
+    db.close();
+  });
+
+  it('PRIV-04: also removes every other cache and the app keys in browser storage', async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal('caches', {
+      delete: vi.fn(async (name: string) => {
+        deleted.push(name);
+        return true;
+      }),
+      keys: vi.fn(async () => [TILE_CACHE, 'workbox-precache', 'other']),
+    });
+    localStorage.setItem('offlead.theme', 'dark');
+    localStorage.setItem('offlead.telemetry.queue', '[]');
+    localStorage.setItem('unrelated', 'kept');
+    sessionStorage.setItem('offlead.walking.used', '[]');
+    const db = new OffleadDB(`privacy-delete-keys-${Date.now()}`);
+    await deleteAllData(db, { list: async () => [], clear: async () => {} });
+    expect(deleted.sort()).toEqual([TILE_CACHE, 'other', 'workbox-precache'].sort());
+    expect(localStorage.getItem('offlead.theme')).toBeNull();
+    expect(localStorage.getItem('offlead.telemetry.queue')).toBeNull();
+    expect(sessionStorage.getItem('offlead.walking.used')).toBeNull();
+    expect(localStorage.getItem('unrelated')).toBe('kept');
+    localStorage.clear();
+    db.close();
+  });
+
+  it('PRIV-04: still deletes everything else, then reports it, when a cache cannot be deleted', async () => {
+    vi.stubGlobal('caches', {
+      delete: vi.fn(async () => {
+        throw new Error('cache busy');
+      }),
+      keys: vi.fn(async () => [TILE_CACHE]),
+    });
+    const db = new OffleadDB(`privacy-delete-fail-${Date.now()}`);
+    await db.walks.put({ id: 'w1' } as never);
+    await expect(
+      deleteAllData(db, { list: async () => [], clear: async () => {} }),
+    ).rejects.toThrow('cache busy');
+    expect(await db.walks.count()).toBe(0);
     db.close();
   });
 

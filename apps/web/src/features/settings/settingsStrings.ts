@@ -26,8 +26,8 @@ export const settingsStrings = {
   terms: 'Terms of use',
   dataLabel: 'Your data',
   dataBody:
-    'Your walks stay on this phone. Deleting wipes them, your saved loops and your settings.',
-  confirmBody: 'Your walks, saved loops and settings go from this phone for good.',
+    'Your walks stay on this phone. Deleting wipes them, your saved loops, your settings and the offline map.',
+  confirmBody: 'Your walks, saved loops, settings and offline map go from this phone for good.',
   deleteAll: {
     ...strings.settings.deleteAll,
     button: 'Delete all data',
