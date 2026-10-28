@@ -16,6 +16,7 @@ import type { StyleSpecification } from 'maplibre-gl';
 import styleDark from './style-dark.json';
 import styleLight from './style-light.json';
 import type { ResolvedTheme } from './tokens';
+import { isOnline } from '../platform/network';
 
 export const PRIMARY_SOURCE_ID = 'openmaptiles';
 export const PRIMARY_ATTRIBUTION = '© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles';
@@ -137,7 +138,7 @@ export class BasemapFailover {
     this.threshold = options.errorThreshold ?? FAILOVER_ERROR_THRESHOLD;
     this.minSpanMs = options.minErrorSpanMs ?? FAILOVER_MIN_ERROR_SPAN_MS;
     this.timeoutMs = options.timeoutMs ?? FAILOVER_TIMEOUT_MS;
-    this.isOnline = options.isOnline ?? (() => navigator.onLine !== false);
+    this.isOnline = options.isOnline ?? isOnline;
     this.now = options.now ?? (() => Date.now());
     this.setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
     this.clearTimer = options.clearTimer ?? ((h) => clearTimeout(h as number));

@@ -599,6 +599,7 @@ Passing today:
 - GraphHopper keeps no access or route log.
 - No Android backups or device transfer.
 - No background location permission.
+- `ACCESS_NETWORK_STATE` is the only network permission added beyond `INTERNET`: install-time, no prompt, reads connectivity only (never SSID, IP or MAC). Play's data-safety form is unaffected: nothing read is collected or sent.
 - The FileProvider shares only the cache dir.
 - `index.html` loads nothing from another host.
 - No `document.cookie`.

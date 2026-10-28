@@ -1,4 +1,5 @@
 import { ApiErrorSchema, type ApiError } from '@offlead/core';
+import { isOnline } from '../platform/network';
 
 /**
  * The Worker's address. Dev defaults to the orchestrator's `wrangler dev`
@@ -39,7 +40,7 @@ async function call<T>(
   schema: Schema<T>,
   { signal, timeoutMs = 15_000 }: CallOptions,
 ): Promise<T> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  if (!isOnline()) {
     throw new ApiFailure('offline');
   }
   const timeout = AbortSignal.timeout(timeoutMs);
