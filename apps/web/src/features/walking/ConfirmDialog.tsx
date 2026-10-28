@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { Button } from '../../ui/Button';
 
@@ -22,6 +23,7 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
 }: ConfirmDialogProps) {
+  const bodyId = useId();
   return (
     <ModalOverlay
       isOpen={isOpen}
@@ -33,15 +35,21 @@ export function ConfirmDialog({
         <Dialog
           role="alertdialog"
           aria-label={title}
+          aria-describedby={bodyId}
           data-testid="confirm-dialog"
           className="flex flex-col gap-space-3 rounded-lg bg-bg p-space-4 text-text shadow-sheet outline-none"
         >
           <Heading slot="title" className="m-0 font-display text-subtitle font-extrabold">
             {title}
           </Heading>
-          <p className="m-0 text-body">{body}</p>
+          <p id={bodyId} className="m-0 text-body">
+            {body}
+          </p>
           <div className="flex flex-col gap-space-2">
+            {/* The safe choice takes focus, so Enter cannot end the walk by accident (M8). */}
             <Button
+              // eslint-disable-next-line jsx-a11y/no-autofocus
+              autoFocus
               onPress={() => {
                 onOpenChange(false);
               }}

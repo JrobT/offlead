@@ -180,8 +180,9 @@ export function LoopCarousel({ loops, units, activeIndex, onActiveChange }: Loop
               <span
                 aria-hidden="true"
                 className={cx(
-                  'size-space-2 rounded-pill transition-colors duration-100 motion-reduce:transition-none',
-                  i === activeIndex ? 'bg-primary' : 'bg-border-strong',
+                  // The current dot is a longer pill, so it differs by shape as well as colour (M7).
+                  'h-space-2 rounded-pill transition-[width,background-color] duration-100 motion-reduce:transition-none',
+                  i === activeIndex ? 'w-space-4 bg-primary' : 'w-space-2 bg-border-strong',
                 )}
               />
             </button>

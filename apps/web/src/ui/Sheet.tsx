@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { cx, focusRing } from './cx';
 import { useMediaQuery, WIDE_QUERY } from './useMediaQuery';
+import { useScrollable } from './useScrollable';
 
 export type SheetSnap = 'peek' | 'half' | 'full';
 
@@ -22,6 +23,12 @@ export const SHEET_HANDLE_HEIGHT = 28;
  * taller than the old 62% cap), and only a body taller than this scrolls.
  */
 export const FULL_SHARE = 0.88;
+/**
+ * When the content cannot be whole at any snap (200% text: the heading and the buttons alone nearly
+ * fill the screen), `half` stops chasing it and takes this share of the screen, so the map keeps
+ * enough room to show the loop. The body scrolls, and `full` has all the room there is.
+ */
+export const SQUEEZED_SHARE = 0.65;
 /** `half` shows at least this much body, even when the content is shorter. */
 export const MIN_BODY = 96;
 /** DESIGN.md §5 `dur-base`. */
@@ -35,22 +42,57 @@ export interface SheetMeasure {
   chrome: number;
   /** The body's natural height: what `half` fits, up to a cap. */
   content: number;
+  /**
+   * How much of the container's top the sheet must never cover, in px: the screen's own controls
+   * (Back, the credits) sit there. It never rises past `FULL_SHARE` either; the bigger limit wins.
+   */
+  reserve?: number;
 }
 
 /**
  * The three resting heights in px. Always peek <= half <= full <= container. `half` fits the
- * content (up to `FULL_SHARE` of the container, where the body scrolls instead).
+ * content when the content fits under the limit (the container less `reserve`); otherwise it is
+ * `SQUEEZED_SHARE` and the body scrolls.
  */
 export function sheetHeights({
   container,
   chrome,
   content,
+  reserve,
 }: SheetMeasure): Record<SheetSnap, number> {
   const peek = Math.min(chrome, container);
-  const cap = Math.max(peek, container * FULL_SHARE);
-  const half = Math.min(Math.max(chrome + content, peek + MIN_BODY), cap);
-  const full = Math.min(container, Math.max(half, container * FULL_SHARE));
+  const limit = sheetLimit({ container, chrome, content, reserve });
+  const wanted = Math.max(chrome + content, peek + MIN_BODY);
+  // A card that fits is never cut (C1). One that cannot fit anywhere leaves the map its room.
+  const half =
+    chrome + content <= limit
+      ? Math.min(wanted, limit)
+      : Math.min(limit, Math.max(peek + MIN_BODY, container * SQUEEZED_SHARE));
+  const full = Math.min(container, Math.max(half, limit));
   return { peek, half, full };
+}
+
+/**
+ * The tallest the sheet may be: never past the map's controls row (S1), and never more than
+ * `FULL_SHARE` of the screen, so some map shows above it.
+ */
+export function sheetLimit({ container, chrome, reserve }: SheetMeasure): number {
+  const peek = Math.min(chrome, container);
+  return Math.max(peek, container - Math.max(reserve ?? 0, container * (1 - FULL_SHARE)));
+}
+
+/**
+ * How much shorter the header gets when the sheet is squeezed (a 3 to 6 line heading at 200% text
+ * drops a size). Leaving the squeezed state asks for this much spare room first, because the
+ * header grows again when it does: without it the sheet would flip between the two forever.
+ */
+export const SQUEEZE_HYSTERESIS = 160;
+
+/** Whether the content cannot be whole under the limit: the header then takes a smaller size. */
+export function isSqueezed(measure: SheetMeasure, was: boolean): boolean {
+  if (measure.container <= 0) return false;
+  const over = measure.chrome + measure.content - sheetLimit(measure);
+  return was ? over > -SQUEEZE_HYSTERESIS : over > 0;
 }
 
 /** The snap whose height is closest to `height`. */
@@ -100,6 +142,13 @@ export interface SheetProps {
    * sheet only.
    */
   aboveEdge?: ReactNode;
+  /**
+   * Px at the top of the sheet's container that it never covers (the screen's Back button and
+   * map controls). Without it, the sheet stops at `FULL_SHARE` of the container.
+   */
+  topReserve?: number;
+  /** Names the body when it scrolls (it then takes a tab stop, so a keyboard can scroll it). */
+  bodyLabel?: string;
   /** Fires when the sheet is at rest (first layout, after a snap or a window resize). */
   onSettled?: (info: SheetSettled) => void;
   className?: string;
@@ -125,6 +174,8 @@ export function Sheet({
   children,
   expanded,
   aboveEdge,
+  topReserve,
+  bodyLabel,
   onSettled,
   className,
 }: SheetProps) {
@@ -135,6 +186,8 @@ export function Sheet({
   const footerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [measure, setMeasure] = useState<SheetMeasure>({ container: 0, chrome: 0, content: 0 });
+  const [bodyRef, bodyScrolls] = useScrollable<HTMLDivElement>();
+  const [squeezed, setSqueezed] = useState(false);
   const height = useMotionValue(0);
   const placed = useRef(false);
   const dragging = useRef(false);
@@ -175,7 +228,10 @@ export function Sheet({
     return () => observer.disconnect();
   }, [docked]);
 
-  const heights = sheetHeights(measure);
+  const sized = { ...measure, reserve: topReserve };
+  const heights = sheetHeights(sized);
+  const nowSqueezed = isSqueezed(sized, squeezed);
+  if (nowSqueezed !== squeezed) setSqueezed(nowSqueezed);
   const target = heights[snap];
   const measured = measure.container > 0;
 
@@ -277,7 +333,15 @@ export function Sheet({
         )}
       >
         <div ref={headerRef}>{header}</div>
-        <div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
+        <div
+          ref={bodyRef}
+          role={bodyScrolls ? 'group' : undefined}
+          aria-label={bodyScrolls ? (bodyLabel ?? label) : undefined}
+          tabIndex={bodyScrolls ? 0 : undefined}
+          className={cx('min-h-0 flex-1 overflow-y-auto', bodyScrolls && focusRing)}
+        >
+          {body}
+        </div>
         <div ref={footerRef}>{footer}</div>
       </section>
     );
@@ -290,8 +354,9 @@ export function Sheet({
       data-testid="sheet"
       data-sheet-mode="sheet"
       data-snap={snap}
+      data-squeezed={squeezed ? 'true' : 'false'}
       style={measured ? { height } : undefined}
-      className={cx('absolute inset-x-0 bottom-0 z-10', className)}
+      className={cx('group/sheet absolute inset-x-0 bottom-0 z-10', className)}
     >
       {aboveEdge && (
         <div className="pointer-events-none absolute inset-x-0 bottom-full">{aboveEdge}</div>
@@ -313,14 +378,23 @@ export function Sheet({
           style={{ height: SHEET_HANDLE_HEIGHT, touchAction: 'none' }}
           className={cx(
             'relative flex w-full shrink-0 cursor-grab items-center justify-center bg-transparent',
-            'before:absolute before:inset-x-0 before:-top-space-2 before:bottom-0 before:content-[""]',
+            // 28 px to see, 48 to press: the extra 20 reaches down into the header, inside the sheet
+            // (above it, the sheet's overflow-hidden clipped it).
+            'before:absolute before:inset-x-0 before:top-0 before:-bottom-5 before:content-[""]',
             focusRing,
           )}
         >
-          <span aria-hidden="true" className="h-1 w-9 rounded-pill bg-border-subtle" />
+          <span aria-hidden="true" className="h-1 w-9 rounded-pill bg-border-strong" />
         </motion.button>
         <div ref={headerRef}>{header}</div>
-        <div inert={snap === 'peek'} className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          ref={bodyRef}
+          inert={snap === 'peek'}
+          role={bodyScrolls ? 'group' : undefined}
+          aria-label={bodyScrolls ? (bodyLabel ?? label) : undefined}
+          tabIndex={bodyScrolls ? 0 : undefined}
+          className={cx('min-h-0 flex-1 overflow-y-auto', bodyScrolls && focusRing)}
+        >
           {body}
         </div>
         <div ref={footerRef}>{footer}</div>

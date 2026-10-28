@@ -59,7 +59,7 @@ export const strings = {
 
   loops: {
     loading: "Teemo's sniffing out loops near you…",
-    ready: 'Three loops ready. Swipe to compare.',
+    ready: 'Three loops ready. Swipe or tap the dots to compare.',
     onlyTwo: 'Only two good loops from here. Try 30 or 50 minutes for more.',
     weakHidden: 'Only one loop here is worth walking. Try 30 or 50 minutes for more.',
     noneGood: 'No great loops from here yet. Try a different time, or start from the nearest park.',

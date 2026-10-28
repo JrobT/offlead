@@ -4,8 +4,11 @@ import {
   FULL_SHARE,
   MIN_BODY,
   nearestSnap,
+  isSqueezed,
   Sheet,
   sheetHeights,
+  SQUEEZE_HYSTERESIS,
+  SQUEEZED_SHARE,
   stepSnap,
   type SheetSnap,
 } from './Sheet';
@@ -75,15 +78,46 @@ describe('sheetHeights', () => {
     expect(h.full).toBe(h.half > 740 * FULL_SHARE ? h.half : 740 * FULL_SHARE);
   });
 
-  it('caps half at the full share of the screen, so a body taller than that scrolls', () => {
+  it('when the content cannot be whole anywhere, half leaves the map its room and the body scrolls (200% text)', () => {
     const h = sheetHeights({ container, chrome: 150, content: 2000 });
-    expect(h.half).toBe(container * FULL_SHARE);
-    expect(h.full).toBe(h.half);
+    expect(h.half).toBe(container * SQUEEZED_SHARE);
+    expect(h.full).toBe(container * FULL_SHARE);
+  });
+
+  it('never rises into the screen controls: the limit is the container less the reserve (S1)', () => {
+    // 568 px (320 px wide phone), Back and the credits need 120 px at the top (more than 12%).
+    const squeezed = sheetHeights({ container: 568, chrome: 330, content: 900, reserve: 120 });
+    expect(squeezed.full).toBe(448);
+    expect(squeezed.half).toBeLessThanOrEqual(squeezed.full);
+    // A card that fits under that limit is still whole at half.
+    const fits = sheetHeights({ container: 740, chrome: 200, content: 440, reserve: 72 });
+    expect(fits.half).toBe(640);
+    // 72 px is less than the 12% the share already leaves: the share wins.
+    expect(fits.full).toBe(740 * FULL_SHARE);
+    // Never above the limit, whatever is asked.
+    for (const content of [0, 300, 5000]) {
+      const h = sheetHeights({ container: 568, chrome: 200, content, reserve: 120 });
+      expect(h.full).toBeLessThanOrEqual(448);
+    }
   });
 
   it('keeps a minimum body at half, even for a short one', () => {
     const h = sheetHeights({ container, chrome: 150, content: 10 });
     expect(h.half).toBe(150 + MIN_BODY);
+  });
+
+  it('is squeezed only when the content cannot be whole, and needs spare room to stop being', () => {
+    const base = { container: 568, content: 0, reserve: 120 };
+    // The limit here is 448: chrome + content over it squeezes.
+    expect(isSqueezed({ ...base, chrome: 300, content: 200 }, false)).toBe(true);
+    expect(isSqueezed({ ...base, chrome: 300, content: 100 }, false)).toBe(false);
+    // Squeezed already: a header a size smaller fits again by a hair, and it must stay squeezed,
+    // because the header grows back when it lets go (otherwise it flips for ever).
+    expect(isSqueezed({ ...base, chrome: 300, content: 140 }, true)).toBe(true);
+    expect(isSqueezed({ ...base, chrome: 300, content: 148 - SQUEEZE_HYSTERESIS - 1 }, true)).toBe(
+      false,
+    );
+    expect(isSqueezed({ container: 0, chrome: 0, content: 0 }, true)).toBe(false);
   });
 
   it('is always ordered and never taller than the screen', () => {
@@ -185,6 +219,31 @@ describe('Sheet', () => {
     expect(onSnapChange).toHaveBeenCalledTimes(2);
     fireEvent.click(handle);
     expect(onSnapChange).toHaveBeenLastCalledWith('full');
+  });
+
+  it('a body that scrolls is a named tab stop, and one that does not is not (S1, 2.1.1)', () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get');
+    const clientHeight = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get');
+    scrollHeight.mockReturnValue(100);
+    clientHeight.mockReturnValue(100);
+    sheet('half');
+    const plain = screen.getByText('The cards').closest('.overflow-y-auto') as HTMLElement;
+    expect(plain.hasAttribute('tabindex')).toBe(false);
+    cleanup();
+    scrollHeight.mockReturnValue(600);
+    sheet('half');
+    const body = screen.getByRole('group', { name: 'Loop options' });
+    expect(body.getAttribute('tabindex')).toBe('0');
+    expect(body.className).toContain('overflow-y-auto');
+    scrollHeight.mockRestore();
+    clientHeight.mockRestore();
+  });
+
+  it('the handle is 48 px to press: 28 to see and 20 reaching into the sheet, never above it', () => {
+    sheet('half');
+    const handle = screen.getByRole('button', { name: 'Resize' });
+    expect(handle.className).toContain('before:-bottom-5');
+    expect(handle.className).not.toContain('before:-top');
   });
 
   it('a click from peek opens to half', () => {
