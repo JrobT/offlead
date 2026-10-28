@@ -5,7 +5,10 @@ import type { RouterId } from './router/types';
  * "quota gone", every request for the next 60 s is answered without calling
  * ORS, so a quota-exhausted key is not hammered by full fan-outs. After a
  * GraphHopper outage (every call failed) requests skip it for 30 s instead of
- * each paying the 5 s timeout before the ORS fallback.
+ * each paying the 5 s timeout before the ORS fallback. A refused token (401 or
+ * 403 from the proxy: GRAPHHOPPER_TOKEN wrong or rotated) skips it for 5
+ * minutes, because it will not fix itself; changing the secret deploys a new
+ * Worker version, whose isolates start with the breaker closed.
  *
  * State is per isolate (module level): a best-effort guard, not a global one.
  */
@@ -17,8 +20,9 @@ export class Breaker {
     return now < this.busyUntil;
   }
 
-  trip(now = Date.now()): void {
-    this.busyUntil = now + this.durationMs;
+  /** Opens the breaker for its duration, or `durationMs`; never shortens an open one. */
+  trip(now = Date.now(), durationMs = this.durationMs): void {
+    this.busyUntil = Math.max(this.busyUntil, now + durationMs);
   }
 
   reset(): void {
@@ -28,6 +32,16 @@ export class Breaker {
 
 export const BREAKER_MS = 60_000;
 export const GRAPHHOPPER_BREAKER_MS = 30_000;
+/** How long a refused GraphHopper token keeps the Worker on ORS. */
+export const GRAPHHOPPER_AUTH_BREAKER_MS = 5 * 60_000;
+
+/** The GraphHopper proxy refused the token (`services/graphhopper/deploy/Caddyfile`). Every call will fail the same way. */
+export const GRAPHHOPPER_AUTH_STATUSES: readonly number[] = [401, 403];
+
+/** A GraphHopper failure that counts towards its breaker: server-side (5xx, network, timeout) or a refused token. */
+export function graphHopperFailed(status: number): boolean {
+  return status === 0 || status >= 500 || GRAPHHOPPER_AUTH_STATUSES.includes(status);
+}
 
 /** 429 = per-minute rate limit; 403 = daily quota exhausted (community-reported, not in ORS docs). */
 export const BUSY_STATUSES: readonly number[] = [429, 403];

@@ -11,12 +11,16 @@ function reply(status: number, body: unknown, headers: Record<string, string> = 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('lookupPostcode', () => {
-  it('returns the point and sends the postcode as an encoded query', async () => {
+  it('returns the point and sends the postcode in a POST body, never in the URL (PRIV-03)', async () => {
     const fetchMock = reply(200, { label: 'SW4 0AA', point: POINT });
     vi.stubGlobal('fetch', fetchMock);
     expect(await lookupPostcode(' SW4 0AA ')).toEqual({ ok: true, point: POINT });
-    const url = String((fetchMock.mock.calls[0] as unknown[])[0]);
-    expect(url).toMatch(/\/geocode\?q=SW4%200AA$/);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(String(url)).toMatch(/\/geocode$/);
+    expect(String(url)).not.toMatch(/SW4|0AA|\?/);
+    expect(init.method).toBe('POST');
+    expect(new Headers(init.headers).get('Content-Type')).toBe('application/json');
+    expect(JSON.parse(String(init.body))).toEqual({ q: 'SW4 0AA' });
   });
 
   it('says empty without calling the Worker', async () => {

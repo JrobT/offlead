@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
 import { ApiErrorSchema, LOOPS_CALLS_PER_REQUEST, LoopsResponseSchema } from '@offlead/core';
-import { BUSY_STATUSES, breakerFor } from '../src/breaker';
+import {
+  BUSY_STATUSES,
+  GRAPHHOPPER_AUTH_BREAKER_MS,
+  GRAPHHOPPER_BREAKER_MS,
+  breakerFor,
+} from '../src/breaker';
 import { candidateKey, snapStart, targetBucket } from '../src/cache';
 import { LIMITS, REQUEST_ID_TTL_SECONDS } from '../src/limits';
 import { ORS_FALLBACK_MAX_CALLS, REQUEST_DEADLINE_MS, callTimeout } from '../src/loops';
@@ -630,6 +635,37 @@ describe('POST /loops with GraphHopper', () => {
       h.calls.length = 0;
       await post({ ...body, targetMeters: 5000 }, ghEnv());
       expect(h.callsOf('graphhopper')).toHaveLength(6);
+    });
+
+    it.each([401, 403])(
+      'trips at once on a refused token (%i), for 5 minutes: later requests go straight to ORS',
+      async (status) => {
+        h.mock({ graphhopper: () => new Response('refused', { status }) });
+        const first = await post(ghBody, ghEnv());
+        expect(first.status).toBe(200); // ORS covered
+        const now = Date.now();
+        expect(breakerFor('graphhopper').isBusy(now)).toBe(true);
+        // Longer than an outage's 30 s: a wrong token does not fix itself.
+        expect(breakerFor('graphhopper').isBusy(now + GRAPHHOPPER_BREAKER_MS + 1000)).toBe(true);
+        expect(breakerFor('graphhopper').isBusy(now + GRAPHHOPPER_AUTH_BREAKER_MS + 1000)).toBe(
+          false,
+        );
+        h.calls.length = 0;
+        const res = await post({ ...ghBody, targetMeters: 4000 }, ghEnv());
+        expect(res.status).toBe(200);
+        expect(h.callsOf('graphhopper')).toHaveLength(0);
+        expect(h.callsOf('ors')).toHaveLength(4);
+      },
+    );
+
+    it('counts a refused token towards the share even when mixed with answers', async () => {
+      // One 401 in six: the token is refused, so the breaker opens anyway.
+      h.mock({
+        graphhopper: (call) =>
+          seedOf(call) === 5 ? new Response('no', { status: 401 }) : undefined,
+      });
+      await post(ghBody, ghEnv());
+      expect(breakerFor('graphhopper').isBusy()).toBe(true);
     });
 
     it('does not trip on a 429 either (a 4xx)', async () => {

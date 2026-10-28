@@ -33,6 +33,7 @@ import {
   LONDON,
   ORIGIN,
   PARK,
+  PARK2,
   fakeLimiter,
   get,
   ghEnv,
@@ -104,11 +105,19 @@ const fresh = () => {
     hash: ipCounter.toString(16).padStart(64, 'c'),
   };
 };
-const counterRows = async () => (await rows('SELECT key FROM limit_counters')).length;
+/** Rows the daily cron deletes later: limit counters, report guards (PRIV-02) and install buckets (PRIV-11). */
+const counterRows = async () =>
+  (
+    await rows<{ n: number }>(
+      `SELECT (SELECT COUNT(*) FROM limit_counters) + (SELECT COUNT(*) FROM report_guards)
+         + (SELECT COUNT(*) FROM events_seen) AS n`,
+    )
+  )[0]!.n;
 
 /**
  * Rows one request writes over its life: what D1 reports now, plus 1 for each
- * new counter row, which the daily cron deletes later (a delete is 1 row written).
+ * new row the daily cron deletes later (a delete is 1 row written): counters,
+ * report guards and install buckets.
  */
 async function lifetimeWrites(run: (db: D1Database) => Promise<Response>, expectStatus: number) {
   const before = await counterRows();
@@ -217,15 +226,18 @@ describe('rows written per request, measured (fresh address and install hash eac
 
   it('a report: at most REPORT_WRITES rows, which is what it is charged', async () => {
     const s = fresh();
+    // The first report on a park is the worst case: it creates the park's totals row.
+    expect(await rows('SELECT * FROM park_scores WHERE park_id = ?', PARK2)).toHaveLength(0);
     const writes = await lifetimeWrites(
       (db) =>
-        postJson('/reports', { parkId: PARK, answer: 'no', installHash: s.hash }, reportsEnv(db), {
+        postJson('/reports', { parkId: PARK2, answer: 'no', installHash: s.hash }, reportsEnv(db), {
           headers: { 'cf-connecting-ip': s.ip },
         }),
       201,
     );
     // +1: the report row is purged after 90 days.
     expect(writes + 1).toBeLessThanOrEqual(REPORT_WRITES);
+    expect(writes + 1).toBeGreaterThan(REPORT_WRITES - 3); // the charge is not far above the cost
   });
 
   it('events with made-up labels: at most what they are charged, per call and per event', async () => {

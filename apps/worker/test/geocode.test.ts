@@ -2,13 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { ApiErrorSchema, GeocodeResponseSchema } from '@offlead/core';
 import { geocodeCacheKey, normalisePostcode } from '../src/geocode';
 import { postcodesNotFound, postcodesSw40aa, postcodesTerminated } from './fixtures';
-import { COORD_NEEDLES, fakeLimiter, get, json, send, testEnv, useHarness } from './helpers';
+import {
+  COORD_NEEDLES,
+  LIMITS_SECRET,
+  ORIGIN,
+  fakeLimiter,
+  get,
+  json,
+  postJson,
+  send,
+  testEnv,
+  useHarness,
+} from './helpers';
 
 const h = useHarness();
 
 const found = () => h.mock({ postcodes: () => Response.json(postcodesSw40aa) });
+/** POST /geocode {q}: the app's lookup since PRIV-03. */
 const geocode = (q: string, e = testEnv(), headers: Record<string, string> = {}) =>
+  postJson('/geocode', { q }, e, { headers });
+/** GET /geocode?q=: deprecated, kept for one release of older builds. */
+const geocodeGet = (q: string, e = testEnv(), headers: Record<string, string> = {}) =>
   get(`/geocode?q=${encodeURIComponent(q)}`, e, headers);
+const cacheKey = (postcode: string) => geocodeCacheKey(postcode, LIMITS_SECRET);
 
 describe('normalisePostcode', () => {
   it.each([
@@ -48,7 +64,7 @@ describe('normalisePostcode', () => {
   });
 });
 
-describe('GET /geocode', () => {
+describe('POST /geocode', () => {
   it('returns a GeocodeResponse for a UK postcode, via postcodes.io', async () => {
     found();
     const res = await geocode('SW4 0AA');
@@ -67,13 +83,23 @@ describe('GET /geocode', () => {
     expect(h.callsOf('postcodes')[0]!.url).toMatch(/\/postcodes\/SW40AA$/);
   });
 
-  it('keeps the postcode out of the cache key: only its hash is there', async () => {
-    const key = await geocodeCacheKey('SW4 0AA');
-    expect(key.url).toMatch(/^https:\/\/cache\.offlead\.invalid\/geocode\/v2\?h=[a-f0-9]{64}$/);
+  it('keeps the postcode out of the cache key: only its HMAC under LIMITS_SECRET is there', async () => {
+    const key = await cacheKey('SW4 0AA');
+    expect(key.url).toMatch(/^https:\/\/cache\.offlead\.invalid\/geocode\/v3\?h=[a-f0-9]{64}$/);
     expect(key.url).not.toMatch(/SW4|0AA/i);
     // Any spelling of the postcode, after normalising, is the same key.
-    expect((await geocodeCacheKey('SW4 0AA')).url).toBe(key.url);
-    expect((await geocodeCacheKey('SW4 0AB')).url).not.toBe(key.url);
+    expect((await cacheKey('SW4 0AA')).url).toBe(key.url);
+    expect((await cacheKey('SW4 0AB')).url).not.toBe(key.url);
+    expect((await geocodeCacheKey('SW4 0AA', 'another-secret')).url).not.toBe(key.url);
+  });
+
+  it('without LIMITS_SECRET, still answers but caches nothing (no reversible key)', async () => {
+    found();
+    const e = testEnv({ LIMITS_SECRET: undefined });
+    expect((await geocode('SW4 0AA', e)).status).toBe(200);
+    expect((await geocode('SW4 0AA', e)).status).toBe(200);
+    expect(h.callsOf('postcodes')).toHaveLength(2);
+    expect(h.logs.join('\n')).toContain('missing_limits_secret');
   });
 
   it('ignores POSTCODES_URL in production and when it is not https or localhost', async () => {
@@ -101,7 +127,7 @@ describe('GET /geocode', () => {
     found();
     await geocode('SW4 0AA');
     expect(h.callsOf('postcodes')).toHaveLength(1);
-    const key = await geocodeCacheKey('SW4 0AA');
+    const key = await cacheKey('SW4 0AA');
     const stored = await h.cache.match(key);
     expect(stored!.headers.get('Cache-Control')).toBe('public, max-age=2592000');
 
@@ -110,7 +136,7 @@ describe('GET /geocode', () => {
     expect(again.status).toBe(200);
     expect(GeocodeResponseSchema.parse(await again.json()).label).toBe('SW4 0AA');
     expect(h.callsOf('postcodes')).toHaveLength(1);
-    const line = JSON.parse(h.logs.filter((l) => l.includes('GET /geocode')).at(-1)!);
+    const line = JSON.parse(h.logs.filter((l) => l.includes('POST /geocode')).at(-1)!);
     expect(line).toMatchObject({ status: 200, cached: true });
   });
 
@@ -122,7 +148,7 @@ describe('GET /geocode', () => {
     expect(h.callsOf('postcodes')).toHaveLength(1);
     expect((await geocode('SW4 0AB')).status).toBe(404);
     expect(h.callsOf('postcodes')).toHaveLength(1);
-    const stored = await h.cache.match(await geocodeCacheKey('SW4 0AB'));
+    const stored = await h.cache.match(await cacheKey('SW4 0AB'));
     expect(stored!.headers.get('Cache-Control')).toBe('public, max-age=86400');
   });
 
@@ -134,17 +160,40 @@ describe('GET /geocode', () => {
   });
 
   it.each([
-    ['nothing', '/geocode'],
-    ['empty', '/geocode?q='],
-    ['not a postcode', '/geocode?q=Clapham%20Common'],
-    ['injection', `/geocode?q=${encodeURIComponent('SW4 0AA/../admin')}`],
-    ['too long', `/geocode?q=${'A'.repeat(100)}`],
-  ])('rejects %s with 400 invalid_request and no upstream call', async (_name, path) => {
-    const res = await get(path);
+    ['empty', ''],
+    ['not a postcode', 'Clapham Common'],
+    ['injection', 'SW4 0AA/../admin'],
+    ['too long', 'A'.repeat(100)],
+  ])('rejects %s with 400 invalid_request and no upstream call', async (_name, q) => {
+    const res = await geocode(q);
     expect(res.status).toBe(400);
     const err = ApiErrorSchema.parse(await res.json());
     expect(err.error).toBe('invalid_request');
     expect(err.message).toContain('UK postcode');
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['no q', {}],
+    ['q not a string', { q: 51.46 }],
+    ['not JSON', 'SW4 0AA'],
+  ])('rejects a body with %s with 400 invalid_request, and does not echo it', async (_n, body) => {
+    const res = await postJson('/geocode', body);
+    expect(res.status).toBe(400);
+    expect(ApiErrorSchema.parse(await res.json()).error).toBe('invalid_request');
+    expect(h.calls).toHaveLength(0);
+    expect(h.logs.join('\n')).not.toContain('51.46');
+  });
+
+  it('applies the POST guards: JSON only (415), a small body (413)', async () => {
+    const plain = await send('/geocode', {
+      method: 'POST',
+      body: JSON.stringify({ q: 'SW4 0AA' }),
+      headers: { 'Content-Type': 'text/plain', Origin: ORIGIN },
+    });
+    expect(plain.status).toBe(415);
+    const big = await postJson('/geocode', { q: 'SW4 0AA', pad: 'x'.repeat(400) });
+    expect(big.status).toBe(413);
     expect(h.calls).toHaveLength(0);
   });
 
@@ -223,7 +272,7 @@ describe('GET /geocode', () => {
     for (const needle of ['SW4', 'SW40', '0AA', '0AB', '0AC', 'sw4', 'Clapham', ...COORD_NEEDLES]) {
       expect(all, `logs contain ${needle}`).not.toContain(needle);
     }
-    const line = JSON.parse(h.logs.find((l) => l.includes('GET /geocode'))!);
+    const line = JSON.parse(h.logs.find((l) => l.includes('POST /geocode'))!);
     expect(Object.keys(line).sort()).toEqual(['cached', 'latencyMs', 'route', 'status']);
   });
 
@@ -235,7 +284,11 @@ describe('GET /geocode', () => {
     expect(bad.headers.get('access-control-allow-origin')).toBeNull();
     expect(h.calls).toHaveLength(0);
 
-    const none = await send('/geocode?q=SW4%200AA', {}, testEnv());
+    const none = await send('/geocode', {
+      method: 'POST',
+      body: JSON.stringify({ q: 'SW4 0AA' }),
+      headers: { 'Content-Type': 'application/json' },
+    });
     expect(none.status).toBe(200);
 
     const ok = await geocode('SW4 0AA');
@@ -243,16 +296,64 @@ describe('GET /geocode', () => {
     expect((await json<{ label: string }>(ok)).label).toBe('SW4 0AA');
   });
 
-  it('answers a CORS preflight for GET', async () => {
+  it('answers a CORS preflight for POST with a JSON body', async () => {
     const res = await send(
-      '/geocode?q=SW4%200AA',
+      '/geocode',
       {
         method: 'OPTIONS',
-        headers: { Origin: 'http://localhost:5173', 'Access-Control-Request-Method': 'GET' },
+        headers: {
+          Origin: 'http://localhost:5173',
+          'Access-Control-Request-Method': 'POST',
+          'Access-Control-Request-Headers': 'content-type',
+        },
       },
       testEnv(),
     );
     expect(res.status).toBeLessThan(300);
     expect(res.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+  });
+});
+
+describe('GET /geocode (deprecated: kept one release for older builds)', () => {
+  it('answers like POST, from the same cache, and says it is deprecated', async () => {
+    found();
+    const res = await geocodeGet('SW4 0AA');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Deprecation')).toBe('true');
+    expect(GeocodeResponseSchema.parse(await res.json()).label).toBe('SW4 0AA');
+    expect((await geocode('sw40aa')).status).toBe(200);
+    expect(h.callsOf('postcodes')).toHaveLength(1);
+    const line = JSON.parse(h.logs.find((l) => l.includes('GET /geocode'))!);
+    expect(line).toMatchObject({ status: 200, cached: false });
+  });
+
+  it.each([
+    ['nothing', '/geocode'],
+    ['empty', '/geocode?q='],
+    ['not a postcode', '/geocode?q=Clapham%20Common'],
+    ['too long', `/geocode?q=${'A'.repeat(100)}`],
+  ])('rejects %s with 400 invalid_request and no upstream call', async (_name, path) => {
+    const res = await get(path);
+    expect(res.status).toBe(400);
+    expect(ApiErrorSchema.parse(await res.json()).message).toContain('UK postcode');
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it('keeps the limits and the Origin check', async () => {
+    const l = fakeLimiter(() => true);
+    expect((await geocodeGet('SW4 0AA', testEnv({ API_LIMITER: l.binding }))).status).toBe(429);
+    expect(
+      (await geocodeGet('SW4 0AA', testEnv(), { Origin: 'https://evil.example' })).status,
+    ).toBe(403);
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it('never logs the postcode', async () => {
+    found();
+    await geocodeGet('SW4 0AA');
+    await geocodeGet('Clapham Common');
+    for (const needle of ['SW4', '0AA', 'Clapham', ...COORD_NEEDLES]) {
+      expect(h.logs.join('\n')).not.toContain(needle);
+    }
   });
 });

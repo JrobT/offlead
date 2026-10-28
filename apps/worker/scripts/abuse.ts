@@ -79,8 +79,8 @@ const CAPS = {
   ROUTE_HOME_DAILY_BUDGET: 15,
   ORS_DAILY_BUDGET: 100,
   ORS_DAILY_IP_SHARE: 16,
-  REPORTS_DAILY_WRITES: 170, // 10 reports at 17 rows
-  EVENTS_DAILY_WRITES: 2000, // 9 calls of 50 events at 209 rows each
+  REPORTS_DAILY_WRITES: 190, // 10 reports at 19 rows
+  EVENTS_DAILY_WRITES: 2400, // 9 calls of 50 events at 259 rows each
   PARK_SCORES_DAILY_ROWS: 30_000, // 30 calls at the 1,000-row minimum
   GEOCODE_DAILY_BUDGET: 10,
   DATA_R2_DAILY_BUDGET: 30,
@@ -373,11 +373,23 @@ async function phaseLimits(): Promise<void> {
   }
   {
     const ip = freshIp();
-    const o = await times(25, () => call('/geocode?q=SW1A%201AA', { ip }));
+    const o = await times(25, () => call('/geocode', { ip, body: { q: 'SW1A 1AA' } }));
     // 404 is "no such postcode" from the stub: served, and cached after the first.
     const served = o.filter((x) => x.status === 404).length;
     summarise(
-      'GET /geocode, 1 address, 25 in a minute',
+      'POST /geocode, 1 address, 25 in a minute',
+      o,
+      '20 answered, then 429 (API binding, 20/min)',
+      (r) => served === 20 && r.minute429 === 5,
+    );
+  }
+  {
+    // The deprecated GET (older app builds) keeps the same limits.
+    const ip = freshIp();
+    const o = await times(25, () => call('/geocode?q=SW1A%201AA', { ip }));
+    const served = o.filter((x) => x.status === 404).length;
+    summarise(
+      'GET /geocode (deprecated), 1 address, 25 in a minute',
       o,
       '20 answered, then 429 (API binding, 20/min)',
       (r) => served === 20 && r.minute429 === 5,
@@ -469,7 +481,7 @@ async function phaseLimits(): Promise<void> {
     summarise(
       `POST /reports, distributed (write budget ${CAPS.REPORTS_DAILY_WRITES} rows)`,
       o,
-      '10 reports (17 rows each), then 429',
+      '10 reports (19 rows each), then 429',
       (r) => r.ok === 10 && r.daily429 === 5,
     );
   }
@@ -501,15 +513,13 @@ async function phaseLimits(): Promise<void> {
   }
   {
     const o = await times(15, (i) =>
-      call(
-        `/geocode?q=${encodeURIComponent(`W1A ${i % 10}${'ABDEFGHJLN'[Math.floor(i / 10)]}X`)}`,
-        {
-          ip: freshIp(),
-        },
-      ),
+      call('/geocode', {
+        ip: freshIp(),
+        body: { q: `W1A ${i % 10}${'ABDEFGHJLN'[Math.floor(i / 10)]}X` },
+      }),
     );
     summarise(
-      `GET /geocode misses, distributed (cap ${CAPS.GEOCODE_DAILY_BUDGET})`,
+      `POST /geocode misses, distributed (cap ${CAPS.GEOCODE_DAILY_BUDGET})`,
       o,
       '9 more misses (10 in all), then 429 without calling postcodes.io',
       (r) => r.daily429 === 6 && staysShut(o),
