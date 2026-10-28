@@ -80,7 +80,7 @@ const ORIGIN = 'http://localhost:5173'; // on the dev allowlist in wrangler.toml
 
 // --- the lowered caps (the Worker ignores a value above its default) ------
 
-// Each address may use 5% of a cap, and never less than one request (src/limits.ts ipShare).
+// Each address may use 5% of a cap, and never less than one request (src/limits/budgets.ts ipShare).
 const CAPS = {
   LOOPS_DAILY_ROWS: 2000, // share 100 rows: 5 loads at their 20-row worst case
   ROUTE_HOME_DAILY_ROWS: 300, // share 15 rows: 2 calls at 6
@@ -92,7 +92,7 @@ const CAPS = {
   GEOCODE_DAILY_BUDGET: 10, // share 1 miss
   DATA_R2_DAILY_BUDGET: 30, // share 2 R2 reads (one request)
 } as const;
-/** Each address's share of each cap, in the cap's units, as src/limits.ts computes it. */
+/** Each address's share of each cap, in the cap's units, as src/limits/budgets.ts computes it. */
 const SHARES: Record<string, number> = {
   loops: 100,
   'route-home': 15,

@@ -173,7 +173,7 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
     (and 20 more for `/park-scores`, under its own key) and `DATA_LIMITER`
     600 per IP.
   - The D1 hourly and daily limits and the global daily caps in
-    `src/limits.ts`.
+    `src/limits/`.
   - A kill switch per costly feature.
 - **Worst case: $0.** The app is unavailable until 00:00 UTC.
 - **Workers Caching is not used.** Its cache hits are billed at the request
@@ -327,7 +327,7 @@ Caps revised on 2026-10-28 for a launch of a few hundred walkers a day
 - **Hitting a cap answers 429 until 00:00 UTC.** The app shows "Busy",
   hides walkers' scores or pins, or keeps its events for later. The other
   endpoints keep working.
-- **To grow,** raise the defaults in `src/limits.ts` and redo this table:
+- **To grow,** raise the defaults in `src/limits/` and redo this table:
   the total must stay under 90k. The first to move are the data budget (if
   pins are moved off the Worker) and events.
 

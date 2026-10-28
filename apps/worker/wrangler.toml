@@ -11,7 +11,7 @@ ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:
 # or unset answers 503 without touching R2. On here, for wrangler dev and tests,
 # which only ever use Wrangler's local R2. See docs/runbook.md.
 DATA_SERVING = "on"
-# Kill switches for the other costly features (src/limits.ts, docs/runbook.md).
+# Kill switches for the other costly features (src/limits/, docs/runbook.md).
 # On unless set to "off": "off" answers 503 before any D1 row, rate-limit
 # count or upstream call. ROUTING = POST /loops and /route-home; REPORTS =
 # POST /reports and GET /park-scores; EVENTS = POST /events.
@@ -25,7 +25,7 @@ EVENTS_SERVING = "on"
 #   GRAPHHOPPER_ROUTE_PROFILE  walking-home profile, default "foot"
 #   GRAPHHOPPER_CUSTOM_MODEL   "true" sends only the delta in src/router/graphhopper-delta.json (server without the tuned profile)
 #   REPORTS_RETENTION_DAYS  reports older than this are deleted by the daily cron, default 90
-# Daily caps (UTC day). They can only LOWER the audited defaults in src/limits.ts;
+# Daily caps (UTC day). They can only LOWER the audited defaults in src/limits/;
 # a higher value is ignored. Together they keep D1 under its free 100k rows
 # written a day (docs/audits/spend.md, test/spend.test.ts).
 #   ORS_DAILY_BUDGET      ORS calls, all callers, default 1800 (fails open: the key cannot bill)
@@ -57,13 +57,13 @@ EVENTS_SERVING = "on"
 # LOOPS_LIMITER guards POST /loops; API_LIMITER guards /geocode, /route-home,
 # /reports and /events (20 a minute per IP between them) and, under its own
 # key, GET /park-scores (another 20). The hourly and daily limits, the global
-# daily caps and the router budgets are in D1 (src/limits.ts).
+# daily caps and the router budgets are in D1 (src/limits/).
 [[ratelimits]]
 name = "LOOPS_LIMITER"
 namespace_id = "1001"
 
   # Counts loads and shuffles, not calls: a load's top-ups (same requestId, up to
-  # 3 calls) are free (src/limits.ts claimFollowUp), so 9 loads or shuffles a minute.
+  # 3 calls) are free (src/limits/requestId.ts claimFollowUp), so 9 loads or shuffles a minute.
   [ratelimits.simple]
   limit = 9
   period = 60
@@ -77,7 +77,7 @@ namespace_id = "1003"
   period = 60
 
 # DATA_LIMITER guards GET /data. A map pan reads tens of ranges, so this only
-# stops bursts; the daily R2 read budget in D1 (src/limits.ts) caps the bill.
+# stops bursts; the daily R2 read budget in D1 (src/limits/) caps the bill.
 [[ratelimits]]
 name = "DATA_LIMITER"
 namespace_id = "1005"

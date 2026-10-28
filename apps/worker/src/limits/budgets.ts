@@ -1,7 +1,21 @@
-import type { MiddlewareHandler } from 'hono';
-import type { Env } from './env';
-import { apiError, ipv6Prefix64, logLine } from './guards';
-import { hmacHex } from './hmac';
+import type { Env } from '../env';
+import { hmacHex } from '../hmac';
+import {
+  GRACE_SECONDS,
+  consume,
+  consumeStatement,
+  counterRows,
+  gateFull,
+  globalKey,
+  limitSubjectIp,
+  logUnavailable,
+  readCounter,
+  windowOf,
+  type ConsumeResult,
+  type Gate,
+  type WindowInfo,
+  type WindowKind,
+} from './counters';
 
 /** The persistent limits (SPEC F14), in D1. The per-minute binding limit lives in `ratelimit.ts`. */
 export const LIMITS = {
@@ -116,165 +130,6 @@ export const D1_FREE_WRITES_PER_DAY = 100_000;
 /** The share of D1's free writes the limits plan for; the rest is margin (races, retries, cron, a parks load). */
 export const D1_WRITE_PLAN = 90_000;
 
-export type WindowKind = 'hour' | 'day';
-const WINDOW_SECONDS: Record<WindowKind, number> = { hour: 3600, day: 86_400 };
-/** Counter rows are kept this long after their window ends, then pruned. */
-const GRACE_SECONDS = 86_400;
-
-export interface WindowInfo {
-  id: number;
-  /** Unix seconds when the window ends. */
-  endsAt: number;
-}
-
-export function windowOf(kind: WindowKind, now = Date.now()): WindowInfo {
-  const size = WINDOW_SECONDS[kind];
-  const id = Math.floor(now / 1000 / size);
-  return { id, endsAt: (id + 1) * size };
-}
-
-/** UTC calendar day, YYYY-MM-DD. */
-export function utcDay(now = Date.now()): string {
-  return new Date(now).toISOString().slice(0, 10);
-}
-
-export interface ConsumeResult {
-  allowed: boolean;
-  /** Seconds until the window ends; only meaningful when not allowed. */
-  retryAfter: number;
-  /** The counter could not be read (no database, D1 error): the answer is the fail-open or fail-closed default. */
-  unavailable?: boolean;
-  /** D1 rows the statement wrote, plus 1 for a new row's later delete by the cron. */
-  rows?: number;
-}
-
-/**
- * The address a limit counts against: IPv4 as it is, IPv6 as its /64
- * (`ipv6Prefix64`, T31 S-1). `clientIp` already returns that; this repeats it
- * for callers that pass a raw address, and keeps an already-cut `…::/64`.
- */
-export function limitSubjectIp(ip: string | undefined): string {
-  const raw = (ip ?? '').trim().toLowerCase();
-  if (!raw) return 'unknown';
-  return raw.endsWith('::/64') ? raw : (ipv6Prefix64(raw) ?? raw);
-}
-
-/** Reads a counter: its count (0 when absent), or null when D1 is missing or errors. */
-async function readCounter(db: D1Database | undefined, key: string): Promise<number | null> {
-  if (!db) return null;
-  try {
-    const row = await db
-      .prepare('SELECT count FROM limit_counters WHERE key = ?1')
-      .bind(key)
-      .first<{ count: number }>();
-    return row?.count ?? 0;
-  } catch (err) {
-    console.error(
-      JSON.stringify({ cause: 'limits_unavailable', error: err instanceof Error ? err.name : '?' }),
-    );
-    return null;
-  }
-}
-
-/**
- * A second counter that must also have room: the scope's global counter,
- * checked inside the same statement as a per-subject counter, so a spent
- * global cap refuses with no row written and no extra round trip.
- */
-export interface Gate {
-  key: string;
-  units: number;
-  limit: number;
-}
-
-const CONSUME_SQL = `INSERT INTO limit_counters (key, count, expires_at)
-  SELECT ?1, ?2, ?3 WHERE ?5 IS NULL
-    OR COALESCE((SELECT g.count FROM limit_counters g WHERE g.key = ?5), 0) + ?6 <= ?7
-  ON CONFLICT(key) DO UPDATE SET count = count + ?2
-  WHERE count + ?2 <= ?4 AND (?5 IS NULL
-    OR COALESCE((SELECT g.count FROM limit_counters g WHERE g.key = ?5), 0) + ?6 <= ?7)
-  RETURNING count`;
-
-function consumeStatement(
-  db: D1Database,
-  key: string,
-  amount: number,
-  limit: number,
-  window: WindowInfo,
-  gate?: Gate,
-): D1PreparedStatement {
-  return db
-    .prepare(CONSUME_SQL)
-    .bind(
-      key,
-      amount,
-      window.endsAt + GRACE_SECONDS,
-      limit,
-      gate?.key ?? null,
-      gate?.units ?? 0,
-      gate?.limit ?? 0,
-    );
-}
-
-function logUnavailable(err: unknown): void {
-  console.error(
-    JSON.stringify({ cause: 'limits_unavailable', error: err instanceof Error ? err.name : '?' }),
-  );
-}
-
-/**
- * Adds `amount` to the counter `key` unless that would pass `limit` (or the
- * `gate` counter has no room for `gate.units`), in one atomic statement. A
- * refused request does not move the counter and writes no D1 row (measured in
- * test/spend.test.ts): a new counter is 3 rows written (the row and its two
- * indexes), an increment 1, a refusal 0.
- *
- * When D1 is missing or errors, the answer is `!failClosed`, marked
- * `unavailable`: counters for fairness fail open (an outage of the counters
- * cannot take the app down), and so do the router budgets (neither router can
- * bill; they cap calls per isolate instead). Only the R2 read budget of
- * GET /data fails closed, because R2 can bill. Only the error name is logged.
- */
-export async function consume(
-  db: D1Database | undefined,
-  key: string,
-  amount: number,
-  limit: number,
-  window: WindowInfo,
-  failClosed = false,
-  gate?: Gate,
-): Promise<ConsumeResult> {
-  const retryAfter = Math.max(1, window.endsAt - Math.floor(Date.now() / 1000));
-  if (amount > limit) return { allowed: false, retryAfter };
-  if (!db) return { allowed: !failClosed, retryAfter, unavailable: true };
-  try {
-    const result = await consumeStatement(db, key, amount, limit, window, gate).all();
-    return { allowed: result.results.length > 0, retryAfter, rows: counterRows(result, amount) };
-  } catch (err) {
-    logUnavailable(err);
-    return { allowed: !failClosed, retryAfter, unavailable: true };
-  }
-}
-
-/**
- * The D1 rows a counter statement wrote over its life: what D1 reports (3 for
- * a new row with its two indexes, 1 for an increment, 0 for a refusal), plus
- * 1 for a new row, which the daily cron deletes later. A new row is the one
- * whose count is just `amount`.
- */
-function counterRows(result: D1Result, amount: number): number {
-  const row = result.results[0] as { count?: number } | undefined;
-  if (!row) return 0;
-  const fresh = row.count === amount;
-  return (result.meta?.rows_written ?? (fresh ? 3 : 1)) + (fresh ? 1 : 0);
-}
-
-/** True when the gate counter has no room for its units (read after a refusal, to name the limit). */
-async function gateFull(db: D1Database | undefined, gate: Gate): Promise<boolean> {
-  const used = await readCounter(db, gate.key);
-  return used === null || used + gate.units > gate.limit;
-}
-
 /**
  * A whole number of at least 0 from a Worker variable, or undefined when it is
  * unset. Only digits are accepted: `Number.parseInt` would read "1,500",
@@ -388,11 +243,6 @@ export function ipShare(env: Env, scope: CappedScope): number {
   const oneRequest = scope === 'data-r2' ? 2 : cap.units(1);
   const share = Math.max(oneRequest, Math.floor(IP_DAILY_SHARE * cap.limit));
   return scope === 'data-r2' ? Math.min(share, dataR2IpShare(env)) : share;
-}
-
-/** The global counter of a scope for today (also the key GET /data and the ORS budget use). */
-function globalKey(scope: string, day: WindowInfo): string {
-  return `${scope}:${day.id}`;
 }
 
 export interface SubjectsResult extends ConsumeResult {
@@ -518,7 +368,11 @@ const CHARGE_SQL = `INSERT INTO limit_counters (key, count, expires_at) VALUES (
   ON CONFLICT(key) DO UPDATE SET count = count + ?2`;
 
 /** The statement that adds `units` to a scope's global counter for today, with no limit check. */
-function chargeStatement(db: D1Database, scope: CappedScope, units: number): D1PreparedStatement {
+export function chargeStatement(
+  db: D1Database,
+  scope: CappedScope,
+  units: number,
+): D1PreparedStatement {
   const day = windowOf('day');
   return db
     .prepare(CHARGE_SQL)
@@ -565,247 +419,6 @@ export function dataR2IpShare(env: Env): number {
   return capSetting('DATA_R2_DAILY_IP_SHARE', env, LIMITS.dataR2DailyIpShare);
 }
 
-export interface OrsReservation extends ConsumeResult {
-  /** Which limit refused: this address's daily share, or the global budget. */
-  refusedBy?: 'ip' | 'global';
-}
-
-/**
- * Calls a minute each isolate may make to a router while that router's daily
- * budget fails open (its D1 counter cannot be read): a best-effort guard per
- * isolate, like the breakers. ORS also enforces its own 2,000 a day and 40 a
- * minute, at $0 (no payment method).
- */
-export const FAIL_OPEN_PER_MINUTE: Readonly<Record<'ors' | 'graphhopper', number>> = {
-  ors: 20,
-  graphhopper: 240,
-};
-
-const failOpenWindows = new Map<'ors' | 'graphhopper', { minute: number; used: number }>();
-
-/** Forgets the per-isolate fail-open counts (tests). */
-export function resetFailOpenBudgets(): void {
-  failOpenWindows.clear();
-}
-
-/**
- * The answer when a router budget's counter cannot be read: allowed while this
- * isolate has made fewer than FAIL_OPEN_PER_MINUTE calls this minute, else
- * "busy" (503). Logs the budget's name only: no address, no coordinates.
- */
-function failOpen(
-  budget: 'ors' | 'graphhopper',
-  calls: number,
-  retryAfter: number,
-): OrsReservation {
-  console.error(JSON.stringify({ cause: 'limits_unavailable', budget, failOpen: true }));
-  const minute = Math.floor(Date.now() / 60_000);
-  const w = failOpenWindows.get(budget);
-  const used = w && w.minute === minute ? w.used : 0;
-  if (used + calls > FAIL_OPEN_PER_MINUTE[budget]) {
-    return { allowed: false, retryAfter: 60, refusedBy: 'global', unavailable: true };
-  }
-  failOpenWindows.set(budget, { minute, used: used + calls });
-  return { allowed: true, retryAfter, unavailable: true };
-}
-
-/**
- * Reserves `calls` ORS requests: first from this IP's daily share, then from
- * the global budget of the UTC day (the ORS quota resets then). All or
- * nothing at each step. The share's statement also checks that the global
- * budget has room, so a spent budget refuses with no D1 write.
- *
- * **Fails open** (review M2): with no database, no LIMITS_SECRET or a D1
- * error, calls are allowed up to FAIL_OPEN_PER_MINUTE per isolate. The key
- * has no payment method (docs/audits/spend.md), so failing closed would
- * protect no money and would stop routing for everyone until D1 is back.
- */
-export async function reserveOrsCalls(
-  env: Env,
-  calls: number,
-  ip: string | undefined,
-): Promise<OrsReservation> {
-  const window = windowOf('day');
-  const retryAfter = Math.max(1, window.endsAt - Math.floor(Date.now() / 1000));
-  const secret = env.LIMITS_SECRET;
-  if (!secret) {
-    console.error(JSON.stringify({ cause: 'missing_limits_secret' }));
-    return failOpen('ors', calls, retryAfter);
-  }
-  const gate: Gate = { key: globalKey('ors', window), units: calls, limit: orsBudget(env) };
-  const subject = limitSubjectIp(ip);
-  const hashed = await hmacHex(secret, `ors-ip:${window.id}:${subject}`, 32);
-  const ipKey = `ors-ip:${window.id}:${hashed}`;
-  const share = await consume(env.DB, ipKey, calls, orsIpShare(env), window, false, gate);
-  if (share.unavailable) return failOpen('ors', calls, retryAfter);
-  if (!share.allowed) {
-    return { ...share, refusedBy: (await gateFull(env.DB, gate)) ? 'global' : 'ip' };
-  }
-  const global = await consume(env.DB, gate.key, calls, gate.limit, window);
-  if (global.unavailable) return failOpen('ors', calls, retryAfter);
-  return global.allowed ? global : { ...global, refusedBy: 'global' };
-}
-
-/** True when GRAPHHOPPER_METERED says the host bills per request (then its budget fails closed). */
-export function graphHopperMetered(env: Env): boolean {
-  return env.GRAPHHOPPER_METERED?.trim().toLowerCase() === 'true';
-}
-
-/**
- * Reserves `calls` GraphHopper requests from the global daily budget
- * (GRAPHHOPPER_DAILY_BUDGET, default 30,000). No per-IP counter of its own:
- * one address's calls are bounded by its loops and route-home shares. One
- * statement; a refusal writes nothing.
- *
- * When D1 cannot be read it **fails open** (FAIL_OPEN_PER_MINUTE per
- * isolate), because the host is fixed-price or not chosen yet and there is
- * nothing to bill; with GRAPHHOPPER_METERED=true it **fails closed** (review M2).
- */
-export async function reserveGraphHopperCalls(env: Env, calls: number): Promise<OrsReservation> {
-  const window = windowOf('day');
-  const key = globalKey('graphhopper', window);
-  const budget = graphHopperBudget(env);
-  const result = await consume(env.DB, key, calls, budget, window);
-  if (result.unavailable) {
-    if (!graphHopperMetered(env)) return failOpen('graphhopper', calls, result.retryAfter);
-    console.error(
-      JSON.stringify({ cause: 'limits_unavailable', budget: 'graphhopper', failOpen: false }),
-    );
-    return { allowed: false, retryAfter: 60, refusedBy: 'global', unavailable: true };
-  }
-  return result.allowed ? result : { ...result, refusedBy: 'global' };
-}
-
-/** The upstream budget for one router: ORS (global and per IP) or GraphHopper (global). */
-export function reserveRouterCalls(
-  env: Env,
-  router: 'ors' | 'graphhopper',
-  calls: number,
-  ip: string | undefined,
-): Promise<OrsReservation> {
-  return router === 'ors' ? reserveOrsCalls(env, calls, ip) : reserveGraphHopperCalls(env, calls);
-}
-
-/** How long a request id's follow-up calls stay free after its charged call (seconds). */
-export const REQUEST_ID_TTL_SECONDS = 600;
-
-export interface RequestSubject {
-  ip: string | undefined;
-  installHash?: string | undefined;
-  requestId: string;
-}
-
-/**
- * The D1 key for one request id, scoped to the caller (IP and install hash):
- * only an HMAC is stored, so the id, address and hash cannot be read back. A
- * caller whose address changes mid-load is simply charged again.
- */
-async function requestIdKey(secret: string, scope: string, s: RequestSubject): Promise<string> {
-  const subject = `${limitSubjectIp(s.ip)}:${s.installHash ?? ''}:${s.requestId}`;
-  return `${scope}-req:${await hmacHex(secret, `${scope}-req:${subject}`, 32)}`;
-}
-
-/**
- * True when this call is a free follow-up of a request id that was already
- * charged: its row exists, has not expired, and has been used fewer than
- * `maxCalls` times. The use is counted in the same statement, so parallel
- * calls cannot share one slot. Anything else (a new id, an id used up, an
- * expired one, no LIMITS_SECRET, D1 down) is false, and the caller charges the
- * call as usual: errors fall on the side of charging.
- */
-export async function claimFollowUp(
-  env: Env,
-  scope: string,
-  subject: RequestSubject,
-  maxCalls: number,
-): Promise<boolean> {
-  const secret = env.LIMITS_SECRET;
-  if (!secret || !env.DB) return false;
-  try {
-    const key = await requestIdKey(secret, scope, subject);
-    const { results } = await env.DB.prepare(
-      `UPDATE limit_counters SET count = count + 1
-         WHERE key = ?1 AND count < ?2 AND expires_at > ?3
-         RETURNING count`,
-    )
-      .bind(key, maxCalls, Math.floor(Date.now() / 1000))
-      .all();
-    return results.length > 0;
-  } catch (err) {
-    console.error(
-      JSON.stringify({ cause: 'limits_unavailable', error: err instanceof Error ? err.name : '?' }),
-    );
-    return false;
-  }
-}
-
-/**
- * After a charged call: records its request id, if it has one, and charges the
- * scope's global counter what the call wrote, in one round trip.
- *
- * - The request id: from now on its next `maxCalls - 1` calls (within
- *   REQUEST_ID_TTL_SECONDS) are free of the limits. Re-charging an id that was
- *   used up starts it again at 1. Call this only after every limit has allowed
- *   the call, so a refused call never earns free follow-ups.
- * - The charge: `rows` (what the counters wrote) plus the global counter's
- *   own row, the call's router reservation and, when an id is recorded, its
- *   row (review M1). A follow-up is charged when it happens (`chargeGlobal`
- *   with LOOPS_FOLLOW_UP_ROWS).
- *
- * Failures are swallowed: the follow-ups are then charged as new calls.
- */
-export async function recordCharged(
-  env: Env,
-  scope: 'loops',
-  subject: RequestSubject | null,
-  rows: number,
-): Promise<void> {
-  const db = env.DB;
-  if (!db) return;
-  const secret = env.LIMITS_SECRET;
-  try {
-    const statements: D1PreparedStatement[] = [];
-    let units = rows + 1 + ROUTER_RESERVATION_ROWS;
-    if (subject && secret) {
-      const key = await requestIdKey(secret, scope, subject);
-      const expiresAt = Math.floor(Date.now() / 1000) + REQUEST_ID_TTL_SECONDS;
-      statements.push(
-        db
-          .prepare(
-            `INSERT INTO limit_counters (key, count, expires_at) VALUES (?1, 1, ?2)
-               ON CONFLICT(key) DO UPDATE SET count = 1, expires_at = ?2`,
-          )
-          .bind(key, expiresAt),
-      );
-      units += REQUEST_ID_ROWS;
-    }
-    statements.push(chargeStatement(db, scope, units));
-    await db.batch(statements);
-  } catch (err) {
-    logUnavailable(err);
-  }
-}
-
-/**
- * Deletes counter rows whose window ended more than a day ago. Run by the
- * daily cron only (src/retention.ts), not on requests: a prune on the request
- * path was one more subrequest on the busiest path. Returns the rows deleted,
- * or -1 when it failed (logged by the cron, N10); it tries again next day.
- */
-export async function pruneExpired(db: D1Database | undefined): Promise<number> {
-  if (!db) return 0;
-  try {
-    const result = await db
-      .prepare('DELETE FROM limit_counters WHERE expires_at < ?1')
-      .bind(Math.floor(Date.now() / 1000))
-      .run();
-    return result.meta.changes ?? 0;
-  } catch (err) {
-    logUnavailable(err);
-    return -1;
-  }
-}
-
 /** One global counter's use of its cap on a day. */
 export interface CapUsage {
   scope: CappedScope | 'ors' | 'graphhopper';
@@ -836,47 +449,6 @@ export async function capUsage(env: Env, now = Date.now()): Promise<CapUsage[]> 
     .all<{ key: string; count: number }>();
   const used = new Map(results.map((r) => [r.key, r.count]));
   return caps.map(([scope, cap]) => ({ scope, used: used.get(globalKey(scope, day)) ?? 0, cap }));
-}
-
-/** The features with a kill switch (one Worker variable each; GET /data has DATA_SERVING in data.ts). */
-export type Feature = 'routing' | 'reports' | 'events';
-
-export const KILL_SWITCHES: Record<Feature, keyof Env> = {
-  routing: 'ROUTING_SERVING',
-  reports: 'REPORTS_SERVING',
-  events: 'EVENTS_SERVING',
-};
-
-const OFF_VALUES: ReadonlySet<string> = new Set(['off', 'false', '0', 'no']);
-
-/**
- * Whether a feature is switched on. On unless its variable says `off` (or
- * `false`, `0`, `no`; any case): the runbook keeps these on by default. Dog
- * data is the other way round (`DATA_SERVING` must be exactly `on`).
- */
-export function featureOn(env: Env, feature: Feature): boolean {
-  const raw = env[KILL_SWITCHES[feature]];
-  return !(typeof raw === 'string' && OFF_VALUES.has(raw.trim().toLowerCase()));
-}
-
-const OFF_MESSAGES: Record<Feature, string> = {
-  routing: 'Loops are switched off for now. Try again later.',
-  reports: "Walkers' reports are switched off for now.",
-  events: 'Usage counters are switched off for now.',
-};
-
-/**
- * Route middleware for a kill switch: when the feature is off, answer 503
- * (`Retry-After: 3600`) before the body is read, so no D1 row, upstream
- * call or rate-limit count is spent.
- */
-export function killSwitch(feature: Feature): MiddlewareHandler<{ Bindings: Env }> {
-  return async (c, next) => {
-    if (featureOn(c.env, feature)) return next();
-    logLine(`${c.req.method} ${c.req.path}`, { status: 503, off: feature });
-    c.header('Retry-After', '3600');
-    return apiError(c, 503, { error: 'upstream_busy', message: OFF_MESSAGES[feature] });
-  };
 }
 
 /**
