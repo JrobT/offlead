@@ -1,0 +1,72 @@
+import { expect, test, type Page } from '@playwright/test';
+import { fixtureFinished, fixtureLoop } from '../src/features/summary/fixtures';
+import { offLeadStrings as t } from '../src/features/summary/offLeadStrings';
+import { summaryPath } from '../src/features/walking/paths';
+
+// J3: the off-lead question on the summary. The network is mocked: no Worker runs.
+
+const PARK = 'osm:w4242';
+const walk = { ...fixtureFinished('walk-report', { durationSec: 41 * 60 }), parksPassed: [PARK] };
+
+async function openSummary(page: Page) {
+  await page.goto('/');
+  await page.evaluate(
+    async ({ walk, loop }) => {
+      for (let i = 0; i < 100; i++) {
+        if ((await indexedDB.databases()).some((d) => d.name === 'offlead')) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      await new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('offlead');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction(['walks', 'loops'], 'readwrite');
+          tx.objectStore('loops').put(loop);
+          tx.objectStore('walks').put(walk);
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+    },
+    { walk, loop: fixtureLoop },
+  );
+  await page.goto(summaryPath(walk.id));
+}
+
+test.describe('J3 off-lead report', () => {
+  test('sends the answer without a position, then says thanks', async ({ page }) => {
+    const bodies: Record<string, unknown>[] = [];
+    await page.route('**/reports', async (route) => {
+      bodies.push(route.request().postDataJSON() as Record<string, unknown>);
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ parkId: PARK, yes: 1, no: 0, unsure: 0 }),
+      });
+    });
+    await openSummary(page);
+    await page.getByRole('button', { name: t.yes, exact: true }).click();
+    await expect(page.getByText(t.thanks)).toBeVisible();
+    expect(bodies).toHaveLength(1);
+    expect(Object.keys(bodies[0]!).sort()).toEqual(['answer', 'installHash', 'parkId']);
+    expect(bodies[0]).toMatchObject({ parkId: PARK, answer: 'yes' });
+  });
+
+  test('a 409 (already reported today) goes away without an error', async ({ page }) => {
+    await page.route('**/reports', (route) =>
+      route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'conflict', message: 'Already reported today.' }),
+      }),
+    );
+    await openSummary(page);
+    await page.getByRole('button', { name: t.no, exact: true }).click();
+    await expect(page.getByTestId('off-lead-question')).toHaveCount(0);
+    await expect(page.getByText(t.thanks)).toHaveCount(0);
+    await expect(page.getByText(t.failed)).toHaveCount(0);
+  });
+});
