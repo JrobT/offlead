@@ -1,0 +1,38 @@
+// Copy for Settings (DESIGN.md §9: warm, brief, UK English). The theme labels and the
+// "Delete all data" confirm copy are DESIGN.md's and live in src/strings.ts; they are
+// re-exported here so the screen reads from one place.
+import { strings } from '../../strings';
+
+export const settingsStrings = {
+  ...strings.settings,
+  back: strings.nav.back,
+  unitsLabel: 'Distance',
+  units: { km: 'Kilometres', mi: 'Miles' },
+  paceLabel: 'Walking pace',
+  paceIntro: 'We use your pace to turn "40 minutes" into a loop length.',
+  paceMode: { auto: 'Auto', manual: 'Manual' },
+  paceAutoNone: (minWalks: number) =>
+    `Using our standard pace for now. It adapts once you've finished ${minWalks} walks.`,
+  paceAutoLearned: (walks: number, pace: string) => `Based on your last ${walks} walks: ${pace}.`,
+  metresPerMinuteLabel: 'Metres per minute',
+  metresPerStepLabel: 'Metres per step',
+  paceSave: 'Save pace',
+  paceSaved: 'Pace saved.',
+  paceError: (loMin: number, hiMin: number, loStep: number, hiStep: number) =>
+    `Pick ${loMin} to ${hiMin} metres per minute and ${loStep} to ${hiStep} metres per step.`,
+  aboutLabel: 'About Offlead',
+  mapCredits: 'Map credits',
+  privacy: 'Privacy policy',
+  terms: 'Terms of use',
+  dataLabel: 'Your data',
+  dataBody:
+    'Your walks stay on this phone. Deleting wipes them, your saved loops and your settings.',
+  confirmBody: 'Your walks, saved loops and settings go from this phone for good.',
+  deleteAll: {
+    ...strings.settings.deleteAll,
+    button: 'Delete all data',
+    working: 'Deleting…',
+    done: 'All your data is deleted.',
+    error: "We couldn't delete everything. Try again.",
+  },
+} as const;

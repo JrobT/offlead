@@ -1,0 +1,205 @@
+import {
+  calibratePace,
+  DEFAULT_PACE,
+  goalToDistance,
+  SCHEMA_VERSION,
+  type Walk,
+} from '@offlead/core';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OffleadDB } from '../../lib/db/schema';
+import { currentSettings, initSettings, resetSettingsStoreForTests } from '../../lib/settings';
+
+const journal = vi.hoisted(() => ({
+  ids: [] as string[],
+  list: vi.fn(async () => [...journal.ids]),
+  clear: vi.fn(async (id: string) => {
+    journal.ids = journal.ids.filter((x) => x !== id);
+  }),
+}));
+vi.mock('../../lib/platform/geo', () => ({
+  geo: { journal: { list: journal.list, clear: journal.clear, read: vi.fn(async () => []) } },
+}));
+
+import { deleteAllData } from './deleteAllData';
+import { parseManualPace, recalibrate } from './paceSettings';
+import { SettingsScreen } from './SettingsScreen';
+import { settingsStrings as t } from './settingsStrings';
+
+let n = 0;
+let db: OffleadDB;
+
+function walk(i: number, metresPerMinute: number): Walk {
+  const durationSec = 1800;
+  return {
+    id: `w${i}`,
+    startedAt: 1_000_000 + i * 100_000,
+    endedAt: 1_000_000 + i * 100_000 + durationSec * 1000,
+    durationSec,
+    movingSec: durationSec,
+    distanceM: metresPerMinute * 30,
+    stepsEst: 0,
+    goal: { kind: 'time', minutes: 30 },
+    track: [],
+    greenShare: 0,
+    parksPassed: [],
+    newParks: [],
+    schemaVersion: SCHEMA_VERSION,
+    syncState: 'local',
+  };
+}
+
+beforeEach(() => {
+  db = new OffleadDB(`test-settings-screen-${n++}`);
+  localStorage.clear();
+  resetSettingsStoreForTests();
+  journal.ids = [];
+  journal.list.mockClear();
+  journal.clear.mockClear();
+});
+afterEach(() => {
+  cleanup();
+  db.close();
+});
+
+describe('pace calibration', () => {
+  it('changes the target distance for the same time goal', async () => {
+    const goal = { kind: 'time', minutes: 40 } as const;
+    const before = goalToDistance(goal, DEFAULT_PACE).target;
+    await db.walks.bulkPut([walk(1, 100), walk(2, 100), walk(3, 100)]);
+    await initSettings(db);
+    const result = await recalibrate(db);
+    expect(result.paceSamples).toBe(3);
+    const saved = (await db.settings.get('app'))!;
+    expect(saved.paceMode).toBe('auto');
+    expect(goalToDistance(goal, saved).target).toBeGreaterThan(before);
+    expect(saved.metresPerMinute).toBe(calibratePace(await db.walks.toArray()).metresPerMinute);
+  });
+
+  it('keeps the standard pace with fewer than 3 walks, and leaves manual alone', async () => {
+    await db.walks.bulkPut([walk(1, 100)]);
+    await initSettings(db);
+    await recalibrate(db);
+    expect((await db.settings.get('app'))!.metresPerMinute).toBe(DEFAULT_PACE.metresPerMinute);
+
+    await db.walks.bulkPut([walk(2, 100), walk(3, 100)]);
+    await db.settings.update('app', { paceMode: 'manual', metresPerMinute: 55 });
+    await recalibrate(db);
+    expect((await db.settings.get('app'))!.metresPerMinute).toBe(55);
+  });
+});
+
+describe('parseManualPace', () => {
+  it('accepts values in range, with a decimal comma', () => {
+    expect(parseManualPace('80', '0,75')).toEqual({ metresPerMinute: 80, metresPerStep: 0.75 });
+  });
+  it('rejects empty, junk and out-of-range values', () => {
+    expect(parseManualPace('', '0.7')).toBeUndefined();
+    expect(parseManualPace('abc', '0.7')).toBeUndefined();
+    expect(parseManualPace('10', '0.7')).toBeUndefined();
+    expect(parseManualPace('80', '3')).toBeUndefined();
+  });
+});
+
+describe('deleteAllData', () => {
+  it('empties every Dexie table, clears every journal and restores first-run settings', async () => {
+    const first = await initSettings(db);
+    await db.settings.update('app', { units: 'mi', theme: 'dark' });
+    await db.walks.put(walk(1, 80));
+    await db.loops.put({ id: 'l1' } as never);
+    await db.favourites.put({ loopId: 'l1', savedAt: 1 });
+    await db.parksSeen.put({ parkId: 'p1', firstSeenAt: 1, visits: 1 });
+    journal.ids = ['a', 'b'];
+
+    await deleteAllData(db);
+
+    expect(await db.walks.count()).toBe(0);
+    expect(await db.loops.count()).toBe(0);
+    expect(await db.favourites.count()).toBe(0);
+    expect(await db.parksSeen.count()).toBe(0);
+    expect(journal.clear).toHaveBeenCalledWith('a');
+    expect(journal.clear).toHaveBeenCalledWith('b');
+    expect(journal.ids).toEqual([]);
+    // Back to first run: one fresh settings row, defaults, a new installId.
+    expect(await db.settings.count()).toBe(1);
+    const fresh = (await db.settings.get('app'))!;
+    expect(fresh.units).toBe('km');
+    expect(fresh.theme).toBe('system');
+    expect(fresh.installId).not.toBe(first.installId);
+    expect(currentSettings()).toEqual(fresh);
+  });
+
+  it('leaves the data alone if a journal cannot be cleared', async () => {
+    await initSettings(db);
+    await db.walks.put(walk(1, 80));
+    journal.ids = ['a'];
+    journal.clear.mockRejectedValueOnce(new Error('boom'));
+    await expect(deleteAllData(db)).rejects.toThrow('boom');
+    expect(await db.walks.count()).toBe(1);
+  });
+});
+
+describe('SettingsScreen', () => {
+  // The screen reaches the app database lazily; point that at the test one.
+  async function open() {
+    const schema = await import('../../lib/db/schema');
+    await schema.db.settings.clear();
+    await initSettings(schema.db);
+    render(
+      <MemoryRouter>
+        <SettingsScreen />
+      </MemoryRouter>,
+    );
+    return schema.db;
+  }
+
+  it('switches units and republishes them', async () => {
+    const appDb = await open();
+    fireEvent.click(await screen.findByRole('radio', { name: t.units.mi }));
+    await waitFor(() => expect(currentSettings()?.units).toBe('mi'));
+    expect((await appDb.settings.get('app'))!.units).toBe('mi');
+  });
+
+  it('saves a manual pace and shows an error for a bad one', async () => {
+    const appDb = await open();
+    fireEvent.click(await screen.findByRole('radio', { name: t.paceMode.manual }));
+    const perMinute = await screen.findByLabelText(t.metresPerMinuteLabel);
+    fireEvent.change(perMinute, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: t.paceSave }));
+    expect(await screen.findByText(/Pick 40 to 140/)).toBeTruthy();
+    fireEvent.change(perMinute, { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: t.paceSave }));
+    await screen.findByText(t.paceSaved);
+    const saved = (await appDb.settings.get('app'))!;
+    expect(saved).toMatchObject({ metresPerMinute: 90, paceMode: 'manual' });
+  });
+
+  it('links to the privacy policy and terms', async () => {
+    await open();
+    expect(screen.getByRole('link', { name: t.privacy }).getAttribute('href')).toBe('/privacy');
+    expect(screen.getByRole('link', { name: t.terms }).getAttribute('href')).toBe('/terms');
+  });
+
+  it('asks first, keeps everything on cancel, and wipes on confirm', async () => {
+    const appDb = await open();
+    await appDb.walks.put(walk(1, 80));
+    journal.ids = ['j1'];
+
+    fireEvent.click(screen.getByRole('button', { name: t.deleteAll.button }));
+    expect(await screen.findByText(t.deleteAll.prompt)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: t.deleteAll.cancel }));
+    await waitFor(() => expect(screen.queryByText(t.deleteAll.prompt)).toBeNull());
+    expect(await appDb.walks.count()).toBe(1);
+    expect(journal.clear).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: t.deleteAll.button }));
+    await screen.findByText(t.deleteAll.prompt);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: t.deleteAll.confirm }));
+    });
+    expect(await screen.findByText(t.deleteAll.done)).toBeTruthy();
+    expect(await appDb.walks.count()).toBe(0);
+    expect(journal.clear).toHaveBeenCalledWith('j1');
+  });
+});
