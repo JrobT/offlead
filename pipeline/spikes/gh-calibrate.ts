@@ -3,7 +3,8 @@
 // Sends the Worker's own round-trip request (`graphHopperLoopBody`) straight
 // to a local GraphHopper, then measures what the client would judge: the
 // returned length AFTER core's spur trimming (`trimCandidate`), against the
-// target and the +-10% window (`withinWindow`). London starts only.
+// target and the +-10% window (`withinWindow`). London starts by default;
+// --starts out/<file>.json for private ones (C6: the founder's area).
 //
 //   pnpm --filter @offlead/pipeline exec tsx spikes/gh-calibrate.ts grid [--gh http://localhost:8998] [--points 3,4] [--lengths 800,1000,...] [--out <csv>]
 //   pnpm --filter @offlead/pipeline exec tsx spikes/gh-calibrate.ts eval --strategy <name> [--out <csv>]
@@ -48,11 +49,18 @@ const { positionals, values: args } = parseArgs({
     points: { type: 'string', default: '3,4' },
     minutes: { type: 'string', default: '15,20,30,40,50,60' },
     lengths: { type: 'string', default: '350,500,650,800,1000,1250,1550,1900,2300,2800,3400,4100' },
+    /** Starts file relative to pipeline/ (default the London starts); keep private ones in out/. */
+    starts: { type: 'string' },
   },
 });
 
 const starts = (
-  JSON.parse(readFileSync(resolve(here, 'gh-cal-starts.json'), 'utf8')) as {
+  JSON.parse(
+    readFileSync(
+      args.starts ? resolve(here, '..', args.starts) : resolve(here, 'gh-cal-starts.json'),
+      'utf8',
+    ),
+  ) as {
     starts: { id: string; lat: number; lng: number }[];
   }
 ).starts;

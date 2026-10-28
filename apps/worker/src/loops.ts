@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import {
+  LOOPS_CALLS_PER_REQUEST,
   LoopsRequestSchema,
   type LatLng,
   type LoopCandidate,
@@ -21,14 +22,16 @@ import {
 import {
   LIMITS,
   PRUNE_PROBABILITY,
+  claimFollowUp,
   consumeSubjects,
   pruneExpired,
+  recordCharged,
   reserveOrsCalls,
 } from './limits';
 import { allowRequest } from './ratelimit';
 import { RouterError, createRouters, type LoopRouter, type RouterId } from './router';
 import { GRAPHHOPPER_TIMEOUT_MS } from './router/graphhopper';
-import { poolSize, selectByLength } from './select';
+import { poolSize } from './select';
 
 export const DEFAULT_COUNT = 8;
 /** One deadline for the whole request: GraphHopper gets its share, ORS what is left. */
@@ -129,7 +132,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
 
   const body = await readBody(c, LoopsRequestSchema);
   if ('response' in body) return body.response;
-  const { start, targetMeters, excludeSeeds = [], installHash } = body.data;
+  const { start, targetMeters, excludeSeeds = [], installHash, requestId } = body.data;
   const count = body.data.count ?? DEFAULT_COUNT;
   const bucket = targetBucket(targetMeters);
   const cacheBypass = excludeSeeds.length > 0;
@@ -140,6 +143,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     budgetExhausted: false,
     /** Loops generated per request (more than `count` when GraphHopper oversamples). */
     pool: count,
+    /** Whether this call went through the rate limits (false for a request id's follow-up). */
+    charged: false,
   };
   /** One line per request. Deliberately has no access to coordinates, hashes or the key. */
   const log = (f: {
@@ -156,6 +161,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       fallback: state.fallback,
       budgetExhausted: state.budgetExhausted,
       pool: state.pool,
+      charged: state.charged,
       ...f,
       latencyMs: Date.now() - startedAt,
     });
@@ -166,20 +172,29 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
   }
 
   const ip = clientIp(c);
-  if (!(await allowRequest(c.env.LOOPS_LIMITER, ip, installHash))) {
-    log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
-    return tooManyRequests(c, 60);
-  }
-  const hourly = await consumeSubjects(
-    c.env,
-    'loops',
-    'hour',
-    { ip, installHash },
-    { ip: LIMITS.loopsPerHourIp, install: LIMITS.loopsPerHourInstall },
-  );
-  if (!hourly.allowed) {
-    log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
-    return tooManyRequests(c, hourly.retryAfter);
+  // One load or shuffle is one unit: its first call is charged to the per-minute and hourly
+  // limits, and up to two top-ups with the same request id are not (see `claimFollowUp`).
+  const idSubject = requestId ? { ip, installHash, requestId } : null;
+  const followUp =
+    idSubject !== null && (await claimFollowUp(c.env, 'loops', idSubject, LOOPS_CALLS_PER_REQUEST));
+  if (!followUp) {
+    state.charged = true;
+    if (!(await allowRequest(c.env.LOOPS_LIMITER, ip, installHash))) {
+      log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
+      return tooManyRequests(c, 60);
+    }
+    const hourly = await consumeSubjects(
+      c.env,
+      'loops',
+      'hour',
+      { ip, installHash },
+      { ip: LIMITS.loopsPerHourIp, install: LIMITS.loopsPerHourInstall },
+    );
+    if (!hourly.allowed) {
+      log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
+      return tooManyRequests(c, hourly.retryAfter);
+    }
+    if (idSubject) await recordCharged(c.env, 'loops', idSubject);
   }
   if (Math.random() < PRUNE_PROBABILITY) await defer(c, pruneExpired(c.env.DB));
 
@@ -196,8 +211,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
   // earlier ones left fewer than MIN_CANDIDATES loops, for the seeds still missing.
   const snapped = snapStart(start);
   const found = new Map<number, LoopCandidate>();
-  // GraphHopper loops are wide draws: generate a few more than `count` (short targets only)
-  // and return the ones nearest the window. ORS keeps its own count and calibration.
+  // GraphHopper loops are wide draws: generate and return more than `count` (short targets
+  // only; select.ts). ORS keeps its own count and calibration.
   state.pool = routers.some((r) => r.id === 'graphhopper') ? poolSize(count, targetMeters) : count;
   let missing = pickSeeds(state.pool, excludeSeeds);
   const wanted = Math.min(MIN_CANDIDATES, count);
@@ -280,7 +295,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
         ? [...freshBy][0]!
         : 'mixed';
 
-  const candidates = selectByLength([...found.values()], targetMeters, count).sort(bySeed);
+  // Every loop generated goes back (up to the pool): the client judges them all (select.ts).
+  const candidates = [...found.values()].sort(bySeed);
   if (candidates.length === 0) {
     if (ipShareRetryAfter !== null) {
       log({ candidates: 0, cached: false, upstreamStatuses, status: 429 });

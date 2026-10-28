@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
-import { ApiErrorSchema, LoopsResponseSchema } from '@offlead/core';
+import { ApiErrorSchema, LOOPS_CALLS_PER_REQUEST, LoopsResponseSchema } from '@offlead/core';
 import { BUSY_STATUSES, breakerFor } from '../src/breaker';
 import { candidateKey, snapStart, targetBucket } from '../src/cache';
-import { LIMITS } from '../src/limits';
+import { LIMITS, REQUEST_ID_TTL_SECONDS } from '../src/limits';
 import { ORS_FALLBACK_MAX_CALLS, REQUEST_DEADLINE_MS, callTimeout } from '../src/loops';
 import { orsRequestLength } from '../src/router/ors';
 import { graphHopperRequestLength } from '../src/router/graphhopper';
@@ -45,6 +45,11 @@ import {
 } from './helpers';
 
 const h = useHarness();
+
+/** Request ids (one per load or shuffle), lower-case UUIDs. */
+const REQ = '0f8b2c1e-4d3a-4b5c-9e7f-1a2b3c4d5e6f';
+const REQ_B = '7c1d9e2f-3a4b-4c5d-8e6f-0a1b2c3d4e5f';
+const reqId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 const body = { start: LONDON, targetMeters: 3000, count: 6 };
 /**
@@ -452,53 +457,41 @@ describe('POST /loops with GraphHopper', () => {
       return Response.json(response);
     };
 
-    it('generates 12 loops for the default 8 up to 45 minutes, and returns 8', async () => {
+    it('generates and returns 12 loops for the default 8 up to 45 minutes', async () => {
       const out = LoopsResponseSchema.parse(
         await (await post({ start: LONDON, targetMeters: 2880 }, ghEnv())).json(),
       );
       expect(seedsCalled('graphhopper')).toEqual(range(0, 11));
-      expect(out.candidates).toHaveLength(8);
+      expect(out.candidates.map((c) => c.seed)).toEqual(range(0, 11));
       const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
-      expect(line).toMatchObject({ count: 8, pool: 12, candidates: 8, router: 'graphhopper' });
-      // All 12 are cached, so the loops left over are free for the next request.
+      expect(line).toMatchObject({ count: 8, pool: 12, candidates: 12, router: 'graphhopper' });
       expect(await cachedCount('graphhopper', range(0, 11), targetBucket(2880))).toBe(12);
     });
 
-    it('returns the loops inside the window first, then the nearest ones', async () => {
-      // Asked for 4 of a pool of 6. Seeds 4 and 5 are inside the window around 2,900 m; of the
-      // rest, seed 3 (3,500 m) and seed 1 (4,000 m) are the nearest.
+    it('returns every loop whatever its length: the client judges them (docs/evidence/C6-C7)', async () => {
       const length = [6_000, 4_000, 5_000, 3_500, 2_900, 2_950];
       h.mock({ graphhopper: (call) => sized(seedOf(call), length[seedOf(call)]!) });
       const out = LoopsResponseSchema.parse(
         await (await post({ ...body, targetMeters: 2900, count: 4 }, ghEnv())).json(),
       );
       expect(seedsCalled('graphhopper')).toHaveLength(6);
-      expect(out.candidates.map((c) => c.seed)).toEqual([1, 3, 4, 5]);
+      expect(out.candidates.map((c) => c.seed)).toEqual(range(0, 5));
     });
 
-    it('puts the loops inside the window first, and a top-up reuses what the first request generated', async () => {
-      const length = (seed: number) => (seed % 3 === 0 ? 2_900 : 5_500);
-      h.mock({ graphhopper: (call) => sized(seedOf(call), length(seedOf(call))) });
+    it('a top-up asks for a fresh pool, and a repeat of it comes from the cache', async () => {
       const request = { start: LONDON, targetMeters: 2_900, count: 6 };
       const first = LoopsResponseSchema.parse(await (await post(request, ghEnv())).json());
-      // Pool of 9 (seeds 0 to 8): 0, 3 and 6 are in the window and come first.
       expect(seedsCalled('graphhopper')).toEqual(range(0, 8));
-      expect(first.candidates).toHaveLength(6);
-      for (const seed of [0, 3, 6]) {
-        expect(first.candidates.some((c) => c.seed === seed)).toBe(true);
-      }
-      // The top-up excludes what the client received. The pool is the first 9 seeds left, so
-      // the loops generated but not returned come back from the cache, and only new seeds are called.
-      h.calls.length = 0;
       const received = first.candidates.map((c) => c.seed);
-      const second = LoopsResponseSchema.parse(
-        await (await post({ ...request, excludeSeeds: received }, ghEnv())).json(),
-      );
-      const left = range(0, 8).filter((s) => !received.includes(s));
-      expect(seedsCalled('graphhopper').sort((a, b) => a - b)).toEqual(range(9, 14));
-      expect(second.candidates).toHaveLength(6);
-      for (const seed of left) expect(second.candidates.some((c) => c.seed === seed)).toBe(true);
-      expect(second.candidates.some((c) => received.includes(c.seed))).toBe(false);
+      expect(received).toEqual(range(0, 8));
+      h.calls.length = 0;
+      const topUp = { ...request, excludeSeeds: received };
+      const second = LoopsResponseSchema.parse(await (await post(topUp, ghEnv())).json());
+      expect(seedsCalled('graphhopper')).toEqual(range(9, 17));
+      expect(second.candidates.map((c) => c.seed)).toEqual(range(9, 17));
+      h.calls.length = 0;
+      await post(topUp, ghEnv());
+      expect(h.calls).toHaveLength(0);
     });
 
     it('does not generate extra loops above 45 minutes or when ORS is the only router', async () => {
@@ -520,9 +513,30 @@ describe('POST /loops with GraphHopper', () => {
           return original(...args);
         }) as never);
       }
-      await post({ start: LONDON, targetMeters: 1_080 }, ghEnv());
-      // A cold request: 12 reads, 12 GraphHopper calls and 12 writes, plus about 5 for D1.
-      const total = operations.length + h.calls.length + 5;
+      // Every D1 statement is a subrequest too: count them (the request id adds one or two).
+      let statements = 0;
+      const db = new Proxy(workerEnv.DB, {
+        get(target, prop) {
+          if (prop === 'prepare') {
+            return (sql: string) => {
+              statements++;
+              return target.prepare(sql);
+            };
+          }
+          const value = Reflect.get(target, prop) as unknown;
+          return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
+        },
+      });
+      // Forced pruning, so the worst case is counted.
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      await post(
+        { start: LONDON, targetMeters: 1_080, installHash: HASH, requestId: REQ },
+        ghEnv({ DB: db }),
+      );
+      // A cold request: 12 reads, 12 GraphHopper calls and 12 writes, and D1: the request id's
+      // check and record, the IP and install counters, and the prune.
+      expect(statements).toBe(5);
+      const total = operations.length + h.calls.length + statements;
       expect(h.callsOf('graphhopper')).toHaveLength(12);
       expect(total).toBeLessThanOrEqual(50);
     });
@@ -974,6 +988,166 @@ describe('POST /loops hourly limit per install hash (D1)', () => {
   });
 });
 
+describe('POST /loops request ids: one load or shuffle is one rate-limit unit', () => {
+  const ip = { 'cf-connecting-ip': '203.0.113.21' };
+  const load = { ...body, count: 1, installHash: HASH };
+  const loggedCharged = () =>
+    h.logs
+      .filter((l) => l.includes('POST /loops'))
+      .map((l) => (JSON.parse(l) as { charged: boolean }).charged);
+  const installCount = async () =>
+    (
+      await rows<{ count: number }>(
+        "SELECT count FROM limit_counters WHERE key LIKE 'loops-install:%'",
+      )
+    )[0]?.count ?? 0;
+
+  it('charges the first call only: a first call and two top-ups cost one unit', async () => {
+    const l = fakeLimiter();
+    const e = testEnv({ LOOPS_LIMITER: l.binding });
+    for (let i = 0; i < LOOPS_CALLS_PER_REQUEST; i++) {
+      const res = await post({ ...load, requestId: REQ, excludeSeeds: range(0, i - 1) }, e, {
+        headers: ip,
+      });
+      expect(res.status).toBe(200);
+    }
+    // The per-minute limiter saw the first call only (by IP and install), the hourly counter is 1.
+    expect(l.keys).toEqual(['ip:203.0.113.21', `install:${HASH}`]);
+    expect(await installCount()).toBe(1);
+    expect(loggedCharged()).toEqual([true, false, false]);
+  });
+
+  it('charges a call past the cap of 3 per id again, which then covers two more', async () => {
+    const l = fakeLimiter();
+    const e = testEnv({ LOOPS_LIMITER: l.binding });
+    for (let i = 0; i < 6; i++) await post({ ...load, requestId: REQ }, e, { headers: ip });
+    expect(loggedCharged()).toEqual([true, false, false, true, false, false]);
+    expect(await installCount()).toBe(2);
+  });
+
+  it('charges every call without an id, and every new id', async () => {
+    const e = testEnv({ LOOPS_LIMITER: fakeLimiter().binding });
+    await post(load, e, { headers: ip });
+    await post(load, e, { headers: ip });
+    await post({ ...load, requestId: REQ }, e, { headers: ip });
+    await post({ ...load, requestId: REQ_B }, e, { headers: ip });
+    expect(loggedCharged()).toEqual([true, true, true, true]);
+    expect(await installCount()).toBe(4);
+  });
+
+  it('cannot get round a refusal: a refused call earns no free follow-ups', async () => {
+    const denied = fakeLimiter(() => true);
+    const e = testEnv({ LOOPS_LIMITER: denied.binding });
+    expect((await post({ ...load, requestId: REQ }, e, { headers: ip })).status).toBe(429);
+    // The same id again is not a follow-up of anything: it is charged, and refused.
+    expect((await post({ ...load, requestId: REQ }, e, { headers: ip })).status).toBe(429);
+    expect(denied.keys.filter((k) => k.startsWith('ip:'))).toHaveLength(2);
+    expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
+  });
+
+  it('cannot get round the hourly limit: 30 loads of 3 calls, then the 31st load is refused', async () => {
+    const e = testEnv();
+    for (let n = 0; n < LIMITS.loopsPerHourInstall; n++) {
+      for (let call = 0; call < LOOPS_CALLS_PER_REQUEST; call++) {
+        const res = await post({ ...load, requestId: reqId(n) }, e, { headers: ip });
+        expect(res.status, `load ${n + 1}, call ${call + 1}`).toBe(200);
+      }
+    }
+    h.calls.length = 0;
+    const res = await post({ ...load, requestId: reqId(999) }, e, { headers: ip });
+    expect(res.status).toBe(429);
+    // A used-up id is charged too, so it is refused as well.
+    expect((await post({ ...load, requestId: reqId(0) }, e, { headers: ip })).status).toBe(429);
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it('scopes an id to its caller: the same id from another address or install is charged', async () => {
+    const e = testEnv({ LOOPS_LIMITER: fakeLimiter().binding });
+    await post({ ...load, requestId: REQ }, e, { headers: ip });
+    await post({ ...load, requestId: REQ }, e, { headers: { 'cf-connecting-ip': '198.51.100.4' } });
+    await post({ ...load, installHash: HASH_B, requestId: REQ }, e, { headers: ip });
+    expect(loggedCharged()).toEqual([true, true, true]);
+  });
+
+  it('lets parallel follow-ups through only up to the cap', async () => {
+    const e = testEnv({ LOOPS_LIMITER: fakeLimiter().binding });
+    await post({ ...load, requestId: REQ }, e, { headers: ip });
+    h.logs.length = 0;
+    await Promise.all(range(1, 5).map(() => post({ ...load, requestId: REQ }, e, { headers: ip })));
+    const charged = loggedCharged();
+    expect(charged.filter((c) => !c)).toHaveLength(LOOPS_CALLS_PER_REQUEST - 1);
+    expect(charged.filter((c) => c)).toHaveLength(3);
+  });
+
+  it('expires an id ten minutes after its charged call', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
+    const e = testEnv({ LOOPS_LIMITER: fakeLimiter().binding });
+    await post({ ...load, requestId: REQ }, e, { headers: ip });
+    vi.setSystemTime(
+      new Date(Date.parse('2026-10-28T12:00:00Z') + (REQUEST_ID_TTL_SECONDS - 5) * 1000),
+    );
+    await post({ ...load, requestId: REQ }, e, { headers: ip });
+    vi.setSystemTime(
+      new Date(Date.parse('2026-10-28T12:00:00Z') + (REQUEST_ID_TTL_SECONDS + 1) * 1000),
+    );
+    await post({ ...load, requestId: REQ }, e, { headers: ip });
+    expect(loggedCharged()).toEqual([true, false, true]);
+  });
+
+  it('rejects a malformed request id with 400, before any counter', async () => {
+    const l = fakeLimiter();
+    const e = testEnv({ LOOPS_LIMITER: l.binding });
+    for (const requestId of ['load-1', REQ.toUpperCase(), `${REQ}0`, 'x'.repeat(36), 7]) {
+      const res = await post({ ...load, requestId }, e, { headers: ip });
+      expect(res.status).toBe(400);
+    }
+    expect(l.keys).toHaveLength(0);
+    expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
+  });
+
+  it('stores only an HMAC of the id, address and install hash', async () => {
+    await post({ ...load, requestId: REQ }, testEnv(), { headers: ip });
+    const keys = (await rows<{ key: string }>('SELECT key FROM limit_counters')).map((r) => r.key);
+    const idKeys = keys.filter((k) => k.startsWith('loops-req:'));
+    expect(idKeys).toHaveLength(1);
+    expect(idKeys[0]).toMatch(/^loops-req:[0-9a-f]{32}$/);
+    for (const key of keys) {
+      expect(key).not.toContain(REQ);
+      expect(key).not.toContain(HASH);
+      expect(key).not.toContain('203.0.113.21');
+    }
+  });
+
+  it('charges follow-ups when D1 is down or LIMITS_SECRET is missing (errors fall on charging)', async () => {
+    const broken = {
+      prepare: () => {
+        throw new Error('D1 down');
+      },
+    } as unknown as D1Database;
+    for (const e of [testEnv({ DB: broken }), testEnv({ LIMITS_SECRET: undefined })]) {
+      const l = fakeLimiter();
+      const env = { ...e, LOOPS_LIMITER: l.binding };
+      await post({ ...load, requestId: REQ }, env, { headers: ip });
+      await post({ ...load, requestId: REQ }, env, { headers: ip });
+      expect(l.keys.filter((k) => k.startsWith('ip:'))).toHaveLength(2);
+    }
+  });
+
+  it('with the real local binding, 9 loads of 3 calls fit in a minute and the 10th load is refused', async () => {
+    const e = testEnv({ LOOPS_LIMITER: workerEnv.LOOPS_LIMITER });
+    const headers = { 'cf-connecting-ip': '203.0.113.78' };
+    const statuses: number[] = [];
+    for (let n = 0; n < 10; n++) {
+      for (let call = 0; call < LOOPS_CALLS_PER_REQUEST; call++) {
+        statuses.push((await post({ ...body, requestId: reqId(n) }, e, { headers })).status);
+      }
+    }
+    expect(statuses.slice(0, 27)).toEqual(Array<number>(27).fill(200));
+    expect(statuses[27]).toBe(429);
+  });
+});
+
 describe('POST /loops global daily ORS budget and per-IP share (D1)', () => {
   const budgetRow = () =>
     rows<{ key: string; count: number }>(
@@ -1342,9 +1516,9 @@ describe('POST /loops secrets and privacy', () => {
     }
   });
 
-  it('never logs the keys, the install hash or any coordinates, on any path', async () => {
-    await post({ ...body, installHash: HASH }); // misses
-    await post({ ...body, installHash: HASH }); // hit
+  it('never logs the keys, the install hash, the request id or any coordinates, on any path', async () => {
+    await post({ ...body, installHash: HASH, requestId: REQ }); // misses
+    await post({ ...body, installHash: HASH, requestId: REQ }); // hit, a free follow-up
     await post(ghBody, ghEnv()); // GraphHopper
     h.mock({
       ors: () => new Response(`echo ${SECRET} 51.461734`, { status: 500 }),
@@ -1361,12 +1535,13 @@ describe('POST /loops secrets and privacy', () => {
     expect(all).not.toContain(SECRET);
     expect(all).not.toContain(GH_TOKEN);
     expect(all).not.toContain(HASH);
+    expect(all).not.toContain(REQ);
     for (const needle of [...COORD_NEEDLES, '999']) {
       expect(all, `logs contain ${needle}`).not.toContain(needle);
     }
   });
 
-  it('logs only bucket, counts, pool, router, fallback, budget flag, upstream statuses, latency and status', async () => {
+  it('logs only bucket, counts, pool, charged, router, fallback, budget flag, upstream statuses, latency and status', async () => {
     h.mock({
       ors: (call) => (seedOf(call) === 1 ? new Response('boom', { status: 500 }) : undefined),
     });
@@ -1382,6 +1557,7 @@ describe('POST /loops secrets and privacy', () => {
         'cacheBypass',
         'cached',
         'candidates',
+        'charged',
         'count',
         'fallback',
         'latencyMs',

@@ -45,8 +45,23 @@ export const LoopsRequestSchema = z.object({
     .optional(),
   /** Number of candidates to generate (default 8; max 8 keeps the Worker under 50 subrequests). */
   count: z.number().int().min(1).max(8).optional(),
+  /**
+   * One id per load or shuffle (`crypto.randomUUID()`, lower case), sent on
+   * its first call and on its top-ups. The Worker's rate limits charge the
+   * first call only: up to LOOPS_CALLS_PER_REQUEST calls with one id cost one
+   * unit. Optional; without it every call is charged.
+   */
+  requestId: z
+    .string()
+    .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    .optional(),
 });
 export type LoopsRequest = z.infer<typeof LoopsRequestSchema>;
+/**
+ * The most `POST /loops` calls one `requestId` covers (the first call and two
+ * top-ups). A further call with the same id is charged as a new one.
+ */
+export const LOOPS_CALLS_PER_REQUEST = 3;
 
 export const LoopCandidateSchema = z.object({
   seed: z.number().int().nonnegative(),
