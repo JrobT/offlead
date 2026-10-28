@@ -1,8 +1,8 @@
+import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router';
 import { LOOPS_PATH } from '../features/loops/contract';
 import { LoopOptions } from '../features/loops/LoopOptions';
 import { SUMMARY_PATH, WALKING_PATH } from '../features/walking/paths';
-import { WalkingPlaceholder } from '../features/walking/WalkingPlaceholder';
 import { SummaryScreen } from '../features/summary/SummaryScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { StatsScreen } from '../features/stats/StatsScreen';
@@ -14,6 +14,11 @@ import { DevIndex } from './dev/DevIndex';
 import { DevLayout } from './dev/DevLayout';
 import { DevPage } from './dev/DevPage';
 import { devPagesEnabled } from './dev/registry';
+
+// The walking screen pulls in Dexie and the recorder, so it loads on demand like the map.
+const WalkingScreen = lazy(() =>
+  import('../features/walking/WalkingScreen').then((m) => ({ default: m.WalkingScreen })),
+);
 
 /**
  * Screen map (SPEC §9). Walk is home; Walks and Stats are the other tabs;
@@ -32,8 +37,14 @@ export function AppRoutes() {
       <Route path="settings" element={<SettingsScreen />} />
       {/* Full-bleed map screens sit outside the tab bar. */}
       <Route path={LOOPS_PATH} element={<LoopOptions />} />
-      {/* T12 replaces this */}
-      <Route path={WALKING_PATH} element={<WalkingPlaceholder />} />
+      <Route
+        path={WALKING_PATH}
+        element={
+          <Suspense fallback={null}>
+            <WalkingScreen />
+          </Suspense>
+        }
+      />
       <Route path={SUMMARY_PATH} element={<SummaryScreen />} />
       {devPagesEnabled && (
         <Route element={<DevLayout />}>
