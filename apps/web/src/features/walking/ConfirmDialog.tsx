@@ -27,7 +27,7 @@ export function ConfirmDialog({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       isDismissable
-      className="fixed inset-0 z-50 flex items-end justify-center bg-text/40 p-space-3 min-[600px]:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-text/40 p-space-3 pb-[max(var(--ol-space-3),var(--ol-inset-bottom))] min-[600px]:items-center"
     >
       <Modal className="w-full max-w-[420px]">
         <Dialog

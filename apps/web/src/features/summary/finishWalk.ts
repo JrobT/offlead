@@ -11,7 +11,8 @@
 //   - followed: at least FOLLOW_MIN_SHARE of the cleaned track lies within
 //     FOLLOW_RADIUS_M of the loop's line. A free walk (no `loopId`, loop not
 //     stored, or a different route) gets greenShare 0 and no parks. The
-//     summary shows 0 as "–" (not measured) rather than "0%".
+//     summary shows 0 as "–" (not measured) rather than "0%". So does a walk
+//     that covered less than MIN_PROGRESS of the loop (standing at the start).
 //   - greenShare is the loop's own value. It is a ratio, so walking part of the
 //     loop keeps it (the walked part is assumed to be as green as the whole).
 //   - parksPassed are the loop's parks in loop order, scaled by progress

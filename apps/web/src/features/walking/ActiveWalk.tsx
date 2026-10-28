@@ -15,7 +15,7 @@ import { cx, focusRing } from '../../ui/cx';
 import { useMapSignals } from '../loops/useMapSignals';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MapCredits } from '../loops/MapCredits';
-import { OffRouteNudge } from './OffRouteNudge';
+import { nudgeVisible, OffRouteNudge } from './OffRouteNudge';
 import { PowerNotice } from './PowerNotice';
 import { useFollowCamera } from './useFollowCamera';
 import { useNow, useRecorder, type RecordingPlan } from './useRecorder';
@@ -228,7 +228,13 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
               {wakeLock === 'held' ? t.screenOn.body : t.screenOn.unsupported}
             </Banner>
           )}
-          <PowerNotice />
+          {/* One card over the map at a time (at large text two covered it): finding the
+              way back matters more than the power warning, which returns afterwards. */}
+          {!nudgeVisible({
+            update: view.offRoute,
+            offerWayHome: view.offerWayHome,
+            wayHome: wayHome.wayHome,
+          }) && <PowerNotice />}
           <OffRouteNudge
             update={view.offRoute}
             offerWayHome={view.offerWayHome}

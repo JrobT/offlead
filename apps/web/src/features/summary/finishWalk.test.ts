@@ -82,6 +82,13 @@ describe('finishWalk', () => {
     expect(walk.greenShare).toBe(fixtureLoop.greenShare);
   });
 
+  it('borrows nothing from the loop for a walk that barely left the start', async () => {
+    await db.walks.put(fixtureDraft('w1', { fraction: 0.05 }));
+    const walk = await finishWalk('w1', 1_000, db);
+    expect(walk.greenShare).toBe(0);
+    expect(walk.parksPassed).toEqual([]);
+  });
+
   it('gives a free walk (no loop) no green share and no parks', async () => {
     await db.walks.put(fixtureDraft('w1', { loopId: null }));
     const walk = await finishWalk('w1', 1_000, db);

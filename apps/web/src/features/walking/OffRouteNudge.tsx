@@ -45,6 +45,20 @@ function useContinuousAngle(deg: number | undefined): number {
   return acc.shown;
 }
 
+/** True when the nudge shows a card (the walking screen then holds back lesser notices). */
+export function nudgeVisible({
+  update,
+  offerWayHome,
+  wayHome,
+}: Pick<OffRouteNudgeProps, 'update' | 'offerWayHome' | 'wayHome'>): boolean {
+  return (
+    update?.status === 'off' ||
+    update?.status === 'farOff' ||
+    offerWayHome ||
+    wayHome.status !== 'idle'
+  );
+}
+
 export function OffRouteNudge({
   update,
   offerWayHome,

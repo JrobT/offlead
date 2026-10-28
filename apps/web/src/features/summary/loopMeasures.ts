@@ -6,6 +6,12 @@ import { decodeLoopLine } from '../loops/polyline';
 export const FOLLOW_RADIUS_M = 40;
 export const FOLLOW_MIN_SHARE = 0.6;
 export const PROGRESS_ALL = 0.9;
+/**
+ * Below this share of the loop walked, nothing is borrowed from it: standing at
+ * the start (found on the A15: 40 m "walked", 49% green) is on the loop's line
+ * but says nothing about the loop.
+ */
+export const MIN_PROGRESS = 0.15;
 
 export interface LoopMeasures {
   greenShare: number;
@@ -24,6 +30,7 @@ export function measuresFromLoop(
   const followed = nearShare(walked, [loopLine], { radiusMeters: FOLLOW_RADIUS_M });
   if (followed < FOLLOW_MIN_SHARE) return none;
   const progress = loop.distanceM > 0 ? Math.min(1, summary.distanceM / loop.distanceM) : 0;
+  if (progress < MIN_PROGRESS) return none;
   const parks = [...new Set(loop.parksPassed)];
   const count = progress >= PROGRESS_ALL ? parks.length : Math.floor(parks.length * progress);
   return { greenShare: loop.greenShare, parksPassed: parks.slice(0, count) };
