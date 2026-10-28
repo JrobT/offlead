@@ -55,7 +55,7 @@ test.describe('J4 stats', () => {
     await expect(page.getByTestId('all-walks-map')).toBeVisible();
     await expect(page.getByTestId('new-parks-count')).toBeVisible();
 
-    await page.getByRole('radio', { name: t.periods.year }).click();
+    await page.getByText(t.periods.year, { exact: true }).click();
     await expect(page.getByTestId('period-label')).toHaveText(String(new Date().getFullYear()));
 
     await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
