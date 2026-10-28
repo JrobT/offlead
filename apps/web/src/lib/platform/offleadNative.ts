@@ -31,6 +31,10 @@ export interface OffleadNativePlugin {
   }): Promise<{ appended: number; bytes: number }>;
   journalRead(options: { walkId: string }): Promise<{ points: TrackPoint[] }>;
   journalClear(options: { walkId: string }): Promise<{ deleted: boolean }>;
+  /** Whether the phone's Location switch is on (separate from this app's permission). */
+  locationEnabled(): Promise<{ enabled: boolean }>;
+  /** Opens the phone's Location settings screen (where the user switches Location on). */
+  openLocationSettings(): Promise<void>;
   /** Writes to the app's external files dir (`.../files/exports/<name>`) and returns the absolute path. */
   writeTextFile(options: { name: string; data: string }): Promise<{ path: string }>;
 }

@@ -64,21 +64,48 @@ function Dots() {
   );
 }
 
+/**
+ * Loading is handled here, not by react-aria's `isPending`. That prop announces
+ * through the library's live-announcer, which leaves an unnamed `role="img"`
+ * (its `aria-labelledby` points at an id that is gone) in `div[role=log]` and
+ * fails axe (`role-img-alt`). The button stays focusable and exposed as
+ * busy, the dots are an indeterminate progress bar named "Loading", presses do
+ * nothing, and a submit button stops submitting, as `isPending` does.
+ */
+function withoutPresses(props: AriaButtonProps): AriaButtonProps {
+  return {
+    ...props,
+    onPress: undefined,
+    onPressStart: undefined,
+    onPressEnd: undefined,
+    onPressChange: undefined,
+    onPressUp: undefined,
+    type: props.type === 'submit' ? 'button' : props.type,
+  };
+}
+
 export function Button({
   variant = 'primary',
   isLoading = false,
   className,
   demo,
   children,
-  ...rest
+  ...props
 }: ButtonProps) {
+  const rest = isLoading ? withoutPresses(props) : props;
   return (
     <AriaButton
       {...rest}
-      isPending={isLoading}
+      {...(isLoading && { 'aria-disabled': true, 'aria-busy': true, 'data-pending': true })}
       data-demo={demo}
       data-variant={variant}
-      className={cx(base, variants[variant], focusRing, className)}
+      className={cx(
+        base,
+        variants[variant],
+        focusRing,
+        isLoading && 'pointer-events-none',
+        className,
+      )}
     >
       {(renderProps) => (
         <>

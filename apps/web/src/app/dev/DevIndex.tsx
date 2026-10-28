@@ -7,8 +7,8 @@ import { devRegistry } from './registry';
 export function DevIndex() {
   useDocumentTitle(devStrings.indexTitle);
   return (
-    <main className="min-h-dvh bg-bg text-text">
-      <Screen insetTop>
+    <>
+      <Screen>
         <h1 className="font-display text-display-l font-black">{devStrings.indexTitle}</h1>
         <p className="mt-space-2 text-body text-text-muted">{devStrings.indexIntro}</p>
         <ul className="mt-space-5 flex flex-col gap-space-2">
@@ -25,6 +25,6 @@ export function DevIndex() {
           ))}
         </ul>
       </Screen>
-    </main>
+    </>
   );
 }

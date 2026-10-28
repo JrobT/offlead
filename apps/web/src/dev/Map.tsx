@@ -76,7 +76,7 @@ export default function MapDevPage() {
   }, []);
 
   return (
-    <div className="flex h-dvh flex-col bg-bg text-text">
+    <div className="flex h-full flex-col bg-bg text-text">
       <header className="flex flex-wrap items-center justify-between gap-space-2 px-space-3 pb-space-2 pt-[max(var(--ol-space-2),env(safe-area-inset-top))]">
         <div>
           <h1 className="text-subtitle font-black">Map</h1>

@@ -183,4 +183,29 @@ public class OffleadNativePlugin extends Plugin {
         result.put("path", file.getAbsolutePath());
         call.resolve(result);
     }
+
+    // ---- Location settings -----------------------------------------------------
+    // Self-contained (fully qualified names, no new imports).
+
+    /** Whether the phone's Location switch is on (the permission is a separate thing). */
+    @PluginMethod
+    public void locationEnabled(PluginCall call) {
+        android.location.LocationManager lm = (android.location.LocationManager) getContext().getSystemService(Context.LOCATION_SERVICE);
+        JSObject result = new JSObject();
+        result.put("enabled", lm != null && androidx.core.location.LocationManagerCompat.isLocationEnabled(lm));
+        call.resolve(result);
+    }
+
+    /** Opens the system Location settings, so the user can switch Location on. */
+    @PluginMethod
+    public void openLocationSettings(PluginCall call) {
+        android.content.Intent intent = new android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (android.content.ActivityNotFoundException e) {
+            call.reject("No Location settings screen on this device.");
+        }
+    }
 }

@@ -71,18 +71,23 @@ export async function loadSettings(
   });
 }
 
-/** Writes a partial update; `key` and `installId` can't be changed. */
+/**
+ * Writes a partial update; `key` and `installId` can't be changed. Once saved,
+ * the new row is published to `useSettings`, so every screen sees it.
+ */
 export async function updateSettings(
   patch: Partial<Omit<Settings, 'key' | 'installId'>>,
   database?: OffleadDB,
 ): Promise<Settings> {
   const db = database ?? (await appDatabase());
-  return db.transaction('rw', db.settings, async () => {
+  const saved = await db.transaction('rw', db.settings, async () => {
     const row = await db.settings.get('app');
     const next = sanitise({ ...(row ?? defaultSettings()), ...patch });
     await db.settings.put(next);
     return next;
   });
+  publishSettings(saved);
+  return saved;
 }
 
 function safeStorage(): Storage | null {
@@ -171,6 +176,16 @@ function publish(next: Partial<StoreState>) {
   listeners.forEach((l) => l());
 }
 
+/** Shows a saved row to every `useSettings` reader (the status stays as it is). */
+function publishSettings(settings: Settings) {
+  publish({ settings });
+}
+
+/** The settings every screen currently sees, or null before the first read. */
+export function currentSettings(): Settings | null {
+  return state.settings;
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
@@ -223,8 +238,7 @@ export async function setTheme(theme: ThemeChoice, db?: OffleadDB): Promise<void
   applyTheme(theme);
   publish({ theme });
   try {
-    const settings = await updateSettings({ theme }, db);
-    publish({ settings });
+    await updateSettings({ theme }, db);
   } catch (error) {
     // The choice still holds for this session, and in the first-paint mirror.
     console.warn('settings: could not save the theme:', errorName(error));

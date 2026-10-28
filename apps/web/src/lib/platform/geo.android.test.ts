@@ -1,6 +1,6 @@
 import type { CallbackError, Location } from '@capacitor-community/background-geolocation';
 import type { TrackPoint } from '@offlead/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GeoError } from './geoError';
 
 type Callback = (location?: Location, error?: CallbackError) => void;
@@ -14,6 +14,7 @@ const bg = {
 const native = {
   notificationPermission: vi.fn(async () => ({ notifications: 'prompt', enabled: true })),
   requestNotificationPermission: vi.fn(async () => ({ notifications: 'granted', enabled: true })),
+  locationEnabled: vi.fn(async () => ({ enabled: true })),
 };
 
 vi.mock('@capacitor/core', () => ({
@@ -120,6 +121,63 @@ describe('androidGeo.watch', () => {
     await androidGeo.watch({ background: true }, vi.fn(), onError);
     expect(onError.mock.calls[0]![0]).toBeInstanceOf(GeoError);
     expect(onError.mock.calls[0]![0].code).toBe('denied');
+  });
+});
+
+describe('androidGeo: Location switched off', () => {
+  const offMessage = 'Location services disabled.';
+
+  it('tells "off" from "refused" when the plugin rejects with NOT_AUTHORIZED', async () => {
+    bg.addWatcher.mockImplementation(async (_options, cb) => {
+      cb(undefined, Object.assign(new Error(offMessage), { code: 'NOT_AUTHORIZED' }));
+      return 'w6';
+    });
+    const onError = vi.fn();
+    await androidGeo.watch({ background: false }, vi.fn(), onError);
+    expect(onError.mock.calls[0]![0]).toBeInstanceOf(GeoError);
+    expect(onError.mock.calls[0]![0].code).toBe('off');
+  });
+
+  it('currentPosition rejects as off when the plugin says services are disabled', async () => {
+    bg.addWatcher.mockImplementation(async (_options, cb) => {
+      setTimeout(
+        () => cb(undefined, Object.assign(new Error(offMessage), { code: 'NOT_AUTHORIZED' })),
+        0,
+      );
+      return 'w7';
+    });
+    await expect(androidGeo.currentPosition()).rejects.toMatchObject({ code: 'off' });
+  });
+
+  describe('when no fix arrives (first run: the plugin skips its own check)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      bg.addWatcher.mockResolvedValue('w8');
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('asks the phone, and reports off when the switch is off', async () => {
+      native.locationEnabled.mockResolvedValueOnce({ enabled: false });
+      const result = androidGeo.currentPosition();
+      const settled = expect(result).rejects.toMatchObject({ code: 'off' });
+      await vi.advanceTimersByTimeAsync(20_000);
+      await settled;
+    });
+
+    it('stays a timeout when Location is on, or the phone cannot say', async () => {
+      const on = androidGeo.currentPosition();
+      const onSettled = expect(on).rejects.toMatchObject({ code: 'timeout' });
+      await vi.advanceTimersByTimeAsync(20_000);
+      await onSettled;
+
+      native.locationEnabled.mockRejectedValueOnce(new Error('unimplemented'));
+      const unknown = androidGeo.currentPosition();
+      const unknownSettled = expect(unknown).rejects.toMatchObject({ code: 'timeout' });
+      await vi.advanceTimersByTimeAsync(20_000);
+      await unknownSettled;
+    });
   });
 });
 

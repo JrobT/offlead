@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OffleadDB } from '../../lib/db/schema';
-import { parseCustom, readLastGoal, resetGoalCacheForTests, saveLastGoal, validGoal } from './goal';
+import { resetSettingsStoreForTests } from '../../lib/settings';
+import { parseCustom, readLastGoal, saveLastGoal, validGoal } from './goal';
 
 let db: OffleadDB;
 beforeEach(() => {
-  resetGoalCacheForTests();
+  resetSettingsStoreForTests();
   db = new OffleadDB(`goal-${crypto.randomUUID()}`);
 });
 afterEach(async () => {
@@ -17,13 +18,19 @@ describe('last goal', () => {
     expect(await readLastGoal(db)).toBeUndefined();
   });
 
-  it('survives a relaunch (a fresh cache over the same database)', async () => {
+  it('survives a relaunch (a fresh store over the same database)', async () => {
     await saveLastGoal({ kind: 'time', minutes: 40 }, db);
-    resetGoalCacheForTests();
+    resetSettingsStoreForTests();
     expect(await readLastGoal(db)).toEqual({ kind: 'time', minutes: 40 });
     await saveLastGoal({ kind: 'steps', steps: 5000 }, db);
-    resetGoalCacheForTests();
+    resetSettingsStoreForTests();
     expect(await readLastGoal(db)).toEqual({ kind: 'steps', steps: 5000 });
+  });
+
+  it('is read from the settings store, with no database read, once a save has republished it', async () => {
+    await saveLastGoal({ kind: 'steps', steps: 8000 }, db);
+    await db.settings.clear(); // the store, not the database, must answer
+    expect(await readLastGoal()).toEqual({ kind: 'steps', steps: 8000 });
   });
 
   it('keeps the rest of the settings row', async () => {

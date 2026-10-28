@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GeoError } from '../../lib/platform/geoError';
-import { getFix, lookupPostcode } from './startPointApi';
+import { fixFailure, getFix, lookupPostcode } from './startPointApi';
 
 const POINT = { lat: 51.5, lng: -0.12 };
 
@@ -67,5 +67,30 @@ describe('getFix', () => {
       ok: false,
       reason: 'unavailable',
     });
+  });
+});
+
+describe('getFix: location off or refused', () => {
+  const fail = (code: ConstructorParameters<typeof GeoError>[0]) => async () => {
+    throw new GeoError(code, 'x');
+  };
+
+  it('returns the point on success', async () => {
+    expect(await getFix(async () => POINT)).toEqual({ ok: true, point: POINT });
+  });
+
+  it.each([
+    ['denied', 'refused'],
+    ['off', 'off'],
+    ['unavailable', 'unavailable'],
+    ['timeout', 'unavailable'],
+    ['failed', 'unavailable'],
+  ] as const)('maps a %s GeoError to %s', async (code, reason) => {
+    expect(await getFix(fail(code))).toEqual({ ok: false, reason });
+  });
+
+  it('treats any other error as unavailable, never as a refusal', () => {
+    expect(fixFailure(new Error('boom'))).toBe('unavailable');
+    expect(fixFailure('boom')).toBe('unavailable');
   });
 });

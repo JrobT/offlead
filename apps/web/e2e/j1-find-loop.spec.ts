@@ -72,14 +72,9 @@ async function swipe(page: Page, direction: 'next' | 'previous' = 'next') {
   await page.mouse.wheel(direction === 'next' ? box.width * 0.75 : -box.width * 0.75, 0);
 }
 
-async function noAxeViolations(page: Page, { afterPendingButton = false } = {}) {
+async function noAxeViolations(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   const builder = new AxeBuilder({ page });
-  // react-aria's pending Button (the shuffle's three dots) announces "loading" through its
-  // live-announcer, and leaves `<div role="log"><div role="img" aria-labelledby=gone>` behind,
-  // which axe flags as an image with no name. It is the library's node, not ours: a ui/Button
-  // issue (T6) reported in docs/evidence/T11/README.md. Only the tests that pressed one skip it.
-  if (afterPendingButton) builder.exclude('[role="log"][aria-live]');
   const { violations } = await builder.analyze();
   expect(violations).toEqual([]);
 }
@@ -260,7 +255,7 @@ test('a shuffle the Worker refuses keeps the loops, says so, and counts down bef
   const retry = page.getByTestId('loop-retry');
   await expect(retry).toBeDisabled();
   await expect(retry).toContainText(/Try again in \d s/);
-  await noAxeViolations(page, { afterPendingButton: true });
+  await noAxeViolations(page);
   await shot(page, testInfo, 'loops-busy-after-shuffle');
 
   await expect(retry).toBeEnabled();

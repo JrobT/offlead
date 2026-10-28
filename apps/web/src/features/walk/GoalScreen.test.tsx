@@ -5,7 +5,7 @@ import { GeoError } from '../../lib/platform/geoError';
 import type { GeoPermission } from '../../lib/platform/types';
 import { strings } from '../../strings';
 import { LOOPS_PATH } from '../loops/contract';
-import { resetGoalCacheForTests } from './goal';
+import { resetSettingsStoreForTests } from '../../lib/settings';
 import { GoalScreen } from './GoalScreen';
 
 const geoMock = vi.hoisted(() => ({
@@ -13,6 +13,13 @@ const geoMock = vi.hoisted(() => ({
   currentPosition: vi.fn(),
 }));
 vi.mock('../../lib/platform/geo', () => ({ geo: geoMock }));
+const nativeMock = vi.hoisted(() => ({ openLocationSettings: vi.fn(async () => {}) }));
+vi.mock('../../lib/platform/offleadNative', () => ({ OffleadNative: nativeMock }));
+const platform = vi.hoisted(() => ({ native: false }));
+vi.mock('@capacitor/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@capacitor/core')>()),
+  Capacitor: { isNativePlatform: () => platform.native },
+}));
 
 const t = strings.goal;
 const FIX = { lat: 51.5, lng: -0.12, t: 1, accuracy: 5 };
@@ -37,9 +44,11 @@ const sentQuery = async () =>
   JSON.parse((await screen.findByTestId('loop-query')).textContent ?? '{}') as unknown;
 
 beforeEach(() => {
-  resetGoalCacheForTests();
+  resetSettingsStoreForTests();
   geoMock.permission.mockReset();
   geoMock.currentPosition.mockReset();
+  nativeMock.openLocationSettings.mockClear();
+  platform.native = false;
 });
 afterEach(() => {
   cleanup();
@@ -91,6 +100,45 @@ describe('GoalScreen', () => {
     fireEvent.click(await screen.findByRole('button', { name: t.explainerAllow }));
     await screen.findByText(strings.location.refused);
     expect(screen.getByRole('textbox', { name: t.postcodeLabel })).toBeTruthy();
+  });
+
+  it('Location off says so (not "no problem"), keeps the postcode field, and offers settings on the phone', async () => {
+    platform.native = true;
+    geoMock.permission.mockResolvedValue('granted');
+    geoMock.currentPosition.mockRejectedValueOnce(new GeoError('off', 'off'));
+    mount();
+    fireEvent.click(screen.getByRole('radio', { name: t.minutes(20) }));
+    await screen.findByText(t.locationOff);
+    expect(screen.queryByText(strings.location.refused)).toBeNull();
+    expect(screen.getByRole('textbox', { name: t.postcodeLabel })).toBeTruthy();
+
+    // Opening settings, then coming back, tries again and goes on if Location is now on.
+    geoMock.currentPosition.mockResolvedValueOnce(FIX);
+    fireEvent.click(screen.getByRole('button', { name: t.openLocationSettings }));
+    await waitFor(() => expect(nativeMock.openLocationSettings).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(await sentQuery()).toMatchObject({ startSource: 'gps' });
+  });
+
+  it('on the web, Location off offers no settings button, only the postcode field', async () => {
+    geoMock.permission.mockResolvedValue('granted');
+    geoMock.currentPosition.mockRejectedValue(new GeoError('off', 'off'));
+    mount();
+    fireEvent.click(screen.getByRole('radio', { name: t.minutes(20) }));
+    await screen.findByText(t.locationOff);
+    expect(screen.queryByRole('button', { name: t.openLocationSettings })).toBeNull();
+    expect(screen.getByRole('textbox', { name: t.postcodeLabel })).toBeTruthy();
+  });
+
+  it('a refusal still gets the refused copy and no settings button', async () => {
+    platform.native = true;
+    geoMock.permission.mockResolvedValue('granted');
+    geoMock.currentPosition.mockRejectedValue(new GeoError('denied', 'no'));
+    mount();
+    fireEvent.click(screen.getByRole('radio', { name: t.minutes(20) }));
+    await screen.findByText(strings.location.refused);
+    expect(screen.queryByRole('button', { name: t.openLocationSettings })).toBeNull();
   });
 
   it('a postcode that fails shows an inline error; a good one navigates', async () => {

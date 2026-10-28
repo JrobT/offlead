@@ -133,6 +133,41 @@ test.describe('goal screen', () => {
     });
   });
 
+  // The founder's A15 runs Android font scale 1.3 (checkpoint C, C10). Android scales the root
+  // font size, so a percentage on <html> is the same thing for our rem-based layout.
+  for (const scale of [130, 200]) {
+    test(`at ${scale}% text the heading stays short and the chips stay on screen`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width: 360, height: 740 });
+      await page.goto('/');
+      await page.evaluate((percent) => {
+        document.documentElement.style.fontSize = `${percent}%`;
+      }, scale);
+      await page.evaluate(() => document.fonts.ready);
+
+      const heading = page.getByRole('heading', { level: 1, name: strings.home.greeting });
+      const lines = await heading.evaluate((el) => {
+        const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
+        return Math.round(el.getBoundingClientRect().height / lineHeight);
+      });
+      expect(lines).toBeLessThanOrEqual(scale === 130 ? 2 : 3);
+
+      // Every chip is inside the first screen: nothing has to be scrolled to.
+      for (const name of [t.minutes(20), t.minutes(40), t.minutes(60), t.custom]) {
+        const box = await chip(page, name).boundingBox();
+        expect(box, name).not.toBeNull();
+        expect(box!.y + box!.height, name).toBeLessThanOrEqual(740);
+        expect(box!.x + box!.width, name).toBeLessThanOrEqual(360);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
+      await evidence(page, testInfo, `goal-text-${scale}`);
+      await noAxeViolations(page);
+    });
+  }
+
   test('the last goal is remembered after a reload', async ({ page }, testInfo) => {
     await page.goto('/');
     await page.getByRole('radio', { name: t.stepsLabel, exact: true }).check({ force: true });

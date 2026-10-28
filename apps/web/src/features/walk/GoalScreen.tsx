@@ -2,8 +2,10 @@ import type { Goal, LatLng } from '@offlead/core';
 import { GearSix } from '@phosphor-icons/react/dist/csr/GearSix';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { Capacitor } from '@capacitor/core';
 import { Screen, useDocumentTitle } from '../../app/Screen';
 import { geo } from '../../lib/platform/geo';
+import { OffleadNative } from '../../lib/platform/offleadNative';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
 import { Chip, ChipGroup } from '../../ui/Chip';
@@ -31,7 +33,7 @@ type Phase =
   | { step: 'idle' }
   | { step: 'locating' }
   | { step: 'explain'; goal: Goal }
-  | { step: 'postcode'; goal: Goal; intro: string };
+  | { step: 'postcode'; goal: Goal; intro: string; locationOff?: boolean };
 
 const KIND_OPTIONS = [
   { value: 'time', label: t.timeLabel },
@@ -56,6 +58,7 @@ export function GoalScreen() {
   const touched = useRef(false);
   const attempt = useRef(0);
   const customRef = useRef<HTMLInputElement>(null);
+  const resumeListener = useRef<() => void>(undefined);
 
   // The last goal comes back preselected, unless the user got there first.
   useEffect(() => {
@@ -77,6 +80,9 @@ export function GoalScreen() {
   useEffect(
     () => () => {
       attempt.current += 1; // a late answer must not navigate from a screen that is gone
+      if (resumeListener.current) {
+        document.removeEventListener('visibilitychange', resumeListener.current);
+      }
     },
     [],
   );
@@ -92,11 +98,32 @@ export function GoalScreen() {
     const fix = await getFix(() => geo.currentPosition());
     if (mine !== attempt.current) return;
     if (fix.ok) return go(goal, fix.point, 'gps');
+    if (fix.reason === 'off') {
+      return setPhase({ step: 'postcode', goal, intro: t.locationOff, locationOff: true });
+    }
     setPhase({
       step: 'postcode',
       goal,
       intro: fix.reason === 'refused' ? strings.location.refused : t.unavailable,
     });
+  }
+
+  /** Opens the phone's Location settings; coming back retries the fix, unless the user moved on. */
+  function openLocationSettings(goal: Goal) {
+    const opened = attempt.current;
+    const back = () => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', back);
+      resumeListener.current = undefined;
+      if (attempt.current === opened) void locate(goal);
+    };
+    OffleadNative.openLocationSettings().then(
+      () => {
+        resumeListener.current = back;
+        document.addEventListener('visibilitychange', back);
+      },
+      () => undefined, // no settings screen: the postcode field is still there
+    );
   }
 
   async function begin(goal: Goal) {
@@ -168,7 +195,9 @@ export function GoalScreen() {
       </div>
       <div className="mt-space-4 flex flex-col items-start gap-space-4">
         <TeemoSlot size={120} />
-        <h1 className="font-display text-display-l font-black">{strings.home.greeting}</h1>
+        <h1 className="font-display text-title font-black text-balance min-[480px]:text-display-l">
+          {strings.home.greeting}
+        </h1>
       </div>
 
       <div className="mt-space-5 flex flex-col gap-space-3">
@@ -232,6 +261,11 @@ export function GoalScreen() {
             key={phase.goal.kind + goalValue(phase.goal)}
             intro={phase.intro}
             onPoint={(point) => go(phase.goal, point, 'postcode')}
+            onOpenLocationSettings={
+              phase.locationOff && Capacitor.isNativePlatform()
+                ? () => openLocationSettings(phase.goal)
+                : undefined
+            }
           />
         )}
       </div>

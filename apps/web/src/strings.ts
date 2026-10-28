@@ -45,6 +45,9 @@ export const strings = {
     explainerBody: 'Offlead uses your location once, to find loops that start near you.',
     explainerAllow: 'Use my location',
     explainerPostcode: 'Type a postcode instead',
+    locationOff:
+      "Location's switched off. Turn it on and we'll find you, or type a postcode instead.",
+    openLocationSettings: 'Open location settings',
     unavailable: "We couldn't find you just now. Type a postcode and we'll start from there.",
     postcodeLabel: 'Postcode',
     postcodePlaceholder: 'SW4 0AA',

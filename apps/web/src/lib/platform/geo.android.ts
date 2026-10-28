@@ -55,9 +55,16 @@ function toTrackPoint(location: Location): TrackPoint {
 function toGeoError(error: unknown): GeoError {
   if (error instanceof GeoError) return error;
   const { code, message } = (error ?? {}) as Partial<CallbackError>;
-  if (code === 'NOT_AUTHORIZED') return new GeoError('denied', message ?? 'Location not allowed.');
+  if (code === 'NOT_AUTHORIZED') {
+    // The plugin uses one code for both; the message says which ("Location services disabled.").
+    if (message && LOCATION_OFF.test(message)) return new GeoError('off', message);
+    return new GeoError('denied', message ?? 'Location not allowed.');
+  }
   return new GeoError('failed', message ?? String(error));
 }
+
+/** The plugin's message when the phone's Location switch is off. */
+const LOCATION_OFF = /services disabled/i;
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -89,6 +96,15 @@ async function ensureNotificationPermission(): Promise<void> {
   }
 }
 
+/** True only when the phone says Location is off; any doubt reads as "on". */
+async function locationIsOff(): Promise<boolean> {
+  try {
+    return !(await OffleadNative.locationEnabled()).enabled;
+  } catch {
+    return false;
+  }
+}
+
 export const androidGeo: GeoProvider = {
   async permission() {
     const { location } = await BackgroundGeolocation.checkPermissions();
@@ -115,10 +131,19 @@ export const androidGeo: GeoProvider = {
         if (watcherId) void BackgroundGeolocation.removeWatcher({ id: watcherId });
         finish();
       };
-      const timer = setTimeout(
-        () => settle(() => reject(new GeoError('timeout', 'No location fix yet.'))),
-        FIX_TIMEOUT_MS,
-      );
+      const timer = setTimeout(() => {
+        // The plugin only checks the Location switch before the first grant, so a first run
+        // with Location off ends here. Ask the phone, so the message can say so.
+        void locationIsOff().then((off) =>
+          settle(() =>
+            reject(
+              off
+                ? new GeoError('off', 'Location is switched off.')
+                : new GeoError('timeout', 'No location fix yet.'),
+            ),
+          ),
+        );
+      }, FIX_TIMEOUT_MS);
       addWatcher({ requestPermissions: true, stale: false }, (location, error) => {
         if (error) settle(() => reject(toGeoError(error)));
         else if (location) settle(() => resolve(toTrackPoint(location)));
