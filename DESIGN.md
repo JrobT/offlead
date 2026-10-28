@@ -373,6 +373,12 @@ never removed.
 - **Spoken only:** the map's description ("Route of 2.9 km, 84% green." on Loops;
   "The loop is 2.9 km. You have walked 42% of it." on Walking) and the names of
   regions that scroll ("Notices", "Loop options, scrollable").
+- **Spoken twice, now once** (S6 leftovers, M10; marked for sign-off, no new words):
+  the Loops status line, the battery-saver warning, the off-lead thank-you and
+  "Couldn't send that. Try again." and the share composer's "No photo access..."
+  line are now also written into hidden live regions that stay on the page. The
+  words are the existing ones. The phone's zoom buttons reuse "Zoom in", "Zoom
+  out" and the group name "Map zoom".
 
 **Do:** use verbs on buttons ("Start walk", "Save image"); give numbers with
 units; say what happens next.

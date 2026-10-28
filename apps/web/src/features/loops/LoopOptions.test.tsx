@@ -521,10 +521,19 @@ describe('carousel and map helpers', () => {
     ).toBe(false);
   });
 
-  it('the status line is a live region inside the h1, so changes are announced', () => {
+  it('the h1 is static and a separate hidden live region says the status once', () => {
     view(result({ status: 'ready', loops }));
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading.getAttribute('aria-live')).toBe('polite');
+    expect(heading.getAttribute('aria-live')).toBeNull();
     expect(within(heading).queryByRole('status')).toBeNull();
+    const live = screen.getByRole('status');
+    expect(live.className).toContain('sr-only');
+    expect(live.textContent).toBe(heading.textContent);
+  });
+
+  it('has zoom in and out buttons for a phone, in the row with the credits', () => {
+    view(result({ status: 'ready', loops }));
+    const zoom = screen.getAllByRole('group', { name: 'Map zoom' });
+    expect(zoom.some((g) => g.className.includes('md:hidden'))).toBe(true);
   });
 });

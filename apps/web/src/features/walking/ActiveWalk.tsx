@@ -16,6 +16,7 @@ import { cx, focusRing } from '../../ui/cx';
 import { useScrollable } from '../../ui/useScrollable';
 import { useMapSignals } from '../loops/useMapSignals';
 import { ConfirmDialog } from './ConfirmDialog';
+import { MapZoom } from '../../lib/map/MapZoom';
 import { MapCredits } from '../loops/MapCredits';
 import { nudgeVisible, OffRouteNudge } from './OffRouteNudge';
 import { PowerNotice } from './PowerNotice';
@@ -408,7 +409,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           {/* One card over the map at a time (at large text two covered it): finding the
               way back matters more than the screen-on and power notices, which return afterwards
               (the screen-on text was already spoken when it first appeared). */}
-          {!nudging && <PowerNotice />}
+          <PowerNotice suppressed={nudging} />
           <OffRouteNudge
             update={view.offRoute}
             offerWayHome={view.offerWayHome}
@@ -429,22 +430,31 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           placement="above"
           className="absolute bottom-space-2 left-[max(var(--ol-space-3),var(--ol-inset-left))] z-20 md:hidden"
         />
-        {!follow.following && (
-          <button
-            type="button"
-            data-testid="recentre"
-            onClick={follow.recentre}
-            aria-label={t.recentre}
-            className={cx(
-              'absolute right-[max(var(--ol-space-3),var(--ol-inset-right))] bottom-space-2 z-20 md:bottom-space-6',
-              'flex size-touch cursor-pointer items-center justify-center rounded-pill bg-bg text-text',
-              'hover:bg-surface active:scale-95 motion-reduce:transition-none',
-              focusRing,
-            )}
-          >
-            <Crosshair size={24} weight="regular" aria-hidden />
-          </button>
-        )}
+        {/* Bottom right: zoom (a phone's pair, side by side) and "Centre on me". Opposite the credits
+            "i", clear of the notices above and of the panel below. */}
+        <div className="pointer-events-none absolute right-[max(var(--ol-space-3),var(--ol-inset-right))] bottom-space-2 z-20 flex items-center gap-space-2 md:bottom-space-6">
+          <MapZoom
+            horizontal
+            className="md:hidden"
+            onZoomIn={() => mapRef.current?.zoomIn()}
+            onZoomOut={() => mapRef.current?.zoomOut()}
+          />
+          {!follow.following && (
+            <button
+              type="button"
+              data-testid="recentre"
+              onClick={follow.recentre}
+              aria-label={t.recentre}
+              className={cx(
+                'pointer-events-auto flex size-touch cursor-pointer items-center justify-center rounded-pill bg-bg text-text',
+                'hover:bg-surface active:scale-95 motion-reduce:transition-none',
+                focusRing,
+              )}
+            >
+              <Crosshair size={24} weight="regular" aria-hidden />
+            </button>
+          )}
+        </div>
       </div>
 
       <ConfirmDialog

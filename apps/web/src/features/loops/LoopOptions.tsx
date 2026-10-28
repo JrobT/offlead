@@ -7,6 +7,7 @@ import { useDocumentTitle } from '../../app/Screen';
 import { useGoBack } from '../../app/back';
 import { configuredDogData } from '../../lib/dogData/config';
 import { lineBounds, WalkMap, type WalkMapHandle } from '../../lib/map';
+import { MapZoom } from '../../lib/map/MapZoom';
 import { RecenterButton } from '../../lib/map/RecenterButton';
 import { useSettings } from '../../lib/settings';
 import { strings } from '../../strings';
@@ -338,7 +339,15 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
         </button>
         {/* Back is top-left; the map's controls are top-right, in the same row, so they are always
             above the sheet (it never rises into them: its `topReserve`), whatever the snap or text size. */}
-        <div className="pointer-events-none absolute right-[max(var(--ol-space-2),var(--ol-inset-right))] top-[calc(var(--ol-inset-top)+var(--ol-space-3))] z-20 flex items-start md:right-space-3">
+        <div className="pointer-events-none absolute right-[max(var(--ol-space-2),var(--ol-inset-right))] top-[calc(var(--ol-inset-top)+var(--ol-space-3))] z-20 flex items-start gap-space-2 md:right-space-3">
+          {/* Zoom in and out for a phone, as buttons (a pinch has no single-pointer alternative);
+              wide screens have the pair the map draws down its right edge (M10). */}
+          <MapZoom
+            horizontal
+            className="md:hidden"
+            onZoomIn={() => mapRef.current?.zoomIn()}
+            onZoomOut={() => mapRef.current?.zoomOut()}
+          />
           {recentre}
           <MapCredits placement="below" className="md:hidden" />
         </div>
@@ -353,6 +362,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
           pinsUrl={configuredDogData()?.pins ?? null}
           initialView={{ center: [query.start.lng, query.start.lat], zoom: 14 }}
           padding={padding}
+          coveredBottom={docked ? 0 : sheetHeight}
         />
       </div>
 
@@ -366,8 +376,12 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
         bodyLabel={loopStrings.bodyLabel}
         header={
           <div className="flex flex-col gap-space-1 px-space-3 pb-space-2 md:pt-[calc(var(--ol-inset-top)+var(--ol-space-5))]">
+            {/* The heading is static (it is focused on arrival, and a live heading read twice). Later
+                changes of state are spoken from this region, which stays mounted. */}
+            <div role="status" className="sr-only" data-testid="loop-status-live">
+              {text}
+            </div>
             <h1
-              aria-live="polite"
               data-testid="loop-status"
               // When the sheet is squeezed (200% text) the heading drops a size, so the card keeps room.
               className="m-0 font-display text-subtitle font-extrabold group-data-[squeezed=true]/sheet:text-body"

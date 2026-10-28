@@ -5,6 +5,8 @@ import { cx, focusRing } from '../../ui/cx';
 export interface MapZoomProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
+  /** Side by side (a phone's top or bottom row) instead of stacked. */
+  horizontal?: boolean;
   className?: string;
 }
 
@@ -17,16 +19,21 @@ const button = cx(
 /**
  * Zoom in and out, as plain buttons (WCAG 2.5.1: a pinch has a single-pointer alternative; the
  * keys +/- already zoom the focused map). Two 48 px buttons in one pill. MapLibre-free: the map
- * passes what each does. Shown on wide screens, where there is a mouse and room; on a phone the
- * strip of map is often covered by a sheet or a card, and a pinch or double tap works.
+ * passes what each does. On wide screens the map draws it down its right edge; on a phone the
+ * screen puts it, side by side, in its own row of map controls, clear of Back, the credits "i",
+ * the re-centre button and the sheet.
  */
-export function MapZoom({ onZoomIn, onZoomOut, className }: MapZoomProps) {
+export function MapZoom({ onZoomIn, onZoomOut, horizontal = false, className }: MapZoomProps) {
   return (
     <div
       role="group"
       aria-label="Map zoom"
       data-testid="map-zoom"
-      className={cx('flex flex-col overflow-hidden rounded-pill shadow-sheet', className)}
+      className={cx(
+        'pointer-events-auto flex overflow-hidden rounded-pill shadow-sheet',
+        horizontal ? 'flex-row' : 'flex-col',
+        className,
+      )}
     >
       <button
         type="button"

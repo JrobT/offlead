@@ -102,18 +102,51 @@ function usePowerState(): PowerState | null {
 
 const card = 'flex gap-space-2 rounded-md bg-surface px-space-3 py-space-2 text-small text-text';
 
-export function PowerNotice() {
+export interface PowerNoticeProps {
+  /** Hide the cards for now (another card has the room). The live region stays mounted. */
+  suppressed?: boolean;
+}
+
+export function PowerNotice({ suppressed = false }: PowerNoticeProps) {
   const state = usePowerState();
   const [tipHidden, setTipHidden] = useState(tipDismissed);
-  if (!state) return null;
   // One card at a time (two covered the map at large text): Battery saver first.
-  const showTip = state.samsung && !state.unrestricted && !tipHidden && !state.powerSaveMode;
-  if (!state.powerSaveMode && !showTip) return null;
+  const saver = !suppressed && state?.powerSaveMode === true;
+  const showTip =
+    !suppressed &&
+    state !== null &&
+    state.samsung &&
+    !state.unrestricted &&
+    !tipHidden &&
+    !state.powerSaveMode;
 
+  // The live region is always mounted, and the saver warning is written into it, so it is spoken
+  // (a region that appears already full often is not). The cards themselves are plain boxes.
+  return (
+    <>
+      <div role="status" className="sr-only" data-testid="power-live">
+        {saver ? `${powerStrings.saverTitle}. ${powerStrings.saverBody}` : ''}
+      </div>
+      {(saver || showTip) && (
+        <PowerCards saver={saver} showTip={showTip} onHideTip={() => setTipHidden(true)} />
+      )}
+    </>
+  );
+}
+
+function PowerCards({
+  saver,
+  showTip,
+  onHideTip,
+}: {
+  saver: boolean;
+  showTip: boolean;
+  onHideTip: () => void;
+}) {
   return (
     <div className="flex flex-col gap-space-2" data-testid="power-notice">
-      {state.powerSaveMode && (
-        <div role="status" className={card}>
+      {saver && (
+        <div className={card}>
           <BatteryWarning
             aria-hidden="true"
             size={24}
@@ -150,7 +183,7 @@ export function PowerNotice() {
                 variant="quiet"
                 onPress={() => {
                   dismissTip();
-                  setTipHidden(true);
+                  onHideTip();
                 }}
               >
                 {powerStrings.sleepDismiss}

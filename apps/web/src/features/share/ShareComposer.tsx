@@ -333,11 +333,13 @@ export function ShareComposer({
           />
         </div>
       ) : (
-        <p role="status" className="text-center font-body text-body text-text-muted">
-          {t.photoRefused}
-        </p>
+        <p className="text-center font-body text-body text-text-muted">{t.photoRefused}</p>
       )}
 
+      {/* Always mounted: the refused line is written into it, so it is spoken when it arrives. */}
+      <p role="status" className="sr-only" data-testid="share-live-photo">
+        {photoAllowed ? '' : t.photoRefused}
+      </p>
       {photoAllowed && photoError && (
         <p role="alert" className="text-center font-body text-small text-error">
           {t.photoFailed}
