@@ -457,53 +457,41 @@ describe('POST /loops with GraphHopper', () => {
       return Response.json(response);
     };
 
-    it('generates 12 loops for the default 8 up to 45 minutes, and returns 8', async () => {
+    it('generates and returns 12 loops for the default 8 up to 45 minutes', async () => {
       const out = LoopsResponseSchema.parse(
         await (await post({ start: LONDON, targetMeters: 2880 }, ghEnv())).json(),
       );
       expect(seedsCalled('graphhopper')).toEqual(range(0, 11));
-      expect(out.candidates).toHaveLength(8);
+      expect(out.candidates.map((c) => c.seed)).toEqual(range(0, 11));
       const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
-      expect(line).toMatchObject({ count: 8, pool: 12, candidates: 8, router: 'graphhopper' });
-      // All 12 are cached, so the loops left over are free for the next request.
+      expect(line).toMatchObject({ count: 8, pool: 12, candidates: 12, router: 'graphhopper' });
       expect(await cachedCount('graphhopper', range(0, 11), targetBucket(2880))).toBe(12);
     });
 
-    it('returns the loops inside the window first, then the nearest ones', async () => {
-      // Asked for 4 of a pool of 6. Seeds 4 and 5 are inside the window around 2,900 m; of the
-      // rest, seed 3 (3,500 m) and seed 1 (4,000 m) are the nearest.
+    it('returns every loop whatever its length: the client judges them (docs/evidence/C6-C7)', async () => {
       const length = [6_000, 4_000, 5_000, 3_500, 2_900, 2_950];
       h.mock({ graphhopper: (call) => sized(seedOf(call), length[seedOf(call)]!) });
       const out = LoopsResponseSchema.parse(
         await (await post({ ...body, targetMeters: 2900, count: 4 }, ghEnv())).json(),
       );
       expect(seedsCalled('graphhopper')).toHaveLength(6);
-      expect(out.candidates.map((c) => c.seed)).toEqual([1, 3, 4, 5]);
+      expect(out.candidates.map((c) => c.seed)).toEqual(range(0, 5));
     });
 
-    it('puts the loops inside the window first, and a top-up reuses what the first request generated', async () => {
-      const length = (seed: number) => (seed % 3 === 0 ? 2_900 : 5_500);
-      h.mock({ graphhopper: (call) => sized(seedOf(call), length(seedOf(call))) });
+    it('a top-up asks for a fresh pool, and a repeat of it comes from the cache', async () => {
       const request = { start: LONDON, targetMeters: 2_900, count: 6 };
       const first = LoopsResponseSchema.parse(await (await post(request, ghEnv())).json());
-      // Pool of 9 (seeds 0 to 8): 0, 3 and 6 are in the window and come first.
       expect(seedsCalled('graphhopper')).toEqual(range(0, 8));
-      expect(first.candidates).toHaveLength(6);
-      for (const seed of [0, 3, 6]) {
-        expect(first.candidates.some((c) => c.seed === seed)).toBe(true);
-      }
-      // The top-up excludes what the client received. The pool is the first 9 seeds left, so
-      // the loops generated but not returned come back from the cache, and only new seeds are called.
-      h.calls.length = 0;
       const received = first.candidates.map((c) => c.seed);
-      const second = LoopsResponseSchema.parse(
-        await (await post({ ...request, excludeSeeds: received }, ghEnv())).json(),
-      );
-      const left = range(0, 8).filter((s) => !received.includes(s));
-      expect(seedsCalled('graphhopper').sort((a, b) => a - b)).toEqual(range(9, 14));
-      expect(second.candidates).toHaveLength(6);
-      for (const seed of left) expect(second.candidates.some((c) => c.seed === seed)).toBe(true);
-      expect(second.candidates.some((c) => received.includes(c.seed))).toBe(false);
+      expect(received).toEqual(range(0, 8));
+      h.calls.length = 0;
+      const topUp = { ...request, excludeSeeds: received };
+      const second = LoopsResponseSchema.parse(await (await post(topUp, ghEnv())).json());
+      expect(seedsCalled('graphhopper')).toEqual(range(9, 17));
+      expect(second.candidates.map((c) => c.seed)).toEqual(range(9, 17));
+      h.calls.length = 0;
+      await post(topUp, ghEnv());
+      expect(h.calls).toHaveLength(0);
     });
 
     it('does not generate extra loops above 45 minutes or when ORS is the only router', async () => {

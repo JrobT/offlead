@@ -93,7 +93,7 @@ curl -s localhost:8989/info       # version 11.1, the three profiles, the boundi
   resident after a few requests with `-Xmx3g`: the custom areas are held in
   memory with the graph, so the footprint is more than the 71 MB on disk.
 - **A request** takes 0.4 to 1.2 s on London (one round trip, flexible mode),
-  and the Worker sends 8 per `/loops` (12 for targets up to 45 minutes, of which it returns the 8 that suit the window).
+  and the Worker sends 8 per `/loops` (12 for targets up to 45 minutes, all returned to the client: docs/evidence/C6-C7).
 - **Start-up** takes 3 to 4 s on London (the graph is memory-loaded, not
   re-imported).
 

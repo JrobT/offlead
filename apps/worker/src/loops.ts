@@ -31,7 +31,7 @@ import {
 import { allowRequest } from './ratelimit';
 import { RouterError, createRouters, type LoopRouter, type RouterId } from './router';
 import { GRAPHHOPPER_TIMEOUT_MS } from './router/graphhopper';
-import { poolSize, selectByLength } from './select';
+import { poolSize } from './select';
 
 export const DEFAULT_COUNT = 8;
 /** One deadline for the whole request: GraphHopper gets its share, ORS what is left. */
@@ -211,8 +211,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
   // earlier ones left fewer than MIN_CANDIDATES loops, for the seeds still missing.
   const snapped = snapStart(start);
   const found = new Map<number, LoopCandidate>();
-  // GraphHopper loops are wide draws: generate a few more than `count` (short targets only)
-  // and return the ones nearest the window. ORS keeps its own count and calibration.
+  // GraphHopper loops are wide draws: generate and return more than `count` (short targets
+  // only; select.ts). ORS keeps its own count and calibration.
   state.pool = routers.some((r) => r.id === 'graphhopper') ? poolSize(count, targetMeters) : count;
   let missing = pickSeeds(state.pool, excludeSeeds);
   const wanted = Math.min(MIN_CANDIDATES, count);
@@ -295,7 +295,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
         ? [...freshBy][0]!
         : 'mixed';
 
-  const candidates = selectByLength([...found.values()], targetMeters, count).sort(bySeed);
+  // Every loop generated goes back (up to the pool): the client judges them all (select.ts).
+  const candidates = [...found.values()].sort(bySeed);
   if (candidates.length === 0) {
     if (ipShareRetryAfter !== null) {
       log({ candidates: 0, cached: false, upstreamStatuses, status: 429 });
