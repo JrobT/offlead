@@ -33,7 +33,7 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [ ] Turn Samsung Auto Blocker back on after testing
 - [ ] Choose GraphHopper hosting: Oracle Always Free vs a small paid VPS _(before T3b deploy)_
 - [x] `pnpm --filter @offlead/worker exec wrangler login` _(done 2026-10-28)_
-- [ ] R2 enabled in the Cloudflare dashboard _(T22 upload)_
+- [x] R2 enabled in the Cloudflare dashboard _(2026-10-28; publishing stays off until T33's guards and your OK)_
 - [ ] **Google Play developer account** (identity checks take days; then a 14-day closed test) _(T28)_
 - [ ] Approve the history rewrite removing the phone serial from commit `5fb621e`
 - [ ] Approve the CI change: gitleaks `pull-requests: read`, e2e in two shards
@@ -104,7 +104,6 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [ ] T23 Dog pins and off-lead estimate in the app · W4 · Sonnet · high
 - [ ] T24 Counters (client) and Sentry · W6 · Sonnet · medium
 - [ ] T25 Teemo in Rive · W6 · Sonnet · high
-- [ ] T29 Four languages: English, French, Spanish, Portuguese · W7 · Orchestrator + 2–3 Sonnet · medium
 - [ ] T26 Accessibility (everywhere) and performance pass · W7 · Sonnet · high auditors + Sonnet · medium fixers
 - [ ] **Checkpoint G: feature-complete against SPEC §8**
 
@@ -116,4 +115,4 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [ ] T31 Security audit · W8 · Opus · high
 - [ ] T32 SEO audit · W8 · Sonnet · medium
 - [ ] T33 Rate limits and spend guards (R2, Workers, D1, ORS, Sentry, GraphHopper host) · W8 · Opus · high
-- [ ] **Checkpoint H: launched** _(after T26, T29–T33 pass)_
+- [ ] **Checkpoint H: launched** _(after T26, T30–T33 pass)_
