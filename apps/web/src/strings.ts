@@ -159,6 +159,14 @@ export const strings = {
     },
   },
 
+  /** Stale-chunk recovery (marked for founder sign-off in DESIGN.md §9). */
+  updated: {
+    banner: 'Offlead was updated. Tap to reload.',
+    title: "That screen didn't load.",
+    body: 'Offlead may have been updated. Reload to get the latest.',
+    action: 'Reload',
+  },
+
   notFound: {
     title: "We can't find that page.",
     body: 'It may have moved, or the link is wrong.',

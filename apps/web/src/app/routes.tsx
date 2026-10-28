@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { Outlet, Route, Routes } from 'react-router';
+import { lazy } from 'react';
+import { Route, Routes } from 'react-router';
 import { WALK_DETAIL_PATH } from '../features/history/paths';
 // Read at load, before the router moves on: the lazy loops chunk would see the query too late.
 import '../features/loops/bootSearch';
@@ -7,7 +7,9 @@ import { LOOPS_PATH } from '../features/loops/contract';
 import { PRIVACY_PATH, TERMS_PATH } from '../features/settings/paths';
 import { SUMMARY_PATH, WALKING_PATH } from '../features/walking/paths';
 import { WalkScreen } from '../features/walk/WalkScreen';
+import { LazyOutlet } from './LazyOutlet';
 import { NotFound } from './NotFound';
+import { guardImport } from './staleChunk';
 import { TabsLayout } from './TabsLayout';
 import { DevIndex } from './dev/DevIndex';
 import { DevLayout } from './dev/DevLayout';
@@ -19,14 +21,14 @@ import { devPagesEnabled } from './dev/registry';
  * 150 KB gzip (SPEC §13), so every other screen is a chunk of its own, fetched
  * on first visit. Each loader is kept so `preloadScreens` can warm the same chunk.
  */
-const loadWalks = () => import('../features/history/WalksScreen');
-const loadStats = () => import('../features/stats/StatsScreen');
-const loadSettings = () => import('../features/settings/SettingsScreen');
-const loadLoops = () => import('../features/loops/LoopOptions');
-const loadWalking = () => import('../features/walking/WalkingScreen');
-const loadSummary = () => import('../features/summary/SummaryScreen');
-const loadWalkDetail = () => import('../features/history/WalkDetail');
-const loadLegal = () => import('../legal/LegalPage');
+const loadWalks = () => guardImport(() => import('../features/history/WalksScreen'));
+const loadStats = () => guardImport(() => import('../features/stats/StatsScreen'));
+const loadSettings = () => guardImport(() => import('../features/settings/SettingsScreen'));
+const loadLoops = () => guardImport(() => import('../features/loops/LoopOptions'));
+const loadWalking = () => guardImport(() => import('../features/walking/WalkingScreen'));
+const loadSummary = () => guardImport(() => import('../features/summary/SummaryScreen'));
+const loadWalkDetail = () => guardImport(() => import('../features/history/WalkDetail'));
+const loadLegal = () => guardImport(() => import('../legal/LegalPage'));
 
 const WalksScreen = lazy(() => loadWalks().then((m) => ({ default: m.WalksScreen })));
 const StatsScreen = lazy(() => loadStats().then((m) => ({ default: m.StatsScreen })));
@@ -52,18 +54,6 @@ export function preloadScreens(): void {
 }
 
 /**
- * A layout route that only holds the Suspense boundary a lazy screen waits
- * in. A tab's screen waits inside `TabsLayout`, so the tab bar stays put.
- */
-function Lazy() {
-  return (
-    <Suspense fallback={null}>
-      <Outlet />
-    </Suspense>
-  );
-}
-
-/**
  * Screen map (SPEC §9). Walk is home; Walks and Stats are the other tabs;
  * Settings is a page of its own behind the gear on Walk. Dev pages sit
  * outside the tab bar and only exist in dev builds, so in production
@@ -77,7 +67,7 @@ export function AppRoutes() {
         <Route path="walks" element={<WalksScreen />} />
         <Route path="stats" element={<StatsScreen />} />
       </Route>
-      <Route element={<Lazy />}>
+      <Route element={<LazyOutlet />}>
         <Route path="settings" element={<SettingsScreen />} />
         {/* Also built as plain static pages (vite.site.ts), so the Play listing link needs no JS. */}
         <Route path={PRIVACY_PATH} element={<PrivacyPage />} />

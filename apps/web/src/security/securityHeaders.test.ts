@@ -125,7 +125,7 @@ describe('inline script hashing', () => {
 describe('pagesHeaders', () => {
   it('applies the CSP and the hardening headers to every path', () => {
     const text = pagesHeaders(PROD);
-    const lines = text.trimEnd().split('\n');
+    const lines = text.split('\n\n')[0]!.trimEnd().split('\n');
     expect(lines[0]).toBe('/*');
     const headers = new Map(
       lines.slice(1).map((l) => {
@@ -140,5 +140,22 @@ describe('pagesHeaders', () => {
     expect(headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
     expect(headers.get('Permissions-Policy')).toContain('geolocation=(self)');
     expect(headers.get('Permissions-Policy')).toContain('camera=()');
+  });
+
+  it('never caches the page that names the chunks, and caches hashed assets for good', () => {
+    const blocks = new Map(
+      pagesHeaders(PROD)
+        .trimEnd()
+        .split('\n\n')
+        .map((b) => {
+          const [path, ...rest] = b.split('\n');
+          return [path, rest.map((l) => l.trim())] as const;
+        }),
+    );
+    expect(blocks.get('/')).toEqual(['Cache-Control: no-cache']);
+    expect(blocks.get('/index.html')).toEqual(['Cache-Control: no-cache']);
+    expect(blocks.get('/assets/*')).toEqual(['Cache-Control: public, max-age=31536000, immutable']);
+    // Pages joins a header set by two matching rules, so the catch-all must not set one.
+    expect(blocks.get('/*')?.some((l) => l.startsWith('Cache-Control'))).toBe(false);
   });
 });

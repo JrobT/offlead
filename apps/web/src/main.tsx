@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
 import { App } from './app/App';
 import { preloadScreens } from './app/routes';
+import { installStaleChunkHandler } from './app/staleChunk';
 import { purgeStaleLoopsOnStart } from './lib/db/loops';
 import { syncThemeChrome } from './lib/platform/themeChrome';
 import { initSettings, readStoredTheme } from './lib/settings';
@@ -12,6 +13,8 @@ import './styles/global.css';
 
 // Global providers live here (lesson T06). Routing is in app/routes.tsx; dev
 // pages (/dev/ui, /dev/record, ...) are discovered from src/dev by the registry.
+// A deploy removes old chunks: reload once to pick up the new index.html (staleChunk.ts).
+installStaleChunkHandler();
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
 

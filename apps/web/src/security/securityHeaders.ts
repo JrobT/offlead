@@ -127,9 +127,23 @@ export const STATIC_HEADERS: readonly (readonly [string, string])[] = [
   ],
 ];
 
-/** The `_headers` file for Cloudflare Pages: every path gets the CSP and the headers above. */
+/**
+ * Caching (stale-chunk recovery). The page that names the hashed chunks must
+ * never be served stale, or a tab keeps asking for chunks the last deploy
+ * removed; the hashed files themselves never change, so they are cached for a
+ * year. Pages joins a header that several rules set, so Cache-Control lives
+ * only in these blocks, not in `/*`.
+ */
+export const CACHE_RULES: readonly (readonly [string, string])[] = [
+  ['/', 'no-cache'],
+  ['/index.html', 'no-cache'],
+  ['/assets/*', 'public, max-age=31536000, immutable'],
+];
+
+/** The `_headers` file for Cloudflare Pages: every path gets the CSP and the headers above, plus the cache rules. */
 export function pagesHeaders(options: HeaderOptions): string {
   const lines = ['/*', `  Content-Security-Policy: ${contentSecurityPolicy(options)}`];
   for (const [name, value] of STATIC_HEADERS) lines.push(`  ${name}: ${value}`);
+  for (const [path, cache] of CACHE_RULES) lines.push('', path, `  Cache-Control: ${cache}`);
   return `${lines.join('\n')}\n`;
 }
