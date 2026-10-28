@@ -332,10 +332,14 @@ survives D1 errors, the parks loader (28,845 GB parks incl. public gardens,
 
 1. **Owner decisions waiting:**
    - ~~Apply 0007 and start the parks load~~ done 2026-10-28 (owner
-     approved): 0007 applied; first batch loaded (4,500 parks); the local
-     scheduled task `offlead-daily-parks-load` runs the loader at about
-     01:30 GMT daily and backfills park-score positions when complete
-     (about 6 days). Disable it afterwards.
+     approved): 0007 applied; 25,000 of 28,845 GB parks loaded (50 of 58
+     batches). The last 8 batches need one more run of the loader after
+     00:00 UTC (`docs/runbook.md`), then 0007's backfill. The desktop
+     scheduled task was dropped as unreliable.
+   - **Proposed:** a parks step in the weekly GitHub Actions dog-data
+     workflow (weekly diff load, progress kept in D1, not on a laptop).
+     Needs the owner's OK for the CI change and a Cloudflare API token
+     scoped to D1 edit on `offlead`, stored as a GitHub secret.
    - Sentry: native Android crash reports are off (they skipped the
      scrubber); keep it so?
    - Dexie index on `recording` so the Walks list stops loading every walk
