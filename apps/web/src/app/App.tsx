@@ -1,6 +1,7 @@
 import { BrowserRouter } from 'react-router';
 import { RecoveryGate } from '../features/walking/RecoveryGate';
 import { AndroidBackButton } from './AndroidBackButton';
+import { StaleBanner } from './StaleBanner';
 import { RouteFocus } from './RouteFocus';
 import { AppRoutes } from './routes';
 
@@ -12,6 +13,7 @@ export function App() {
       <RouteFocus />
       <RecoveryGate />
       <AppRoutes />
+      <StaleBanner />
     </BrowserRouter>
   );
 }

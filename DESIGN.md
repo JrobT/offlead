@@ -378,6 +378,13 @@ never removed.
 | Empty history        | "Your walks will live here." with the button "Find a walk"                                                                               |
 | Dog spots not mapped | "Dog spots aren't mapped here yet. Loops still work."                                                                                    |
 | Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                     |
+| Updated, recording   | "Offlead was updated. Tap to reload." (a banner, shown only while a walk is recording; the app never reloads under a walker)             |
+| Screen did not load  | "That screen didn't load." "Offlead may have been updated. Reload to get the latest." with "Reload"                                      |
+
+**Stale-chunk recovery copy** (needs founder sign-off): after a deploy, an open tab
+reloads itself once to pick up the new version. The two lines above only appear when
+it must not reload (a walk is recording) or the reload did not fix it. "Updated" is
+the plain word for what happened; neither line apologises or blames the walker.
 
 **Copy changes from the T26 accessibility fixes** (need founder sign-off):
 
