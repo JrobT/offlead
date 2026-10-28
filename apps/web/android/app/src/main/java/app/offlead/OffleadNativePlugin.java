@@ -164,9 +164,11 @@ public class OffleadNativePlugin extends Plugin {
     public void journalRead(PluginCall call) {
         String walkId = walkId(call);
         if (walkId == null) return;
+        // Optional: only points after this time (the page already has the rest).
+        Double afterT = call.getDouble("afterT");
         JSObject result = new JSObject();
         try {
-            result.put("points", WalkJournal.read(journalFile(walkId)));
+            result.put("points", WalkJournal.read(journalFile(walkId), afterT == null ? Double.NEGATIVE_INFINITY : afterT));
         } catch (IOException e) {
             call.reject("Could not read the journal.", e);
             return;
@@ -404,14 +406,16 @@ public class OffleadNativePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        if (networkCallback == null) return;
-        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
-        try {
-            if (cm != null) cm.unregisterNetworkCallback(networkCallback);
-        } catch (RuntimeException e) {
-            // Already unregistered.
+        if (networkCallback != null) {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            try {
+                if (cm != null) cm.unregisterNetworkCallback(networkCallback);
+            } catch (RuntimeException e) {
+                // Already unregistered.
+            }
+            networkCallback = null;
         }
-        networkCallback = null;
+        super.handleOnDestroy();
     }
 
     /** Resolves {@code {online, validated}} for the current default network. */

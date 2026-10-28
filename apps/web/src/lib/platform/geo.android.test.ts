@@ -38,9 +38,9 @@ const native = {
   notificationPermission: vi.fn(async () => ({ notifications: 'prompt', enabled: true })),
   requestNotificationPermission: vi.fn(async () => ({ notifications: 'granted', enabled: true })),
   journalList: vi.fn(async () => ({ walkIds: [] as string[] })),
-  journalRead: vi.fn<(options: { walkId: string }) => Promise<{ points: unknown[] }>>(async () => ({
-    points: [],
-  })),
+  journalRead: vi.fn<
+    (options: { walkId: string; afterT?: number }) => Promise<{ points: unknown[] }>
+  >(async () => ({ points: [] })),
   journalClear: vi.fn<(options: { walkId: string }) => Promise<{ deleted: boolean }>>(async () => ({
     deleted: true,
   })),
@@ -63,7 +63,11 @@ const point = (t: number, accuracy = 4): TrackPoint => ({
 const fix = (n: number, t = 1_700_000_000_000 + n * 1000): RecorderFix => ({ ...point(t), n });
 
 function sendFix(value: unknown) {
-  window.dispatchEvent(Object.assign(new Event(FIX_EVENT), { fix: value }));
+  window.dispatchEvent(Object.assign(new Event(FIX_EVENT), { fixes: [value] }));
+}
+/** The recorder's screen-off delivery: several fixes in one event (review S13). */
+function sendFixes(values: unknown[]) {
+  window.dispatchEvent(Object.assign(new Event(FIX_EVENT), { fixes: values }));
 }
 function sendAvailability(available: boolean, locationEnabled: boolean) {
   window.dispatchEvent(
@@ -141,12 +145,41 @@ describe('androidGeo.watch', () => {
     sendFix(fix(1));
     sendFix(fix(5)); // 2–4 never reached the page
     sendFix(fix(6)); // arrives while the journal is being read
-    expect(native.journalRead).toHaveBeenCalledExactlyOnceWith({ walkId: 'walk-3' });
+    // Only what the page doesn't have yet crosses the bridge (S12).
+    expect(native.journalRead).toHaveBeenCalledExactlyOnceWith({
+      walkId: 'walk-3',
+      afterT: fix(1).t,
+    });
     expect(ts(points)).toEqual([fix(1).t]);
 
     release();
     await flush();
     expect(ts(points)).toEqual([1, 2, 3, 4, 5, 6].map((n) => fix(n).t));
+  });
+
+  it('takes a batch of fixes sent with the screen off, in order (S13)', async () => {
+    const points: TrackPoint[] = [];
+    stop = await androidGeo.watch(
+      { background: true, walkId: 'walk-10' },
+      (p) => points.push(p),
+      vi.fn(),
+    );
+    sendFix(fix(1));
+    sendFixes([fix(2), fix(3), fix(4)]);
+    expect(ts(points)).toEqual([1, 2, 3, 4].map((n) => fix(n).t));
+    expect(native.journalRead).not.toHaveBeenCalled();
+  });
+
+  it('a screen-on read right after a replay started is left to the replay (S12)', async () => {
+    stop = await androidGeo.watch({ background: true, walkId: 'walk-11' }, vi.fn(), vi.fn());
+    sendFix(fix(1));
+    sendFix(fix(5)); // a replay starts
+    expect(native.journalRead).toHaveBeenCalledOnce();
+    expect(await androidGeo.journal!.read('walk-11', fix(1).t)).toEqual([]);
+    expect(native.journalRead).toHaveBeenCalledOnce();
+    // A full read (the finish) always reads.
+    await androidGeo.journal!.read('walk-11');
+    expect(native.journalRead).toHaveBeenCalledTimes(2);
   });
 
   it('carries on with live fixes if the journal cannot be read', async () => {
@@ -254,6 +287,12 @@ describe('androidGeo.journal', () => {
   it('reads valid points, sorted by time, without extra fields', async () => {
     native.journalRead.mockResolvedValueOnce({ points: [fix(2), null, fix(1)] });
     expect(await androidGeo.journal!.read('a')).toEqual([fix(1).t, fix(2).t].map((t) => point(t)));
+    expect(native.journalRead).toHaveBeenCalledWith({ walkId: 'a' });
+  });
+
+  it('reads only the points after a time when asked (S12)', async () => {
+    await androidGeo.journal!.read('a', 1234);
+    expect(native.journalRead).toHaveBeenCalledWith({ walkId: 'a', afterT: 1234 });
   });
 
   it('stops a recording nobody is watching before clearing its journal', async () => {

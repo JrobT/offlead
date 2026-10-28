@@ -24,7 +24,8 @@ export interface GeoWatchOptions {
 export interface WalkJournal {
   /** Walk ids that have a journal on disk. */
   list(): Promise<string[]>;
-  read(walkId: string): Promise<TrackPoint[]>;
+  /** The walk's points; with `afterT`, only those after it (what the page doesn't have yet). */
+  read(walkId: string, afterT?: number): Promise<TrackPoint[]>;
   clear(walkId: string): Promise<void>;
 }
 

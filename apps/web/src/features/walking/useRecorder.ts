@@ -5,7 +5,8 @@ import { prefetchLoopTiles } from '../../lib/map/prefetch';
 import { geo } from '../../lib/platform/geo';
 import { finishWalk } from '../summary/finishWalk';
 import { decodeLoopLine } from '../loops/polyline';
-import { SAVE_EVERY_MS, WalkRecorder, type RecorderView } from './WalkRecorder';
+import { Capacitor } from '@capacitor/core';
+import { saveCadenceMs, WalkRecorder, type RecorderView } from './WalkRecorder';
 
 /** What the screen is going to record: a new walk, or a draft being resumed. */
 export type RecordingPlan =
@@ -31,7 +32,7 @@ function createRecorder(plan: RecordingPlan): WalkRecorder {
       now: () => Date.now(),
       prefetch: prefetchLoopTiles,
       finish: (walkId, endedAt) => finishWalk(walkId, endedAt),
-      saveEveryMs: SAVE_EVERY_MS,
+      saveEveryMs: saveCadenceMs(Capacitor.isNativePlatform()),
     },
   );
 }

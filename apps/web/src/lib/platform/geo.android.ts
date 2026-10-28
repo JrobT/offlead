@@ -29,6 +29,10 @@ const FIX_TIMEOUT_MS = 20_000;
 
 /** Walks this page is watching; `journal.clear` leaves their recordings running. */
 const attached = new Set<string>();
+/** When each walk's last replay started (page clock). */
+const replayStartedAt = new Map<string, number>();
+/** A partial read this soon after a replay started is left to the replay (review S12). */
+const REPLAY_COVERS_MS = 1_000;
 
 function toPermission(state: PermissionState): GeoPermission {
   if (state === 'granted') return 'granted';
@@ -100,8 +104,10 @@ async function ensureNotificationPermission(): Promise<void> {
   }
 }
 
-async function readJournal(walkId: string): Promise<TrackPoint[]> {
-  const { points } = await OffleadNative.journalRead({ walkId });
+/** The journal's points, sorted; with `afterT`, only the ones after it (review S12). */
+async function readJournal(walkId: string, afterT?: number): Promise<TrackPoint[]> {
+  const options = Number.isFinite(afterT) ? { walkId, afterT } : { walkId };
+  const { points } = await OffleadNative.journalRead(options);
   return (points as unknown[])
     .filter(isValidFix)
     .map(toTrackPoint)
@@ -113,7 +119,22 @@ const journal: WalkJournal = {
     const { walkIds } = await OffleadNative.journalList();
     return walkIds;
   },
-  read: readJournal,
+  /**
+   * With `afterT` (the page catching up when it comes back to the front): if a replay of
+   * this walk started within the last second, it is already delivering those fixes
+   * through `onPoint`, so nothing is read twice.
+   */
+  read(walkId, afterT) {
+    const replayed = replayStartedAt.get(walkId);
+    if (
+      afterT !== undefined &&
+      replayed !== undefined &&
+      Date.now() - replayed < REPLAY_COVERS_MS
+    ) {
+      return Promise.resolve([]);
+    }
+    return readJournal(walkId, afterT);
+  },
   /**
    * Deletes the walk's journal. If the recorder is still recording that walk
    * and no watch in this page is attached to it (the app was swiped away and
@@ -174,7 +195,9 @@ export const androidGeo: GeoProvider = {
     // journal in order, then release them.
     const replay = (id: string) => {
       replaying = true;
-      readJournal(id)
+      replayStartedAt.set(id, Date.now());
+      // Only what the page hasn't had yet: `deliver` drops anything up to lastT anyway.
+      readJournal(id, lastT)
         .then(
           (points) => points.forEach(deliver),
           () => {
@@ -187,7 +210,10 @@ export const androidGeo: GeoProvider = {
         });
     };
     const onFix = (event: Event) => {
-      const fix = (event as FixEvent).fix;
+      const { fixes, fix } = event as FixEvent;
+      for (const one of Array.isArray(fixes) ? fixes : [fix]) onOne(one);
+    };
+    const onOne = (fix: RecorderFix | undefined) => {
       if (stopped || !isValidFix(fix)) return;
       const missed = lastN > 0 && fix.n > lastN + 1;
       lastN = fix.n;

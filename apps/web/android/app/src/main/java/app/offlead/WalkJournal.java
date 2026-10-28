@@ -75,13 +75,22 @@ final class WalkJournal {
 
     /** The valid points, in file order. Torn and invalid lines are skipped. */
     static JSONArray read(File file) throws IOException {
+        return read(file, Double.NEGATIVE_INFINITY);
+    }
+
+    /**
+     * The valid points with {@code t > afterT}, in file order: the page passes
+     * the last fix time it already has, so a long walk's whole journal doesn't
+     * cross the bridge on every screen-on (review S12).
+     */
+    static JSONArray read(File file, double afterT) throws IOException {
         JSONArray points = new JSONArray();
         if (!file.exists()) return points;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 JSONObject point = parsePoint(line);
-                if (point != null) points.put(point);
+                if (point != null && point.optDouble("t") > afterT) points.put(point);
             }
         }
         return points;

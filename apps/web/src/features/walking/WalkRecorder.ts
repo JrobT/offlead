@@ -62,6 +62,17 @@ export interface RecorderDeps {
 }
 
 export const SAVE_EVERY_MS = 5_000;
+/**
+ * On Android the native journal is the durable copy of every fix, so Dexie is written far
+ * less often (review S10): each save clones the whole track. Saves still happen on pause,
+ * resume and whenever the page is hidden.
+ */
+export const NATIVE_SAVE_EVERY_MS = 30_000;
+/** How often raw fixes are saved to Dexie on this platform. */
+export const saveCadenceMs = (native: boolean): number =>
+  native ? NATIVE_SAVE_EVERY_MS : SAVE_EVERY_MS;
+/** With the page hidden, fixes are published to the screen at most this often (review S13). */
+export const HIDDEN_PUBLISH_MS = 5_000;
 /** Accuracy worse than this for `WEAK_GPS_SEC` is "GPS is weak here" (SPEC J2). */
 export const WEAK_ACCURACY_M = 50;
 export const WEAK_GPS_SEC = 15;
@@ -135,6 +146,8 @@ export class WalkRecorder {
   private weakGps = false;
   private position: Position | null = null;
   private lastFixAt = 0;
+  private publishedAt = 0;
+  private publishPending = false;
   private stopWatch: (() => Promise<void>) | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
   private saveChain: Promise<void> = Promise.resolve();
@@ -366,7 +379,7 @@ export class WalkRecorder {
     this.lastFixAt = this.deps.now();
     this.trackWeakness(fix);
     this.ingest(fix, true);
-    this.publish();
+    this.publishFix();
     if (this.dirty && this.lastFixAt - this.lastSaveAt >= this.deps.saveEveryMs) void this.save();
   };
 
@@ -493,8 +506,13 @@ export class WalkRecorder {
 
   private attach(): void {
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') void this.save();
-      else void this.reconcileJournal();
+      if (document.visibilityState === 'hidden') {
+        void this.save();
+        return;
+      }
+      if (this.publishPending) this.publish();
+      // Only the fixes after the last one the page has (review S12).
+      void this.reconcileJournal({ after: this.track.at(-1)?.t });
     };
     const onHide = () => void this.save();
     document.addEventListener('visibilitychange', onVisibility);
@@ -574,12 +592,12 @@ export class WalkRecorder {
    * received because its WebView was frozen). A fix that falls before the last
    * one means a replay of the filter; later ones are just fed on.
    */
-  async reconcileJournal(): Promise<number> {
+  async reconcileJournal(options: { after?: number } = {}): Promise<number> {
     const draft = this.draft;
     if (!draft || this.closed) return 0;
     let points: TrackPoint[];
     try {
-      points = await this.deps.geo.journal.read(draft.id);
+      points = await this.deps.geo.journal.read(draft.id, options.after);
     } catch {
       return 0;
     }
@@ -642,7 +660,22 @@ export class WalkRecorder {
     this.publish();
   }
 
+  /**
+   * A fix's publish. Each one re-renders the walking screen; with the page hidden nobody
+   * sees it, so it waits (at most HIDDEN_PUBLISH_MS) and goes out when the page is back.
+   */
+  private publishFix(): void {
+    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    if (hidden && this.deps.now() - this.publishedAt < HIDDEN_PUBLISH_MS) {
+      this.publishPending = true;
+      return;
+    }
+    this.publish();
+  }
+
   private publish(): void {
+    this.publishedAt = this.deps.now();
+    this.publishPending = false;
     this.view = this.build();
     for (const listener of this.listeners) listener();
   }

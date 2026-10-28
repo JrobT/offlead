@@ -69,6 +69,12 @@ export const FIX_EVENT = 'offleadwalkfix';
 export const AVAILABILITY_EVENT = 'offleadwalkavailability';
 
 export interface FixEvent extends Event {
+  /**
+   * Consecutive fixes, oldest first: one with the screen on; with the screen off the
+   * recorder holds them and sends them together at most every 10 s (review S13).
+   */
+  fixes?: RecorderFix[];
+  /** A single fix (older builds). */
   fix?: RecorderFix;
 }
 

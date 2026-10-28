@@ -18,7 +18,8 @@ export function loadGeoProvider(): Promise<GeoProvider> {
 /** The platform's journal, or a no-op one on the web (no journals, nothing to read). */
 const journal: WalkJournal = {
   list: async () => (await (await loadGeoProvider()).journal?.list()) ?? [],
-  read: async (walkId) => (await (await loadGeoProvider()).journal?.read(walkId)) ?? [],
+  read: async (walkId, afterT) =>
+    (await (await loadGeoProvider()).journal?.read(walkId, afterT)) ?? [],
   clear: async (walkId) => {
     await (await loadGeoProvider()).journal?.clear(walkId);
   },

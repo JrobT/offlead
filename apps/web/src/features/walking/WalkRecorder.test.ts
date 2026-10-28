@@ -20,7 +20,7 @@ import type { GeoPermission } from '../../lib/platform/types';
 import { finishWalk } from '../summary/finishWalk';
 import { LONDON_START, makeLoops } from '../loops/fixtures';
 import { mergeFixes } from './draft';
-import { WalkRecorder, type RecorderDeps, type RecorderGeo } from './WalkRecorder';
+import { saveCadenceMs, WalkRecorder, type RecorderDeps, type RecorderGeo } from './WalkRecorder';
 
 // A London 40-minute loop from the fixtures (never anyone's real route).
 const loop: Loop = makeLoops({
@@ -38,7 +38,13 @@ let db: OffleadDB;
 beforeEach(() => {
   db = new OffleadDB(`recorder-${n++}`);
 });
+/** Recorders made by `rig`, disposed after each test so their page listeners go too. */
+const live: WalkRecorder[] = [];
 afterEach(async () => {
+  for (const recorder of live.splice(0)) {
+    recorder.dispose();
+    await recorder.settled();
+  }
   db.close();
   vi.restoreAllMocks();
   telemetry.walkStarted.mockClear();
@@ -103,7 +109,8 @@ function rig(
     watch: watch as unknown as RecorderGeo['watch'],
     journal: {
       list: async () => [...journal.keys()],
-      read: async (id) => journal.get(id) ?? [],
+      read: async (id, afterT) =>
+        (journal.get(id) ?? []).filter((p) => afterT === undefined || p.t > afterT),
       clear: async (id) => {
         journal.delete(id);
       },
@@ -127,6 +134,7 @@ function rig(
       : { loop, line, start: LONDON_START },
     deps,
   );
+  live.push(recorder);
   const emit = (fix: TrackPoint) => {
     clock.now = Math.max(clock.now, fix.t);
     onPoint(fix);
@@ -546,6 +554,42 @@ describe('the native journal', () => {
       [{ from: 4_000, to: 6_000 }],
     );
     expect(merged.added).toBe(0);
+  });
+});
+
+describe('performance and battery (S10, S12, S13)', () => {
+  it('saves to Dexie every 30 s on Android, where the journal is the durable copy, and 5 s on the web', () => {
+    expect(saveCadenceMs(true)).toBe(30_000);
+    expect(saveCadenceMs(false)).toBe(5_000);
+  });
+
+  it('catches up from the journal on screen-on with only the fixes after its last one', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 100));
+    const id = r.recorder.getSnapshot().walkId!;
+    r.journal.set(id, walk.fixes.slice(0, 130));
+    const read = vi.spyOn(r.geo.journal, 'read');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(r.recorder.getSnapshot().fixCount).toBe(130));
+    expect(read).toHaveBeenCalledWith(id, walk.fixes[99]!.t);
+  });
+
+  it('publishes at most every 5 s while the page is hidden, and at once when it is back', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 10));
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const listener = vi.fn();
+    r.recorder.subscribe(listener);
+    await r.feed(walk.fixes.slice(10, 40));
+    expect(listener.mock.calls.length).toBeGreaterThan(0);
+    expect(listener.mock.calls.length).toBeLessThanOrEqual(10);
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(r.recorder.getSnapshot().fixCount).toBe(40);
   });
 });
 
