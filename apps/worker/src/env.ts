@@ -33,6 +33,16 @@ export interface Env {
   LOOPS_LIMITER?: RateLimit;
   /** Workers Rate Limiting binding for every other route. */
   API_LIMITER?: RateLimit;
+  /** Kill switch for GET /data: only the exact value `on` serves dog data from R2; anything else (or unset) is off. */
+  DATA_SERVING?: string;
+  /** R2 bucket `offlead-data` (dog pins and green PMTiles). Read only, by GET /data, never listed. */
+  DATA?: R2Bucket;
+  /** Workers Rate Limiting binding for GET /data (per IP, per minute). */
+  DATA_LIMITER?: RateLimit;
+  /** Daily cap on R2 reads by GET /data, all callers (default 20,000). */
+  DATA_R2_DAILY_BUDGET?: string;
+  /** Daily cap on R2 reads by GET /data per IP (default 1,000). */
+  DATA_R2_DAILY_IP_SHARE?: string;
   /** D1 database (reports, parks, counters, limits). Local only until the Cloudflare login exists. */
   DB?: D1Database;
 }

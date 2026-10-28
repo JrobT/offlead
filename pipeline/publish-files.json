@@ -1,0 +1,14 @@
+{
+  "_note": "The only objects the weekly dog-data job may upload to R2 (offlead-data), with a size cap each; the Worker serves only the entries with serve: true (GET /data/:key). T33 spend guard: see docs/audits/spend.md.",
+  "maxTotalBytes": 4294967296,
+  "files": [
+    { "key": "pins-gb.pmtiles", "source": "pins-gb.pmtiles", "maxBytes": 67108864, "serve": true },
+    {
+      "key": "green-gb.pmtiles",
+      "source": "green-gb.pmtiles",
+      "maxBytes": 1610612736,
+      "serve": true
+    },
+    { "key": "counts-gb.json", "source": "counts.json", "maxBytes": 1048576, "serve": false }
+  ]
+}
