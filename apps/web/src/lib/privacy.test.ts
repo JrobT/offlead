@@ -10,6 +10,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deleteAllData } from '../features/settings/deleteAllData';
 import { fetchParkScores } from '../features/loops/parkScores';
+import { purgeStaleLoops } from './db/loops';
 import { OffleadDB } from './db/schema';
 import { sentryOptions } from './telemetry/sentry';
 import { TILE_CACHE } from './map/tileCache';
@@ -300,7 +301,28 @@ describe('Delete all data', () => {
   // PRIV-05: SPEC §11 says loops not walked or favourited are purged after 7
   // days. Every loop shown is stored with its exact start point, and nothing
   // purges them.
-  it.todo('PRIV-05: loops older than 7 days that are neither walked nor favourited are purged');
+  it('PRIV-05: loops older than 7 days that are neither walked nor favourited are purged', async () => {
+    const db = new OffleadDB(`privacy-purge-${Date.now()}`);
+    const now = Date.UTC(2026, 9, 28);
+    const day = 86_400_000;
+    const loop = (id: string, ageDays: number) =>
+      ({ id, createdAt: now - ageDays * day, start: { lat: 52, lng: -1 } }) as never;
+    await db.loops.bulkPut([
+      loop('old-plain', 8),
+      loop('old-walked', 30),
+      loop('old-favourite', 30),
+      loop('recent', 6),
+    ]);
+    await db.walks.put({ id: 'w1', loopId: 'old-walked', recording: true } as never);
+    await db.favourites.put({ loopId: 'old-favourite', savedAt: 1 });
+    expect(await purgeStaleLoops(db, now)).toBe(1);
+    expect((await db.loops.toArray()).map((l) => l.id).sort()).toEqual([
+      'old-favourite',
+      'old-walked',
+      'recent',
+    ]);
+    db.close();
+  });
 
   // PRIV-09: Settings links to /privacy and /terms, which no route serves yet (T27).
   it.todo('PRIV-09: /privacy and /terms render their pages in the app and on the web');

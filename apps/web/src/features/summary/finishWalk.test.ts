@@ -48,6 +48,15 @@ describe('finishWalk', () => {
     expect(parks.every((p) => p.visits === 1)).toBe(true);
   });
 
+  it('purges loops nobody walked or saved after 7 days, but not the one just walked', async () => {
+    await db.loops.put({ ...fixtureLoop, id: 'forgotten', createdAt: Date.now() - 9 * 86_400_000 });
+    await db.loops.put({ ...fixtureLoop, createdAt: Date.now() - 9 * 86_400_000 });
+    const draft = fixtureDraft('w1');
+    await db.walks.put(draft);
+    await finishWalk('w1', endOf(draft), db);
+    expect((await db.loops.toArray()).map((l) => l.id)).toEqual([fixtureLoop.id]);
+  });
+
   it('throws for an unknown walk', async () => {
     await expect(finishWalk('nope', 1, db)).rejects.toThrow('No walk nope');
   });
