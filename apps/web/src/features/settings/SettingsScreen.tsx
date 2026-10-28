@@ -12,7 +12,7 @@ import { Segmented } from '../../ui/Segmented';
 import { MapCredits } from '../loops/MapCredits';
 import { ConfirmDialog } from '../walking/ConfirmDialog';
 import { Field } from '../walk/Field';
-import { deleteAllData } from './deleteAllData';
+import { deleteAllData, reloadAfterDelete, takeDeleteDone } from './deleteAllData';
 import { PACE_LIMITS, parseManualPace, recalibrate } from './paceSettings';
 import { settingsStrings as t } from './settingsStrings';
 
@@ -75,7 +75,11 @@ export function SettingsScreen() {
   const seeded = useRef(false);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deleteState, setDeleteState] = useState<'idle' | 'working' | 'done' | 'error'>('idle');
+  // The reload after a delete opens this screen again: say it's done (read once per mount).
+  const [deleteDone] = useState(takeDeleteDone);
+  const [deleteState, setDeleteState] = useState<'idle' | 'working' | 'done' | 'error'>(
+    deleteDone ? 'done' : 'idle',
+  );
 
   // Auto pace: recalibrate whenever the screen opens in auto mode (or the user switches to it).
   const ready = settings !== null;
@@ -133,6 +137,8 @@ export function SettingsScreen() {
       seeded.current = false;
       setCalibrated(undefined);
       setDeleteState('done');
+      // Nothing the running page holds may outlive the delete (S8).
+      reloadAfterDelete();
     } catch {
       setDeleteState('error');
     }

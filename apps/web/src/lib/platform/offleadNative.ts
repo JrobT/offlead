@@ -70,7 +70,8 @@ export interface OffleadNativePlugin {
   /**
    * "Delete all data", the native half (privacy audit PRIV-04): clears the WebView's HTTP
    * cache (memory and disk) and deletes every file under `files/exports` (and the external
-   * `exports` dir debug builds use). Rejects if anything could not be deleted.
+   * `exports` dir debug builds use) and `cache/share` (the last shared card). Rejects if
+   * anything could not be deleted.
    */
   clearWebData(): Promise<{ cacheCleared: boolean; exportsDeleted: number }>;
 }

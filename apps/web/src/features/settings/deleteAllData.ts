@@ -3,8 +3,8 @@ import type { OffleadDB } from '../../lib/db/schema';
 import { geo } from '../../lib/platform/geo';
 import { OffleadNative } from '../../lib/platform/offleadNative';
 // The app database loads on demand, like lib/settings (Dexie stays out of the shell chunk).
-import { reloadSettings } from '../../lib/settings';
-import { clearTelemetryQueue, setUsageCounts } from '../../lib/telemetry';
+import { reloadSettings, updateSettings } from '../../lib/settings';
+import { clearTelemetryQueue, setUsageCounts, usageCountsEnabled } from '../../lib/telemetry';
 
 /** Keys the app writes to localStorage and sessionStorage start with `offlead.` (dev tools with `offlead:`). */
 const APP_KEY = /^offlead[.:]/;
@@ -40,11 +40,43 @@ export async function clearNativeWebData(): Promise<void> {
   await OffleadNative.clearWebData();
 }
 
+/** Set across the reload after "Delete all data", so the reloaded Settings can say it's done. */
+export const DELETE_DONE_KEY = 'offlead.settings.deleteDone';
+
+/**
+ * After "Delete all data" (review S8): a hard reload, so nothing the running page still
+ * holds survives (decoded loop lines, MapLibre's tiles round home, memos, the router's
+ * `history.state` with a loop and its start). It lands back on Settings, which says it's done.
+ */
+export function reloadAfterDelete(
+  location: Pick<Location, 'replace'> = window.location,
+  path = '/settings',
+): void {
+  try {
+    window.sessionStorage.setItem(DELETE_DONE_KEY, '1');
+  } catch {
+    // Private mode: the reload still happens, without the "done" line.
+  }
+  location.replace(path);
+}
+
+/** True once, on the Settings screen the reload opened. */
+export function takeDeleteDone(): boolean {
+  try {
+    const done = window.sessionStorage.getItem(DELETE_DONE_KEY) === '1';
+    window.sessionStorage.removeItem(DELETE_DONE_KEY);
+    return done;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * "Delete all data" (SPEC F10): clears the native walk journals (Android), the offline map tile
  * cache and other Cache Storage, the WebView's HTTP cache and the export files (Android), the
  * app's keys in localStorage and sessionStorage, and every Dexie table, then puts first-run
- * settings back, so the app is as it was on day one.
+ * settings back, so the app is as it was on day one, except that usage counts stay off if the
+ * walker had switched them off. The caller then reloads the app (`reloadAfterDelete`).
  * Journals go first: if that throws, nothing is half-deleted from the page's side. A cache that
  * cannot be cleared does not stop the rest; the first such failure is thrown at the end.
  * Server reports hold no walk, nothing that links them to anyone after their day, and age out
@@ -56,6 +88,9 @@ export async function deleteAllData(
   clearNative: () => Promise<void> = clearNativeWebData,
 ): Promise<void> {
   const db = database ?? (await import('../../lib/db/schema')).db;
+  // The walker's usage-counts choice survives: deleting data is no reason to opt them back
+  // in (S7, PRIV-06). Everything else goes back to first-run defaults.
+  const usageCounts = usageCountsEnabled();
   for (const walkId of await journal.list()) await journal.clear(walkId);
   let cacheError: unknown;
   let cacheFailed = false;
@@ -69,12 +104,13 @@ export async function deleteAllData(
   await db.transaction('rw', db.tables, async () => {
     await Promise.all(db.tables.map((table) => table.clear()));
   });
-  // First-run settings mean counters are back to their default (on), and the queue is emptied.
-  setUsageCounts(true);
   clearTelemetryQueue();
   removeAppKeys(() => window.localStorage);
   removeAppKeys(() => window.sessionStorage);
+  // After the keys are gone, so the "off" mirror is written again when it was off.
+  setUsageCounts(usageCounts);
   await reloadSettings(db);
+  if (!usageCounts) await updateSettings({ shareUsageCounts: false }, db);
   // Everything else is gone; tell the screen the one thing that was not.
   if (cacheFailed) throw cacheError;
 }

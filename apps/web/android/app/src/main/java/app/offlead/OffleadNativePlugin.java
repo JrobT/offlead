@@ -267,7 +267,8 @@ public class OffleadNativePlugin extends Plugin {
      * What "Delete all data" cannot reach from the page: the WebView's own HTTP
      * cache (responses that can name the areas a walker looked at) and the
      * export files ({@code files/exports}, and the external {@code exports} dir
-     * that debug builds write to). Resolves {@code {cacheCleared, exportsDeleted}};
+     * that debug builds write to), and the last shared card in {@code cache/share}
+     * (it shows the route's shape). Resolves {@code {cacheCleared, exportsDeleted}};
      * rejects only when something could not be deleted.
      */
     @PluginMethod
@@ -276,6 +277,7 @@ public class OffleadNativePlugin extends Plugin {
         java.io.File[] exportDirs = {
             new java.io.File(getContext().getFilesDir(), "exports"),
             external == null ? null : new java.io.File(external, "exports"),
+            new java.io.File(getContext().getCacheDir(), ShareFilesPlugin.SHARE_DIR),
         };
         getActivity().runOnUiThread(() -> {
             boolean cacheCleared = false;

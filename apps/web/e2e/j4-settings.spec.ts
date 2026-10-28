@@ -81,7 +81,11 @@ test('units and theme stick, and Delete all data resets the app', async ({ page 
   expect((await countRows(page)).walks).toBe(1);
 
   await page.getByRole('button', { name: t.deleteAll.button }).click();
-  await page.getByRole('button', { name: t.deleteAll.confirm }).click();
+  // The delete ends with a hard reload of Settings (review S8), which then says it's done.
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByRole('button', { name: t.deleteAll.confirm }).click(),
+  ]);
   await expect(page.getByText(t.deleteAll.done)).toBeVisible();
 
   const rows = await countRows(page);
