@@ -4,13 +4,13 @@ This is the test the emulator can't do: **a real 40-minute walk with the
 screen off, phone in a pocket, through the app**, recorded by T14's native
 recorder. It passes when all of these hold:
 
-| Check | Pass |
-| --- | --- |
-| Battery at the start | **above 60%** (and not charging during the walk) |
-| Battery used over the walk | **8 percentage points or fewer** |
-| Recorded distance against the loop's length | **within ±5%** |
-| Longest gap between fixes | **30 s or less** |
-| The notification | showed time and distance throughout, and was still there at the end |
+| Check                                       | Pass                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------- |
+| Battery at the start                        | **above 60%** (and not charging during the walk)                    |
+| Battery used over the walk                  | **8 percentage points or fewer**                                    |
+| Recorded distance against the loop's length | **within ±5%**                                                      |
+| Longest gap between fixes                   | **30 s or less**                                                    |
+| The notification                            | showed time and distance throughout, and was still there at the end |
 
 Allow about 1 hour 15 minutes: 15 minutes of setup, the walk, then 15 minutes
 to export and check. The Orchestrator runs the commands on the Mac (it holds
@@ -20,6 +20,12 @@ Nothing from this walk goes into git except numbers: **no track, no
 screenshot of the map, no address, postcode, coordinates or place names, and
 no device serial.** Keep the files under `pipeline/out/checkpoint-d/` in the
 main checkout (git-ignored) and copy only the summary numbers into the README.
+
+**`logcat.txt` and `walk.geojson` from this walk hold your coordinates.**
+The export is the track itself, and in debug builds Capacitor writes plugin
+replies to logcat, including the journal reads. They stay in
+`pipeline/out/checkpoint-d/` and are never committed, pasted into a chat or
+uploaded. (Release builds log nothing of the kind.)
 
 ## 1. Before you leave (at the desk)
 
@@ -44,7 +50,7 @@ main checkout (git-ignored) and copy only the summary numbers into the README.
 
 4. **Connect the A15 over USB** (Auto Blocker off; see the plan's gotchas),
    unlock it and read its serial with `~/Library/Android/sdk/platform-tools/adb
-   devices`. Use it as `<serial>` below, and never write it down.
+devices`. Use it as `<serial>` below, and never write it down.
 5. **Install and grant:**
 
    ```sh
@@ -52,6 +58,7 @@ main checkout (git-ignored) and copy only the summary numbers into the README.
    ```
 
    The background-location count it prints **must be 0**.
+
 6. **Keep the whole walk in logcat:**
 
    ```sh
@@ -65,14 +72,14 @@ Walk the **first** time with Samsung's defaults, because that's what users
 have. The app shows a one-off tip about Unrestricted battery on Samsung
 phones; tap **Got it** for this walk rather than following it.
 
-| Setting | Where | First walk | Only if the first walk fails |
-| --- | --- | --- | --- |
-| App battery | Settings › Apps › Offlead › Battery | **Optimised** (default) | Unrestricted |
-| Sleeping apps | Settings › Battery › Background usage limits | Offlead **not** in "Sleeping" or "Deep sleeping" apps | Add to "Never auto sleeping apps" |
-| Power saving | Quick settings | **Off** (the walking screen warns if it's on) | Off |
-| Location | Settings › Location | On, with Google Location Accuracy on | — |
-| Offlead's location permission | Settings › Apps › Offlead › Permissions | "Allow only while using the app" (**"Allow all the time" must not be offered**) | — |
-| Offlead's notifications | Settings › Apps › Offlead › Notifications | Allowed | — |
+| Setting                       | Where                                        | First walk                                                                      | Only if the first walk fails      |
+| ----------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------- |
+| App battery                   | Settings › Apps › Offlead › Battery          | **Optimised** (default)                                                         | Unrestricted                      |
+| Sleeping apps                 | Settings › Battery › Background usage limits | Offlead **not** in "Sleeping" or "Deep sleeping" apps                           | Add to "Never auto sleeping apps" |
+| Power saving                  | Quick settings                               | **Off** (the walking screen warns if it's on)                                   | Off                               |
+| Location                      | Settings › Location                          | On, with Google Location Accuracy on                                            | —                                 |
+| Offlead's location permission | Settings › Apps › Offlead › Permissions      | "Allow only while using the app" (**"Allow all the time" must not be offered**) | —                                 |
+| Offlead's notifications       | Settings › Apps › Offlead › Notifications    | Allowed                                                                         | —                                 |
 
 ## 3. Battery reading, just before you unplug
 

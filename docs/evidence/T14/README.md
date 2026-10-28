@@ -315,6 +315,12 @@ size. Kept out of git: the screen recordings and the plot's HTML.
   it means `journal.clear` on a walk nobody is watching stops it (see the
   contract table). If T12 clears at launch before "Resume", Resume starts a
   new recording a few seconds later rather than re-attaching.
+- **Debug builds log coordinates through Capacitor, not through our code:**
+  its bridge writes plugin replies to logcat (`Capacitor/Console`), so a
+  `journalRead` reply appears there in full. The committed logcats hold only
+  the fed London route. On the A15 the Checkpoint D logcat holds the real
+  walk, so the checklist keeps it out of git. Release builds don't log
+  (Capacitor's default `loggingBehavior: 'debug'`).
 - **New copy** (notification, PowerNotice) needs founder sign-off.
 
 ## Lessons for the shared log
