@@ -12,6 +12,7 @@ import {
 import { useState } from 'react';
 import { ApiFailure, postJson } from '../../lib/api/client';
 import { installHash } from '../../lib/installHash';
+import { trackOffLeadReport } from '../../lib/telemetry';
 import { loadSettings } from '../../lib/settings';
 import { Button } from '../../ui/Button';
 import { offLeadStrings as t } from './offLeadStrings';
@@ -35,6 +36,7 @@ export async function sendReport(
     const { settings } = await loadSettings();
     const hash = await installHash(settings.installId);
     await postJson('/reports', { parkId, answer, installHash: hash }, ReportResponseSchema);
+    trackOffLeadReport();
     return 'sent';
   } catch (error) {
     return error instanceof ApiFailure && error.status === 409 ? 'duplicate' : 'failed';

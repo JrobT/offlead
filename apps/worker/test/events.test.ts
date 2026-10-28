@@ -8,6 +8,7 @@ import {
   HASH,
   HASH_B,
   ORIGIN,
+  PARK,
   fakeLimiter,
   postJson,
   rows,
@@ -56,6 +57,78 @@ describe('POST /events', () => {
       ['walk_completed', '40-60min', 1, 0],
     ]);
     expect(out.every((r) => r.day === new Date().toISOString().slice(0, 10))).toBe(true);
+  });
+
+  it('records every F15 event as the client sends it, and stores no coordinates, hashes or raw ids', async () => {
+    const hash = '3f9a1c7e5b2d48a6c0e1f7d93b5a2c64e8d1f0a7b3c95e2d6f4a8b1c0d7e9f23';
+    // One call per event name, shaped exactly as apps/web/src/lib/telemetry sends them,
+    // plus the junk a buggy client might add: it must not reach the tables.
+    const sent = [
+      ev('app_open'),
+      ev('loops_shown', { dim: '3_2-5s', value: 3400, lat: 51.461734, lng: -0.138529 }),
+      ev('loop_selected', { dim: '1', loopId: 'l_1abc9xyz2k' }),
+      ev('walk_started'),
+      ev('walk_completed', {
+        dim: '40-60min',
+        value: 96,
+        walkId: '3b0c6f0e-2f7a-4c1d-8e9b-5a6d7c8e9f01',
+      }),
+      ev('share_sent', { dim: 'graphic' }),
+      ev('offlead_report', { parkId: PARK }),
+    ];
+    expect(sent.map((e) => e.name).sort()).toEqual([...EventName.options].sort());
+
+    const res = await post(batch(sent, hash));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ accepted: 7 });
+
+    const out = await daily();
+    expect(out.map((r) => [r.event, r.dim, r.count, r.value_sum])).toEqual([
+      ['app_open', '', 1, 0],
+      ['loop_selected', '1', 1, 0],
+      ['loops_shown', '3_2-5s', 1, 3400],
+      ['offlead_report', '', 1, 0],
+      ['share_sent', 'graphic', 1, 0],
+      ['walk_completed', '40-60min', 1, 96],
+      ['walk_started', '', 1, 0],
+    ]);
+
+    // Everything the Worker keeps: both counter tables and the limit counters.
+    const stored = JSON.stringify([
+      ...out,
+      ...(await rows('SELECT * FROM events_seen')),
+      ...(await rows('SELECT * FROM limit_counters')),
+    ]);
+    for (const needle of [
+      ...COORD_NEEDLES,
+      hash,
+      hash.slice(0, 16),
+      PARK,
+      'osm:',
+      'l_1abc9xyz2k',
+      '3b0c6f0e',
+    ]) {
+      expect(stored).not.toContain(needle);
+    }
+    // And no column could hold a position or an id.
+    const columns = [
+      ...(await rows<{ name: string }>("SELECT name FROM pragma_table_info('events_daily')")),
+      ...(await rows<{ name: string }>("SELECT name FROM pragma_table_info('events_seen')")),
+    ].map((c) => c.name);
+    expect(columns.sort()).toEqual(
+      [
+        'bucket',
+        'count',
+        'day',
+        'day',
+        'dim',
+        'dim',
+        'event',
+        'event',
+        'installs_buckets',
+        'value_sum',
+      ].sort(),
+    );
   });
 
   it('adds to the same day`s row across batches', async () => {
