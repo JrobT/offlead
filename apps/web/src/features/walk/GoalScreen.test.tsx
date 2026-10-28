@@ -5,7 +5,7 @@ import { GeoError } from '../../lib/platform/geoError';
 import type { GeoPermission } from '../../lib/platform/types';
 import { strings } from '../../strings';
 import { LOOPS_PATH } from '../loops/contract';
-import { resetSettingsStoreForTests } from '../../lib/settings';
+import { currentSettings, resetSettingsStoreForTests } from '../../lib/settings';
 import { GoalScreen } from './GoalScreen';
 
 const geoMock = vi.hoisted(() => ({
@@ -174,6 +174,8 @@ describe('GoalScreen', () => {
     const first = mount();
     fireEvent.click(screen.getByRole('radio', { name: t.minutes(40) }));
     await screen.findByRole('textbox', { name: t.postcodeLabel });
+    // The save is async; on a loaded machine it can land after the remount.
+    await waitFor(() => expect(currentSettings()?.lastGoal).toEqual({ kind: 'time', minutes: 40 }));
     first.unmount();
     mount();
     await waitFor(() =>
