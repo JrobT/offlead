@@ -43,6 +43,7 @@ import { installHash } from '../../lib/installHash';
 import { loadSettings } from '../../lib/settings';
 import { strings } from '../../strings';
 import type { LoopsState, UseLoops, UseLoopsResult } from './contract';
+import { withParkScores } from './parkScores';
 import { rankLoops, type ShownLoop } from './rankLoops';
 
 /** The Worker accepts at most this many excluded seeds (`LoopsRequestSchema`). */
@@ -257,7 +258,9 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
   }
   checkAborted(signal);
 
-  const { loops, shortfall } = ranked;
+  const { shortfall } = ranked;
+  // Walkers' reports replace the estimate for parks with 3 or more (see parkScores.ts).
+  const loops = await withParkScores(ranked.loops, start, targetMeters, signal);
   if (import.meta.env.DEV) {
     // Dev only: why candidates were dropped, for /dev/loops and the console.
     (globalThis as { __loopsDebug?: unknown }).__loopsDebug = {

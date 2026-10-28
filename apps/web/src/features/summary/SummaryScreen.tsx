@@ -11,6 +11,7 @@ import { TeemoSlot } from '../../ui/TeemoSlot';
 import { isShortWalk } from '../../lib/db/favourites';
 import { formatTimeParts } from '../share/cardText';
 import { Confetti } from './Confetti';
+import { OffLeadQuestion } from './OffLeadQuestion';
 import { RoutePreview } from './RoutePreview';
 import { summaryStrings as t } from './summaryStrings';
 import { useCountUp } from './useCountUp';
@@ -152,6 +153,8 @@ export function SummaryScreen() {
       </section>
 
       <RoutePreview segments={segments} />
+
+      <OffLeadQuestion parkIds={walk.parksPassed} />
 
       <div className="flex flex-col gap-space-2">
         {step === 'confirm' ? (
