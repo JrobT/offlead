@@ -38,9 +38,9 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [x] Approve the history rewrite removing the phone serial from commit `5fb621e` _(done 2026-10-28)_
 - [x] ~~Approve the CI change~~: not needed; the e2e suite was trimmed to fit (2026-10-28)
 - [x] Review the home loops for Checkpoint C (C8) _(2026-10-28: fine; ranking matched; small-detour fix carried in the plan, to do with other core work)_
-- [ ] Draw Teemo and build the Rive file _(from Checkpoint B; needed by T25)_
+- [x] ~~Draw Teemo and build the Rive file~~ Claude drew Teemo in SVG (decision 50)
 - [ ] Recruit 12+ closed testers _(by Checkpoint D)_
-- [ ] Meta App ID _(T18)_
+- [x] ~~Meta App ID~~ dropped: sharing uses the system share sheet (decision 49)
 - [ ] Sentry DSN _(T24)_
 - [ ] UK IPO trademark search; confirm openrouteservice's commercial terms;
       domain decision _(before T27)_
@@ -103,15 +103,15 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [x] T22 Dog-data pipeline (GB) · W1 · Sonnet · medium
 - [x] T23 Dog pins and off-lead estimate in the app · W4 · Sonnet · high _(2026-10-28; pins off until R2 data is published)_
 - [ ] T24 Counters (client) and Sentry · W6 · Sonnet · medium _(built 2026-10-28; Sentry off until a DSN)_
-- [ ] T25 Teemo in Rive · W6 · Sonnet · high
+- [x] T25 Teemo in SVG + Motion (no Rive) · W6 _(2026-10-28)_
 - [ ] T26 Accessibility (everywhere) and performance pass · W7 · Sonnet · high auditors + Sonnet · medium fixers _(audit + fixes 2026-10-28; TalkBack on the A15, perf and bundle check open)_
 - [ ] **Checkpoint G: feature-complete against SPEC §8**
 
 ## Phase 7: Launch
 
-- [ ] T27 Production deploys, landing and legal pages · W8 · Sonnet · medium + release engineer (Sonnet · high) _(pages built 2026-10-28; deploys wait on the domain; legal drafts have [FOUNDER] gaps)_
+- [ ] T27 Production deploys, landing and legal pages · W8 · Sonnet · medium + release engineer (Sonnet · high) _(pages built and deployed to offlead.pages.dev 2026-10-28; CI deploy and a real domain later; legal drafts have [FOUNDER] gaps)_
 - [ ] T28 Play release and closed test · W8 · Orchestrator + founder
-- [ ] T30 Privacy and GDPR audit · W8 · Opus · high _(inventory + fixes 2026-10-28; legal items and migrations 0005/0006 need you)_
+- [ ] T30 Privacy and GDPR audit · W8 · Opus · high _(inventory + fixes 2026-10-28; legal items need you; migrations 0005–0007 applied)_
 - [ ] T31 Security audit · W8 · Opus · high _(2026-10-28; no open high/medium; CI hardening recommended)_
 - [x] T32 SEO audit · W8 · Sonnet · medium _(2026-10-28; Lighthouse 100s; domain items open)_
 - [ ] T33 Rate limits and spend guards (R2, Workers, D1, ORS, Sentry, GraphHopper host) · W8 · Opus · high _(2026-10-28; caps, budgets, kill switches, abuse script; dashboard steps for you)_
