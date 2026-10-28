@@ -37,7 +37,7 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [ ] **Google Play developer account** (identity checks take days; then a 14-day closed test) _(T28)_
 - [x] Approve the history rewrite removing the phone serial from commit `5fb621e` _(done 2026-10-28)_
 - [ ] Approve the CI change: gitleaks `pull-requests: read`, e2e in two shards
-- [x] Review the home loops for Checkpoint C (C8) _(2026-10-28: fine; ranking matched; cut small detours)_
+- [x] Review the home loops for Checkpoint C (C8) _(2026-10-28: fine; ranking matched; small-detour fix carried in the plan, to do with other core work)_
 - [ ] Draw Teemo and build the Rive file _(from Checkpoint B; needed by T25)_
 - [ ] Recruit 12+ closed testers _(by Checkpoint D)_
 - [ ] Meta App ID _(T18)_

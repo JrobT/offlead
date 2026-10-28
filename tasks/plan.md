@@ -162,6 +162,13 @@ founder's area stay in the git-ignored `pipeline/out/checkpoint-c/`.
 
 **Carried over (smaller, already known):**
 
+- **C8 small detours (fix later, with other work):** cut a short closed
+  detour out of a loop (a self-touch enclosing a sub-loop under about
+  200 m), as spur trimming does, so a loop like the founder's "blue" keeps
+  the park without the pointless little loop. Fold it into the next task
+  that touches core scoring or shape (`packages/core/src/shape.ts`,
+  `scoring.ts`), e.g. T23 or the loop quality work; re-run
+  `pipeline/spikes/c8-home-loops.ts` before and after.
 - `updateSettings` doesn't republish to `useSettings`; T9 works round it with
   a module cache in `features/walk/goal.ts`. Make it republish and remove
   the cache.
