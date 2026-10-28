@@ -2,11 +2,13 @@
 
 > **Inputs:** [`docs/spec/SPEC.md`](../docs/spec/SPEC.md) ·
 > [`DESIGN.md`](../DESIGN.md) · **Created:** 2026-10-27 · **Status
-> (2026-10-28, morning):** W0–W3 are built, reviewed and merged on `main`,
-> with CI green. **Checkpoint C ran on the founder's A15:** J1 works end to
-> end (real loops from home, swipe, 3 taps to Start walk, loops in 1–5 s).
-> It found 10 bugs and changes, listed in "Fixes from Checkpoints B and C".
-> **Resume from "Next steps (resume here)": the fixes, then Checkpoint D.**
+> (2026-10-28, evening):** W0–W5 are built and merged on `main`. The fix
+> wave (C1–C7, C9, C10) and T12–T15 (walking screen, off-route and way home,
+> Android walking integration, summary and favourites) landed in parallel;
+> unit tests and the full e2e suite (500 passed) are green. **C6 is only
+> partly fixed** (a founder decision on the green bar), C8 waits for the
+> founder's loop review. **Resume from "Next steps (resume here)": the A15
+> pass on the merged build, then Checkpoint D (the real walk).**
 
 ## Progress log (2026-10-27)
 
@@ -191,35 +193,65 @@ founder's area stay in the git-ignored `pipeline/out/checkpoint-c/`.
 - Checkpoint A leftovers: walk the 3 home loops and say which you'd pick;
   the 40-minute screen-off walk with the battery above 60%.
 
+### Fix wave W3.5 and W4/W5 (2026-10-28): what landed
+
+Seven builders ran at once in worktrees against contracts written first
+(`Walk.recording` drafts, `GeoProvider.journal`/`updateNotification`,
+`SUMMARY_PATH` + `finishWalk`, stubs for `OffRouteNudge`, `useWayHome`,
+`PowerNotice`, `prefetchLoopTiles`). Evidence in `docs/evidence/<ID>/`.
+
+| Item                  | Result                                                                                                                                                                                                                                                                                                                                  | Evidence  |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| C1–C4 loops screen    | Half snap fits the card (stats side by side, `title` size when they'd wrap); framing re-fits when the sheet or credits change; credits are an "i" in the Back row; `lib/map/RecenterButton.tsx`. Emulator check at font scale 1.3                                                                                                       | `C1-C4/`  |
+| C5, C9, C10 + carried | `GeoError` `off` with "Open location settings" (Android, `OffleadNative.openLocationSettings`); `/dev` inset layout; smaller goal heading under 480 px (2 lines at 130%); `updateSettings` republishes (goal cache gone); Button owns its pending state (axe exclusion gone)                                                            | `C5-C10/` |
+| C6 short loops        | **Partly fixed.** Up to 45 min the Worker returns all 12 generated loops. Near home 20 min: 3 loops in 45% of loads (was 32%). Cause: 43% of right-length 20-min loops are under the 15% green bar; calibration changes did nothing                                                                                                     | `C6-C7/`  |
+| C7 rate limit         | One limiter unit per load or shuffle (request id; follow-ups free, max 2, recorded only after all limits pass). Brisk replay: busy 1/17 (was 7/17)                                                                                                                                                                                      | `C6-C7/`  |
+| `installHash`         | Weekly-salted SHA-256 of the install id, sent on `/loops`                                                                                                                                                                                                                                                                               | `C6-C7/`  |
+| Worker CPU            | Spur trimming removed from selection: ~2 ms cold, < 1 ms warm (was 6.8–9.5 ms of 10 ms). Node numbers; confirm with `wrangler tail`                                                                                                                                                                                                     | `C6-C7/`  |
+| T12 walking screen    | Recorder (draft before watch, raw fixes saved ≤ 5 s, filter, progress, pause, auto-end, End confirm, weak-GPS banner, wake lock), recovery prompt and journal fold. 40-min fixture +0.92%                                                                                                                                               | `T12/`    |
+| T13 off-route         | Nudge arrow + haptic + one announcement per episode; way home via `/route-home`; `@capacitor/haptics` 8.0.2                                                                                                                                                                                                                             | `T13/`    |
+| T14 Android           | The app's own foreground location service (from the plugin's MIT code; plugin removed, `play-services-location` 21.0.1 direct): journal written on the service thread, live notification, recording survives swipe-away, tile prefetch to Cache Storage, `PowerNotice`. Emulator: 11 min screen-off, gap 4.7 s, −0.71%, kill lost 2.4 s | `T14/`    |
+| T15 summary           | Count-up stats, confetti once, favourites, "Save anyway?" under 5 min; green and parks from the walked loop when ≥ 60% of the track is within 40 m of it                                                                                                                                                                                | `T15/`    |
+
+**Fixed at merge:** Android `LOCATION_OFF` → `GeoError('off')`; launch
+recovery no longer clears a draft's journal (clearing an unwatched journal
+stops the native recording), and Save in the recovery prompt folds the
+journal again first.
+
+**Open from this wave:**
+
+- **C6 decision (founder):** lower the green bar for short walks? Near home
+  at 20 min: 72% of loads show 3 loops at 10% green, 85% at 5%.
+- `navigator.onLine` is always true in the Android app, so offline states
+  never show there. Needs `ACCESS_NETWORK_STATE` and a `MainActivity`
+  change (ask first: a new permission).
+- Debug builds log coordinates through Capacitor's bridge: keep A15 logcat
+  out of git; check release logging before T28.
+- At 130% the map strip above the half sheet is ~190 px; moving "Dog spots
+  aren't mapped…" into the full-snap details would help (copy decision).
+- `installHash` is optional in the schema; make it required once all
+  clients send it. `excludeSeeds` cap (64) wastes one call on a second
+  shuffle.
+- New copy needing sign-off: location off, way home, recovery, summary,
+  power notice (DESIGN.md §9).
+- `loopStrings.walking` is unused since T12; remove.
+
 ### Next steps (resume here)
 
-1. **Fix wave (W3.5), in parallel worktrees** (ports from `tasks/agents.md`):
-   - Sonnet · high: **C1 + C2 + C3 + C4** (one builder: they share the
-     loops screen and sheet).
-   - Sonnet · medium: **C5 + C9 + C10** and the `updateSettings` republish.
-   - Opus · high: **C6 + C7** (Worker and hook; needs the rig and the
-     founder-area graph; outputs git-ignored, aggregates only).
-   - C8 waits for the founder's loop review.
-     Every UI fix is checked on the A15 through the rig at the phone's own
-     text size (font scale 1.3), not just in Playwright.
-2. **Checkpoint D (J2: walk it), W4/W5 per the wave table:**
-   - **T12 walking screen (web recording)**, Sonnet · high: replaces
-     `WalkingPlaceholder` at `WALKING_PATH` (`features/walking/paths.ts`,
-     router state `{ loopId, loop }`); uses core's track filter (accuracy
-     ≤ 20 m, speed ≤ 15 km/h), progress and the while-walking map rule
-     (DESIGN.md).
-   - **T13 off-route nudge and "Find a way home"**, Sonnet · medium: core
-     off-route is done; UI plus `/route-home`.
-   - **T14 Android walking integration**, **Opus · xhigh**: the
-     background-geolocation foreground service with the native journal
-     (decision 43), screen off for 40+ minutes, survives process death.
-   - **T15 summary and favourites** can start alongside (it only needs a
-     saved walk).
-   - **Checkpoint D itself:** a real 40-minute screen-off walk on the A15
-     (battery above 60% at the start), recorded with T14, then summary;
-     testers recruited.
-3. **Prompt the founder** for C8 review, the history rewrite, the CI change
-   and the accounts above when each is needed.
+1. **A15 pass on the merged build** (the phone dropped off adb when Auto
+   Blocker re-enabled): `bash scripts/device-rig.sh`, then at font scale
+   1.3 check C1–C4 on the loops screen, C10 on the goal screen, C5 with
+   Location off (founder toggles it), Start walk → walking screen →
+   notification → screen off a few minutes → End → summary → Save.
+2. **Checkpoint D itself (founder):** a real 40-minute screen-off walk with
+   Teemo on the A15, battery above 60% at the start, per
+   `docs/evidence/T14/real-walk-checklist.md`; testers recruited.
+3. **Founder decisions:** C6 green bar, C8 loop review, history rewrite
+   (phone serial in `5fb621e`), CI change (gitleaks permission, e2e
+   shards), new copy sign-off, accounts (Play, testers, Meta, Sentry,
+   GraphHopper hosting).
+4. Then W6 (T16 off-lead reports client, T24 counters and Sentry, T25 Teemo
+   in Rive) toward Checkpoints E and F.
 
 ### Known environment gotchas (also in `docs/evidence/lessons.md`)
 

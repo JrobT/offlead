@@ -74,18 +74,18 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [x] T10 Loop fetching and scoring · W3 · Opus · high
 - [x] T11 Loop cards and map sync · W3 · Sonnet · high
 - [ ] **Checkpoint C: J1 works end to end on the A15** _(ran 2026-10-28: works; fixes C1–C10 in `tasks/plan.md`; founder loop review pending)_
-- [ ] **Fix wave W3.5:** C1–C4 (sheet, card, framing, credits, re-centre) · C5, C9, C10 (location off, insets, heading) · C6, C7 (short loops at home, rate limit) · C8 after the founder's review
+- [x] **Fix wave W3.5:** _(merged 2026-10-28; C6 partly, C8 waits)_ C1–C4 (sheet, card, framing, credits, re-centre) · C5, C9, C10 (location off, insets, heading) · C6, C7 (short loops at home, rate limit) · C8 after the founder's review
 
 ## Phase 3: Walk it (J2)
 
-- [ ] T12 Walking screen (web recording) · W4 · Sonnet · high
-- [ ] T13 Off-route nudge and "Find a way home" (UI) · W5 · Sonnet · medium
-- [ ] T14 Android walking integration · W5 · **Opus · xhigh**
+- [x] T12 Walking screen (web recording) · W4 · Sonnet · high
+- [x] T13 Off-route nudge and "Find a way home" (UI) · W5 · Sonnet · medium
+- [x] T14 Android walking integration · W5 · **Opus · xhigh**
 - [ ] **Checkpoint D: real screen-off walk; testers recruited**
 
 ## Phase 4: Summary and share (J3)
 
-- [ ] T15 Walk summary and favourites · W5 · Sonnet · medium
+- [x] T15 Walk summary and favourites · W5 · Sonnet · medium
 - [ ] T16 Off-lead reports (client) · W6 · Sonnet · medium
 - [x] T17 Share card renderer · W2 · Sonnet · high
 - [ ] T18 Share delivery (Instagram sticker, share sheet, web) · W4 · Opus · high
