@@ -45,8 +45,10 @@ test('units and theme stick, and Delete all data resets the app', async ({ page 
   await expect(page.getByRole('heading', { level: 1, name: t.title })).toBeVisible();
 
   await expect(page.getByRole('radio', { name: t.units.mi })).toBeEnabled(); // enabled once settings load
-  await page.getByRole('radio', { name: t.units.mi }).check({ force: true });
-  await page.getByRole('radio', { name: t.theme.dark }).check({ force: true });
+  // Tap the labels, as a person does (the inputs are visually hidden).
+  await page.getByText(t.units.mi, { exact: true }).click();
+  await expect(page.getByRole('radio', { name: t.units.mi })).toBeChecked();
+  await page.getByText(t.theme.dark, { exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   // Put a walk in so there is something to delete.

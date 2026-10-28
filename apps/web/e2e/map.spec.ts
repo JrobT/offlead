@@ -302,7 +302,7 @@ test('the route draws over time, or at once with reduced motion', async ({ page 
   expect(near(done.points[0] as RGB, colours.route)).toBe(true);
 });
 
-test('while walking: walked 5 px full, remaining 3 px at 45%, and a position dot', async ({
+test('while walking: walked 5 px full, remaining 3 px at 65%, and a position dot', async ({
   page,
 }, testInfo) => {
   await openMap(page);
@@ -355,9 +355,9 @@ test('while walking: walked 5 px full, remaining 3 px at 45%, and a position dot
   expect(near(walked!, colours.route), `walked ${walked}`).toBe(true);
   expect(near(walkedOff!, colours.route), `walked, off-centre ${walkedOff}`).toBe(true);
 
-  // The remaining loop: 45% route over the casing underneath, and thinner.
+  // The remaining loop: 65% route over the casing underneath, and thinner (raised from 45% for contrast, a11y S2).
   const expected = colours.route.map(
-    (c, i) => 0.45 * c + 0.55 * (colours.casing[i] as number),
+    (c, i) => 0.65 * c + 0.35 * (colours.casing[i] as number),
   ) as RGB;
   expect(near(remaining!, expected, 6), `remaining ${remaining}, expected ${expected}`).toBe(true);
   expect(near(remainingOff!, colours.route), 'the remaining line is thinner than 5 px').toBe(false);

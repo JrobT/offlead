@@ -132,6 +132,8 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
 
 test.beforeEach(async ({ page }) => {
   await stubBasemap(page);
+  // No Worker runs under e2e: walkers' park scores (T16) answer "none yet".
+  await page.route('**/park-scores**', (route) => route.fulfill({ json: { scores: [] } }));
   await page.setViewportSize({ width: 360, height: 740 });
 });
 

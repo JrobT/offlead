@@ -55,6 +55,8 @@ export default defineConfig({
   ],
   webServer: {
     command: `pnpm dev --port ${port}`,
+    // No Worker runs under e2e: usage counters would only fail to send.
+    env: { VITE_TELEMETRY: 'off' },
     url: baseURL,
     reuseExistingServer: true,
   },

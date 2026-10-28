@@ -97,7 +97,8 @@ export function setUsageCounts(on: boolean): void {
   if (!on) clearTelemetryQueue();
 }
 
-const enabled = import.meta.env.MODE !== 'test';
+// Off in unit tests, and in e2e runs (no Worker there; the emitter has its own tests).
+const enabled = import.meta.env.MODE !== 'test' && import.meta.env.VITE_TELEMETRY !== 'off';
 let emitter: Emitter | null = null;
 
 function get(): Emitter | null {

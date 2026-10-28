@@ -327,7 +327,11 @@ test.describe('tab bar (DESIGN.md §6)', () => {
 test.describe('theme', () => {
   test('follows the system by default and creates the settings row', async ({ page }, testInfo) => {
     await page.goto('/settings');
-    await expect(page.getByRole('radio', { name: strings.settings.theme.system })).toBeChecked();
+    await expect(
+      page
+        .getByRole('radiogroup', { name: 'Theme' })
+        .getByRole('radio', { name: strings.settings.theme.system }),
+    ).toBeChecked();
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/);
     const bg = await bodyColour(page);
     if (isDark(testInfo)) expect(luminance(bg)).toBeLessThan(0.1);
@@ -407,6 +411,7 @@ test.describe('theme', () => {
     await page.unroute('**/src/main.tsx*');
     await page.goto('/settings');
     await page
+      .getByRole('radiogroup', { name: 'Theme' })
       .locator('label', { hasText: new RegExp(`^${strings.settings.theme.system}$`) })
       .click();
     await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/);
