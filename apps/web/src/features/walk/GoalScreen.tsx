@@ -224,23 +224,29 @@ export function GoalScreen() {
         </ChipGroup>
 
         {customOpen && (
-          <form onSubmit={submitCustom} noValidate className="flex items-start gap-space-2">
-            <Field
-              className="min-w-0 flex-1"
-              label={kind === 'time' ? t.customMinutesLabel : t.customStepsLabel}
-              value={customText}
-              onChange={(v) => {
-                setCustomText(v);
-                setCustomError(undefined);
-              }}
-              error={customError}
-              inputMode="numeric"
-              inputRef={customRef}
-            />
-            <Button type="submit" className="mt-[1.75rem]">
-              {t.customGo}
-            </Button>
-          </form>
+          <div className="@container">
+            <form
+              onSubmit={submitCustom}
+              noValidate
+              className="flex flex-col gap-space-2 @min-[20rem]:flex-row @min-[20rem]:items-start"
+            >
+              <Field
+                className="min-w-0 flex-1"
+                label={kind === 'time' ? t.customMinutesLabel : t.customStepsLabel}
+                value={customText}
+                onChange={(v) => {
+                  setCustomText(v);
+                  setCustomError(undefined);
+                }}
+                error={customError}
+                inputMode="numeric"
+                inputRef={customRef}
+              />
+              <Button type="submit" className="@min-[20rem]:mt-[1.75rem]">
+                {t.customGo}
+              </Button>
+            </form>
+          </div>
         )}
       </div>
 

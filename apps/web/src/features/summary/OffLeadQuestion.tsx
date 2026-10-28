@@ -9,7 +9,7 @@ import {
   ReportResponseSchema,
   type ReportRequest,
 } from '@offlead/core';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiFailure, postJson } from '../../lib/api/client';
 import { installHash } from '../../lib/installHash';
 import { trackOffLeadReport } from '../../lib/telemetry';
@@ -54,9 +54,15 @@ export function OffLeadQuestion({
   const parkId = reportablePark(parkIds);
   const [status, setStatus] = useState<Status>('asking');
   const [failed, setFailed] = useState(false);
+  const thanksRef = useRef<HTMLParagraphElement>(null);
+  // The question is replaced by the thank-you line; keep focus on the page.
+  useEffect(() => {
+    if (status === 'thanked') thanksRef.current?.focus();
+  }, [status]);
   if (!parkId || status === 'gone') return null;
 
   const answer = async (value: Answer) => {
+    if (status === 'sending') return;
     setStatus('sending');
     setFailed(false);
     const result = await sendReport(parkId, value);
@@ -71,9 +77,11 @@ export function OffLeadQuestion({
   if (status === 'thanked') {
     return (
       <p
+        ref={thanksRef}
+        tabIndex={-1}
         role="status"
         data-testid="report-thanks"
-        className="rounded-lg bg-primary-soft p-space-3 text-body font-semibold text-primary"
+        className="rounded-lg outline-none bg-primary-soft p-space-3 text-body font-semibold text-primary"
       >
         {t.thanks}
       </p>
@@ -94,7 +102,8 @@ export function OffLeadQuestion({
           <Button
             key={a}
             variant="secondary"
-            isDisabled={status === 'sending'}
+            // aria-disabled keeps focus on the pressed answer while it sends.
+            aria-disabled={status === 'sending' || undefined}
             onPress={() => void answer(a)}
           >
             {t[a]}

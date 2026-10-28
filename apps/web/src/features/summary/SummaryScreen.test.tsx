@@ -100,4 +100,33 @@ describe('SummaryScreen', () => {
     renderAt('gone');
     expect(await screen.findByRole('heading', { name: "We can't find that walk." })).toBeTruthy();
   });
+
+  it("is the page's main landmark", async () => {
+    await db.walks.put(finished('m1', 2460));
+    renderAt('m1');
+    expect(await screen.findByRole('main')).toBeTruthy();
+  });
+
+  it('keeps focus on the screen while "Save loop" becomes "Save anyway?" and back', async () => {
+    await db.walks.put(finished('short2', 120));
+    renderAt('short2');
+    fireEvent.click(await screen.findByRole('button', { name: 'Save loop' }));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Save anyway?'));
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Save loop' })),
+    );
+  });
+
+  it('keeps "Saved" focusable, not disabled, at body contrast', async () => {
+    await db.walks.put(finished('w9', 2460));
+    renderAt('w9');
+    const button = await screen.findByRole('button', { name: 'Save loop' });
+    button.focus();
+    fireEvent.click(button);
+    const saved = await screen.findByRole('button', { name: 'Saved' });
+    expect(saved.getAttribute('aria-disabled')).toBe('true');
+    expect((saved as HTMLButtonElement).disabled).toBe(false);
+    expect(document.activeElement).toBe(saved);
+  });
 });

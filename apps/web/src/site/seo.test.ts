@@ -14,8 +14,8 @@ describe('seo files', () => {
     const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
     expect(locs).toEqual([
       'https://x.test/landing/',
-      'https://x.test/privacy',
-      'https://x.test/terms',
+      'https://x.test/privacy/',
+      'https://x.test/terms/',
     ]);
   });
 
@@ -29,7 +29,7 @@ describe('seo files', () => {
   it('keeps the base URL in one constant, with no trailing slash', () => {
     expect(SITE_URL.endsWith('/')).toBe(false);
     expect(LANDING_PATH).toBe('/landing/');
-    expect(LEGAL_PATHS).toEqual(['/privacy', '/terms']);
+    expect(LEGAL_PATHS).toEqual(['/privacy/', '/terms/']);
   });
 });
 
@@ -49,14 +49,27 @@ describe('page heads', () => {
     expect(html).toContain('rel="canonical" href="%SITE_URL%/landing/"');
     expect(html).toContain('og:image" content="%SITE_URL%/landing/og.png"');
     expect(html).toContain('twitter:card');
-    expect(html).not.toContain('<script');
-    expect(html).not.toMatch(/https?:\/\/(?!www\.w3)/); // no third-party requests or hard-coded domain
+    // The only script is the JSON-LD data block, which never runs and makes no request.
+    expect(html.match(/<script[^>]*>/g)).toEqual(['<script type="application/ld+json">']);
+    expect(html).not.toMatch(/https?:\/\/(?!www\.w3|schema\.org)/); // no third-party requests or hard-coded domain
+  });
+
+  it('the landing page carries valid SoftwareApplication structured data', () => {
+    const html = read('landing/index.html').replaceAll('%SITE_URL%', 'https://x.test');
+    const raw = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1];
+    const data = JSON.parse(raw ?? '');
+    expect(data['@type']).toBe('SoftwareApplication');
+    expect(data.name).toBe('Offlead');
+    expect(data.url).toBe('https://x.test/landing/');
+    expect(data.image).toBe('https://x.test/landing/og.png');
+    expect(data.applicationCategory).toBe('LifestyleApplication');
+    expect(data.offers.price).toBe('0');
   });
 
   it.each(['privacy', 'terms'])('%s page is indexable with a canonical', (page) => {
     const html = read(`${page}/index.html`);
     expect(html).toContain('content="index, follow"');
-    expect(html).toContain(`href="%SITE_URL%/${page}"`);
+    expect(html).toContain(`href="%SITE_URL%/${page}/"`);
     expect(html).toContain('<!--LEGAL_ARTICLE-->');
   });
 });

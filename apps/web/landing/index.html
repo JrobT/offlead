@@ -37,6 +37,21 @@
     />
     <meta name="twitter:image" content="%SITE_URL%/landing/og.png" />
 
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Offlead",
+        "url": "%SITE_URL%/landing/",
+        "description": "Tell Offlead how long you have and get three dog-walk loops from your door through parks and trees. Free, no account, and your walks stay on your phone.",
+        "applicationCategory": "LifestyleApplication",
+        "operatingSystem": "Web, Android",
+        "image": "%SITE_URL%/landing/og.png",
+        "inLanguage": "en-GB",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" }
+      }
+    </script>
+
     <!--
       No script, no cookies, no trackers, no third-party requests (T30). The page is a plain
       Vite HTML entry (apps/web/landing) so it shares the app's tokens.css and fonts.
@@ -48,8 +63,8 @@
     <header class="wrap bar">
       <a class="wordmark" href="/landing/" aria-label="Offlead home">offlead</a>
       <nav aria-label="Site">
-        <a href="/privacy">Privacy</a>
-        <a href="/terms">Terms</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="/terms/">Terms</a>
       </nav>
     </header>
 
@@ -168,7 +183,7 @@
         <div class="wrap split">
           <div>
             <h2 id="privacy-title">Your walks stay on your phone.</h2>
-            <a class="more" href="/privacy">Read the privacy policy</a>
+            <a class="more" href="/privacy/">Read the privacy policy</a>
           </div>
           <ul class="facts">
             <li>
@@ -215,8 +230,8 @@
     <footer class="wrap foot">
       <nav aria-label="Legal">
         <a href="/">Open the app</a>
-        <a href="/privacy">Privacy policy</a>
-        <a href="/terms">Terms</a>
+        <a href="/privacy/">Privacy policy</a>
+        <a href="/terms/">Terms</a>
       </nav>
       <p>
         Map data © OpenStreetMap contributors · OpenFreeMap · OpenMapTiles. In Great Britain,

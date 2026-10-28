@@ -7,7 +7,6 @@ export const statsStrings = {
   loadFailed: "Couldn't read your walks. Close the app and open it again.",
   /** Neutral: no warning about losing it (SPEC F9). */
   streak: (days: number) => `${days} ${plural(days, 'day', 'days')} in a row`,
-  streakLabel: 'Walking streak',
   periodLabel: 'Period',
   periods: { week: 'Week', month: 'Month', year: 'Year' },
   previous: 'Previous period',
