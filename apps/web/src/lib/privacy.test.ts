@@ -108,11 +108,12 @@ describe('no trackers', () => {
     // privacy policy first, then here.
     const allowed = new Set(['tiles.openfreemap.org', 'localhost']);
     for (const { file, text } of sources('apps/web/src')) {
-      if (file.includes('/dev/') || file.includes('/spike/')) continue;
+      // Dev pages, spikes and build-time site code (sitemap, landing) make no app requests.
+      if (/\/(dev|spike|site)\//.test(file)) continue;
       for (const [, host] of text.matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/gi)) {
         // Links people tap (credits) are not requests the app makes.
         if (
-          /openstreetmap\.org|openfreemap\.org$|openmaptiles\.org|protomaps\.com|w3\.org/.test(
+          /openstreetmap\.org|openfreemap\.org$|openmaptiles\.org|protomaps\.com|w3\.org|sitemaps\.org/.test(
             host!,
           )
         )
