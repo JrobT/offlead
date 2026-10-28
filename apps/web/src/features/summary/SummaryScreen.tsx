@@ -10,6 +10,7 @@ import { EmptyState } from '../../ui/EmptyState';
 import { TeemoSlot } from '../../ui/TeemoSlot';
 import { isShortWalk } from '../../lib/db/favourites';
 import { formatTimeParts } from '../share/cardText';
+import { ShareWalk } from '../share/ShareWalk';
 import { Confetti } from './Confetti';
 import { OffLeadQuestion } from './OffLeadQuestion';
 import { RoutePreview } from './RoutePreview';
@@ -155,6 +156,8 @@ export function SummaryScreen() {
       <RoutePreview segments={segments} />
 
       <OffLeadQuestion parkIds={walk.parksPassed} />
+
+      <ShareWalk walk={walk} units={units} segments={segments} />
 
       <div className="flex flex-col gap-space-2">
         {step === 'confirm' ? (

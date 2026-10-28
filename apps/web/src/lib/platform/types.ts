@@ -57,6 +57,13 @@ export interface ShareImage {
   sticker?: Blob;
   backgroundTopColor?: string;
   backgroundBottomColor?: string;
+  /**
+   * T18: the user's photo (re-encoded, so no EXIF), as the Stories background
+   * under the sticker. Without it, Stories uses the top and bottom colours.
+   */
+  backgroundPhoto?: Blob;
+  /** T18: the file name when the PNG is shared as a file or downloaded. */
+  fileName?: string;
 }
 
 export interface ShareProvider {

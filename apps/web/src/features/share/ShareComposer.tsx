@@ -1,7 +1,7 @@
 // The share composer (T17, SPEC F7): swipe between the three layouts, switch
 // between the graphic and photo styles, pick a photo, save the image.
-// Native sharing (Instagram Stories, the system sheet) arrives in T18; for now
-// "Save image" downloads the PNG, which is also the web behaviour.
+// With a `share` provider (T18) it also offers "Share to Stories": Instagram's
+// story editor on Android, the share sheet or a download on the web.
 import {
   useCallback,
   useEffect,
@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
+import type { ShareProvider } from '../../lib/platform/types';
 import { Button } from '../../ui/Button';
 import { Chip, ChipGroup } from '../../ui/Chip';
 import { Segmented } from '../../ui/Segmented';
@@ -40,8 +41,13 @@ export interface ShareComposerProps {
    */
   photoAccess?: 'available' | 'refused';
   onPhotoAccessChange?: (access: 'refused') => void;
-  /** Receives the PNG. The default downloads it; T18 swaps in native sharing. */
+  /**
+   * Receives the PNG for "Save image". The default is `share.saveImage` when
+   * there is a `share` provider, otherwise a download.
+   */
   onSave?: (blob: Blob, fileName: string) => void | Promise<void>;
+  /** The platform's share delivery (T18). Without one there is no "Share to Stories". */
+  share?: ShareProvider;
   /** Time zone for the date on the card and the file name (tests pin this). */
   timeZone?: string;
   /** Metres trimmed off each end of the route (default 200, see renderCard). */
@@ -56,6 +62,8 @@ const SWIPE_DISTANCE = 48;
 /** The renderer is a lazy chunk: fetched once, on first use, so the shell stays small. */
 let renderer: Promise<typeof import('./renderCard')> | undefined;
 const loadRenderer = () => (renderer ??= import('./renderCard'));
+let shareImage: Promise<typeof import('./shareImage')> | undefined;
+const loadShareImage = () => (shareImage ??= import('./shareImage'));
 
 type Notice = { kind: 'saved' | 'error'; text: string } | null;
 
@@ -64,7 +72,8 @@ export function ShareComposer({
   units = 'km',
   photoAccess = 'available',
   onPhotoAccessChange,
-  onSave = downloadBlob,
+  onSave,
+  share,
   timeZone,
   privacyTrimMeters,
   initialLayout = 'route',
@@ -78,6 +87,7 @@ export function ShareComposer({
   const [pickerRefused, setPickerRefused] = useState(false);
   const [drawing, setDrawing] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -89,6 +99,18 @@ export function ShareComposer({
   const index = CARD_LAYOUTS.indexOf(layout);
   const layoutName = t.layouts[layout];
   const summary = describeCard(cardText(data, units, timeZone));
+  const fileName = `offlead-walk-${localDateStamp(data.startedAt, timeZone)}.png`;
+  const save =
+    onSave ??
+    (share
+      ? (png: Blob, name: string) => share.saveImage({ png, fileName: name }, name)
+      : downloadBlob);
+
+  // Fetch the share chunk early: the Web Share API needs the tap's activation,
+  // which runs out a few seconds after the tap.
+  useEffect(() => {
+    if (share) void loadShareImage().catch(() => undefined);
+  }, [share]);
 
   // Draw the preview. The renderer is a lazy chunk, so the shell stays small.
   useEffect(() => {
@@ -197,12 +219,40 @@ export function ShareComposer({
       // The preview is already the full 1080 x 1920 card: export it as it is.
       const { canvasToBlob } = await loadRenderer();
       const blob = await canvasToBlob(canvas);
-      await onSave(blob, `offlead-walk-${localDateStamp(data.startedAt, timeZone)}.png`);
+      await save(blob, fileName);
       setNotice({ kind: 'saved', text: t.saved });
     } catch {
       setNotice({ kind: 'error', text: t.saveFailed });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const onShareClick = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas || !share || needsPhoto) return;
+    setSharing(true);
+    setNotice(null);
+    try {
+      const [stories, { buildShareImage }] = await Promise.all([
+        share.canShareToStories(),
+        loadShareImage(),
+      ]);
+      const image = await buildShareImage({
+        card: canvas,
+        data,
+        fileName,
+        stories,
+        photo: effectiveStyle === 'photo' ? photo : null,
+        units,
+        timeZone,
+        privacyTrimMeters,
+      });
+      await share.shareToStories(image);
+    } catch {
+      setNotice({ kind: 'error', text: t.shareFailed });
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -305,10 +355,20 @@ export function ShareComposer({
         <p className="text-center font-body text-small text-text-muted">{t.photoNeeded}</p>
       )}
 
+      {share && (
+        <Button
+          onPress={() => void onShareClick()}
+          isLoading={sharing}
+          isDisabled={needsPhoto || saving || (drawing && !sharing)}
+        >
+          {t.shareToStories}
+        </Button>
+      )}
       <Button
+        variant={share ? 'secondary' : 'primary'}
         onPress={() => void onSaveClick()}
         isLoading={saving}
-        isDisabled={needsPhoto || (drawing && !saving)}
+        isDisabled={needsPhoto || sharing || (drawing && !saving)}
       >
         {t.saveImage}
       </Button>
