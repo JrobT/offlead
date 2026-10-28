@@ -465,6 +465,7 @@ export class WalkRecorder {
           walkId: draft.id,
           notificationTitle: walkingStrings.notification.title,
           notificationText: walkingStrings.notification.waiting,
+          startedAt: draft.startedAt,
         },
         this.onFix,
         this.onGeoError,

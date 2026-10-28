@@ -36,6 +36,17 @@ public class WalkStatsTest {
     }
 
     @Test
+    public void countsNoDistanceWhilePaused() {
+        WalkStats stats = new WalkStats(0);
+        stats.add(51.46, -0.14, 0, 5);
+        stats.setPaused(true);
+        stats.add(51.46 + north(50), -0.14, 60_000, 5); // moved 50 m during the pause
+        stats.setPaused(false);
+        stats.add(51.46 + north(60), -0.14, 70_000, 5); // 10 m after resuming
+        assertEquals(10, stats.distanceM(), 0.5);
+    }
+
+    @Test
     public void ignoresJitterWhileStandingStill() {
         WalkStats stats = new WalkStats(0);
         for (int i = 0; i < 60; i++) stats.add(51.46 + north(i % 2 == 0 ? 0 : 3), -0.14, i * 1000L, 6);

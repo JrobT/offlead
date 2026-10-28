@@ -244,6 +244,7 @@ export const androidGeo: GeoProvider = {
         background: options.background,
         title: options.notificationTitle,
         text: options.notificationText,
+        startedAt: options.startedAt,
       });
     } catch (error) {
       detach();
@@ -275,8 +276,8 @@ export const androidGeo: GeoProvider = {
 
   journal,
 
-  async updateNotification(title, text, pausedMs) {
-    await WalkRecorder.updateNotification({ title, text, pausedMs });
+  async updateNotification(title, text, pausedMs, paused) {
+    await WalkRecorder.updateNotification({ title, text, pausedMs, paused });
   },
 
   async recordingStatus() {

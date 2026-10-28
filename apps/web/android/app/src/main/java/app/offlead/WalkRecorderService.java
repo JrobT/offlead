@@ -101,6 +101,8 @@ public class WalkRecorderService extends Service {
     private static final String OLD_CHANNEL_ID = "com.equimaps.capacitor_background_geolocation";
     static final int NOTIFICATION_ID = 28351;
     static final long FIX_INTERVAL_MS = 1000;
+    /** While the walk is paused: balanced power, one position every 10 s. */
+    static final long PAUSED_INTERVAL_MS = 10_000;
     /** A power cut loses at most this much of the journal. A kill loses nothing written. */
     static final long SYNC_EVERY_MS = 5000;
     /** With the screen off nobody reads the notification: refresh it at most this often. */
@@ -150,6 +152,8 @@ public class WalkRecorderService extends Service {
         boolean background = true;
         String title;
         String text;
+        /** When the walk began (epoch ms), or 0 to start the clock now / at the journal's first fix. */
+        long startedAt;
     }
 
     static final class Status {
@@ -185,6 +189,7 @@ public class WalkRecorderService extends Service {
         String walkId;
         boolean background;
         boolean foreground;
+        boolean paused;
         String title;
         String text;
         WalkStats stats;
@@ -305,13 +310,19 @@ public class WalkRecorderService extends Service {
             return onRecorderThread(() -> statusOf(session, false));
         }
 
-        void updateNotification(String title, String text, Long pausedMs) throws Exception {
+        void updateNotification(String title, String text, Long pausedMs, Boolean paused) throws Exception {
             onRecorderThread(() -> {
                 Session s = session;
                 if (s == null) return null;
                 if (title != null) s.title = title;
                 if (text != null) s.text = text;
                 if (pausedMs != null) s.stats.setPausedMs(pausedMs);
+                if (paused != null && paused != s.paused) {
+                    s.paused = paused;
+                    s.stats.setPaused(paused);
+                    // Nothing recorded while paused is kept: ease the GPS off (N1).
+                    requestUpdates(paused);
+                }
                 showNotification(s, true);
                 return null;
             });
@@ -364,14 +375,14 @@ public class WalkRecorderService extends Service {
         s.background = options.background;
         s.title = title;
         s.text = text;
-        s.stats = new WalkStats(System.currentTimeMillis());
+        s.stats = new WalkStats(options.startedAt > 0 ? options.startedAt : System.currentTimeMillis());
         if (options.walkId != null) {
             File file = WalkJournal.fileFor(journalDir(this), options.walkId);
             // A journal already on disk is this walk resumed after the app was
             // killed: continue it, and the notification's time and distance too.
             JSONArray earlier = WalkJournal.read(file);
             if (earlier.length() > 0) {
-                s.stats = new WalkStats(earlier.getJSONObject(0).getLong("t"));
+                s.stats = new WalkStats(options.startedAt > 0 ? options.startedAt : earlier.getJSONObject(0).getLong("t"));
                 for (int i = 0; i < earlier.length(); i++) {
                     JSONObject p = earlier.getJSONObject(i);
                     s.stats.add(p.getDouble("lat"), p.getDouble("lng"), p.getLong("t"), p.getDouble("accuracy"));
@@ -383,7 +394,24 @@ public class WalkRecorderService extends Service {
         session = s;
         try {
             if (s.background) promote(s);
-            LocationRequest request = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, FIX_INTERVAL_MS)
+            requestUpdates(false);
+        } catch (Exception e) {
+            endSession();
+            throw e;
+        }
+        if (s.background) registerScreenReceiver();
+        debugLog("started background=" + s.background + " journal=" + (s.journal != null));
+        return statusOf(s, false);
+    }
+
+    /** (Re)starts location updates: full rate normally, balanced power every 10 s while paused. */
+    private void requestUpdates(boolean paused) {
+        LocationRequest request = paused
+            ? new LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, PAUSED_INTERVAL_MS)
+                .setMinUpdateDistanceMeters(0)
+                .setWaitForAccurateLocation(false)
+                .build()
+            : new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, FIX_INTERVAL_MS)
                 // As the plugin had it (its default: a sixth of the interval), so
                 // every GPS fix comes through as it arrives. At the interval itself,
                 // the fused provider sends positions on its own clock, extrapolated
@@ -392,15 +420,8 @@ public class WalkRecorderService extends Service {
                 .setMinUpdateDistanceMeters(0)
                 .setWaitForAccurateLocation(false)
                 .build();
-            // On this service's own looper: fixes never queue behind the UI thread.
-            client.requestLocationUpdates(request, callback, thread.getLooper());
-        } catch (Exception e) {
-            endSession();
-            throw e;
-        }
-        if (s.background) registerScreenReceiver();
-        debugLog("started background=" + s.background + " journal=" + (s.journal != null));
-        return statusOf(s, false);
+        // On this service's own looper: fixes never queue behind the UI thread.
+        client.requestLocationUpdates(request, callback, thread.getLooper());
     }
 
     private Status endSession() {

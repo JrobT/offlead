@@ -40,6 +40,8 @@ export interface RecorderStartOptions {
    */
   title?: string;
   text?: string;
+  /** When the walk began (epoch ms); the notification's time runs from here. */
+  startedAt?: number;
 }
 
 /** Error codes the recorder rejects with. */
@@ -57,9 +59,15 @@ export interface WalkRecorderPlugin {
   /**
    * New notification templates (`{time}`, `{distance}`, `{distance_mi}`, kept
    * current natively); a no-op when not recording. `pausedMs` is the time
-   * spent paused so far, which `{time}` leaves out.
+   * spent paused so far, which `{time}` leaves out. `paused` stops the distance count and eases GPS to
+   * balanced power until it is false again.
    */
-  updateNotification(options: { title: string; text: string; pausedMs?: number }): Promise<void>;
+  updateNotification(options: {
+    title: string;
+    text: string;
+    pausedMs?: number;
+    paused?: boolean;
+  }): Promise<void>;
   /** One fresh fix (at most 10 s old). */
   currentPosition(options: { timeoutMs: number }): Promise<TrackPoint>;
 }
