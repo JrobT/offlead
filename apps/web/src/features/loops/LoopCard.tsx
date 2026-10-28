@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { formatDistance, offLeadVerdict, type Loop, type Units } from '@offlead/core';
 import type { Line } from '@offlead/core';
 import { Badge } from '../../ui/Badge';
@@ -73,12 +74,56 @@ export function LoopThumbnail({ line }: { line: Line }) {
   );
 }
 
+/**
+ * A stat tile (DESIGN.md §6): the number in `display-l`, or in `title` when two of them would not
+ * sit side by side at the card's width and the system's text size (`display-l` at 130% is 41.6 px
+ * and two need 295 px of a 360 px phone's 264). See `Stats`.
+ */
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <dd className="m-0 font-display text-display-l font-black tabular-nums">{value}</dd>
+      <dd className="m-0 font-display text-display-l font-black tabular-nums group-data-[compact=true]/stats:text-title">
+        {value}
+      </dd>
       <dt className="text-small text-text-muted">{label}</dt>
     </div>
+  );
+}
+
+/**
+ * Distance and time, side by side. They start at `display-l`; if the row then wraps, they drop
+ * to `title` (and only if they wrap even then do they stack: at 200% text they cannot fit).
+ * It is measured, not a width rule, because what the text size does differs by platform: Android's
+ * text size scales every font size, px as well as rem, and container queries in `em` or `cqi`
+ * do not see it (checked on the emulator at font scale 1.3). Layout is synchronous, so the
+ * first paint already has the right size. Not React state: the size changes with the width, the
+ * values and the web fonts arriving, and none of those should render the card again.
+ */
+function Stats({ children }: { children: ReactNode }) {
+  const row = useRef<HTMLDListElement>(null);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const fit = () => {
+      el.dataset.compact = 'false';
+      const [first, second] = Array.from(el.children) as HTMLElement[];
+      if (first && second && second.offsetTop > first.offsetTop) el.dataset.compact = 'true';
+    };
+    fit();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    observer?.observe(el);
+    // Nunito arrives after the first layout, and is wider than the fallback.
+    void document.fonts?.ready.then(fit);
+    return () => observer?.disconnect();
+  });
+  return (
+    <dl
+      ref={row}
+      data-testid="loop-stats"
+      className="group/stats m-0 flex flex-wrap gap-x-space-3 gap-y-space-2"
+    >
+      {children}
+    </dl>
   );
 }
 
@@ -118,13 +163,13 @@ export function LoopCard({ loop, units, position, count, className }: LoopCardPr
           <h2 className="m-0 font-display text-subtitle font-extrabold">{loop.autoName}</h2>
         </div>
       </div>
-      <dl className="m-0 flex flex-wrap gap-x-space-4 gap-y-space-2">
+      <Stats>
         <Stat
           value={formatDistance(loop.distanceM, units, { nbsp: true })}
           label={loopStrings.distanceLabel}
         />
         <Stat value={loopStrings.minutes(loopMinutes(loop))} label={loopStrings.timeLabel} />
-      </dl>
+      </Stats>
       <div className="flex flex-wrap gap-space-2">
         <Badge variant="green">{loopStrings.green(percent)}</Badge>
         {/* Our estimate always carries its "Estimate" label; walkers' reports and "unknown" don't. */}

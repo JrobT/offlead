@@ -1,10 +1,11 @@
 // <WalkMap> against a fake MapLibre (the real one needs WebGL; e2e/map.spec.ts covers it).
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
-import { StrictMode } from 'react';
+import { createRef, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Line } from '@offlead/core';
 import { createFakeMap } from './test-map';
+import type { WalkMapHandle } from './WalkMap';
 
 // vi.mock is hoisted above the imports, so what it shares has to be hoisted too.
 const shared = vi.hoisted(() => ({
@@ -155,6 +156,99 @@ describe('StrictMode (effects run twice)', () => {
       </StrictMode>,
     );
     expect(lastMap().fake.spies.flyTo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('framing keeps clear of what covers the map', () => {
+  const pad = (bottom: number) => ({ top: 56, right: 32, bottom, left: 32 });
+  const fitCalls = () => lastMap().fake.spies.fitBounds.mock.calls;
+
+  it('frames the route with the padding it is given', async () => {
+    await mount({ route: loop, padding: pad(300), reducedMotion: true });
+    expect(fitCalls()).toHaveLength(1);
+    expect(fitCalls()[0]?.[1]).toMatchObject({ padding: pad(300), duration: 0 });
+  });
+
+  it('frames the same route again, at once, when the padding changes (a sheet that snapped)', async () => {
+    const { default: WalkMap } = await import('./WalkMap');
+    const { rerender } = render(<WalkMap route={loop} padding={pad(300)} reducedMotion={false} />);
+    rerender(<WalkMap route={loop} padding={pad(180)} reducedMotion={false} />);
+    expect(fitCalls()).toHaveLength(2);
+    expect(fitCalls()[1]?.[1]).toMatchObject({ padding: pad(180), duration: 0 });
+    // The same padding again (a new object, equal sides) does nothing.
+    rerender(<WalkMap route={loop} padding={pad(180)} reducedMotion={false} />);
+    expect(fitCalls()).toHaveLength(2);
+    expect(lastMap().fake.spies.flyTo).not.toHaveBeenCalled();
+  });
+
+  it('does not frame twice when the route and the padding change together', async () => {
+    const { default: WalkMap } = await import('./WalkMap');
+    const { rerender } = render(<WalkMap route={loop} padding={pad(300)} reducedMotion={false} />);
+    const next: Line = loop.map(([x, y]) => [x + 0.1, y + 0.1]);
+    rerender(<WalkMap route={next} padding={pad(180)} reducedMotion={false} />);
+    expect(lastMap().fake.spies.flyTo).toHaveBeenCalledTimes(1);
+    expect(lastMap().fake.spies.cameraForBounds).toHaveBeenCalledWith(expect.anything(), {
+      padding: pad(180),
+      maxZoom: 17,
+    });
+    expect(fitCalls()).toHaveLength(1); // only the first framing
+  });
+
+  it('does not frame with no route, or when fit is off', async () => {
+    const { default: WalkMap } = await import('./WalkMap');
+    const { rerender } = render(<WalkMap padding={pad(300)} />);
+    rerender(<WalkMap padding={pad(180)} />);
+    expect(fitCalls()).toHaveLength(0);
+    cleanup();
+    const again = render(<WalkMap route={loop} fit={false} padding={pad(300)} />);
+    again.rerender(<WalkMap route={loop} fit={false} padding={pad(180)} />);
+    expect(fitCalls()).toHaveLength(0);
+  });
+
+  it('adds the height of its own credit line to the bottom, and frames again when it wraps', async () => {
+    let notify: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          notify = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      await mount({ route: loop, padding: pad(100), reducedMotion: true });
+      expect(fitCalls()[0]?.[1]).toMatchObject({ padding: pad(100) }); // hidden or empty: 0 px
+      const credits = screen.getByTestId('map-credits');
+      Object.defineProperty(credits, 'offsetHeight', { value: 44, configurable: true });
+      act(() => notify());
+      expect(fitCalls()).toHaveLength(2);
+      expect(fitCalls()[1]?.[1]).toMatchObject({ padding: pad(144) });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('the handle frames with the screen’s padding unless it is given another', async () => {
+    const { default: WalkMap } = await import('./WalkMap');
+    const handle = createRef<WalkMapHandle>();
+    render(<WalkMap ref={handle} route={loop} padding={pad(300)} reducedMotion={false} />);
+    const bounds: [[number, number], [number, number]] = [
+      [-0.15, 51.46],
+      [-0.139, 51.467],
+    ];
+    handle.current?.flyToLoop(bounds);
+    const { cameraForBounds } = lastMap().fake.spies;
+    expect(cameraForBounds).toHaveBeenLastCalledWith(bounds, {
+      padding: pad(300),
+      maxZoom: 17,
+    });
+    handle.current?.flyToLoop(bounds, { padding: 10 });
+    expect(cameraForBounds).toHaveBeenLastCalledWith(bounds, {
+      padding: { top: 10, right: 10, bottom: 10, left: 10 },
+      maxZoom: 17,
+    });
   });
 });
 

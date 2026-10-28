@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { decodePolyline, type Loop } from '@offlead/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LONDON_QUERY, makeLoops } from './fixtures';
 import { greenPercent, LoopCard, loopMinutes, thumbnailPoints } from './LoopCard';
 
@@ -13,6 +13,42 @@ function card(l: Loop, units: 'km' | 'mi' = 'km') {
   render(<LoopCard loop={l} units={units} position={1} count={3} />);
   return screen.getByTestId('loop-card');
 }
+
+describe('LoopCard: distance and time side by side (C1)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Layout stand-in: the second stat drops to a new line (offsetTop 50) unless the row is compact. */
+  function wrapUnlessCompact() {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const row = this.parentElement;
+      const second = row?.children[1] === this;
+      return second && row?.dataset.compact !== 'true' ? 50 : 0;
+    });
+  }
+
+  it('keeps the large size when both stats fit on one line', () => {
+    card(loop());
+    expect(screen.getByTestId('loop-stats').dataset.compact).toBe('false');
+  });
+
+  it('drops to the smaller size when the row would wrap, so they stay side by side', () => {
+    wrapUnlessCompact();
+    card(loop());
+    expect(screen.getByTestId('loop-stats').dataset.compact).toBe('true');
+  });
+
+  it('stays compact (and stacked) when even the smaller size wraps: they truly cannot fit', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.parentElement?.children[1] === this ? 50 : 0;
+    });
+    card(loop());
+    expect(screen.getByTestId('loop-stats').dataset.compact).toBe('true');
+  });
+});
 
 describe('LoopCard', () => {
   it('shows the name, distance and time', () => {

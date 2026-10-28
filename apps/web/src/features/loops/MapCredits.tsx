@@ -1,6 +1,17 @@
+import { Info } from '@phosphor-icons/react/dist/csr/Info';
+import { useEffect, useId, useRef, useState } from 'react';
+import { cx, focusRing } from '../../ui/cx';
+
 /**
- * The map's credit line (DESIGN.md §7: always visible, `caption`), for when a bottom sheet
- * covers the one the map draws along its own bottom edge. Same text and links as the map's.
+ * The map's credits, compact: a 48 px "i" button that opens the credit line in a small panel.
+ * OpenStreetMap's attribution guidance allows this on small screens, and a three-line credit
+ * box at 130% text covered the route and, at the full snap, the Back button (Checkpoint C, C3).
+ * Same text and links as the credit line the map draws along its own bottom edge.
+ *
+ * The root is a plain block, right-aligned, so the caller places it: on the map's top-right
+ * corner (clear of Back and of the sheet), or in a sheet's `aboveEdge` slot, where the panel
+ * opens upwards (`placement="above"`, the default). Pressing "i" again, Escape or anywhere
+ * else closes it.
  */
 const CREDITS = [
   { name: 'OpenStreetMap', href: 'https://www.openstreetmap.org/copyright', before: '© ' },
@@ -8,29 +19,99 @@ const CREDITS = [
   { name: 'OpenMapTiles', href: 'https://openmaptiles.org', before: '' },
 ] as const;
 
-export function MapCredits() {
+export interface MapCreditsProps {
+  /** Which side of the button the panel opens on. */
+  placement?: 'above' | 'below';
+  /** The button's accessible name. */
+  label?: string;
+  className?: string;
+}
+
+export function MapCredits({
+  placement = 'above',
+  label = 'Map credits',
+  className,
+}: MapCreditsProps) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
   return (
-    <p
+    <div
+      ref={root}
       data-testid="sheet-credits"
-      className="pointer-events-none m-0 flex flex-wrap justify-end px-space-2 pb-[2px] text-right font-body text-caption font-semibold text-text-muted"
+      data-open={open ? 'true' : 'false'}
+      className={cx('pointer-events-none flex justify-end', className)}
     >
-      <span className="pointer-events-auto rounded-sm bg-bg/80 px-space-1">
-        {CREDITS.map(({ name, href, before }, i) => (
-          <span key={name}>
-            {i === 0 ? '' : ' · '}
-            {before}
-            <a
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2"
-            >
-              {name}
-            </a>
-            {i === 0 ? ' contributors' : ''}
+      <div className="relative">
+        <button
+          ref={button}
+          type="button"
+          aria-label={label}
+          aria-expanded={open}
+          aria-controls={panelId}
+          data-testid="credits-button"
+          onClick={() => setOpen((o) => !o)}
+          className={cx(
+            'pointer-events-auto flex size-touch cursor-pointer items-center justify-center rounded-pill bg-transparent',
+            focusRing,
+          )}
+        >
+          {/* 28 px to look at, 48 px to press (DESIGN.md §3). */}
+          <span
+            aria-hidden="true"
+            className="flex size-[28px] items-center justify-center rounded-pill bg-bg/90 text-text-muted"
+          >
+            <Info size={18} weight="regular" aria-hidden />
           </span>
-        ))}
-      </span>
-    </p>
+        </button>
+        {open && (
+          <p
+            id={panelId}
+            data-testid="credits-panel"
+            className={cx(
+              'pointer-events-auto absolute right-0 m-0 w-max max-w-[min(22rem,calc(100vw-var(--ol-space-5)))]',
+              'rounded-md bg-bg px-space-3 py-space-2 text-left font-body text-small text-text-muted shadow-sheet',
+              placement === 'above' ? 'bottom-full' : 'top-full',
+            )}
+          >
+            {CREDITS.map(({ name, href, before }, i) => (
+              <span key={name}>
+                {i === 0 ? '' : ' · '}
+                {before}
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  {name}
+                </a>
+                {i === 0 ? ' contributors' : ''}
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
