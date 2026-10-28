@@ -212,6 +212,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### B2. Walking screen at 200% text: the notices cover the controls
 
+> **Fixed** in `f73ef57` and `cb5c396`: the cards sit in the map's own box (`max-h` the box less the corner buttons) and scroll inside it, so they can no longer reach the panel; the panel is capped at 55dvh, its numbers scroll and Pause / End walk are pinned below them; the screen-on card steps aside while an off-route card shows. Test: `e2e/j2-walking.spec.ts` (320 px, 200%, `elementFromPoint` on Pause and End walk), `ActiveWalk.test.tsx`. Audit re-run: no `obscured` on any Walking state at 375/320 px. **Not done:** the screen-on notice as a one-line chip after the first walk, and a close button on "Back this way"; at 320 px/200% the strip of map is about 100 px, so a tall card scrolls.
+
 - **SC:** 1.4.4 Resize Text, 1.4.10 Reflow, 2.4.11 Focus Not Obscured (AA in 2.2).
 - **Screens and states:** Walking at 375 px/200% in `walking-off-route-offer`, `walking-way-home-loading`,
   `walking-way-home-error` (Pause and End walk are covered), and at 320 px/200% in `walking-off-route-nudge`,
@@ -238,6 +240,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### S1. Loops at 200% text: the sheet fills the screen
 
+> **Fixed** in `9221fec`: the sheet never rises into Back and the map controls (`topReserve`, measured from Back) nor past 88%; a card that cannot be whole at any snap leaves the map 35% at half (C1 is kept: a card that fits is never cut); the heading drops a size while squeezed (with hysteresis); the footer wraps instead of overflowing; the body is a named tab stop while it scrolls. Tests: `ui/Sheet.test.tsx`, `LoopOptions.test.tsx`, `e2e/loops-text-scale.spec.ts` (unchanged, passes). Audit re-run: loops states at 375 and 320 px/200% have no axe violation, no overflow and no clipped text; the loop is framed in the map above the sheet at 200%.
+
 - **SC:** 1.4.4, 1.4.10, 2.1.1 Keyboard, 2.4.11.
 - **States:** every Loops state at 375 px/200% (`loops-ready`, `loops-partial`, ...); the overlap and overflow
   below at 320 px/200% (`loops-partial-one`, `loops-busy`, `loops-error`, `loops-none`, `loops-offline`).
@@ -258,6 +262,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### S2. The remaining route is 2.0 to 2.2:1 against the map
 
+> **Fixed** in `a65fb24`: `REMAINING_OPACITY` 0.45 to 0.65, 3.3:1 against `route-casing` in both themes (test reads the tokens). The walked part stays 5 px against 3 px, so the two differ by more than colour (`line-dasharray` cannot be combined with `line-gradient`). DESIGN.md section 1 updated. **Note:** against the bare ground (wood in light, 2.1:1) the line relies on its casing, as the full route does.
+
 - **SC:** 1.4.11 Non-text Contrast (3:1 for graphics needed to understand the content).
 - **Screens and states:** every Walking state with a route, light and dark.
 - **What happens:** while walking, the loop still to go is drawn at 45% opacity and 3 px on its white
@@ -273,6 +279,8 @@ Not reachable in a browser, or not built yet (so not covered here):
   the walked part, or add a dash, so the difference is not colour alone. Update DESIGN.md section 1, which states 45%.
 
 ### S3. Map load failure: the message and Try again are behind the sheet
+
+> **Fixed** in `9221fec`: `WalkMap` takes `onFailure`; the loops screen shows "The map didn't load." and Try again in the sheet header (always visible, even at peek) and the map box keeps only a quiet ground. Test: `LoopOptions.test.tsx`. Other screens keep the original block and copy.
 
 - **SC:** 2.4.11 Focus Not Obscured, 1.3.1 Info and Relationships.
 - **State:** `loops-map-failed` (the map chunk is blocked).
@@ -324,6 +332,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### S6. Status messages are inserted with their text, and the way-home offer is silent
 
+> **Fixed** in `f73ef57`: the weak-GPS and screen-on text is written into two live regions that stay mounted; the nudge's one pre-mounted region now says off route, then the offer (once, new copy), then looking and the way home; the cards' own `role=status` are gone. Tests: `OffRouteNudge.test.tsx`, `ActiveWalk.test.tsx`, `e2e/j2-off-route.spec.ts`. Audit re-run: no `region-inserted-with-text` on any Walking state except the `role=alert` ones the audit calls fine. **Left (not in my files):** the off-lead thank-you and the share composer's photo-refused line; `PowerNotice`'s `role=status` (Android only). The Loops h1 being `aria-live` and focused is still a TalkBack check.
+
 - **SC:** 4.1.3 Status Messages.
 - **What happens:** the audit logged every live region as the page changes. Several are created at the moment they
   have something to say (`region-inserted-with-text`). Screen readers announce changes inside a region that already
@@ -368,7 +378,7 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M3. Targets under 44 px, and one squeezed field
 
-> **Partly fixed** in `d408466` and `e7ebf9d`: Stats period buttons, segmented radios (48 px), custom-minutes form stacks when narrow. **Left:** sheet handle (`ui/Sheet.tsx`) and Map credits on Walking, owned by the map builder.
+> **Fixed** (with `d408466` and `e7ebf9d`) in `9221fec`: the sheet handle's hit area is 48 px, reaching down into the sheet (the old one reached up into its own `overflow-hidden`). Map credits measure 48 px everywhere in the re-run.
 
 - **SC:** 2.5.8 Target Size (Minimum, 24 px) is met everywhere. DESIGN.md asks for 48 px and the brief for 44.
 - **Under 44 px:** the sheet handle is 28 px tall (the `::before` that should add 8 px is clipped by the sheet's
@@ -395,6 +405,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M5. Walking: heading order, and an h1 that is a small truncated line
 
+> **Fixed** in `f73ef57`: the h1 is first in the page, before any card's h2, and wraps (no ellipsis). Audit re-run: headings are `1, 2` in every off-route state. Test: `ActiveWalk.test.tsx`.
+
 - **SC:** 1.3.1, 1.4.4.
 - **What happens:** in the off-route states the card's `<h2>` ("Back this way", "Heading home") comes before the
   screen's `<h1>` in the DOM. The h1 is the loop name in 14 px muted text (`text-small text-text-muted`), and at 200% it is
@@ -403,6 +415,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 - **Fix:** put the h1 first and let it wrap (two lines at most).
 
 ### M6. Tab order on map screens
+
+> **Fixed** in `f73ef57` and `9221fec`: on Loops, Back and the map controls come before the map in the page; on Walking the map comes last (on top on screen), so Tab reaches Pause and End walk before the canvas. **Left:** on a wide screen the map's three credit links still sit between the canvas and the sheet; they must stay reachable.
 
 - **SC:** 2.4.3 Focus Order.
 - **What happens:** on Loops and Walking the first Tab stop is the map, and on desktop the next three are the map's
@@ -413,7 +427,7 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M7. Quiet affordances and information in disabled text
 
-> **Partly fixed** in `d408466`: "Saved" is `aria-disabled` at full contrast. **Left:** sheet handle bar, carousel dots and the "Try again in N s" text (`ui/Sheet.tsx`, `features/loops/*`).
+> **Fixed** (with `d408466`) in `9221fec`: the handle bar is `border-strong` (3.7:1), the current dot is a wider pill, and "Try again in N s" is `aria-disabled` at body contrast.
 
 - **SC:** 1.4.1 Use of Colour, 1.4.11 Non-text Contrast; 1.4.3 does not apply to disabled controls.
 - **What happens:**
@@ -429,7 +443,7 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M8. Confirm dialogs: the body is not the description
 
-> **Partly fixed** in `d408466`: the Walk detail delete dialog has `aria-describedby` and focuses Keep walk. **Left:** `features/walking/ConfirmDialog.tsx` (walking/Settings/Recovery dialogs).
+> **Fixed** (with `d408466`) in `9221fec`: `ConfirmDialog` (walking and recovery) is described by its body and focuses "Keep walking". Test: `ConfirmDialog.test.tsx`.
 
 - **SC:** 4.1.2 Name, Role, Value; 3.3.4 Error Prevention (advisory).
 - **States:** `walking-end-confirm`, `walking-recovery-discard`, `walk-detail-delete`, `settings-delete-confirm`.
@@ -441,7 +455,7 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M9. Invalid markup
 
-> **Partly fixed** in `d408466`: streak `aria-label` removed; Stats previous/next use icons instead of a glyph. **Left:** `<dd>` before `<dt>` in `features/loops/LoopCard.tsx`.
+> **Fixed** (with `d408466`) in `9221fec`: `LoopCard` stats are `<dt>` then `<dd>`, value shown first with `flex-col-reverse`. Test: `LoopCard.test.tsx`.
 
 - **SC:** 1.3.1, 4.1.2.
 - **What happens:** the Stats streak is `<p aria-label="Walking streak">2 days in a row`: `aria-label` is not allowed
@@ -455,6 +469,8 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 ### M10. The map for assistive technology and for pointer-only users
 
+> **Partly fixed** in `a65fb24`, `f73ef57`, `9221fec`: the canvas has a description ("Route of 2.9 km, 84% green.", and the walk's progress), and the light `map-label` is `#47554B` (4.9:1 on wood; DESIGN.md noted). Zoom in and out buttons on wide screens. **Left:** no on-screen zoom or pan buttons on a phone (the strip of map there is covered by the sheet or the cards at large text; pinch and double tap work), and the canvas's keyboard focus ring is reported as covered at its centre because the sheet sits over it.
+
 - **SC:** 2.5.1 Pointer Gestures and 2.5.7 Dragging Movements (advisory: map pan and pinch are probably essential),
   1.4.3.
 - **What happens:** the canvas is `role="region"` with one static name ("Map of your loops", "Map of your walk")
@@ -466,6 +482,8 @@ Not reachable in a browser, or not built yet (so not covered here):
   light `map-label` slightly. Consider zoom buttons.
 
 ### M11. "Swipe to compare" is a gesture instruction
+
+> **Fixed** in `9221fec`: "Three loops ready. Swipe or tap the dots to compare." (DESIGN.md section 9; the dots are 48 px buttons).
 
 - **SC:** 1.3.3 Sensory Characteristics.
 - **What happens:** the Loops heading reads "Three loops ready. Swipe to compare." Dots, arrow keys and (on
