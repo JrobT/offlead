@@ -310,29 +310,30 @@ never removed.
 - Teemo can be referred to ("Teemo's sniffing out loops"); he doesn't speak
   in the first person.
 
-| Moment               | Copy                                                                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Home greeting        | "Morning! How long have you got?"                                                                                                    |
-| Loading loops        | "Teemo's sniffing out loops near you…"                                                                                               |
-| Loops ready          | "Three loops ready. Swipe to compare." (a line about what a loop passes, like a pond, only when it's true)                           |
-| Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                      |
-| Weak loops hidden    | "Only one loop here is worth walking. Try 30 or 50 minutes for more."                                                                |
-| No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                |
-| Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.") |
-| Start                | "Start walk"                                                                                                                         |
-| Off route            | "Back this way"                                                                                                                      |
-| Way home             | "Find a way home from here"                                                                                                          |
-| Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                             |
-| Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                        |
-| Report thanks        | "Thanks, that helps the next walker."                                                                                                |
-| Share                | "Share to Stories" · "Save image"                                                                                                    |
-| Location refused     | "No problem. Type a postcode and we'll start from there."                                                                            |
-| No signal            | "No signal. Teemo can't sniff out loops offline. Try again when you're connected."                                                   |
-| Routing busy         | "Busy morning. Try again in a minute."                                                                                               |
-| GPS weak             | "GPS is weak here. We'll keep recording."                                                                                            |
-| Empty history        | "Your walks will live here." with the button "Find a walk"                                                                           |
-| Dog spots not mapped | "Dog spots aren't mapped here yet. Loops still work."                                                                                |
-| Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                 |
+| Moment               | Copy                                                                                                                                     |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Home greeting        | "Morning! How long have you got?"                                                                                                        |
+| Loading loops        | "Teemo's sniffing out loops near you…"                                                                                                   |
+| Loops ready          | "Three loops ready. Swipe to compare." (a line about what a loop passes, like a pond, only when it's true)                               |
+| Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                          |
+| Weak loops hidden    | "Only one loop here is worth walking. Try 30 or 50 minutes for more."                                                                    |
+| No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                    |
+| Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.")     |
+| Start                | "Start walk"                                                                                                                             |
+| Off route            | "Back this way"                                                                                                                          |
+| Way home             | "Find a way home from here"                                                                                                              |
+| Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                                 |
+| Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                            |
+| Report thanks        | "Thanks, that helps the next walker."                                                                                                    |
+| Share                | "Share to Stories" · "Save image"                                                                                                        |
+| Location refused     | "No problem. Type a postcode and we'll start from there."                                                                                |
+| Location off         | "Location's switched off. Turn it on and we'll find you, or type a postcode instead." with the button "Open location settings" (Android) |
+| No signal            | "No signal. Teemo can't sniff out loops offline. Try again when you're connected."                                                       |
+| Routing busy         | "Busy morning. Try again in a minute."                                                                                                   |
+| GPS weak             | "GPS is weak here. We'll keep recording."                                                                                                |
+| Empty history        | "Your walks will live here." with the button "Find a walk"                                                                               |
+| Dog spots not mapped | "Dog spots aren't mapped here yet. Loops still work."                                                                                    |
+| Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                     |
 
 **Do:** use verbs on buttons ("Start walk", "Save image"); give numbers with
 units; say what happens next.

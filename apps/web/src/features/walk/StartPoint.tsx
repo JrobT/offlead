@@ -49,10 +49,13 @@ const lookupError: Record<Exclude<PostcodeResult, { ok: true }>['reason'], strin
 export function PostcodeEntry({
   intro,
   onPoint,
+  onOpenLocationSettings,
 }: {
-  /** Why we're asking: the refused or unavailable copy. */
+  /** Why we're asking: the refused, off or unavailable copy. */
   intro: string;
   onPoint: (point: LatLng) => void;
+  /** Only when Location is off and the phone can open its settings: adds that button. */
+  onOpenLocationSettings?: () => void;
 }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<string>();
@@ -88,6 +91,11 @@ export function PostcodeEntry({
   return (
     <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-space-3">
       <p className="font-body text-body text-text-muted">{intro}</p>
+      {onOpenLocationSettings && (
+        <Button variant="secondary" onPress={onOpenLocationSettings}>
+          {t.openLocationSettings}
+        </Button>
+      )}
       <Field
         label={t.postcodeLabel}
         value={value}

@@ -4,8 +4,17 @@ import { GeocodeResponseSchema, type LatLng } from '@offlead/core';
 import { ApiFailure, getJson } from '../../lib/api/client';
 import { GeoError } from '../../lib/platform/geoError';
 
+/** refused: the user said no to the app. off: Location is switched off on the phone. */
 export type FixResult =
-  { ok: true; point: LatLng } | { ok: false; reason: 'refused' | 'unavailable' };
+  { ok: true; point: LatLng } | { ok: false; reason: 'refused' | 'off' | 'unavailable' };
+
+export function fixFailure(error: unknown): 'refused' | 'off' | 'unavailable' {
+  if (error instanceof GeoError) {
+    if (error.code === 'denied') return 'refused';
+    if (error.code === 'off') return 'off';
+  }
+  return 'unavailable';
+}
 
 /** One position fix through the platform provider (it asks the system first time). */
 export async function getFix(
@@ -15,10 +24,7 @@ export async function getFix(
     const { lat, lng } = await currentPosition();
     return { ok: true, point: { lat, lng } };
   } catch (error) {
-    return {
-      ok: false,
-      reason: error instanceof GeoError && error.code === 'denied' ? 'refused' : 'unavailable',
-    };
+    return { ok: false, reason: fixFailure(error) };
   }
 }
 
