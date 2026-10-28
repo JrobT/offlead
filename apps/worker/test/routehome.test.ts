@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
 import { ApiErrorSchema, RouteHomeResponseSchema } from '@offlead/core';
 import { breakerFor } from '../src/breaker';
-import { LIMITS } from '../src/limits';
+import { ROUTE_HOME_WORST_ROWS, ipShare } from '../src/limits';
 import { haversineMeters } from '../src/routehome';
 import {
   emptyRoute,
@@ -288,11 +288,12 @@ describe('POST /route-home rate limits', () => {
     expect(statuses[20]).toBe(429);
   });
 
-  it('429s after 60 requests an hour from one IP (D1), as ORS is metered', async () => {
-    expect(LIMITS.routeHomePerHourIp).toBe(60);
+  it('429s once one IP has used its daily share of the route-home cap (D1, review M1)', async () => {
+    const calls = Math.floor(ipShare(testEnv(), 'route-home') / ROUTE_HOME_WORST_ROWS);
+    expect(calls).toBe(25);
     h.mock(orsRoute());
-    for (let i = 0; i < 60; i++) {
-      // Budget raised so only the hourly limit can stop this.
+    for (let i = 0; i < calls; i++) {
+      // Budget raised so only the address's share can stop this.
       expect(
         (await post(body, testEnv({ ORS_DAILY_BUDGET: '1000' }))).status,
         `request ${i + 1}`,

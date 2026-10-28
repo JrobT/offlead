@@ -47,7 +47,7 @@ export interface Env {
   DATA_LIMITER?: RateLimit;
   /** Daily cap on R2 reads by GET /data, all callers (default 3,000; lower-only). */
   DATA_R2_DAILY_BUDGET?: string;
-  /** Daily cap on R2 reads by GET /data per IP (default 1,000). */
+  /** Daily cap on R2 reads by GET /data per IP (default 150; lower-only). */
   DATA_R2_DAILY_IP_SHARE?: string;
   /** D1 database (reports, parks, counters, limits). */
   DB?: D1Database;
@@ -58,8 +58,8 @@ export interface Env {
   /** Kill switch for POST /events. */
   EVENTS_SERVING?: string;
   /** Lower-only overrides of the global daily caps in LIMITS (src/limits.ts, docs/runbook.md). */
-  LOOPS_DAILY_BUDGET?: string;
-  ROUTE_HOME_DAILY_BUDGET?: string;
+  LOOPS_DAILY_ROWS?: string;
+  ROUTE_HOME_DAILY_ROWS?: string;
   REPORTS_DAILY_WRITES?: string;
   EVENTS_DAILY_WRITES?: string;
   PARK_SCORES_DAILY_ROWS?: string;

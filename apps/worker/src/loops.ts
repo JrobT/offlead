@@ -27,6 +27,8 @@ import {
 } from './guards';
 import {
   LIMITS,
+  LOOPS_FOLLOW_UP_ROWS,
+  chargeGlobal,
   claimFollowUp,
   consumeSubjects,
   recordCharged,
@@ -186,29 +188,33 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
   }
 
   const ip = clientIp(c);
-  // One load or shuffle is one unit: its first call is charged to the per-minute and hourly
+  // One load or shuffle is one unit: its first call is charged to the per-minute and daily
   // limits, and up to two top-ups with the same request id are not (see `claimFollowUp`).
   const idSubject = requestId ? { ip, installHash, requestId } : null;
   const followUp =
     idSubject !== null && (await claimFollowUp(c.env, 'loops', idSubject, LOOPS_CALLS_PER_REQUEST));
-  if (!followUp) {
+  if (followUp) {
+    // Free of the limits, but its claim and router reservation are rows written (review M1).
+    await defer(c, chargeGlobal(c.env, 'loops', LOOPS_FOLLOW_UP_ROWS));
+  } else {
     state.charged = true;
     if (!(await allowRequest(c.env.LOOPS_LIMITER, ip, installHash))) {
       log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
       return tooManyRequests(c, 60);
     }
-    const hourly = await consumeSubjects(
+    // This address's daily share of the loops cap, then the install's hourly limit (F14).
+    const limit = await consumeSubjects(
       c.env,
       'loops',
-      'hour',
       { ip, installHash },
-      { ip: LIMITS.loopsPerHourIp, install: LIMITS.loopsPerHourInstall },
+      { limit: LIMITS.loopsPerHourInstall, window: 'hour' },
     );
-    if (!hourly.allowed) {
+    if (!limit.allowed) {
       log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
-      return tooManyRequests(c, hourly.retryAfter);
+      return tooManyRequests(c, limit.retryAfter);
     }
-    if (idSubject) await recordCharged(c.env, 'loops', idSubject);
+    // The loops cap counts the rows this call wrote, its request id's included.
+    await recordCharged(c.env, 'loops', idSubject, limit.rows);
   }
 
   const routers = createRouters(c.env);

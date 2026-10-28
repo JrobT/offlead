@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
 import { ApiErrorSchema, EventName, isAllowedDim } from '@offlead/core';
 import { EVENT_DIMS, INSTALL_BUCKETS, OTHER_DIM, installBucket, storedDim } from '../src/events';
-import { LIMITS } from '../src/limits';
+import {
+  EVENTS_WRITES_PER_CALL,
+  EVENTS_WRITES_PER_EVENT,
+  IP_DAILY_SHARE,
+  LIMITS,
+  ipShare,
+} from '../src/limits';
 import {
   COORD_NEEDLES,
   HASH,
@@ -353,44 +359,52 @@ describe('POST /events', () => {
   });
 
   describe('limits', () => {
+    // One address per call, so each address's share of the write budget stays out of the way.
+    let n = 0;
+    const from = () => ({ headers: { 'cf-connecting-ip': `10.1.0.${++n}` } });
+
     it('allows 200 events a day per install hash (batches of 50), then 429 with Retry-After', async () => {
       expect(LIMITS.eventsPerDayInstall).toBe(200);
       const fifty = batch(Array.from({ length: 50 }, () => ev('app_open')));
-      for (let i = 0; i < 4; i++) expect((await post(fifty)).status, `batch ${i + 1}`).toBe(202);
-      const res = await post(batch([ev('app_open')]));
+      for (let i = 0; i < 4; i++) {
+        expect((await post(fifty, testEnv(), from())).status, `batch ${i + 1}`).toBe(202);
+      }
+      const res = await post(batch([ev('app_open')]), testEnv(), from());
       expect(res.status).toBe(429);
       expect(ApiErrorSchema.parse(await res.json()).error).toBe('rate_limited');
       expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(0);
       expect((await daily())[0]!.count).toBe(200);
       // Another install is fine.
-      expect((await post(batch([ev('app_open')], HASH_B))).status).toBe(202);
+      expect((await post(batch([ev('app_open')], HASH_B), testEnv(), from())).status).toBe(202);
     });
 
     it('refuses a whole batch that would pass the limit, and does not count any of it', async () => {
       const fifty = batch(Array.from({ length: 50 }, () => ev('app_open')));
-      for (let i = 0; i < 3; i++) await post(fifty); // 150
-      expect((await post(batch(Array.from({ length: 49 }, () => ev('app_open'))))).status).toBe(
-        202,
-      ); // 199
-      expect((await post(batch([ev('app_open'), ev('app_open')]))).status).toBe(429);
+      for (let i = 0; i < 3; i++) await post(fifty, testEnv(), from()); // 150
+      const fortyNine = batch(Array.from({ length: 49 }, () => ev('app_open')));
+      expect((await post(fortyNine, testEnv(), from())).status).toBe(202); // 199
+      const two = batch([ev('app_open'), ev('app_open')]);
+      expect((await post(two, testEnv(), from())).status).toBe(429);
       expect((await daily())[0]!.count).toBe(199);
       // One event still fits.
-      expect((await post(batch([ev('app_open')]))).status).toBe(202);
+      expect((await post(batch([ev('app_open')]), testEnv(), from())).status).toBe(202);
       expect((await daily())[0]!.count).toBe(200);
     });
 
-    it('limits an IP separately from install hashes', async () => {
-      expect(LIMITS.eventsPerDayIp).toBe(1000);
+    it('limits an IP separately from install hashes: its daily share of the write budget (M1)', async () => {
+      const share = ipShare(testEnv(), 'events');
+      expect(share).toBe(IP_DAILY_SHARE * LIMITS.eventsDailyWrites);
       const day = Math.floor(Date.now() / 1000 / 86_400);
-      // Fill the IP counter to just under its limit; the key is hashed, so go through the limiter once.
+      // Fill the share to just under one 1-event call; the key is hashed, so go through it once.
       await post(batch([ev('app_open')]));
       const [ipRow] = await rows<{ key: string }>(
-        "SELECT key FROM limit_counters WHERE key LIKE 'events-ip:%'",
+        "SELECT key FROM limit_counters WHERE key LIKE 'events-share:%'",
       );
+      const oneEvent = EVENTS_WRITES_PER_CALL + EVENTS_WRITES_PER_EVENT;
       await workerEnv.DB.prepare('UPDATE limit_counters SET count = ? WHERE key = ?')
-        .bind(LIMITS.eventsPerDayIp - 1, ipRow!.key)
+        .bind(share - oneEvent, ipRow!.key)
         .run();
-      expect(ipRow!.key.startsWith(`events-ip:${day}:`)).toBe(true);
+      expect(ipRow!.key.startsWith(`events-share:${day}:`)).toBe(true);
       // A new install from the same IP: one more event fits, two do not.
       expect((await post(batch([ev('app_open'), ev('app_open')], HASH_B))).status).toBe(429);
       expect((await post(batch([ev('app_open')], HASH_B))).status).toBe(202);

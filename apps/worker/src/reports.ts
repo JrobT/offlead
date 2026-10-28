@@ -66,9 +66,8 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
   const limit = await consumeSubjects(
     c.env,
     'reports',
-    'day',
     { ip, installHash },
-    { ip: LIMITS.reportsPerDay, install: LIMITS.reportsPerDay },
+    { limit: LIMITS.reportsPerDay, window: 'day' },
   );
   if (!limit.allowed) {
     log(429);
@@ -145,8 +144,6 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
   }
 }
 
-const PS_LIMITS = { ip: LIMITS.parkScoresPerDayIp, install: LIMITS.parkScoresPerDayIp };
-
 /** Widest bbox we answer for, per axis, in degrees (about 110 km north-south). */
 export const MAX_BBOX_SPAN_DEGREES = 1;
 /** The most parks returned for one box. */
@@ -213,7 +210,8 @@ export async function handleParkScores(c: Context<{ Bindings: Env }>): Promise<R
     log(500);
     return internalError(c);
   }
-  const spend = await consumeSubjects(c.env, 'park-scores', 'day', { ip: clientIp(c) }, PS_LIMITS);
+  // This address's daily share of the rows-read budget; the call is charged what it read, below.
+  const spend = await consumeSubjects(c.env, 'park-scores', { ip: clientIp(c) }, undefined);
   if (!spend.allowed) {
     log(429);
     return tooManyRequests(c, spend.retryAfter);

@@ -70,7 +70,8 @@ These Worker variables can be set the same way as `DATA_SERVING`:
 
 - `DATA_R2_DAILY_BUDGET`: R2 reads a day for all callers. The default is
   3000, and it fails closed.
-- `DATA_R2_DAILY_IP_SHARE`: R2 reads a day per IP. The default is 300.
+- `DATA_R2_DAILY_IP_SHARE`: R2 reads a day per IP. The default is 150
+  (5% of the budget).
 
 These variables can only **lower** a limit. The Worker ignores a value
 above the default, because each R2 read can write up to 5 D1 rows and the
@@ -127,19 +128,33 @@ under a distributed attack, D1 stays under its free 100k rows written a day.
 Details: [`docs/audits/spend.md`](audits/spend.md), "Every endpoint under
 abuse".
 
-| Variable                   | Default | Counts                               |
-| -------------------------- | ------- | ------------------------------------ |
-| `LOOPS_DAILY_BUDGET`       | 1500    | Loop loads (a load is up to 3 calls) |
-| `ROUTE_HOME_DAILY_BUDGET`  | 600     | Way-home requests                    |
-| `ORS_DAILY_BUDGET`         | 1800    | openrouteservice calls (fails open)  |
-| `ORS_DAILY_IP_SHARE`       | 100     | openrouteservice calls per IP        |
-| `GRAPHHOPPER_DAILY_BUDGET` | 30000   | GraphHopper calls (fails open)       |
-| `REPORTS_DAILY_WRITES`     | 7600    | D1 rows for reports (400 reports)    |
-| `EVENTS_DAILY_WRITES`      | 15000   | D1 rows for usage counters           |
-| `PARK_SCORES_DAILY_ROWS`   | 1200000 | D1 rows read for walkers' scores     |
-| `GEOCODE_DAILY_BUDGET`     | 600     | Postcode lookups that miss the cache |
-| `DATA_R2_DAILY_BUDGET`     | 3000    | R2 reads for dog data (fails closed) |
+| Variable                   | Default | Counts                                                      |
+| -------------------------- | ------- | ----------------------------------------------------------- |
+| `LOOPS_DAILY_ROWS`         | 30000   | D1 rows written by loop loads (about 2,700 real loads)      |
+| `ROUTE_HOME_DAILY_ROWS`    | 3000    | D1 rows written by way-home requests (about 1,000)          |
+| `ORS_DAILY_BUDGET`         | 1800    | openrouteservice calls (fails open)                         |
+| `ORS_DAILY_IP_SHARE`       | 100     | openrouteservice calls per IP                               |
+| `GRAPHHOPPER_DAILY_BUDGET` | 30000   | GraphHopper calls (fails open unless `GRAPHHOPPER_METERED`) |
+| `REPORTS_DAILY_WRITES`     | 7600    | D1 rows for reports (400 reports)                           |
+| `EVENTS_DAILY_WRITES`      | 7000    | D1 rows written by usage counters                           |
+| `PARK_SCORES_DAILY_ROWS`   | 1200000 | D1 rows read for walkers' scores (3,000 calls)              |
+| `GEOCODE_DAILY_BUDGET`     | 600     | Postcode lookups that miss the cache                        |
+| `DATA_R2_DAILY_BUDGET`     | 3000    | R2 reads for dog data (fails closed)                        |
 
+- **One address gets 5% of each cap a day** (review M1, 2026-10-28), so it
+  takes 20 addresses to spend a cap. Past its share an address gets `429`
+  until 00:00 UTC; everyone else carries on.
+- **Only digits count.** A value such as `1,000`, `1e4` or `1.5k` is ignored
+  (the default stays) and logged as `"cause":"bad_cap_setting"` with the
+  variable's name. Check `wrangler tail` after changing one.
+- **The cron logs yesterday's use of every cap** at 03:23 UTC
+  (`"route":"cron cap-usage"`), and a `"cause":"cap_over_half"` line for
+  each cap at 50% or more. Logs aren't kept, so read them with
+  `wrangler tail` (it shows the next run). A cap that keeps passing half is
+  the sign to raise it (a code change and the spend audit) or to look for
+  an attacker.
+- `LOOPS_DAILY_BUDGET` and `ROUTE_HOME_DAILY_BUDGET` (they counted loads and
+  calls) are gone: if either is still set in the dashboard, delete it.
 - **Lower them, never raise them.** The Worker ignores a value above the
   default. Raising a cap is a code change in `apps/worker/src/limits.ts`
   and an update of the spend audit; `test/spend.test.ts` fails if the total
@@ -182,7 +197,8 @@ key) after migration 0007 drops `parks_position` (3 before).
   live, or
 - on a load day, lower the caps first with the Worker variables (for
   example `EVENTS_DAILY_WRITES=0` frees 7,000 rows, `REPORTS_DAILY_WRITES=0`
-  7,600), and set them back afterwards.
+  7,600), and set them back afterwards. A cap set to `0` turns that
+  endpoint away with `429` all day.
 - If D1 runs out anyway, routing keeps working (above); reports, events and
   dog data come back at 00:00 UTC.
 

@@ -3,7 +3,7 @@ import publishFiles from '../../../pipeline/publish-files.json';
 import { defaultCache } from './cache';
 import type { Env } from './env';
 import { apiError, clientIp, defer, logLine, tooManyRequests } from './guards';
-import { consume, consumeSubjects, dataR2Budget, dataR2IpShare, windowOf } from './limits';
+import { consume, consumeSubjects, dataR2Budget, windowOf } from './limits';
 import { allowRequest } from './ratelimit';
 
 /**
@@ -101,8 +101,7 @@ type Reservation = { allowed: true } | { allowed: false; by: 'ip' | 'global'; re
 
 /** One R2 read from this IP's daily share, then from the global daily budget (fails closed). */
 async function reserveR2Read(env: Env, ip: string | undefined): Promise<Reservation> {
-  const share = dataR2IpShare(env);
-  const perIp = await consumeSubjects(env, 'data-r2', 'day', { ip }, { ip: share, install: share });
+  const perIp = await consumeSubjects(env, 'data-r2', { ip }, undefined);
   const by = perIp.refusedBy === 'global' ? 'global' : 'ip';
   if (!perIp.allowed) return { allowed: false, by, retryAfter: perIp.retryAfter };
   const window = windowOf('day');

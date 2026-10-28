@@ -48,6 +48,12 @@ describe('report retention', () => {
     expect(retentionDays(testEnv({ REPORTS_RETENTION_DAYS: '30' }))).toBe(30);
     expect(retentionDays(testEnv({ REPORTS_RETENTION_DAYS: '0' }))).toBe(90);
     expect(retentionDays(testEnv({ REPORTS_RETENTION_DAYS: 'x' }))).toBe(90);
+    // A typo keeps the default rather than a prefix (S7): "1,5" is not 1 day.
+    expect(retentionDays(testEnv({ REPORTS_RETENTION_DAYS: '1,5' }))).toBe(90);
+    expect(retentionDays(testEnv({ REPORTS_RETENTION_DAYS: '7d' }))).toBe(90);
+    expect(h.logs.join('\n')).toContain(
+      '"cause":"bad_cap_setting","name":"REPORTS_RETENTION_DAYS"',
+    );
   });
 
   it('deletes reports older than the period and keeps newer ones and the totals', async () => {
@@ -86,12 +92,13 @@ describe('report retention', () => {
     await runDailyCleanup(testEnv());
     expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(0);
     expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
-    const line = JSON.parse(h.logs.find((l) => l.includes('cron'))!);
+    const line = JSON.parse(h.logs.find((l) => l.includes('cron daily-cleanup'))!);
     expect(line).toEqual({
       route: 'cron daily-cleanup',
       reportsDeleted: 1,
       guardsDeleted: 0,
       eventsSeenDeleted: 0,
+      countersPruned: 1,
     });
   });
 
@@ -155,8 +162,61 @@ describe('report retention', () => {
     await insertGuard(2, 1);
     await expect(runDailyCleanup(testEnv({ DB: failing }), NOW)).rejects.toThrow('reports down');
     expect(await rows('SELECT * FROM report_guards')).toHaveLength(0);
-    const line = JSON.parse(h.logs.find((l) => l.includes('cron'))!);
+    const line = JSON.parse(h.logs.find((l) => l.includes('cron daily-cleanup'))!);
     expect(line).toMatchObject({ reportsDeleted: -1, guardsDeleted: 1 });
+  });
+
+  it('logs the expired counters it pruned, or -1 when the prune failed (N10)', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    await workerEnv.DB.prepare('INSERT INTO limit_counters VALUES (?, 1, ?)')
+      .bind('old', now - 10)
+      .run();
+    await runDailyCleanup(testEnv());
+    expect(JSON.parse(h.logs.find((l) => l.includes('cron daily-cleanup'))!)).toMatchObject({
+      countersPruned: 1,
+    });
+    const db = workerEnv.DB;
+    const failing = {
+      prepare: (sql: string) => {
+        if (sql.includes('DELETE FROM limit_counters')) throw new TypeError('prune down');
+        return db.prepare(sql);
+      },
+    } as unknown as D1Database;
+    h.logs.length = 0;
+    await runDailyCleanup(testEnv({ DB: failing }));
+    expect(JSON.parse(h.logs.find((l) => l.includes('cron daily-cleanup'))!)).toMatchObject({
+      countersPruned: -1,
+    });
+  });
+
+  it('logs yesterday’s use of every global cap, and flags each one at 50% or more (review M1)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-28T03:23:00Z'));
+    const yesterday = Math.floor(Date.parse('2026-10-27T12:00:00Z') / 86_400_000);
+    const today = yesterday + 1;
+    const counter = (key: string, count: number) =>
+      workerEnv.DB.prepare('INSERT INTO limit_counters VALUES (?, ?, ?)').bind(
+        key,
+        count,
+        (today + 2) * 86_400,
+      );
+    await workerEnv.DB.batch([
+      counter(`loops:${yesterday}`, 18_000), // 60% of 30,000
+      counter(`events:${yesterday}`, 100),
+      counter(`ors:${yesterday}`, 1_799),
+      counter(`loops:${today}`, 29_000), // today: not a full day yet, not reported
+    ]);
+    await runDailyCleanup(testEnv());
+    const line = JSON.parse(h.logs.find((l) => l.includes('cron cap-usage'))!);
+    expect(line).toMatchObject({
+      day: '2026-10-27',
+      used: { loops: 0.6, events: 0.014, ors: 0.999, reports: 0 },
+      overHalf: ['loops', 'ors'],
+    });
+    const alerts = h.logs.filter((l) => l.includes('cap_over_half'));
+    expect(alerts.map((l) => JSON.parse(l).scope)).toEqual(['loops', 'ors']);
+    // Aggregates only: no keys of per-subject counters, no addresses.
+    expect(h.logs.join('\n')).not.toMatch(/-share:|-install:/);
   });
 
   it('is wired to the Worker scheduled handler (reports from 200 days ago go, yesterday stays)', async () => {
