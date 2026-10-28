@@ -15,6 +15,12 @@ export interface Env {
   GRAPHHOPPER_URL?: string;
   /** Optional shared secret, sent to GraphHopper as `Authorization: Bearer`. */
   GRAPHHOPPER_TOKEN?: string;
+  /**
+   * `true` when the GraphHopper host bills per request: then its daily budget
+   * fails closed when D1 cannot be read. Otherwise (a fixed-price host, or none
+   * chosen yet) it fails open, since there is nothing to bill (review M2).
+   */
+  GRAPHHOPPER_METERED?: string;
   /** GraphHopper profile for loops (default `foot_green_tuned`, the tuned server profile). */
   GRAPHHOPPER_PROFILE?: string;
   /** GraphHopper profile for walking home (default `foot`). */
@@ -39,10 +45,24 @@ export interface Env {
   DATA?: R2Bucket;
   /** Workers Rate Limiting binding for GET /data (per IP, per minute). */
   DATA_LIMITER?: RateLimit;
-  /** Daily cap on R2 reads by GET /data, all callers (default 20,000). */
+  /** Daily cap on R2 reads by GET /data, all callers (default 3,000; lower-only). */
   DATA_R2_DAILY_BUDGET?: string;
   /** Daily cap on R2 reads by GET /data per IP (default 1,000). */
   DATA_R2_DAILY_IP_SHARE?: string;
-  /** D1 database (reports, parks, counters, limits). Local only until the Cloudflare login exists. */
+  /** D1 database (reports, parks, counters, limits). */
   DB?: D1Database;
+  /** Kill switch for POST /loops and POST /route-home: `off` answers 503 before any D1 or upstream call (src/limits.ts). */
+  ROUTING_SERVING?: string;
+  /** Kill switch for POST /reports and GET /park-scores. */
+  REPORTS_SERVING?: string;
+  /** Kill switch for POST /events. */
+  EVENTS_SERVING?: string;
+  /** Lower-only overrides of the global daily caps in LIMITS (src/limits.ts, docs/runbook.md). */
+  LOOPS_DAILY_BUDGET?: string;
+  ROUTE_HOME_DAILY_BUDGET?: string;
+  REPORTS_DAILY_WRITES?: string;
+  EVENTS_DAILY_WRITES?: string;
+  PARK_SCORES_DAILY_ROWS?: string;
+  GEOCODE_DAILY_BUDGET?: string;
+  GRAPHHOPPER_DAILY_BUDGET?: string;
 }

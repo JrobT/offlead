@@ -127,25 +127,64 @@ under a distributed attack, D1 stays under its free 100k rows written a day.
 Details: [`docs/audits/spend.md`](audits/spend.md), "Every endpoint under
 abuse".
 
-| Variable                   | Default | Counts                                |
-| -------------------------- | ------- | ------------------------------------- |
-| `LOOPS_DAILY_BUDGET`       | 1500    | Loop loads (a load is up to 3 calls)  |
-| `ROUTE_HOME_DAILY_BUDGET`  | 600     | Way-home requests                     |
-| `ORS_DAILY_BUDGET`         | 1800    | openrouteservice calls (fails closed) |
-| `ORS_DAILY_IP_SHARE`       | 100     | openrouteservice calls per IP         |
-| `GRAPHHOPPER_DAILY_BUDGET` | 30000   | GraphHopper calls (fails closed)      |
-| `REPORTS_DAILY_WRITES`     | 7600    | D1 rows for reports (400 reports)     |
-| `EVENTS_DAILY_WRITES`      | 15000   | D1 rows for usage counters            |
-| `PARK_SCORES_DAILY_ROWS`   | 1200000 | D1 rows read for walkers' scores      |
-| `GEOCODE_DAILY_BUDGET`     | 600     | Postcode lookups that miss the cache  |
-| `DATA_R2_DAILY_BUDGET`     | 3000    | R2 reads for dog data (fails closed)  |
+| Variable                   | Default | Counts                               |
+| -------------------------- | ------- | ------------------------------------ |
+| `LOOPS_DAILY_BUDGET`       | 1500    | Loop loads (a load is up to 3 calls) |
+| `ROUTE_HOME_DAILY_BUDGET`  | 600     | Way-home requests                    |
+| `ORS_DAILY_BUDGET`         | 1800    | openrouteservice calls (fails open)  |
+| `ORS_DAILY_IP_SHARE`       | 100     | openrouteservice calls per IP        |
+| `GRAPHHOPPER_DAILY_BUDGET` | 30000   | GraphHopper calls (fails open)       |
+| `REPORTS_DAILY_WRITES`     | 7600    | D1 rows for reports (400 reports)    |
+| `EVENTS_DAILY_WRITES`      | 15000   | D1 rows for usage counters           |
+| `PARK_SCORES_DAILY_ROWS`   | 1200000 | D1 rows read for walkers' scores     |
+| `GEOCODE_DAILY_BUDGET`     | 600     | Postcode lookups that miss the cache |
+| `DATA_R2_DAILY_BUDGET`     | 3000    | R2 reads for dog data (fails closed) |
 
 - **Lower them, never raise them.** The Worker ignores a value above the
   default. Raising a cap is a code change in `apps/worker/src/limits.ts`
   and an update of the spend audit; `test/spend.test.ts` fails if the total
   passes 90k rows a day.
 - **Once the GraphHopper host is chosen:** if it is metered, set
-  `GRAPHHOPPER_DAILY_BUDGET` to the monthly free requests divided by 31.
+  `GRAPHHOPPER_DAILY_BUDGET` to the monthly free requests divided by 31,
+  **and** `GRAPHHOPPER_METERED` to `true`. Then the GraphHopper budget fails
+  closed when D1 can't be read. Leave `GRAPHHOPPER_METERED` unset for a
+  fixed-price host (Oracle Always Free, a VPS).
+
+## When D1 can't be written (out of writes, or an incident)
+
+D1's free plan allows 100k rows written a day. Past it, every write fails
+until 00:00 UTC; nothing is billed. Check Workers & Pages → D1 → `offlead`
+→ **Metrics**, and `wrangler tail` for `"cause":"limits_unavailable"`.
+
+What still works (review M2, 2026-10-28):
+
+- **Loops and the way home keep working.** The openrouteservice and
+  GraphHopper budgets fail open: each Worker isolate then allows up to 20
+  ORS and 240 GraphHopper calls a minute. Neither can bill (the ORS key has
+  no payment method; GraphHopper is fixed-price or not chosen). If
+  `GRAPHHOPPER_METERED` is `true`, GraphHopper stops and loops use ORS.
+- **Dog data stops** (`503`): its R2 read budget fails closed, because R2
+  can bill.
+- **Reports and usage counters fail** (`500`); the app keeps them for later.
+- The per-address and per-install limits fail open.
+
+Nothing to do but wait for 00:00 UTC, unless the cause is a load you are
+running (below), which you should stop.
+
+### Loading parks (or any bulk D1 write)
+
+The Worker's daily caps are sized to use at most **90,000** of D1's 100k
+rows written a day, so a bulk load gets **at most 10,000 rows a day** on a
+day of full traffic. Each park costs about 2 rows (the row and its primary
+key) after migration 0007 drops `parks_position` (3 before).
+
+- Load at most **4,000 parks a day** (about 8,000 rows) while the app is
+  live, or
+- on a load day, lower the caps first with the Worker variables (for
+  example `EVENTS_DAILY_WRITES=0` frees 7,000 rows, `REPORTS_DAILY_WRITES=0`
+  7,600), and set them back afterwards.
+- If D1 runs out anyway, routing keeps working (above); reports, events and
+  dog data come back at 00:00 UTC.
 
 ## Abuse test (local only)
 

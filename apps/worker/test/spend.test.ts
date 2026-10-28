@@ -24,7 +24,6 @@ import {
   graphHopperBudget,
   limitSubjectIp,
   orsBudget,
-  type SpendEnv,
 } from '../src/limits';
 import { allowRequest } from '../src/ratelimit';
 import { loopBySeed } from './fixtures';
@@ -128,7 +127,7 @@ async function lifetimeWrites(run: (db: D1Database) => Promise<Response>, expect
 }
 
 /** testEnv with the spend variables (kill switches, caps) that only limits.ts reads. */
-const spendEnv = (over: Partial<SpendEnv>) => testEnv(over as Partial<Env>);
+const spendEnv = (over: Partial<Env>) => testEnv(over);
 const reportsEnv = (db: D1Database) => testEnv({ DB: db });
 
 describe('the daily D1 write plan', () => {
@@ -144,7 +143,7 @@ describe('the daily D1 write plan', () => {
   });
 
   it('Worker variables can only lower a cap, never raise it past the audited default', () => {
-    const big: SpendEnv = {
+    const big: Env = {
       ...testEnv(),
       LOOPS_DAILY_BUDGET: '999999',
       EVENTS_DAILY_WRITES: '999999',

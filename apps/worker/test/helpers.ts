@@ -3,6 +3,7 @@ import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { env as workerEnv } from 'cloudflare:workers';
 import type { Env } from '../src/env';
 import { resetBreakers } from '../src/breaker';
+import { resetFailOpenBudgets } from '../src/limits';
 import { app } from '../src/index';
 import { graphHopperLoop, loopBySeed } from './fixtures';
 
@@ -119,6 +120,7 @@ export function useHarness(): Harness {
     h.logs = [];
     h.calls = [];
     resetBreakers();
+    resetFailOpenBudgets();
     // Counters, reports and events from an earlier test must not leak into this one.
     await workerEnv.DB.batch(
       [

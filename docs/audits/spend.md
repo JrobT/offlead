@@ -22,8 +22,8 @@ them again before launch (T27).
 | R2 egress           | Free                                      | **$0**                                              | n/a                                                                               |
 | Workers (Free plan) | 100k requests a day                       | **$0**: Workers stops, it doesn't bill              | Free plan hard limit; per-IP limiters                                             |
 | D1 (Free plan)      | 5M rows read and 100k written a day; 5 GB | **$0**: D1 stops, it doesn't bill                   | Free plan hard limit; global daily caps keep all endpoints under 87k writes a day |
-| openrouteservice    | Free key, 2,000 directions a day          | **$0**: no payment method, quota refusals only      | Daily budget of 1,800, and 100 per IP; fails closed                               |
-| GraphHopper host    | Not chosen yet                            | **Depends on the host** (see below); calls capped   | Daily budget of 30,000 calls; fails closed                                        |
+| openrouteservice    | Free key, 2,000 directions a day          | **$0**: no payment method, quota refusals only      | Daily budget of 1,800, and 100 per IP; fails open (20 a minute per isolate)       |
+| GraphHopper host    | Not chosen yet                            | **Depends on the host** (see below); calls capped   | Daily budget of 30,000 calls; fails open unless `GRAPHHOPPER_METERED=true`        |
 | postcodes.io        | Free, no key, fair use                    | **$0**                                              | 30-day cache; 600 misses a day, 60 per IP                                         |
 | Sentry              | Off until there is a DSN                  | **$0** while off                                    | No DSN, no events; quota and spike protection before adding one                   |
 
@@ -191,8 +191,10 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
   - The R2 part assumed 2 rows per R2 read. A new per-IP counter is really
     3 rows, plus 1 when it is deleted, so 20,000 reads a day could have used
     all 100k. T33b lowered the budget to 3,000 (at most 15k rows).
-  - When D1 is out of writes, the ORS, GraphHopper and data budgets **fail
-    closed**: loops and pins stop, nothing is billed.
+  - When D1 is out of writes (or down), only the R2 data budget **fails
+    closed**: pins stop, nothing is billed. The ORS and GraphHopper budgets
+    **fail open** (review M2, 2026-10-28): neither router can bill, so a D1
+    outage must not stop routing for the day. See "Fail modes" below.
 - **Worst case: $0.**
 
 ## openrouteservice (fallback router)
@@ -206,7 +208,11 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
 - **Guards:**
   - `orsDailyBudget` of 1,800 a day.
   - `orsDailyIpShare` of 100 per IP per day.
-  - The budget fails closed (in `src/limits.ts`).
+  - The budget **fails open** when its D1 counter can't be read (a D1
+    error, D1 out of writes, or no `LIMITS_SECRET`): each isolate may then
+    make 20 ORS calls a minute. ORS itself refuses past 2,000 a day, at $0.
+    It used to fail closed, which protected no money and turned any D1 write
+    failure into "routing is busy" until 00:00 UTC (review M2).
   - The key lives only in Worker secrets.
 - **Worst case: $0.** Loops fall back to "Busy" until the UTC reset.
 
@@ -236,11 +242,20 @@ everyone.
 - **Caps can only be lowered** by a Worker variable. Raising one needs a
   code change and this audit.
 - **IPv6 counts by /64** (T31 S-1). One subscriber can't rotate addresses.
-- **Fail modes:**
-  - The ORS, GraphHopper and R2 budgets **fail closed**: if D1 is down,
-    nothing is spent.
+- **Fail modes** (when a D1 counter can't be read: a D1 error, D1 out of
+  its 100k writes, or no `LIMITS_SECRET`):
+  - **Only the R2 read budget fails closed.** R2 is the one service here
+    that can bill, so if D1 is down, pins are off.
+  - **The ORS and GraphHopper budgets fail open** (review M2). Neither can
+    bill: the ORS key has no payment method, and the GraphHopper host is
+    fixed-price or not chosen. Each isolate then caps its own calls (ORS 20,
+    GraphHopper 240 a minute, `FAIL_OPEN_PER_MINUTE`). Set
+    `GRAPHHOPPER_METERED=true` if the host ever bills per request: then the
+    GraphHopper budget fails closed again.
   - The fairness counters (per IP, per install, the other global caps)
     **fail open**: if D1 is down, the app still works.
+  - Every fail-open logs `{"cause":"limits_unavailable","budget":…}` with
+    the error's name only: no message, address or coordinates.
 
 ### Per endpoint
 
@@ -357,7 +372,8 @@ country and join `park_scores`.
 ## GraphHopper host: what the choice changes
 
 - **The calls are already capped.** `GRAPHHOPPER_DAILY_BUDGET` defaults to
-  30,000 a day, fails closed, and can only be lowered. That is at most 930k
+  30,000 a day and can only be lowered. It fails open on a D1 error unless
+  `GRAPHHOPPER_METERED=true`. That is at most 930k
   requests a month. Each loop load uses about 12 to 36.
 - **What it costs depends on the host.** The two candidates are in
   `services/graphhopper/README.md` (T3b).
@@ -377,15 +393,17 @@ country and join `park_scores`.
   - **A metered or serverless host** (per request, CPU-second or GB, with no
     hard stop):
     - The budget **is** the cap. Set `GRAPHHOPPER_DAILY_BUDGET` to the
-      monthly free requests ÷ 31.
+      monthly free requests ÷ 31, and `GRAPHHOPPER_METERED=true` so the
+      budget fails closed when D1 can't be read.
     - Turn on the host's own spend cap.
     - Avoid any host that bills with no way to stop.
 - **If the host can't stop billing,** keep it behind the kill switch
   (`ROUTING_SERVING=off` stops all routing at once) and a budget alert at
   $0.01.
-- **When D1 is down,** the GraphHopper budget fails closed. Loops then need
-  the cache; uncached loads answer "Busy" until D1 is back. That trades
-  availability for a guaranteed cap.
+- **When D1 is down,** the GraphHopper budget fails open (240 calls a
+  minute per isolate) unless `GRAPHHOPPER_METERED=true`, in which case it
+  fails closed and loops fall back to ORS (which fails open), then the
+  cache.
 
 ## Sentry
 

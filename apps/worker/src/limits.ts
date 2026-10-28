@@ -201,10 +201,11 @@ function logUnavailable(err: unknown): void {
  * test/spend.test.ts): a new counter is 3 rows written (the row and its two
  * indexes), an increment 1, a refusal 0.
  *
- * When D1 is missing or errors, the answer is `!failClosed`: counters for
- * fairness fail open (an outage of the counters cannot take the app down),
- * but the ORS budget fails closed (it is what protects a metered key).
- * Only the error name is logged.
+ * When D1 is missing or errors, the answer is `!failClosed`, marked
+ * `unavailable`: counters for fairness fail open (an outage of the counters
+ * cannot take the app down), and so do the router budgets (neither router can
+ * bill; they cap calls per isolate instead). Only the R2 read budget of
+ * GET /data fails closed, because R2 can bill. Only the error name is logged.
  */
 export async function consume(
   db: D1Database | undefined,
@@ -239,24 +240,6 @@ function capSetting(raw: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? Math.min(parsed, fallback) : fallback;
 }
 
-/** Kill switches and global caps: Worker variables read only here (see docs/runbook.md). */
-export interface SpendEnv extends Env {
-  /** Kill switch for POST /loops and POST /route-home: `off` answers 503 before any D1 or upstream call. */
-  ROUTING_SERVING?: string;
-  /** Kill switch for POST /reports and GET /park-scores. */
-  REPORTS_SERVING?: string;
-  /** Kill switch for POST /events. */
-  EVENTS_SERVING?: string;
-  /** Lower-only overrides of the global daily caps in LIMITS. */
-  LOOPS_DAILY_BUDGET?: string;
-  ROUTE_HOME_DAILY_BUDGET?: string;
-  REPORTS_DAILY_WRITES?: string;
-  EVENTS_DAILY_WRITES?: string;
-  PARK_SCORES_DAILY_ROWS?: string;
-  GEOCODE_DAILY_BUDGET?: string;
-  GRAPHHOPPER_DAILY_BUDGET?: string;
-}
-
 /** The scopes that carry a global daily cap, read by `consumeSubjects`. */
 export type CappedScope =
   'loops' | 'route-home' | 'reports' | 'events' | 'park-scores' | 'geocode' | 'data-r2';
@@ -272,7 +255,7 @@ interface GlobalCap {
   charge: boolean;
 }
 
-export function globalCap(env: SpendEnv, scope: string): GlobalCap | null {
+export function globalCap(env: Env, scope: string): GlobalCap | null {
   const cap = (limit: number, perCall = 0, perAmount = 1, charge = true): GlobalCap => ({
     limit,
     perCall,
@@ -338,7 +321,7 @@ export interface SubjectsResult extends ConsumeResult {
  * logged; the global cap still applies.
  */
 export async function consumeSubjects(
-  env: SpendEnv,
+  env: Env,
   scope: string,
   kind: WindowKind,
   subjects: { ip: string | undefined; installHash?: string | undefined },
@@ -406,7 +389,7 @@ export async function consumeSubjects(
  * read beyond the PARK_SCORES_MIN_ROWS already charged). One row written.
  * Failures are swallowed.
  */
-export async function chargeGlobal(env: SpendEnv, scope: string, units: number): Promise<void> {
+export async function chargeGlobal(env: Env, scope: string, units: number): Promise<void> {
   if (!env.DB || !(units > 0)) return;
   const day = windowOf('day');
   try {
@@ -424,7 +407,7 @@ export async function chargeGlobal(env: SpendEnv, scope: string, units: number):
 }
 
 /** The rows a park-scores query read beyond what its call was charged up front. */
-export function chargeParkScoreReads(env: SpendEnv, rowsRead: number | undefined): Promise<void> {
+export function chargeParkScoreReads(env: Env, rowsRead: number | undefined): Promise<void> {
   return chargeGlobal(env, 'park-scores', (rowsRead ?? 0) - PARK_SCORES_MIN_ROWS);
 }
 
@@ -436,7 +419,7 @@ export function orsIpShare(env: Env): number {
   return capSetting(env.ORS_DAILY_IP_SHARE, LIMITS.orsDailyIpShare);
 }
 
-export function graphHopperBudget(env: SpendEnv): number {
+export function graphHopperBudget(env: Env): number {
   return capSetting(env.GRAPHHOPPER_DAILY_BUDGET, LIMITS.graphHopperDailyBudget);
 }
 
@@ -454,12 +437,54 @@ export interface OrsReservation extends ConsumeResult {
 }
 
 /**
+ * Calls a minute each isolate may make to a router while that router's daily
+ * budget fails open (its D1 counter cannot be read): a best-effort guard per
+ * isolate, like the breakers. ORS also enforces its own 2,000 a day and 40 a
+ * minute, at $0 (no payment method).
+ */
+export const FAIL_OPEN_PER_MINUTE: Readonly<Record<'ors' | 'graphhopper', number>> = {
+  ors: 20,
+  graphhopper: 240,
+};
+
+const failOpenWindows = new Map<'ors' | 'graphhopper', { minute: number; used: number }>();
+
+/** Forgets the per-isolate fail-open counts (tests). */
+export function resetFailOpenBudgets(): void {
+  failOpenWindows.clear();
+}
+
+/**
+ * The answer when a router budget's counter cannot be read: allowed while this
+ * isolate has made fewer than FAIL_OPEN_PER_MINUTE calls this minute, else
+ * "busy" (503). Logs the budget's name only: no address, no coordinates.
+ */
+function failOpen(
+  budget: 'ors' | 'graphhopper',
+  calls: number,
+  retryAfter: number,
+): OrsReservation {
+  console.error(JSON.stringify({ cause: 'limits_unavailable', budget, failOpen: true }));
+  const minute = Math.floor(Date.now() / 60_000);
+  const w = failOpenWindows.get(budget);
+  const used = w && w.minute === minute ? w.used : 0;
+  if (used + calls > FAIL_OPEN_PER_MINUTE[budget]) {
+    return { allowed: false, retryAfter: 60, refusedBy: 'global', unavailable: true };
+  }
+  failOpenWindows.set(budget, { minute, used: used + calls });
+  return { allowed: true, retryAfter, unavailable: true };
+}
+
+/**
  * Reserves `calls` ORS requests: first from this IP's daily share, then from
  * the global budget of the UTC day (the ORS quota resets then). All or
  * nothing at each step. The share's statement also checks that the global
- * budget has room, so a spent budget refuses with no D1 write. **Fails closed**: with no database, no
- * LIMITS_SECRET or a D1 error nothing is allowed, because this is what
- * protects a metered key from being drained.
+ * budget has room, so a spent budget refuses with no D1 write.
+ *
+ * **Fails open** (review M2): with no database, no LIMITS_SECRET or a D1
+ * error, calls are allowed up to FAIL_OPEN_PER_MINUTE per isolate. The key
+ * has no payment method (docs/audits/spend.md), so failing closed would
+ * protect no money and would stop routing for everyone until D1 is back.
  */
 export async function reserveOrsCalls(
   env: Env,
@@ -471,50 +496,55 @@ export async function reserveOrsCalls(
   const secret = env.LIMITS_SECRET;
   if (!secret) {
     console.error(JSON.stringify({ cause: 'missing_limits_secret' }));
-    return { allowed: false, retryAfter, refusedBy: 'global' };
+    return failOpen('ors', calls, retryAfter);
   }
   const gate: Gate = { key: globalKey('ors', window), units: calls, limit: orsBudget(env) };
   const subject = limitSubjectIp(ip);
   const hashed = await hmacHex(secret, `ors-ip:${window.id}:${subject}`, 32);
   const ipKey = `ors-ip:${window.id}:${hashed}`;
-  const share = await consume(env.DB, ipKey, calls, orsIpShare(env), window, true, gate);
-  if (!share.allowed && !share.unavailable && (await gateFull(env.DB, gate))) {
-    return { ...share, refusedBy: 'global' };
+  const share = await consume(env.DB, ipKey, calls, orsIpShare(env), window, false, gate);
+  if (share.unavailable) return failOpen('ors', calls, retryAfter);
+  if (!share.allowed) {
+    return { ...share, refusedBy: (await gateFull(env.DB, gate)) ? 'global' : 'ip' };
   }
-  // A counter that could not be read is "the service is busy" (503), not "you used your share" (429).
-  if (!share.allowed) return { ...share, refusedBy: share.unavailable ? 'global' : 'ip' };
-  const global = await consume(
-    env.DB,
-    globalKey('ors', window),
-    calls,
-    orsBudget(env),
-    window,
-    true,
-  );
+  const global = await consume(env.DB, gate.key, calls, gate.limit, window);
+  if (global.unavailable) return failOpen('ors', calls, retryAfter);
   return global.allowed ? global : { ...global, refusedBy: 'global' };
+}
+
+/** True when GRAPHHOPPER_METERED says the host bills per request (then its budget fails closed). */
+export function graphHopperMetered(env: Env): boolean {
+  return env.GRAPHHOPPER_METERED?.trim().toLowerCase() === 'true';
 }
 
 /**
  * Reserves `calls` GraphHopper requests from the global daily budget
- * (GRAPHHOPPER_DAILY_BUDGET, default 30,000). No per-IP share: the per-IP
- * limits of /loops and /route-home already bound one address. One statement;
- * a refusal writes nothing. **Fails closed**, like ORS: the host is not chosen
- * yet, and on a metered one this is what caps the bill.
+ * (GRAPHHOPPER_DAILY_BUDGET, default 30,000). No per-IP counter of its own:
+ * one address's calls are bounded by its loops and route-home shares. One
+ * statement; a refusal writes nothing.
+ *
+ * When D1 cannot be read it **fails open** (FAIL_OPEN_PER_MINUTE per
+ * isolate), because the host is fixed-price or not chosen yet and there is
+ * nothing to bill; with GRAPHHOPPER_METERED=true it **fails closed** (review M2).
  */
-export async function reserveGraphHopperCalls(
-  env: SpendEnv,
-  calls: number,
-): Promise<OrsReservation> {
+export async function reserveGraphHopperCalls(env: Env, calls: number): Promise<OrsReservation> {
   const window = windowOf('day');
   const key = globalKey('graphhopper', window);
   const budget = graphHopperBudget(env);
-  const result = await consume(env.DB, key, calls, budget, window, true);
+  const result = await consume(env.DB, key, calls, budget, window);
+  if (result.unavailable) {
+    if (!graphHopperMetered(env)) return failOpen('graphhopper', calls, result.retryAfter);
+    console.error(
+      JSON.stringify({ cause: 'limits_unavailable', budget: 'graphhopper', failOpen: false }),
+    );
+    return { allowed: false, retryAfter: 60, refusedBy: 'global', unavailable: true };
+  }
   return result.allowed ? result : { ...result, refusedBy: 'global' };
 }
 
 /** The upstream budget for one router: ORS (global and per IP) or GraphHopper (global). */
 export function reserveRouterCalls(
-  env: SpendEnv,
+  env: Env,
   router: 'ors' | 'graphhopper',
   calls: number,
   ip: string | undefined,
@@ -625,7 +655,7 @@ export async function pruneExpired(db: D1Database | undefined): Promise<void> {
 /** The features with a kill switch (one Worker variable each; GET /data has DATA_SERVING in data.ts). */
 export type Feature = 'routing' | 'reports' | 'events';
 
-export const KILL_SWITCHES: Record<Feature, keyof SpendEnv> = {
+export const KILL_SWITCHES: Record<Feature, keyof Env> = {
   routing: 'ROUTING_SERVING',
   reports: 'REPORTS_SERVING',
   events: 'EVENTS_SERVING',
@@ -638,7 +668,7 @@ const OFF_VALUES: ReadonlySet<string> = new Set(['off', 'false', '0', 'no']);
  * `false`, `0`, `no`; any case): the runbook keeps these on by default. Dog
  * data is the other way round (`DATA_SERVING` must be exactly `on`).
  */
-export function featureOn(env: SpendEnv, feature: Feature): boolean {
+export function featureOn(env: Env, feature: Feature): boolean {
   const raw = env[KILL_SWITCHES[feature]];
   return !(typeof raw === 'string' && OFF_VALUES.has(raw.trim().toLowerCase()));
 }
@@ -695,7 +725,7 @@ export const WRITES_PER_UNIT = {
  * bounded by the requests that make them: a charged /loops load makes at most
  * 3 (its call and 2 follow-ups), a /route-home call 1.
  */
-export function dailyWriteBudget(env: SpendEnv = {} as SpendEnv): Record<string, number> {
+export function dailyWriteBudget(env: Env = {} as Env): Record<string, number> {
   const cap = (scope: CappedScope) => globalCap(env, scope)!.limit;
   const loads = cap('loops');
   const routeHomes = cap('route-home');
