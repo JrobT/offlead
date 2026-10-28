@@ -16,7 +16,8 @@
       the source of truth but is asynchronous, so the app mirrors the choice
       to localStorage ('offlead.theme', see src/lib/settings.ts) and this reads
       it. Nothing saved means "system": no attribute, the media query decides.
-      A Content-Security-Policy added later must allow this script (hash it).
+      The CSP allows it by hash (vite.config.ts writes dist/_headers): any
+      change to it is picked up at build time.
     -->
     <script>
       try {

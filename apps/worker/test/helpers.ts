@@ -7,11 +7,11 @@ import { app } from '../src/index';
 import { graphHopperLoop, loopBySeed } from './fixtures';
 
 export const ORIGIN = 'http://localhost:5173';
-export const SECRET = 'ors-test-key-7f3a9c2e1b';
+export const SECRET = 'ors-test-key-7f3a9c2e1b'; // gitleaks:allow (test fixture, not a key)
 export const GH_URL = 'https://gh.test';
 export const GH_TOKEN = 'gh-test-token-55d0';
 export const REPORTS_SECRET = 'reports-test-secret-1c8e4d';
-export const LIMITS_SECRET = 'limits-test-secret-93ab07';
+export const LIMITS_SECRET = 'limits-test-secret-93ab07'; // gitleaks:allow (test fixture)
 export const HASH = 'a'.repeat(64);
 export const HASH_B = 'b'.repeat(64);
 

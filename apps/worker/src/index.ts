@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
+import { secureHeaders } from 'hono/secure-headers';
 import { handleData } from './data';
 import type { Env } from './env';
 import { handleEvents } from './events';
@@ -12,6 +13,20 @@ import { runDailyCleanup } from './retention';
 import { handleRouteHome } from './routehome';
 
 export const app = new Hono<{ Bindings: Env }>();
+
+/**
+ * Security headers on every response, errors and preflights included (T31).
+ * The API only ever returns JSON or bytes, so its CSP allows nothing at all.
+ * Cross-Origin-Resource-Policy only affects no-cors loads (an <img> or <script>
+ * on another site); the app's CORS fetches are governed by the allowlist below.
+ */
+const SECURITY_HEADERS = secureHeaders({
+  contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+  strictTransportSecurity: 'max-age=31536000; includeSubDomains',
+  xFrameOptions: 'DENY',
+  referrerPolicy: 'no-referrer',
+});
+app.use('*', SECURITY_HEADERS);
 
 app.use('*', async (c, next) => {
   const allowed = parseOrigins(c.env.ALLOWED_ORIGINS);

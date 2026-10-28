@@ -19,3 +19,6 @@ overrides:
   undici: 7.30.1
   # @cloudflare/vitest-plugin pulls zod 4.6.5 (GHSA-mrhx-c7xc-m3w5, high; test-only).
   zod@<4.6.6: 4.6.7
+  # @capacitor/cli>xcode pulls uuid 7 (GHSA-w5hq-g745-h8pq, moderate; dev CLI only,
+  # and xcode never passes a buffer). 11.1.1 keeps the CommonJS v4() xcode calls.
+  uuid@<11.1.1: 11.1.1
