@@ -1,5 +1,22 @@
 apply plugin: 'com.android.application'
 
+// Release signing (T28). The upload key lives outside the repo; its path and
+// passwords come from ~/.gradle/gradle.properties (or -P flags, or
+// ORG_GRADLE_PROJECT_* env vars in CI):
+//   offleadUploadStoreFile, offleadUploadStorePassword,
+//   offleadUploadKeyAlias, offleadUploadKeyPassword
+// If any is missing the release build is left unsigned and says so.
+def offleadSigningProps = [
+    'offleadUploadStoreFile', 'offleadUploadStorePassword',
+    'offleadUploadKeyAlias', 'offleadUploadKeyPassword'
+]
+def offleadMissingSigning = offleadSigningProps.findAll { !project.hasProperty(it) }
+def offleadStoreFile = project.hasProperty('offleadUploadStoreFile') ? file(project.property('offleadUploadStoreFile')) : null
+if (offleadMissingSigning.isEmpty() && !offleadStoreFile.exists()) {
+    offleadMissingSigning = ["offleadUploadStoreFile (no file at ${offleadStoreFile})"]
+}
+def offleadCanSign = offleadMissingSigning.isEmpty()
+
 android {
     namespace = "app.offlead"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +24,8 @@ android {
         applicationId "app.offlead"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode rootProject.ext.appVersionCode
+        versionName rootProject.ext.appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +33,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (offleadCanSign) {
+            release {
+                storeFile offleadStoreFile
+                storePassword project.property('offleadUploadStorePassword')
+                keyAlias project.property('offleadUploadKeyAlias')
+                keyPassword project.property('offleadUploadKeyPassword')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (offleadCanSign) {
+                signingConfig signingConfigs.release
+            }
             // R8 shrinks and obfuscates the release build (T31). Capacitor's
             // consumer rules keep every Plugin subclass and @PluginMethod, and
             // manifest components (WalkRecorderService) are kept by aapt.
@@ -29,6 +59,19 @@ android {
     buildFeatures {
         // OffleadNativePlugin only writes exports to adb-readable storage in debug builds.
         buildConfig = true
+    }
+}
+
+// Say it once, loudly, when a release artifact is requested without a key.
+gradle.taskGraph.whenReady { graph ->
+    def wantsRelease = graph.allTasks.any {
+        it.project == project && (it.name == 'assembleRelease' || it.name == 'bundleRelease')
+    }
+    if (wantsRelease && !offleadCanSign) {
+        logger.warn("""
+WARNING: the release build will be UNSIGNED. Missing in ~/.gradle/gradle.properties: ${offleadMissingSigning.join(', ')}
+Play and Android both reject an unsigned release. See docs/play-release.md, "Release signing".
+""")
     }
 }
 

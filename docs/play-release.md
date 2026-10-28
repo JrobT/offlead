@@ -1,0 +1,635 @@
+# Play release (Task 28)
+
+Everything needed to put Offlead 1.0.0 on Google Play, in the order you do it.
+Parts 1 and 2 are done on this Mac. Parts 3 to 12 are for you, in Play
+Console, which needs an account that doesn't exist yet.
+
+Text marked `[OWNER: …]` is yours to fill in. Nothing in this file is legal
+advice. Play Console's wording and limits change, so where a step says "check
+the screen", trust the screen over this file.
+
+**Contents**
+
+1. [Release signing](#1-release-signing)
+2. [Versioning and building](#2-versioning-and-building)
+3. [Before you start](#3-before-you-start)
+4. [First Play Console setup, step by step](#4-first-play-console-setup-step-by-step)
+5. [Store listing text](#5-store-listing-text)
+6. [Data safety answers](#6-data-safety-answers)
+7. [Foreground-service (location) declaration and demo video](#7-foreground-service-location-declaration-and-demo-video)
+8. [Precise-location declaration](#8-precise-location-declaration)
+9. [Health apps declaration](#9-health-apps-declaration)
+10. [Content rating answers](#10-content-rating-answers)
+11. [Closed-test plan](#11-closed-test-plan-12-testers-for-14-days)
+12. [Screenshots and graphics](#12-screenshots-and-graphics)
+13. [Open decisions](#13-open-decisions)
+
+---
+
+## 1. Release signing
+
+Play wants every upload signed with an **upload key**. Google keeps the real
+**app signing key** (Play App Signing, on by default for new apps) and re-signs
+what users download.
+
+| What                        | Where                                                                    |
+| --------------------------- | ------------------------------------------------------------------------ |
+| Upload keystore             | `~/.android/offlead-upload.jks` (PKCS12, RSA 4096, valid about 27 years) |
+| Key alias                   | `offlead-upload`                                                         |
+| Passwords                   | `~/.gradle/gradle.properties` (mode 600), never in the repo              |
+| Certificate subject         | `CN=ProperApps, O=ProperApps, C=GB`                                      |
+| Certificate SHA-256 (check) | `6d2d0050aa4fcabb9625ad25fb71943bf2c9f0e4fd7fc2fe11be5a47c766c7df`       |
+
+`~/.gradle/gradle.properties` holds four properties. Their values are not in
+this file or the repo:
+
+```properties
+offleadUploadStoreFile=/Users/<you>/.android/offlead-upload.jks
+offleadUploadStorePassword=…
+offleadUploadKeyAlias=offlead-upload
+offleadUploadKeyPassword=…
+```
+
+`apps/web/android/app/build.gradle` reads them. If any is missing, or the file
+isn't there, `assembleRelease` and `bundleRelease` still run but produce an
+**unsigned** build, and Gradle prints a warning that names what's missing.
+Debug builds are unaffected. CI can pass the same four as
+`ORG_GRADLE_PROJECT_<name>` environment variables.
+
+### Back up the keystore (do this before your first upload)
+
+If you lose the keystore or its password, you can't sign updates with it. Play
+App Signing means you can ask Google to reset the upload key (below), but it
+takes days and needs a support request, and the reset is not guaranteed to be
+quick. Treat the keystore like the keys to the shop.
+
+1. Copy `~/.android/offlead-upload.jks` to **two places that aren't this Mac**:
+   a password manager's file attachment, and an encrypted USB stick or an
+   encrypted cloud folder.
+2. Save the **password** in the password manager. To read it once, in your
+   own terminal (it prints it):
+   `grep offleadUploadStorePassword ~/.gradle/gradle.properties`.
+   The key password is the same value.
+3. Check the copy opens, using the password from the manager (prompts for it):
+   `keytool -list -keystore <copy>.jks`. The alias is `offlead-upload`, and
+   the SHA-256 should match the table above.
+4. Never commit it. `.gitignore` already excludes `*.jks`, `*.keystore` and
+   `local.properties`.
+5. Put a reminder in your calendar to re-check the backups once a year.
+
+### If the upload key is lost or leaked
+
+1. Make a new keystore the same way (see the command below), but with a new
+   file name.
+2. Export its certificate:
+   `keytool -export -rfc -keystore <new>.jks -alias offlead-upload -file upload_certificate.pem`.
+3. Play Console, the app, **Test and release → Setup → App signing →
+   Request upload key reset**, and attach the `.pem`. Google confirms by email
+   and gives a date from which the new key works.
+
+The command that made the current key, for reference (it reads the password
+from an environment variable so it never appears on screen):
+
+```sh
+keytool -genkeypair -v -keystore ~/.android/offlead-upload.jks -storetype PKCS12 \
+  -alias offlead-upload -keyalg RSA -keysize 4096 -validity 10000 \
+  -dname "CN=ProperApps, O=ProperApps, C=GB" \
+  -storepass:env OFFLEAD_KS_PW -keypass:env OFFLEAD_KS_PW
+```
+
+---
+
+## 2. Versioning and building
+
+**One source of truth:** `apps/web/android/variables.gradle`.
+
+```groovy
+appVersionCode = 1        // an integer; Play rejects an upload that isn't higher than the last
+appVersionName = '1.0.0'  // what people see
+```
+
+- Bump `appVersionCode` for **every** upload, including internal-test ones.
+- Application id is `app.offlead`. It can never change after the first upload.
+- `compileSdk` and `targetSdk` are 36 (the SPEC's Play target). `minSdk` is 24
+  (Android 7.0): 24 is Capacitor 8's default floor, and nothing in the app needs more. That covers effectively every phone still in use.
+
+### Build
+
+Needs Java 21 and the SDK (see `docs/evidence/lessons.md`). From the repo root:
+
+```sh
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+export ANDROID_HOME=$HOME/Library/Android/sdk
+
+# Build the web app against the live Worker and copy it into the Android project.
+VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev pnpm android:sync
+
+cd apps/web/android
+./gradlew --no-daemon bundleRelease assembleRelease   # the .aab to upload, and a .apk to try
+cd ../../..
+scripts/release-check.sh                              # signature, ids, permissions, R8
+```
+
+(`--no-daemon` leaves no Gradle process behind.)
+
+Outputs, in `apps/web/android/app/build/outputs/`:
+
+- `bundle/release/app-release.aab`: **upload this to Play.** The R8 `mapping.txt`
+  is inside it, so Play shows readable crash stack traces.
+- `apk/release/app-release.apk`: for installing on a phone or emulator.
+- `mapping/release/mapping.txt`: also keep a copy of this for each release you
+  upload (it's regenerated every build).
+
+`scripts/release-check.sh` fails if the build is unsigned or debug-signed, the
+id, version or target API are wrong, `ACCESS_BACKGROUND_LOCATION` appears,
+`FOREGROUND_SERVICE_LOCATION` is missing, or R8 has removed what the plugins
+need (below).
+
+### What was built and checked (2026-10-28)
+
+| Check                                                 | Result                                                                                                                                                  |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bundleRelease` and `assembleRelease`                 | Build successful, signed with the upload key                                                                                                            |
+| Package, version, target                              | `app.offlead`, versionCode 1, versionName 1.0.0, minSdk 24, targetSdk 36                                                                                |
+| Size                                                  | **AAB 4,809,042 bytes (4.6 MiB). Release APK 5,671,088 bytes (5.4 MiB).** Largest parts: the map code and Sentry's four native libraries (about 2.9 MB) |
+| Not debuggable; no `ACCESS_BACKGROUND_LOCATION`       | Confirmed with `aapt2`                                                                                                                                  |
+| Installed and run on an emulator (Android 15, API 35) | Yes. Home screen, "Use my location", three live loops from the production Worker with the map, Start walk                                               |
+| Foreground service while recording                    | Running, type `location` (`types=0x8`), notification channel `walk_recording`, 40 m recorded with the screen turned off and on                          |
+
+Not yet done, because there is no Play account and no phone in this task: the
+**A15 smoke test** of the signed release APK (a real screen-off walk), which
+the security audit (`docs/audits/security.md`, L-2) also asks for. Do it before
+the first upload: `adb install -r app-release.apk`, start a walk, screen off
+for a few minutes, back on, finish, share.
+
+### R8 (minify and shrink)
+
+R8 is on for release (`minifyEnabled`, `shrinkResources`). The release build
+was run and this was found and fixed:
+
+- **Bug found: "Use my location" failed in every release build.** Capacitor's
+  consumer rules keep the plugin classes but not the annotation types, and R8
+  removed `@CapacitorPlugin` from `WalkRecorderPlugin`. The page's first call,
+  `WalkRecorder.checkPermissions()`, then failed with "missing @CapacitorPlugin
+  annotation for plugin WalkRecorder" and the app showed "We couldn't find you
+  just now". The same APK worked with R8 off. **Fix:** keep
+  `com.getcapacitor.annotation.**` and `@PluginMethod`
+  (`app/proguard-rules.pro`). `scripts/release-check.sh` now checks it.
+- Explicit keep rules, so a library upgrade can't quietly drop them: every
+  `Plugin` subclass and its `@PluginMethod`s (the app's `WalkRecorder`,
+  `OffleadNative` and `ShareFiles`), `MainActivity`, `WalkRecorderService` and
+  its binder, `@JavascriptInterface` methods, and Sentry's Capacitor plugin
+  package and options class.
+- Stack traces stay readable: line numbers kept, source file names hidden.
+- No "missing class" warnings from R8. Sentry's own rules come from its library.
+
+If a future change breaks something only in release, reproduce it with
+`debuggable true` temporarily added to the release build type (the WebView can
+then be inspected), and with `loggingBehavior: 'production'` in
+`capacitor.config.ts` (never commit that; it logs coordinates).
+
+---
+
+## 3. Before you start
+
+- **Name check (SPEC risk).** "offlead | Dog Field Finder" is a live UK dog app
+  (Play id `com.fieldfinder.offlead_android`). The SPEC says search the
+  [UK IPO register](https://www.gov.uk/search-for-trademark) **before creating
+  the listing**, and rename if it's registered for software. Play also rejects
+  confusingly similar names. The listing title below works for Offlead; change
+  it if the check says so.
+- **A privacy policy URL that stays put.** Play needs a public page. Today
+  that is `https://offlead.pages.dev/privacy/`. If you buy a domain later,
+  update the URL in Play Console and the `SITE_URL` constant
+  (`apps/web/site.config.ts`). The policy still has `[OWNER: …]` placeholders
+  (contact email, effective date) which must be filled in before this goes
+  public.
+- **A contact email for the listing:** `[OWNER: public contact email]`. Play
+  shows it on the store page. Use one you're happy to be public (not your
+  personal one). The same address goes in the privacy policy.
+- **Identity documents** for the Play developer account (below), and a payment
+  card for the one-off registration fee.
+- **12 or more testers** with Android phones and Gmail addresses (section 11).
+  Start asking now: it is the slow part.
+
+---
+
+## 4. First Play Console setup, step by step
+
+Check each step on screen. Play changes its layout and rules often.
+
+### 4.1 Create the developer account
+
+1. Go to <https://play.google.com/console/signup>. Sign in with the Google
+   account you want to own the app. **That account becomes the owner**:
+   use one you will keep and secure it with 2-step verification.
+2. Choose **Personal** (you're an individual, not a company: "ProperApps" is a
+   trading name, not a registered business).
+3. Enter your legal name and address, accept the agreement, and pay the one-off
+   registration fee (about US$25).
+4. Verify your identity (government ID) and your contact phone and email.
+   **Developer name: `ProperApps`.** Contact email: `[OWNER: public contact email]`.
+5. Verify an Android device if asked (the A15 with the Play Store app signed
+   in to the same account).
+6. If it asks whether you're a **trader** (EU rules for apps sold to consumers):
+   Offlead is free, with no ads and no sales, and you're not selling anything
+   in the course of a business, so the answer is likely "not a trader". Read
+   the question as it's worded, and if in doubt, ask Play support. A trader
+   must publish an address and phone number on the listing.
+
+   Personal accounts made after November 2023 have to run the closed test in
+   section 11 before they can apply for production.
+
+### 4.2 Create the app
+
+1. **Create app**. App name: the title in section 5. Default language:
+   **English (United Kingdom)**. App (not game). **Free**. Tick the
+   declarations (policies, US export laws).
+2. Don't set a price. A free app can never be made paid later.
+
+### 4.3 Set up the app (the dashboard checklist)
+
+Work down Play's **Set up your app** list:
+
+1. **Privacy policy**: `https://offlead.pages.dev/privacy/`.
+2. **App access**: all functionality is available without special access. No
+   login.
+3. **Ads**: **No**, the app contains no ads.
+4. **Content rating**: section 10.
+5. **Target audience and content**: section 10 (adults and teens, not
+   children). Doing this wrongly pulls in the Families policy.
+6. **Data safety**: section 6.
+7. **Government apps**: No. **Financial features**: none. **Health apps**:
+   section 9. **News app**: No.
+8. **Advertising ID**: the app does not use it (answer No).
+9. **Permissions declarations** (appear once a build is uploaded):
+   foreground service (location) in section 7, and precise location in
+   section 8.
+10. **App category and contact details**: category **Health & Fitness** (the
+    app records walks) or **Maps & Navigation**; either is acceptable, but
+    Health & Fitness matches the Health declaration. Tags: Walking, Dogs.
+    Email: `[OWNER: public contact email]`. Website:
+    `https://offlead.pages.dev/landing/` (or your domain).
+11. **Store listing**: section 5, plus the graphics in section 12.
+
+### 4.4 First upload: the internal testing track
+
+1. **Test and release → Testing → Internal testing → Create new release.**
+2. When asked about **Play App Signing**, accept it (Google holds the app
+   signing key; you keep the upload key from section 1).
+3. Upload `app-release.aab`. Release name: `1.0.0 (1)`. Release notes (en-GB):
+
+   > First release. Pick a time, get three green loops from where you're
+   > standing, and record the walk.
+
+4. Add yourself as an internal tester (a list of email addresses; up to 100).
+   Save, then **Review release → Start rollout to internal testing**.
+5. Open the opt-in link on the A15 and install from Play. This is the first
+   test that the **Play-signed** build works.
+6. Pre-launch report: Play runs the build on test devices and lists crashes
+   and accessibility issues. Read it.
+7. **Acceptance:** the build is accepted on the internal track, with no policy
+   warnings. If Play raises a warning, it is usually about the permissions
+   declarations (sections 7 and 8): fix the text and resubmit.
+
+### 4.5 Closed test, then production
+
+1. Section 11: run the closed test for 14 consecutive days with at least 12
+   opted-in testers.
+2. **Dashboard → Apply for production** (it appears once the closed test
+   conditions are met). Answer the questions honestly: how you recruited
+   testers, what feedback you collected and what you changed.
+3. Once access is granted: **Production → Create new release**, choose the
+   build, and set **Staged rollout: 20%**. Watch crashes and ANRs in
+   **Android vitals** and the Sentry project (once switched on). Raise the
+   rollout to 100% when it looks clean. To stop: **Halt rollout**.
+4. The SPEC says the production rollout waits for the launch audits
+   (T30 to T33: privacy, security, accessibility, spend).
+
+### 4.6 Later updates
+
+Bump `appVersionCode` (and `appVersionName` if it's a new version), rebuild,
+run `scripts/release-check.sh`, upload to internal testing first, then promote.
+There's no rollback on Android: halt the staged rollout and ship a fix.
+
+---
+
+## 5. Store listing text
+
+Voice from `DESIGN.md` section 9: warm and brief, UK English, second person,
+plain words, at most one light dog joke, no exclamation-mark spam, no guilt.
+Teemo can be mentioned; he doesn't speak. Claims match the app: off-lead
+badges are **estimates**, and everything stays on the phone.
+
+Limits (Play): title 30 characters, short description 80, full description
+4,000.
+
+**Title** (23 characters)
+
+```
+Offlead: Dog Walk Loops
+```
+
+**Short description** (73 characters)
+
+```
+Green loops for your dog walk, to the minute. Record it, even screen off.
+```
+
+**Full description**
+
+```
+How long have you got?
+
+Tell Offlead, and it finds three green loops that start where you're standing and fit your time. Pick one, press Start walk, and put your phone in your pocket. It keeps recording with the screen off, and a gentle nudge brings you back if you wander off the route.
+
+Made for dog walks. Offlead was started by someone who moved to a new city with a black Labrador called Teemo and couldn't plan their usual 40-minute loop without an hour of map-fiddling. Now it takes seconds.
+
+WHAT YOU GET
+• Three loops that fit your time, or your step goal, each with a green score so you can pick the leafy one
+• Off-lead likely badges, clearly marked as estimates. Walkers' answers make them better over time
+• Your route on the map, an arrow back if you stray, and "Find a way home from here" if you need it
+• Recording that carries on with the screen off. A notification shows while it runs
+• A summary of every walk, plus history and stats, kept on your phone
+• A share card for the walks worth showing off, with no map of where you live (the first and last 200 m are cut)
+• Light and dark mode, large text, and a screen reader that has been tested
+
+YOUR WALKS STAY YOURS
+There are no accounts, no ads and no tracking. Your walks, tracks and favourites live on your phone and are never uploaded. Offlead uses your location only when you ask it to find loops and while a walk is recording. It never asks for "all the time" location. To find loops, your start point goes to our server, which doesn't log it. You can switch off the anonymous usage counts in Settings, and "Delete all data" clears everything.
+
+GOOD TO KNOW
+• Loops need a data connection. Recording, and the map of a loop you've started, work offline
+• Off-lead and park information is incomplete in places. Check the signs where you walk, and keep your dog under control
+• Offlead is free. Teemo works for biscuits
+
+Offlead is made by ProperApps. Questions or ideas: [OWNER: public contact email]
+```
+
+(Check "a screen reader that has been tested" against the T26 accessibility
+audit before publishing; delete the clause if you'd rather not claim it. Check
+"Loops need a data connection" and "the map of a loop you've started works
+offline" still hold at release: the T14 evidence shows both.)
+
+**Release notes, 1.0.0:** see 4.4.
+
+---
+
+## 6. Data safety answers
+
+Source: `docs/audits/privacy.md` section 6, adjusted for **what this build
+actually does**. Play's rule: "collected" means data leaves the phone. Data
+sent only to our own server to give you the feature, and handled by our
+service providers on our behalf (Cloudflare, routing providers), is
+**collected but not "shared"**. The form must match the privacy policy page,
+which says the same.
+
+**Top-level questions**
+
+| Question                                           | Answer                                                                                                                                                                                                        |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Does the app collect or share required data types? | Yes (collected)                                                                                                                                                                                               |
+| Is all data encrypted in transit?                  | Yes (HTTPS to the Worker; map tiles over HTTPS)                                                                                                                                                               |
+| Can users request that their data is deleted?      | There are no accounts. In-app: Settings → **Delete all data** clears everything on the device. Server data can't be linked to a person. Check how the screen words this question for an app with no accounts. |
+| Account creation                                   | None                                                                                                                                                                                                          |
+| Independent security review                        | No                                                                                                                                                                                                            |
+| Families policy                                    | Not applicable (not for children)                                                                                                                                                                             |
+
+**Data types**
+
+| Data type                                                 | Collected?          | Shared? | Required or optional | Purposes                                             | Notes                                                                                                                                                                                                                                                       |
+| --------------------------------------------------------- | ------------------- | ------- | -------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Location: **approximate**                                 | Yes                 | No      | Required             | App functionality                                    | Start point rounded to about 100 m in a 24-hour cache of loops; a typed postcode is looked up                                                                                                                                                               |
+| Location: **precise**                                     | Yes                 | No      | Required             | App functionality                                    | Start point and "way home" position are sent to find a route. **Processed ephemerally, not stored.** The walk itself never leaves the phone                                                                                                                 |
+| App activity: **app interactions**                        | Yes                 | No      | **Optional**         | Analytics                                            | Anonymous daily counts of a fixed list of events. Off with "Share anonymous usage counts"                                                                                                                                                                   |
+| App activity: **other user-generated content**            | Yes                 | No      | **Optional**         | App functionality                                    | Off-lead answers (Yes / No / Not sure) per park, kept 90 days. Only when the user answers                                                                                                                                                                   |
+| Device or other **IDs**                                   | Yes                 | No      | Required             | Analytics, Fraud prevention, security and compliance | A weekly-changing hash of a random install id, used to count installs and rate-limit. It isn't stored                                                                                                                                                       |
+| App info and performance: **crash logs**, **diagnostics** | **No** (this build) | No      |                      |                                                      | Sentry is compiled in but **off**: it only sends reports if a DSN is set at build time, and none is. **If you turn it on, change this to Yes** (crash logs and diagnostics, App functionality and Analytics) **and update the privacy policy the same day** |
+
+**Everything else: not collected.** In particular: no name, email, address,
+phone, contacts, photos or files (the share card is drawn on the phone), no
+health or fitness data (walks stay on the device), no financial info, no
+messages, no web history, no audio or video, no calendar.
+
+Not shared with anyone for their own use: no ads, no data brokers, no selling.
+
+**Keep these in step.** If you change what the app sends, change this form,
+`apps/web/src/legal/content.ts` (the policy) and the in-app wording together,
+and re-check `docs/audits/privacy.md`.
+
+---
+
+## 7. Foreground-service (location) declaration and demo video
+
+Play Console, **App content → Foreground service permissions** (it appears
+when the build declares `FOREGROUND_SERVICE_LOCATION`). The manifest declares
+one service, `WalkRecorderService`, of type `location`, and nothing else.
+
+**Type:** Location.
+
+**Declaration text (paste, then trim to the field's limit):**
+
+> Offlead records a dog walk while the phone is in the user's pocket. When the
+> user taps "Start walk", the app starts a foreground service of type
+> `location` (`WalkRecorderService`) and shows an ongoing notification,
+> "Recording your walk", with the elapsed time and distance. The service reads
+> the device location about once a second and writes each fix to a file in the
+> app's private storage, so that distance, time and the track are correct when
+> the user finishes the walk, even if the screen has been off for the whole
+> walk. Without a foreground service, Android stops delivering location to the
+> app shortly after the screen turns off, and the walk would have gaps or be
+> lost. The service runs only between "Start walk" and "End walk" (or when the
+> user stops it from the notification). It starts only from a user action, in
+> the foreground, and it uses the "while in use" location permission: the app
+> does not request background ("all the time") location. The recorded walk
+> never leaves the device.
+
+**User-impact answer** (if asked what happens if the task is deferred or
+interrupted): the user loses part of their walk, so distance and time are
+wrong.
+
+**Demo video** (the form asks for a link, and wants it **under 30 seconds**;
+upload to YouTube as **unlisted**; a Play reviewer must be able to open it
+without signing in):
+
+| Seconds  | Show                                                                                                                                                                   |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 to 4   | The loops screen with a loop chosen, then tap **Start walk**. Show the location permission prompt if it appears (first run), with "While using the app" chosen         |
+| 4 to 10  | The walking screen, then the **notification shade** open: "Recording your walk", time and distance, with the app's name and icon                                       |
+| 10 to 18 | Press the power button: the screen goes off. Wait a few seconds, press it again, and show the notification and the walking screen with distance and time **increased** |
+| 18 to 26 | Open the notification (or return to the app) and tap **End walk**. Show the notification is gone                                                                       |
+| 26 to 30 | The walk summary                                                                                                                                                       |
+
+Tips: use screen recording on the A15 (or the emulator); add on-screen text
+or a spoken line for each step ("Start walk", "foreground notification",
+"screen off, still recording", "End walk"); keep it **under 30 seconds** and
+show the feature, not your phone's home. **Don't film anywhere that shows where you
+live**: the map shows real streets. Use a park away from home, or the emulator
+with a public route. Don't show your home screen, notifications from other apps,
+or other personal details.
+
+---
+
+## 8. Precise-location declaration
+
+Play Console, **App content → Precise location** (mandatory from 27 January
+2027 per the SPEC; the form may already be there). If it asks why the app
+needs precise rather than approximate location:
+
+> Offlead builds and records dog-walk loops on foot. A loop has to start at the
+> exact spot where the user is standing, and the recorded track and distance
+> are only correct if each position is within a few metres: approximate
+> location (a city block or more) would give routes that start in the wrong
+> street and a distance that's wrong by a large margin. Precise location is
+> used only for this core function: finding loops from the user's position,
+> guiding the walk along the route and telling when the user is off it, and
+> recording the walk. The user chooses to use it ("Use my location" or "Start
+> walk"), or can type a postcode instead. Walks are saved only on the device.
+> The app does not request background location.
+
+Also state: the app requests `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION`
+together (the user can pick approximate in Android's prompt: loops then still
+work from that start point, but recording is rougher).
+
+---
+
+## 9. Health apps declaration
+
+Play Console, **App content → Health apps**. Offlead is not a medical or
+health-condition app. It records distance and time for a dog walk, and offers a
+"steps" goal as a way to size a loop (converted to distance; the phone's step
+sensor isn't used).
+
+- **Does the app have health features?** Read the screen's categories.
+  The nearest fit is **Activity and fitness** (recording walks: time, distance,
+  stats). Select only categories that truly apply. Not: medical, clinical
+  decision support, health records, menstrual, sleep, nutrition, mental health.
+- **Health Connect:** not used. No `ACTIVITY_RECOGNITION` or body-sensor
+  permission is requested.
+- **Claims:** the listing makes no health claims, and the app gives no medical
+  advice. If the form asks for a disclaimer, use: "Offlead isn't a medical
+  app and gives no medical advice."
+- **Data:** health and fitness data stays on the device (see section 6: "no
+  health or fitness data collected").
+
+---
+
+## 10. Content rating answers
+
+Play Console, **App content → Content rating**. It's a questionnaire (IARC).
+Email: `[OWNER: public contact email]`. Category: pick the one for utility,
+productivity or reference apps (not a game, not social). Answers:
+
+| Question                                                  | Answer                                                             |
+| --------------------------------------------------------- | ------------------------------------------------------------------ |
+| Violence, blood, fear, horror                             | No                                                                 |
+| Sexual content or nudity                                  | No                                                                 |
+| Profanity or crude humour                                 | No                                                                 |
+| Controlled substances (drugs, alcohol, tobacco)           | No                                                                 |
+| Gambling or simulated gambling                            | No                                                                 |
+| Users can interact or exchange content with each other    | No. (Off-lead answers are anonymous counts, not shown as messages) |
+| Shares the user's physical location with other users      | No. (Share cards cut the first and last 200 m and show no map)     |
+| Allows purchases of digital goods                         | No                                                                 |
+| Unrestricted web access                                   | No                                                                 |
+| Is the app mainly for children, or does it appeal to them | No                                                                 |
+
+Expected result: the lowest rating (PEGI 3 / Everyone). Read the summary
+before accepting.
+
+**Target audience and content:** target age group **18 and over** (the safest
+choice: it keeps the app out of the Families policy, and the privacy policy
+says Offlead "is not aimed at children"). If you'd rather include teenagers,
+choose 13+ and **confirm in the form that the app doesn't appeal to children**.
+Match whatever you choose to the policy.
+
+---
+
+## 11. Closed-test plan (12+ testers for 14 days)
+
+**Rule** (SPEC decision 37; check Play Console for the current numbers): a
+personal account created recently must run a closed test with **at least 12
+testers opted in, for 14 consecutive days**, before applying for production.
+If testers opt out and the count drops below 12, the clock can reset.
+
+**Plan**
+
+| When               | What                                                                                                                                                                                                                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Now, ahead of time | Ask for **20 to 25** people (so drop-outs don't sink you): friends, family, dog-walking neighbours, local dog groups, the Labrador club. Each needs an Android phone and a Gmail address linked to their Play account. Tell them it's a personal project and they can leave anytime            |
+| Day 0              | Internal test accepted (4.4). **Closed testing → Create track** (e.g. "Dog walkers"), **Countries: United Kingdom**, release the same build. Create a **Google Group** or an email list and add it as the tester list. Share the **opt-in link** with each person, with the instructions below |
+| Days 1 to 3        | Chase anyone who hasn't opted in and **installed**. Count opted-in testers in Play Console (**Testers** tab) each day: you need 12 or more on every one of the 14 days                                                                                                                         |
+| Days 1 to 14       | Testers do **J1, J2 and J3** (below) on their own phones, and fill in the feedback form. Log feedback in a table (date, tester, journey, what happened, device, what you'll do). Fix bugs by uploading new builds to the closed track (bump `appVersionCode`), which doesn't reset the 14 days |
+| Day 14             | Check the count was 12+ all along. Apply for production (4.5), with how you recruited and what you changed                                                                                                                                                                                     |
+| After approval     | Production release, staged rollout at **20%**, then 100%                                                                                                                                                                                                                                       |
+
+**What to send testers**
+
+> Thanks for testing Offlead, a dog-walk loop app. 1) Join the group: [OWNER:
+> Google Group link]. 2) Open [OWNER: opt-in link] on your Android phone, tap
+> "Become a tester", then install from Play. 3) Please stay opted in for the
+> next two weeks, as the test only counts if enough of you do. 4) Try these
+> three things at least once and tell me how they went: **(1)** Pick a time,
+> get loops, start a walk and finish it. **(2)** Walk with the screen off for a
+> few minutes, then check the recorded distance looks about right. **(3)** Look
+> at your walk in history and share it. [OWNER: feedback form link]. The app
+> stores your walks only on your phone.
+
+**Feedback form** (a Google Form, anonymous is fine): phone model and Android
+version; did you finish J1 / J2 / J3 (yes, no, partly); where it was
+confusing; did recording keep going with the screen off; anything that broke;
+one thing you'd change; may I quote you (optional).
+
+The journeys are the ones in `tasks/plan.md` and the SPEC: J1 = pick a time,
+find loops and start; J2 = record the walk including screen off; J3 = see the
+summary, history and share.
+
+---
+
+## 12. Screenshots and graphics
+
+Play rules: at least **2 phone screenshots**, PNG or JPEG, up to 8; each side
+between 320 and 3,840 px; the long side no more than twice the short side. Take
+them in **light mode** first (the default look), with a couple in dark mode.
+Use a **park away from home**, or the emulator, so no street near where you live
+shows: the map shows real streets, and nothing in the images should reveal home.
+
+| #   | Screen                                                                              | Caption (on the image, if you add one)   |
+| --- | ----------------------------------------------------------------------------------- | ---------------------------------------- |
+| 1   | Home: "How long have you got?" with the 20/40/60 min chips                          | How long have you got?                   |
+| 2   | Loops: the map with the route, the loop card (distance, time, % green) and the dots | Three green loops, to the minute         |
+| 3   | A loop with the "Off-lead likely" badge and "Estimate" label                        | Off-lead likely, and clearly an estimate |
+| 4   | Walking: map, progress bar, time and distance, Pause and End walk                   | Pocket the phone. It keeps recording     |
+| 5   | The notification shade with "Recording your walk" (screen off, still recording)     | Recording with the screen off            |
+| 6   | Summary: "Walk done" with stats and the share card                                  | Share the walk. Not where you live       |
+| 7   | History or Stats: past walks, totals                                                | Every walk, kept on your phone           |
+| 8   | Dark mode: loops or walking                                                         | Easy on the eyes at dawn                 |
+
+Also:
+
+- **App icon:** 512 × 512 px, 32-bit PNG, up to 1 MB. **Teemo is making the
+  icons.** Don't ship with the Capacitor default icon: replace the launcher
+  icons in `apps/web/android/app/src/main/res/mipmap-*` and the Play icon
+  together, then rebuild.
+- **Feature graphic:** 1,024 × 500 px, PNG or JPEG. [OWNER: design with Teemo]
+- **Tablet screenshots** (7-inch and 10-inch): optional but recommended, as they
+  help with tablet visibility. Add them if you have time.
+- **Off-lead pins and green areas** only show when dog data is on
+  (`DATA_SERVING`, `docs/runbook.md`). Today the production Worker has it
+  `off`, and the app says "Dog spots aren't mapped here yet". Decide whether
+  screenshots 2 and 3 should wait until it's on, so the store matches the app.
+
+---
+
+## 13. Open decisions
+
+| #   | Decision                                                                                                                      | Where it matters                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1   | `[OWNER: public contact email]`                                                                                               | Play account, listing, content rating, privacy policy |
+| 2   | UK IPO name search for "Offlead" in software (SPEC risk)                                                                      | Before creating the listing                           |
+| 3   | Trader or non-trader (EU/DSA question in the account)                                                                         | Section 4.1                                           |
+| 4   | Target audience: 18+ (recommended) or 13+                                                                                     | Section 10, privacy policy                            |
+| 5   | Category: Health & Fitness or Maps & Navigation                                                                               | Section 4.3                                           |
+| 6   | Privacy policy effective date and contact (still `[OWNER: …]` in `content.ts`)                                                | Before the first public release                       |
+| 7   | Is Sentry switched on for the release? If yes, set `VITE_SENTRY_DSN` at build time, change the data safety row and the policy | Sections 2, 6                                         |
+| 8   | Turn dog data (`DATA_SERVING`) on before the screenshots, or leave pins out                                                   | Section 12                                            |
+| 9   | Who builds the icon and feature graphic (Teemo)                                                                               | Section 12                                            |
+| 10  | Domain: if you buy one, update the privacy policy URL in Play and `SITE_URL`                                                  | Section 3                                             |
