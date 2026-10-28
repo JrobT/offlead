@@ -23,6 +23,18 @@ export const LIMITS = {
   orsDailyBudget: 1800,
   /** ORS calls per UTC day from one IP: a share of the budget, so one address cannot drain it. */
   orsDailyIpShare: 100,
+  /**
+   * R2 reads (GET /data cache misses and object lookups) per UTC day, all
+   * callers; fails closed. 20,000 x 31 days = 620k, far under R2's 10M free
+   * Class B operations a month even if nothing were cached. Each read also
+   * writes 2 D1 counter rows, so at most 40k of D1's 100k free writes a day go
+   * to data, leaving the rest for the ORS budget and the other routes.
+   * Normal use misses far less: a range is read from R2 once per data centre
+   * per build, then served from the cache.
+   */
+  dataR2DailyBudget: 20_000,
+  /** R2 reads per UTC day from one IP: a share of that budget, so one address cannot drain it. */
+  dataR2DailyIpShare: 1000,
 } as const;
 
 export type WindowKind = 'hour' | 'day';
@@ -154,6 +166,14 @@ export function orsBudget(env: Env): number {
 
 export function orsIpShare(env: Env): number {
   return intSetting(env.ORS_DAILY_IP_SHARE, LIMITS.orsDailyIpShare);
+}
+
+export function dataR2Budget(env: Env): number {
+  return intSetting(env.DATA_R2_DAILY_BUDGET, LIMITS.dataR2DailyBudget);
+}
+
+export function dataR2IpShare(env: Env): number {
+  return intSetting(env.DATA_R2_DAILY_IP_SHARE, LIMITS.dataR2DailyIpShare);
 }
 
 export interface OrsReservation extends ConsumeResult {

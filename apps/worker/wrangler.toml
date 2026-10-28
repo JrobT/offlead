@@ -7,6 +7,10 @@ compatibility_flags = ["nodejs_compat"]
 # Comma-separated origins allowed by CORS and by the Origin check on the POST
 # routes (web dev servers + Capacitor Android). Development only: see [env.production].
 ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:5177,http://localhost:5178,http://localhost:5179,https://localhost,capacitor://localhost"
+# Kill switch for GET /data (dog-data PMTiles from R2): "on" serves, anything else
+# or unset answers 503 without touching R2. On here, for wrangler dev and tests,
+# which only ever use Wrangler's local R2. See docs/runbook.md.
+DATA_SERVING = "on"
 
 # Optional (all unset by default):
 #   GRAPHHOPPER_URL       base URL of the self-hosted GraphHopper (https, or localhost); unset = ORS only
@@ -16,6 +20,8 @@ ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:
 #   ORS_DAILY_BUDGET      daily cap on ORS calls, all callers, default 1800
 #   ORS_DAILY_IP_SHARE    daily cap on ORS calls per IP, default 100
 #   REPORTS_RETENTION_DAYS  reports older than this are deleted by the daily cron, default 90
+#   DATA_R2_DAILY_BUDGET  daily cap on R2 reads by GET /data, all callers, default 20000 (fails closed)
+#   DATA_R2_DAILY_IP_SHARE  daily cap on R2 reads by GET /data per IP, default 1000
 #   ORS_URL, POSTCODES_URL  upstream URL overrides, for local fakes only (https or localhost;
 #                           ignored when ENVIRONMENT = "production")
 # Secrets (set with `wrangler secret put`, locally in .dev.vars):
@@ -47,6 +53,24 @@ namespace_id = "1003"
   limit = 20
   period = 60
 
+# DATA_LIMITER guards GET /data. A map pan reads tens of ranges, so this only
+# stops bursts; the daily R2 read budget in D1 (src/limits.ts) caps the bill.
+[[ratelimits]]
+name = "DATA_LIMITER"
+namespace_id = "1005"
+
+  [ratelimits.simple]
+  limit = 600
+  period = 60
+
+# R2: the dog-data bucket, read only by GET /data (src/data.ts), never listed.
+# Config only. `wrangler dev` and the tests use Wrangler's LOCAL R2 simulation
+# (.wrangler/state); never add `remote = true` here. The real bucket is
+# touched only by a deployed Worker, and the founder decides when that is.
+[[r2_buckets]]
+binding = "DATA"
+bucket_name = "offlead-data"
+
 # D1: reports, park scores, event counters and limit counters.
 # LOCAL ONLY for now: there is no Cloudflare login yet, so `database_id` is a
 # placeholder and the database exists only in .wrangler/state. Create it with
@@ -74,6 +98,9 @@ name = "offlead-worker-production"
   ENVIRONMENT = "production"
   # Placeholder Pages hostname: replace with the real one at T27.
   ALLOWED_ORIGINS = "https://offlead.pages.dev,https://localhost,capacitor://localhost"
+  # OFF until the founder approves serving dog data (billing alerts set,
+  # docs/audits/spend.md signed off). Turning it on: docs/runbook.md.
+  DATA_SERVING = "off"
 
   [[env.production.ratelimits]]
   name = "LOOPS_LIMITER"
@@ -90,6 +117,18 @@ name = "offlead-worker-production"
     [env.production.ratelimits.simple]
     limit = 20
     period = 60
+
+  [[env.production.ratelimits]]
+  name = "DATA_LIMITER"
+  namespace_id = "1006"
+
+    [env.production.ratelimits.simple]
+    limit = 600
+    period = 60
+
+  [[env.production.r2_buckets]]
+  binding = "DATA"
+  bucket_name = "offlead-data"
 
   [[env.production.d1_databases]]
   binding = "DB"

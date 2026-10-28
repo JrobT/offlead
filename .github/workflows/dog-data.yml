@@ -7,6 +7,13 @@ name: dog-data
 #   build    builds the PMTiles (no secrets), uploads them and counts.json as artifacts.
 #   publish  main only, in the `data-prod` environment: drop check against the
 #            baseline kept in R2, upload the tiles, then write the new baseline.
+#
+# PUBLISHING STAYS OFF until the founder approves it (T33, docs/audits/spend.md):
+# the `data-prod` environment has no CLOUDFLARE_API_TOKEN, so `publish` skips
+# every R2 step. Do not add the token until the billing alerts in
+# docs/audits/spend.md are set up and the founder has said yes. When it is on,
+# the publish guard (pipeline/publish-guard.ts) runs before any R2 call: only the
+# files in pipeline/publish-files.json, each under its size cap, are uploaded.
 on:
   schedule:
     - cron: '17 4 * * 1' # Mondays 04:17 UTC
@@ -170,6 +177,12 @@ jobs:
           name: counts
           path: pipeline/out
 
+      # Before any R2 call: exactly the known files, none over its cap (spend guard, T33).
+      - name: Publish guard (known files only, size caps)
+        if: steps.cf.outputs.enabled == 'true'
+        run: |
+          pnpm --filter @offlead/pipeline exec tsx publish-guard.ts --dir "$GITHUB_WORKSPACE/pipeline/out"
+
       - name: Fetch the baseline from R2
         if: steps.cf.outputs.enabled == 'true'
         env:
@@ -201,6 +214,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        # Only these two keys (pipeline/publish-files.json); never a glob over the folder.
         run: |
           for layer in pins green; do
             pnpm --filter @offlead/worker exec wrangler r2 object put "$R2_BUCKET/$layer-gb.pmtiles" \

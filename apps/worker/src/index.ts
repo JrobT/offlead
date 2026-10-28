@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
+import { handleData } from './data';
 import type { Env } from './env';
 import { handleEvents } from './events';
 import { handleGeocode } from './geocode';
@@ -49,6 +50,7 @@ app.post('/events', ...postGuards(16_384), handleEvents);
 // GETs have no body, but a foreign Origin is still turned away.
 app.get('/geocode', originGuard, handleGeocode);
 app.get('/park-scores', originGuard, handleParkScores);
+app.get('/data/:file', originGuard, handleData);
 
 export default {
   fetch: (request: Request, env: Env, ctx: ExecutionContext) => app.fetch(request, env, ctx),
