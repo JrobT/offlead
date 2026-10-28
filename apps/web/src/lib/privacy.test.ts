@@ -129,7 +129,7 @@ describe('what leaves the device', () => {
   // PRIV-03: `GET /park-scores?bbox=` is a box centred on the start point
   // (often home) to 5 decimal places (about 1 m), in a URL. A box snapped
   // outwards to a coarse grid tells the Worker no more than "this area".
-  it.skip('PRIV-03: the park-scores box is snapped to a 0.01 degree grid', async () => {
+  it('PRIV-03: the park-scores box is snapped to a 0.01 degree grid', async () => {
     const fetchMock = vi.fn(async () => Response.json({ scores: [] }));
     vi.stubGlobal('fetch', fetchMock);
     // Synthetic values with many decimals; any box works.
@@ -138,6 +138,8 @@ describe('what leaves the device', () => {
     for (const n of (url.searchParams.get('bbox') ?? '').split(',')) {
       expect(n).toMatch(/^-?\d+(\.\d{1,2})?$/);
     }
+    // Grown outwards, never inwards: west and south down, east and north up.
+    expect(url.searchParams.get('bbox')).toBe('-1.24,52.12,-1.21,52.15');
   });
 
   // PRIV-07: the Worker only ever uses the start snapped to 3 decimals

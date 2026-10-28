@@ -1,7 +1,13 @@
 import type { Loop } from '@offlead/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API_BASE } from '../../lib/api/client';
-import { applyParkScores, fetchParkScores, MIN_REPORTS, withParkScores } from './parkScores';
+import {
+  applyParkScores,
+  fetchParkScores,
+  MIN_REPORTS,
+  snapBoxOutwards,
+  withParkScores,
+} from './parkScores';
 
 const loop = (parks: string[]): Loop => ({
   id: 'l1',
@@ -66,6 +72,15 @@ describe('applyParkScores', () => {
   });
 });
 
+describe('snapBoxOutwards', () => {
+  it('grows the box to the 0.01 degree grid and leaves grid values alone', () => {
+    expect(snapBoxOutwards([-1.234567, 52.123457, -1.214567, 52.143457])).toEqual([
+      -1.24, 52.12, -1.21, 52.15,
+    ]);
+    expect(snapBoxOutwards([-0.29, 51.29, -0.1, 51.3])).toEqual([-0.29, 51.29, -0.1, 51.3]);
+  });
+});
+
 describe('fetchParkScores and withParkScores', () => {
   it('asks the Worker for the box and validates the answer', async () => {
     const fetchMock = vi.fn<(url: string) => Promise<Response>>(() =>
@@ -75,7 +90,7 @@ describe('fetchParkScores and withParkScores', () => {
     const scores = await fetchParkScores([-0.2, 51.4, -0.1, 51.5]);
     expect(scores).toEqual([score('osm:w1', 3, 0)]);
     expect(String(fetchMock.mock.calls[0]![0])).toBe(
-      `${API_BASE}/park-scores?bbox=-0.20000,51.40000,-0.10000,51.50000`,
+      `${API_BASE}/park-scores?bbox=-0.20,51.40,-0.10,51.50`,
     );
   });
 
