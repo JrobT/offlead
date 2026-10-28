@@ -87,7 +87,9 @@ rest.
   `dur-celebrate`; only sniff loops; the canvas drawer outlines first, then the coat.
 - `renderCard.test.ts`: small Teemo bottom-right on Route and Stats (x + size =
   990), large on Teemo-hero; drawn as paths, never an image.
-- e2e (run once at the end): see the commit message for the result.
+- e2e, run once at the end (`PORT=5174 playwright test shell goal j1-find-loop j3-summary share-render`):
+  178 listed, 168 passed, 10 skipped (the share goldens, skipped in every project; see below).
+  `shell` now checks the dark-theme outline colour and the empty-state pose.
 
 ## Sources
 
