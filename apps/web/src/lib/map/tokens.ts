@@ -28,6 +28,29 @@ export function readRouteTokens(root: Element = document.documentElement): Route
   };
 }
 
+/** The colours of a dog pin (DESIGN.md §7): a `bg` disc, a `border-strong` ring, a `text` glyph. */
+export interface PinTokens {
+  bg: string;
+  ring: string;
+  glyph: string;
+}
+
+const PIN_NAMES: Record<keyof PinTokens, string> = {
+  bg: '--ol-bg',
+  ring: '--ol-border-strong',
+  glyph: '--ol-text',
+};
+
+export function readPinTokens(root: Element = document.documentElement): PinTokens {
+  const style = getComputedStyle(root);
+  const read = (name: string) => {
+    const value = style.getPropertyValue(name).trim();
+    if (!value) throw new Error(`Design token ${name} is not defined (is tokens.css loaded?)`);
+    return value;
+  };
+  return { bg: read(PIN_NAMES.bg), ring: read(PIN_NAMES.ring), glyph: read(PIN_NAMES.glyph) };
+}
+
 export type ResolvedTheme = 'light' | 'dark';
 
 /**

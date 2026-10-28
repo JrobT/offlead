@@ -201,7 +201,7 @@ function cleanPolygon(rings: number[][][]): number[][][] | null {
   return kept.length > 0 && kept[0] === rings[0] ? kept : null;
 }
 
-function cleanGeometry(geometry: Geometry): Polygon | MultiPolygon | null {
+export function cleanGeometry(geometry: Geometry): Polygon | MultiPolygon | null {
   if (geometry.type === 'Polygon') {
     const coordinates = cleanPolygon(geometry.coordinates);
     return coordinates ? { type: 'Polygon', coordinates } : null;

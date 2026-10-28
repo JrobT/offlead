@@ -16,6 +16,9 @@ import { gunzipSync } from 'node:zlib';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API_BASE } from '../../lib/api/client';
+import { DATA_BASE_STORAGE_KEY } from '../../lib/dogData/config';
+import { buildGreenArchive, buildPinsArchive, rangeResponse } from '../../lib/dogData/fixture';
+import { clearDogDataCache } from '../../lib/dogData/load';
 import { db } from '../../lib/db/schema';
 import { strings } from '../../strings';
 import type { LoopQuery, LoopsState } from './contract';
@@ -71,12 +74,25 @@ type LoopsReply =
 
 let replies: LoopsReply[];
 let requests: { body: LoopsRequest; signal: AbortSignal | undefined }[];
+/** Local PMTiles archives served at https://data.test/ (never the real bucket), and what was asked for. */
+let dataArchives: Record<string, Uint8Array>;
+let dataRequests: string[];
 
 function stubFetch() {
   requests = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === OPENFREEMAP_TILEJSON_URL) return Response.json({ tiles: [TEMPLATE] });
+    if (url.startsWith('https://data.test/')) {
+      dataRequests.push(url);
+      const archive = dataArchives[url];
+      if (!archive) return new Response('not found', { status: 404 });
+      const { status, headers, body } = rangeResponse(
+        archive,
+        new Headers(init?.headers).get('range'),
+      );
+      return new Response(body.slice().buffer as ArrayBuffer, { status, headers });
+    }
     if (url.startsWith('https://tiles.test/')) {
       return url.endsWith('/14/8185/5451.pbf')
         ? new Response(TILE, { status: 200 })
@@ -102,6 +118,10 @@ function stubFetch() {
 beforeEach(async () => {
   clearAreaContextCache();
   clearTileCaches();
+  clearDogDataCache();
+  localStorage.removeItem(DATA_BASE_STORAGE_KEY);
+  dataArchives = {};
+  dataRequests = [];
   replies = [];
   stubFetch();
   await Promise.all([db.loops.clear(), db.walks.clear(), db.favourites.clear()]);
@@ -371,5 +391,79 @@ describe('useLoops', () => {
     const state = await settle(result);
     if (state.status !== 'partial') throw new Error(`expected partial, got ${state.status}`);
     expect(state.loops.map((l) => l.seed)).toEqual([1, 0]);
+  });
+});
+
+describe('useLoops with dog data (T23)', () => {
+  const DATA = 'https://data.test/dog';
+  /** A pin at a corner of the first good loop, one 30 m off its edge, and one far away. */
+  const pinsOnFirst = () =>
+    buildPinsArchive([
+      { id: 'osm:n1', type: 'water', at: m(-400, -300) },
+      { id: 'osm:n2', type: 'dog_bin', at: m(-400 + 180, -300 - 30) },
+      { id: 'osm:n3', type: 'dog_park', at: m(900, 900) },
+      { id: 'osm:n4', type: 'bin', at: m(-400, -300) },
+    ]);
+
+  it('lists the dog pins within 50 m on each loop, read from local PMTiles over range requests', async () => {
+    localStorage.setItem(DATA_BASE_STORAGE_KEY, DATA);
+    dataArchives = {
+      [`${DATA}/pins-gb.pmtiles`]: pinsOnFirst(),
+      [`${DATA}/green-gb.pmtiles`]: buildGreenArchive([]),
+    };
+    replies.push({ candidates: [good(0), good(1), good(2)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state.status).toBe('ready');
+    if (state.status !== 'ready') return;
+    const first = state.loops.find((l) => l.seed === 0)!;
+    expect(first.pins.map((p) => [p.id, p.type]).sort()).toEqual([
+      ['osm:n1', 'water'],
+      ['osm:n2', 'dog_bin'],
+    ]);
+    // Only the configured local archives were read.
+    expect(dataRequests.length).toBeGreaterThan(0);
+    expect(dataRequests.every((u) => u.startsWith(`${DATA}/`))).toBe(true);
+    // The loops are saved with their pins.
+    const saved = await db.loops.get(first.id);
+    expect(saved?.pins).toHaveLength(2);
+  });
+
+  it('shows loops with no pins when nothing is configured, and makes no data requests', async () => {
+    replies.push({ candidates: [good(0), good(1), good(2)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state.status).toBe('ready');
+    if (state.status !== 'ready') return;
+    expect(state.loops.every((l) => l.pins.length === 0)).toBe(true);
+    expect(dataRequests).toEqual([]);
+  });
+
+  it('still shows loops when the data path fails (a 404, offline): the same as no pins', async () => {
+    localStorage.setItem(DATA_BASE_STORAGE_KEY, DATA);
+    replies.push({ candidates: [good(0), good(1), good(2)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state.status).toBe('ready');
+    if (state.status !== 'ready') return;
+    expect(state.loops.every((l) => l.pins.length === 0)).toBe(true);
+  });
+
+  it('counts OS Greenspace (the dog-data green) towards a loop that the basemap calls grey', async () => {
+    localStorage.setItem(DATA_BASE_STORAGE_KEY, DATA);
+    const ring = [m(2500, -500), m(6000, -500), m(6000, 1500), m(2500, 1500), m(2500, -500)];
+    dataArchives = {
+      [`${DATA}/pins-gb.pmtiles`]: buildPinsArchive([]),
+      [`${DATA}/green-gb.pmtiles`]: buildGreenArchive([
+        { parkId: 'os:{GUID}', kind: 'public_park_or_garden', source: 'os', ring },
+      ]),
+    };
+    replies.push({ candidates: [grey(0), grey(1), grey(2)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state.status).toBe('ready');
+    if (state.status !== 'ready') return;
+    expect(state.loops).toHaveLength(3);
+    expect(state.loops.every((l) => l.greenShare > 0.8)).toBe(true);
   });
 });

@@ -11,10 +11,13 @@ import {
   OffLeadEstimator,
   minGreenShareFor,
   pickBest,
+  pinsNearLine,
   placesPassed,
   prepareAreas,
   scoreCandidates,
   type AreaContext,
+  type AreaInput,
+  type DogData,
   type LatLng,
   type Line,
   type Loop,
@@ -39,6 +42,13 @@ export interface RankInput {
   targetMeters: number;
   start: LatLng;
   area: Pick<AreaContext, 'green' | 'roads' | 'places' | 'coverage'>;
+  /**
+   * Dog pins and green polygons from the dog-data PMTiles (T23), when there are
+   * any. The green joins the basemap's (a point is green if either has it),
+   * dog parks lift the off-lead estimate, and pins within 50 m of a loop are
+   * counted in its score and listed on it.
+   */
+  dog?: DogData | undefined;
   /** Tracks of walks from the last 7 days (`recentTracks`). */
   recentTracks: readonly Line[];
   favouriteIds: readonly string[];
@@ -65,9 +75,16 @@ const round = (v: number, places: number) => Math.round(v * 10 ** places) / 10 *
 
 export function rankLoops(input: RankInput): Ranked {
   const { start, area } = input;
-  const green = prepareAreas(area.green);
+  const dog = input.dog ?? { pins: [], green: [] };
+  const greenAreas: AreaInput[] = [...area.green, ...dog.green];
+  const green = prepareAreas(greenAreas);
   const estimator = new OffLeadEstimator(
-    { green: area.green, roads: area.roads, coverage: area.coverage },
+    {
+      green: greenAreas,
+      roads: area.roads,
+      coverage: area.coverage,
+      dogParks: dog.pins.filter((p) => p.type === 'dog_park').map((p) => [p.lng, p.lat]),
+    },
     [start.lng, start.lat],
   );
   // Scoring asks for the estimate per (trimmed) candidate; keep it for the record.
@@ -87,6 +104,7 @@ export function rankLoops(input: RankInput): Ranked {
     recentTracks: input.recentTracks,
     isFavourite: favouriteMatcher(input.favouriteIds),
     offLeadEstimate: (c) => estimateFor(c).score,
+    pinCount: (c) => pinsNearLine(c.coordinates as Line, dog.pins).length,
   });
   const { kept, repeats } = excludeShown(scored, input.shown);
   const {
@@ -128,7 +146,7 @@ export function rankLoops(input: RankInput): Ranked {
       estDurationSec: Math.round((distanceM / input.pace.metresPerMinute) * 60),
       greenShare: round(pick.metrics.greenShare, 3),
       offLead: estimateFor(pick.candidate),
-      pins: [],
+      pins: pinsNearLine(line, dog.pins),
       parksPassed: [...new Set(passed.flatMap((p) => (p.parkId ? [p.parkId] : [])))],
       autoName: names[i]!,
       seed: pick.candidate.seed,

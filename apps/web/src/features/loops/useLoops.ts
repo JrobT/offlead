@@ -5,8 +5,10 @@
 //    area's tiles (green polygons, roads and park names, from the same
 //    OpenFreeMap tiles the map draws);
 // 2. scores them in core (green share, shape, variety against the last 7
-//    days of walks, off-lead estimate), picks the best 3 that pass the
-//    quality bar, and names them;
+//    days of walks, off-lead estimate, dog pins within 50 m), picks the best
+//    3 that pass the quality bar, and names them. The dog pins and the extra
+//    green (OS Greenspace) come from the dog-data PMTiles when
+//    VITE_DATA_BASE is set (lib/dogData), never straight from the bucket;
 // 3. when fewer than 3 pass, makes a top-up request with every seed received
 //    so far in `excludeSeeds` (two for walks of 45 minutes or less, one
 //    otherwise), then shows what passed;
@@ -22,6 +24,7 @@ import {
   bboxAround,
   bboxOfLines,
   clearAreaContextCache,
+  EMPTY_DOG_DATA,
   goalToDistance,
   loadAreaContext,
   LOOPS_CALLS_PER_REQUEST,
@@ -29,6 +32,7 @@ import {
   recentTracks,
   TileLoadError,
   type AreaContext,
+  type DogData,
   type Goal,
   type LatLng,
   type Line,
@@ -38,6 +42,8 @@ import {
 } from '@offlead/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure, postJson } from '../../lib/api/client';
+import { configuredDogData } from '../../lib/dogData/config';
+import { loadDogData } from '../../lib/dogData/load';
 import type { OffleadDB } from '../../lib/db/schema';
 import { installHash } from '../../lib/installHash';
 import { loadSettings } from '../../lib/settings';
@@ -175,6 +181,21 @@ async function loadArea(
   return area;
 }
 
+/**
+ * The dog pins and green for the same area (none without config, outside the
+ * archives' bounds, or when a read fails: loops still work without them).
+ */
+async function loadDog(
+  start: LatLng,
+  candidates: readonly LoopCandidate[],
+  signal: AbortSignal,
+): Promise<DogData> {
+  const urls = configuredDogData();
+  if (!urls) return EMPTY_DOG_DATA;
+  const lines: Line[] = [[[start.lng, start.lat]], ...candidates.map((c) => c.coordinates as Line)];
+  return loadDogData(bboxOfLines(lines, AREA_MARGIN_M), urls, { signal });
+}
+
 function targetFor(goal: Goal, pace: Pace): number {
   return Math.min(20_000, Math.max(500, Math.round(goalToDistance(goal, pace).target)));
 }
@@ -200,6 +221,9 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
   loadAreaContext(bboxAround(start, targetMeters * WARM_RADIUS_SHARE), { signal }).catch(
     () => undefined,
   );
+  loadDogData(bboxAround(start, targetMeters * WARM_RADIUS_SHARE), configuredDogData(), {
+    signal,
+  }).catch(() => undefined);
   const history = Promise.all([
     db.walks
       .where('startedAt')
@@ -223,10 +247,14 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
 
   const [walks, favourites] = await history;
   const rank = async (candidates: LoopCandidate[]) => {
-    const area = await loadArea(start, candidates, signal);
+    const [area, dog] = await Promise.all([
+      loadArea(start, candidates, signal),
+      loadDog(start, candidates, signal),
+    ]);
     checkAborted(signal);
     return rankLoops({
       candidates,
+      dog,
       targetMeters,
       start,
       area,

@@ -12,13 +12,23 @@
 //   Common is about 80 ha), on a log scale;
 // - away: 0 within 20 m of a road with traffic, 1 from 80 m on, linearly.
 //
-// The loop's score is the suitable length (Σ sample length × factor) over
-// OFF_LEAD_FULL_M, capped at 1: about 500 m, or 7 minutes, of open park well
-// away from traffic makes off-lead "likely".
+// - dog park inside (T23): a green area with a dog park in it (a mapped dog
+//   park inside the area, or the area is itself a dog park) is somewhere dogs
+//   are meant to run, however small it is: its size factor is at least
+//   DOG_PARK_SIZE_FACTOR, and a dog park's own ground counts in full (it is
+//   fenced, so roads don't matter).
+//
+// The loop's score is the suitable length (Σ sample length × factor) over a
+// full length, capped at 1. The full length is OFF_LEAD_FULL_M (about 500 m,
+// or 7 minutes, of open park well away from traffic makes off-lead "likely"),
+// but never less than OFF_LEAD_FULL_SHARE of the loop: otherwise every long
+// walk with 500 m of park scored the same 1.0 as a long walk entirely in
+// Hampstead Heath, and the score could not tell them apart. For loops up to
+// about 1.7 km (20–25 minutes) nothing changes.
 //
 // Confidence is low by design (an estimate never beats walkers' reports) and
-// drops further with missing tiles or no road data. T23 adds "dog park
-// inside"; park scores from reports (≥ 3) replace the estimate in T16.
+// drops further with missing tiles or no road data. Park scores from reports
+// (≥ 3) replace the estimate in T16.
 import type { Line, Position } from './geo';
 import type { AreaInput } from './geometry';
 import type { OffLeadScore } from './walk';
@@ -31,8 +41,17 @@ export const OFF_LEAD_LARGE_M2 = 200_000;
 export const OFF_LEAD_NEAR_ROAD_M = 20;
 /** From this distance from a road (m) on, roads no longer limit the estimate. */
 export const OFF_LEAD_FAR_ROAD_M = 80;
-/** Suitable length (m) that makes the score 1. */
+/** Suitable length (m) that makes the score 1, for a short loop. */
 export const OFF_LEAD_FULL_M = 500;
+/**
+ * Share of a longer loop that has to be suitable for the score to reach 1
+ * (the full length is never less than this share of the loop). 0.3 is the
+ * first fix for "saturates for big parks"; it wants tuning against the
+ * founder's known parks.
+ */
+export const OFF_LEAD_FULL_SHARE = 0.3;
+/** A green area with a dog park in it is at least this big, as far as off-lead goes (0–1). */
+export const DOG_PARK_SIZE_FACTOR = 0.6;
 /** The most confidence an estimate gets, with every tile and road loaded. */
 export const OFF_LEAD_ESTIMATE_CONFIDENCE = 0.4;
 /** Below this confidence the badge says "Unknown". */
@@ -50,6 +69,12 @@ export interface OffLeadContext {
   green: readonly AreaInput[];
   /** Roads with traffic (see `TRAFFIC_ROAD_CLASSES`). */
   roads: readonly Line[];
+  /**
+   * Where dog parks are mapped (pins of type `dog_park`). A green area that
+   * holds one counts as "dog park inside". Green features whose
+   * `properties.kind` is `dog_park` are dog parks themselves.
+   */
+  dogParks?: readonly Position[];
   /** Share of the area's tiles that loaded, 0–1 (default 1). */
   coverage?: number;
 }
@@ -61,6 +86,10 @@ export interface OffLeadMeasure {
   largestAreaM2: number;
   /** Loop length (m) inside green space. */
   greenMeters: number;
+  /** Loop length (m) inside a dog park's own ground. */
+  dogParkMeters: number;
+  /** Loop length (m). */
+  lengthMeters: number;
 }
 
 export type OffLeadVerdict = 'likely' | 'unlikely' | 'unknown';
@@ -72,6 +101,11 @@ export function offLeadVerdict(offLead: OffLeadScore): OffLeadVerdict {
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+/** The suitable length (m) that makes the score 1 for a loop this long. */
+export function fullLength(loopMeters: number): number {
+  return Math.max(OFF_LEAD_FULL_M, OFF_LEAD_FULL_SHARE * loopMeters);
+}
 
 /** 0–1 from green area: 0 at OFF_LEAD_SMALL_M2, 1 at OFF_LEAD_LARGE_M2, log scale. */
 export function sizeFactor(areaM2: number): number {
@@ -104,10 +138,21 @@ interface Part {
   group: number;
 }
 
-function featureIdOf(area: AreaInput): number | undefined {
+/**
+ * What ties a green feature's pieces together across tiles: the basemap's
+ * numeric `featureId`, or the pipeline's `parkId` ("osm:w123").
+ */
+function groupKeyOf(area: AreaInput): number | string | undefined {
   if (area.type !== 'Feature') return undefined;
-  const id = (area.properties as { featureId?: unknown } | null)?.featureId;
-  return typeof id === 'number' ? id : undefined;
+  const p = area.properties as { featureId?: unknown; parkId?: unknown } | null;
+  if (typeof p?.featureId === 'number') return p.featureId;
+  return typeof p?.parkId === 'string' ? p.parkId : undefined;
+}
+
+function isDogParkArea(area: AreaInput): boolean {
+  return (
+    area.type === 'Feature' && (area.properties as { kind?: unknown } | null)?.kind === 'dog_park'
+  );
 }
 
 function ringArea(r: Ring): number {
@@ -140,6 +185,10 @@ export class OffLeadEstimator {
   private readonly kx: number;
   private readonly parts: Part[] = [];
   private readonly groupArea: number[] = [];
+  /** Per group: it is a dog park, or has one inside. */
+  private readonly groupDogPark: boolean[] = [];
+  /** Per group: it is itself a dog park. */
+  private readonly groupIsDogPark: boolean[] = [];
   private readonly segs: number[] = [];
   private readonly grid = new Map<string, number[]>();
   private readonly coverage: number;
@@ -153,6 +202,7 @@ export class OffLeadEstimator {
     this.coverage = clamp01(context.coverage ?? 1);
     this.hasRoads = context.roads.length > 0;
     this.indexGreen(context.green);
+    this.indexDogParks(context.dogParks ?? []);
     this.indexRoads(context.roads);
   }
 
@@ -170,18 +220,24 @@ export class OffLeadEstimator {
   }
 
   private indexGreen(green: readonly AreaInput[]) {
-    const groups = new Map<number, number>();
+    const groups = new Map<number | string, number>();
     for (const area of green) {
       const geometry = area.type === 'Feature' ? area.geometry : area;
       if (!geometry) continue;
       const polys = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-      const id = featureIdOf(area);
+      const id = groupKeyOf(area);
       let group: number;
       if (id !== undefined && groups.has(id)) group = groups.get(id)!;
       else {
         group = this.groupArea.length;
         this.groupArea.push(0);
+        this.groupDogPark.push(false);
+        this.groupIsDogPark.push(false);
         if (id !== undefined) groups.set(id, group);
+      }
+      if (isDogParkArea(area)) {
+        this.groupDogPark[group] = true;
+        this.groupIsDogPark[group] = true;
       }
       for (const poly of polys) {
         if (!poly[0] || poly[0].length < 4) continue;
@@ -199,6 +255,20 @@ export class OffLeadEstimator {
           maxY = Math.max(maxY, outer.ys[i]!);
         }
         this.parts.push({ outer, holes, minX, minY, maxX, maxY, group });
+      }
+    }
+  }
+
+  /** Marks every green area that holds a dog park as "dog park inside". */
+  private indexDogParks(dogParks: readonly Position[]) {
+    for (const position of dogParks) {
+      const x = this.x(position);
+      const y = this.y(position);
+      for (const part of this.parts) {
+        if (x < part.minX || x > part.maxX || y < part.minY || y > part.maxY) continue;
+        if (inRing(part.outer, x, y) && !part.holes.some((h) => inRing(h, x, y))) {
+          this.groupDogPark[part.group] = true;
+        }
       }
     }
   }
@@ -230,16 +300,22 @@ export class OffLeadEstimator {
     }
   }
 
-  /** Largest green area (m²) containing the point (projected), or 0. */
-  private areaAt(x: number, y: number): number {
+  /**
+   * The largest green area (m²) containing the point (projected), or 0, and
+   * what the point has of a dog park: inside a dog park's own ground, or in an
+   * area that has a dog park in it (the best of those the point is in).
+   */
+  private areaAt(x: number, y: number): { area: number; dogPark: 'none' | 'inside' | 'own' } {
     let best = 0;
+    let dogPark: 'none' | 'inside' | 'own' = 'none';
     for (const part of this.parts) {
       if (x < part.minX || x > part.maxX || y < part.minY || y > part.maxY) continue;
-      const area = this.groupArea[part.group]!;
-      if (area <= best) continue;
-      if (inRing(part.outer, x, y) && !part.holes.some((h) => inRing(h, x, y))) best = area;
+      if (!(inRing(part.outer, x, y) && !part.holes.some((h) => inRing(h, x, y)))) continue;
+      best = Math.max(best, this.groupArea[part.group]!);
+      if (this.groupIsDogPark[part.group]) dogPark = 'own';
+      else if (this.groupDogPark[part.group] && dogPark === 'none') dogPark = 'inside';
     }
-    return best;
+    return { area: best, dogPark };
   }
 
   /** Distance (m) to the nearest road, up to OFF_LEAD_FAR_ROAD_M (beyond that: Infinity). */
@@ -270,6 +346,8 @@ export class OffLeadEstimator {
     let suitableMeters = 0;
     let greenMeters = 0;
     let largestAreaM2 = 0;
+    let dogParkMeters = 0;
+    let lengthMeters = 0;
     for (let i = 0; i + 1 < line.length; i++) {
       const ax = this.x(line[i]!);
       const ay = this.y(line[i]!);
@@ -277,28 +355,35 @@ export class OffLeadEstimator {
       const by = this.y(line[i + 1]!);
       const len = Math.hypot(bx - ax, by - ay);
       if (len === 0) continue;
+      lengthMeters += len;
       const n = Math.max(1, Math.ceil(len / SAMPLE_STEP_M));
       for (let k = 0; k < n; k++) {
         const f = (k + 0.5) / n;
         const x = ax + (bx - ax) * f;
         const y = ay + (by - ay) * f;
-        const area = this.areaAt(x, y);
+        const { area, dogPark } = this.areaAt(x, y);
         if (area <= 0) continue;
         const w = len / n;
         greenMeters += w;
         largestAreaM2 = Math.max(largestAreaM2, area);
-        const size = sizeFactor(area);
+        if (dogPark === 'own') {
+          // A dog park is fenced and meant for it: size and roads don't matter.
+          suitableMeters += w;
+          dogParkMeters += w;
+          continue;
+        }
+        const size = Math.max(sizeFactor(area), dogPark === 'inside' ? DOG_PARK_SIZE_FACTOR : 0);
         if (size > 0) suitableMeters += w * size * awayFactor(this.roadDistance(x, y));
       }
     }
-    return { suitableMeters, largestAreaM2, greenMeters };
+    return { suitableMeters, largestAreaM2, greenMeters, dogParkMeters, lengthMeters };
   }
 
   estimate(line: Line): OffLeadScore {
-    const { suitableMeters } = this.measure(line);
+    const { suitableMeters, lengthMeters } = this.measure(line);
     const confidence = OFF_LEAD_ESTIMATE_CONFIDENCE * this.coverage * (this.hasRoads ? 1 : 0.5);
     return {
-      score: Math.round(clamp01(suitableMeters / OFF_LEAD_FULL_M) * 100) / 100,
+      score: Math.round(clamp01(suitableMeters / fullLength(lengthMeters)) * 100) / 100,
       confidence: Math.round(confidence * 100) / 100,
       source: 'estimate',
     };

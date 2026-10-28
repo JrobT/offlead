@@ -178,6 +178,11 @@ export function LoopCard({ loop, units, position, count, className }: LoopCardPr
         </Badge>
         {pins > 0 && <Badge variant="pins">{loopStrings.pins(pins)}</Badge>}
       </div>
+      {pins === 0 && (
+        <p data-testid="loop-no-pins" className="m-0 text-small text-text-muted">
+          {loopStrings.noPins}
+        </p>
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ProgressBar } from 'react-aria-components';
 import { Screen, useDocumentTitle } from '../../app/Screen';
 import { geo } from '../../lib/platform/geo';
+import { configuredDogData } from '../../lib/dogData/config';
 import { WalkMap, type WalkMapHandle } from '../../lib/map';
 import { useSettings } from '../../lib/settings';
 import { Button } from '../../ui/Button';
@@ -187,6 +188,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           className="size-full"
           aria-label={t.mapLabel}
           route={routeLine}
+          pinsUrl={configuredDogData()?.pins ?? null}
           walked={walked}
           track={view.walkedLine}
           position={view.position}

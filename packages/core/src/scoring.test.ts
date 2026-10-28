@@ -36,6 +36,8 @@ function metrics(overrides: Partial<LoopMetrics> = {}): LoopMetrics {
     selfTouches: 0,
     spursTrimmed: 0,
     spurMeters: 0,
+    detoursTrimmed: 0,
+    detourMeters: 0,
     recentOverlap: 0,
     offLead: 0,
     pinCount: 0,
@@ -69,6 +71,7 @@ function asScored(candidate: LoopCandidate, m: LoopMetrics, total: number): Scor
     candidate,
     original: candidate,
     spurs: [],
+    detours: [],
     metrics: m,
     score: { ...scoreLoop(m), total },
   };
@@ -492,6 +495,92 @@ describe('pickBest', () => {
     const loops = [scored(3, 0.5), scored(1, 0.5), scored(2, 0.5)];
     expect(pickBest(loops, 2).picks.map((p) => p.candidate.seed)).toEqual([1, 2]);
     expect(pickBest(loops, 1).picks).toHaveLength(1);
+  });
+});
+
+describe('trimming small closed detours before measuring (C8)', () => {
+  // A 600 × 500 m loop (2,200 m) whose first side loops round a 180 m
+  // sub-loop and crosses itself at (300, 0): +180 m as the router sent it.
+  const withDetour = (w: number, distanceMeters: number): LoopCandidate => ({
+    seed: 9,
+    distanceMeters,
+    durationSeconds: Math.round(distanceMeters / 1.2),
+    coordinates: lineM(
+      [0, 0],
+      [300, 0],
+      [300 + w, 0],
+      [300 + w, w],
+      [300, w],
+      [300, -30],
+      [600, -30],
+      [600, 500],
+      [0, 500],
+      [0, 0],
+    ),
+    wayKinds: [
+      [0, 2, 'road'],
+      [2, 5, 'path'],
+      [5, 9, 'road'],
+    ],
+  });
+  const park = prepareAreas([rect(0, 0, 600, 500)]);
+
+  it('trimCandidate cuts the sub-loop, recomputes distance and duration and re-indexes way kinds', () => {
+    const detour = withDetour(45, 2420);
+    const { candidate, trimmedMeters, spurs, detours, detourMeters, spurMeters } =
+      trimCandidate(detour);
+    expect(spurs).toHaveLength(0);
+    expect(spurMeters).toBe(0);
+    expect(detours).toHaveLength(1);
+    expect(detourMeters).toBeCloseTo(180, -1);
+    expect(trimmedMeters).toBeCloseTo(detourMeters, 6);
+    expect(candidate.distanceMeters).toBeCloseTo(2420 - detourMeters, 0);
+    expect(candidate.durationSeconds).toBe(
+      Math.round((detour.durationSeconds * candidate.distanceMeters) / 2420),
+    );
+    expect(lineLengthMeters(candidate.coordinates)).toBeLessThan(
+      lineLengthMeters(detour.coordinates) - 170,
+    );
+    expect(candidate.seed).toBe(9);
+    // Way kinds follow the vertices: the sub-loop's path is gone bar a stub.
+    const last = candidate.wayKinds!.at(-1)!;
+    expect(last[1]).toBe(candidate.coordinates.length - 1);
+    expect(candidate.wayKinds!.filter(([, , kind]) => kind === 'path')).toHaveLength(1);
+    // A longer lobe stays: the same object back.
+    const lobe = withDetour(75, 2500);
+    expect(trimCandidate(lobe).candidate).toBe(lobe);
+  });
+
+  it('scoreCandidates measures the loop without the sub-loop and says what it cut', () => {
+    const detour = withDetour(45, 2420);
+    const [s] = scoreCandidates([detour], { targetMeters: 2240, green: park });
+    expect(s!.original).toBe(detour);
+    expect(s!.detours).toHaveLength(1);
+    expect(s!.spurs).toHaveLength(0);
+    expect(s!.metrics.detoursTrimmed).toBe(1);
+    expect(s!.metrics.detourMeters).toBeCloseTo(180, -1);
+    expect(s!.metrics.spursTrimmed).toBe(0);
+    expect(s!.metrics.selfTouches).toBe(0);
+    expect(s!.metrics.retraced).toBe(0);
+    expect(measureLoop(detour, { targetMeters: 2240, green: park })).toEqual(s!.metrics);
+  });
+
+  it('a loop with a detour scores as well as the same loop without it, and no longer touches itself', () => {
+    const detour = withDetour(45, 2420);
+    const [withIt] = scoreCandidates([detour], { targetMeters: 2240, green: park });
+    expect(withIt!.metrics.selfTouches).toBe(0);
+    expect(withIt!.metrics.distanceMeters).toBeCloseTo(2240, -1);
+    // Untrimmed, the loop is 8% over the target and touches itself once.
+    expect(detour.distanceMeters / 2240).toBeGreaterThan(1.07);
+    expect(pickBest([withIt!], 1).picks).toHaveLength(1);
+  });
+
+  it('a lobe longer than 200 m stays and is charged as a self-touch', () => {
+    const lobe = withDetour(75, 2500);
+    const [s] = scoreCandidates([lobe], { targetMeters: 2500, green: park });
+    expect(s!.detours).toHaveLength(0);
+    expect(s!.metrics.detoursTrimmed).toBe(0);
+    expect(s!.metrics.selfTouches).toBe(1);
   });
 });
 

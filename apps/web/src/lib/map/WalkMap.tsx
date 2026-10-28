@@ -31,8 +31,15 @@ import {
 import { lineBounds, toLine, type Bounds, type LineInput } from './lines';
 import type { Position } from '@offlead/core';
 import { prefersReducedMotion, resolveReducedMotion } from './motion';
+import { PinsController, type PinsState } from './pinsLayer';
 import { RouteController, type SetRouteOptions } from './routeLayer';
-import { readRouteTokens, resolveTheme, watchTheme, type ResolvedTheme } from './tokens';
+import {
+  readPinTokens,
+  readRouteTokens,
+  resolveTheme,
+  watchTheme,
+  type ResolvedTheme,
+} from './tokens';
 import { CACHE_PROTOCOL, loadCached, tileCacheEnabled, toCacheUrl } from './tileCache';
 
 setWorkerUrl(workerUrl);
@@ -96,6 +103,12 @@ export interface WalkMapProps {
   reducedMotion?: boolean;
   /** Extra credit line, e.g. "Contains OS data © Crown copyright and database right" in GB. */
   extraAttribution?: string;
+  /**
+   * The dog pins archive (water, dog bins, dog parks, dog pubs), as an absolute URL to a
+   * PMTiles file on a cached path, never the R2 bucket (see lib/dogData/config.ts). Null or
+   * absent: no pins, and no requests.
+   */
+  pinsUrl?: string | null;
   onBasemapStatus?: (status: BasemapStatus) => void;
   'aria-label'?: string;
 }
@@ -116,6 +129,7 @@ export default function WalkMap({
   reducedMotion,
   allowedHosts: extraHosts,
   extraAttribution,
+  pinsUrl = null,
   onBasemapStatus,
   'aria-label': ariaLabel = 'Map',
 }: WalkMapProps) {
@@ -127,6 +141,10 @@ export default function WalkMap({
   const [attribution, setAttribution] = useState(() => primaryStyle(resolveTheme()).attribution);
   const [routeState, setRouteState] = useState<'idle' | 'drawing' | 'drawn'>('idle');
   const [loaded, setLoaded] = useState(false);
+  const [pins, setPins] = useState<{ state: PinsState; rendered: number }>({
+    state: 'idle',
+    rendered: 0,
+  });
   // The credit line sits over the map's bottom edge; framing keeps clear of it (0 when hidden).
   const creditsRef = useRef<HTMLParagraphElement>(null);
   const [creditsHeight, setCreditsHeight] = useState(0);
@@ -147,6 +165,7 @@ export default function WalkMap({
     animateRoute,
     onBasemapStatus,
     extraHosts,
+    pinsUrl,
   });
   useEffect(() => {
     live.current = {
@@ -160,6 +179,7 @@ export default function WalkMap({
       animateRoute,
       onBasemapStatus,
       extraHosts,
+      pinsUrl,
     };
   });
   // The padding the camera was last framed with, so a change of it frames again (once).
@@ -227,7 +247,10 @@ export default function WalkMap({
       locale: { 'Map.Title': initial.current.ariaLabel },
       // Only OpenFreeMap, the configured fallback and any hosts the caller adds.
       transformRequest: (url) => {
-        const hosts = allowedHosts(live.current.fallback, live.current.extraHosts);
+        const hosts = allowedHosts(live.current.fallback, [
+          ...(live.current.extraHosts ?? []),
+          ...hostsOf(live.current.pinsUrl),
+        ]);
         if (isRequestAllowed(url, hosts)) return { url: viaCache ? toCacheUrl(url) : url };
         console.warn(`[map] blocked a request to a host that is not allowed: ${url}`);
         return { url: 'data:,' };
@@ -413,6 +436,34 @@ export default function WalkMap({
     controllerRef.current?.setTrack(track ? toLine(track) : null);
   }, [track]);
 
+  // The dog pins: an overlay on whichever basemap is showing. The `pmtiles://` reader loads
+  // (and registers) only when there is an archive to read.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !pinsUrl) return;
+    let cancelled = false;
+    let controller: PinsController | null = null;
+    registerPmtilesProtocol().then(
+      () => {
+        if (cancelled || mapRef.current !== map) return;
+        controller = new PinsController(map, {
+          url: pinsUrl,
+          tokens: readPinTokens,
+          onState: (state, rendered) => setPins({ state, rendered }),
+        });
+      },
+      (error: unknown) => {
+        console.warn('[map] could not load the PMTiles reader for the pins', error);
+        if (!cancelled) setPins({ state: 'failed', rendered: 0 });
+      },
+    );
+    return () => {
+      cancelled = true;
+      controller?.dispose();
+      setPins({ state: 'idle', rendered: 0 });
+    };
+  }, [pinsUrl]);
+
   useEffect(() => {
     firstRender.current = false;
   }, []);
@@ -467,6 +518,8 @@ export default function WalkMap({
       data-theme-resolved={theme}
       data-route-state={routeState}
       data-map-loaded={loaded ? 'true' : 'false'}
+      data-pins={pins.state}
+      data-pins-rendered={pins.rendered}
     >
       {/* Inline style: maplibre-gl.css (unlayered) outranks Tailwind's layered utilities and
           would make this position: relative with no height, so the canvas would be clipped. */}
@@ -474,6 +527,14 @@ export default function WalkMap({
       <Credits ref={creditsRef} attribution={attribution} extra={extraAttribution} />
     </div>
   );
+}
+
+function hostsOf(url: string | null | undefined): string[] {
+  try {
+    return url ? [new URL(url).host] : [];
+  } catch {
+    return [];
+  }
 }
 
 function routeBounds(controller: RouteController | null): Bounds | null {
