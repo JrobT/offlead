@@ -64,10 +64,37 @@ describe('usage counts opt-out', () => {
     vi.useFakeTimers();
     const t = await import('./index');
     t.trackWalkStarted();
-    expect(localStorage.getItem('offlead.telemetry.queue')).toContain('walk_started');
+    // The emitter (and zod) is a lazy chunk, so the event is queued a tick later.
+    await vi.waitFor(() =>
+      expect(localStorage.getItem('offlead.telemetry.queue') ?? '').toContain('walk_started'),
+    );
     t.setUsageCounts(false);
     expect(localStorage.getItem('offlead.telemetry.queue')).toBeNull();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('an event asked for just before switching off is never queued', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 202 })),
+    );
+    const t = await import('./index');
+    t.trackWalkStarted();
+    t.setUsageCounts(false); // the emitter's chunk has not arrived yet
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(localStorage.getItem('offlead.telemetry.queue')).toBeNull();
+  });
+
+  it('"Delete all data" forgets an event that was still on its way', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 202 })),
+    );
+    const t = await import('./index');
+    t.trackWalkStarted();
+    t.clearTelemetryQueue();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(localStorage.getItem('offlead.telemetry.queue')).toBeNull();
   });
 });

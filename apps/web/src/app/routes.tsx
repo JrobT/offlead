@@ -1,16 +1,10 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router';
-import { LOOPS_PATH } from '../features/loops/contract';
-import { LoopOptions } from '../features/loops/LoopOptions';
-import { SUMMARY_PATH, WALKING_PATH } from '../features/walking/paths';
-import { SummaryScreen } from '../features/summary/SummaryScreen';
-import { PRIVACY_PATH, SettingsScreen, TERMS_PATH } from '../features/settings/SettingsScreen';
-import { PrivacyPage, TermsPage } from '../legal/LegalPage';
-import { StatsScreen } from '../features/stats/StatsScreen';
-import { WalkScreen } from '../features/walk/WalkScreen';
-import { WalkDetail } from '../features/history/WalkDetail';
+import { Outlet, Route, Routes } from 'react-router';
 import { WALK_DETAIL_PATH } from '../features/history/paths';
-import { WalksScreen } from '../features/history/WalksScreen';
+import { LOOPS_PATH } from '../features/loops/contract';
+import { PRIVACY_PATH, TERMS_PATH } from '../features/settings/paths';
+import { SUMMARY_PATH, WALKING_PATH } from '../features/walking/paths';
+import { WalkScreen } from '../features/walk/WalkScreen';
 import { NotFound } from './NotFound';
 import { TabsLayout } from './TabsLayout';
 import { DevIndex } from './dev/DevIndex';
@@ -18,10 +12,54 @@ import { DevLayout } from './dev/DevLayout';
 import { DevPage } from './dev/DevPage';
 import { devPagesEnabled } from './dev/registry';
 
-// The walking screen pulls in Dexie and the recorder, so it loads on demand like the map.
-const WalkingScreen = lazy(() =>
-  import('../features/walking/WalkingScreen').then((m) => ({ default: m.WalkingScreen })),
-);
+/**
+ * Only the Walk screen (home) is in the first load: the app shell budget is
+ * 150 KB gzip (SPEC §13), so every other screen is a chunk of its own, fetched
+ * on first visit. Each loader is kept so `preloadScreens` can warm the same chunk.
+ */
+const loadWalks = () => import('../features/history/WalksScreen');
+const loadStats = () => import('../features/stats/StatsScreen');
+const loadSettings = () => import('../features/settings/SettingsScreen');
+const loadLoops = () => import('../features/loops/LoopOptions');
+const loadWalking = () => import('../features/walking/WalkingScreen');
+const loadSummary = () => import('../features/summary/SummaryScreen');
+const loadWalkDetail = () => import('../features/history/WalkDetail');
+const loadLegal = () => import('../legal/LegalPage');
+
+const WalksScreen = lazy(() => loadWalks().then((m) => ({ default: m.WalksScreen })));
+const StatsScreen = lazy(() => loadStats().then((m) => ({ default: m.StatsScreen })));
+const SettingsScreen = lazy(() => loadSettings().then((m) => ({ default: m.SettingsScreen })));
+const LoopOptions = lazy(() => loadLoops().then((m) => ({ default: m.LoopOptions })));
+const WalkingScreen = lazy(() => loadWalking().then((m) => ({ default: m.WalkingScreen })));
+const SummaryScreen = lazy(() => loadSummary().then((m) => ({ default: m.SummaryScreen })));
+const WalkDetail = lazy(() => loadWalkDetail().then((m) => ({ default: m.WalkDetail })));
+const PrivacyPage = lazy(() => loadLegal().then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazy(() => loadLegal().then((m) => ({ default: m.TermsPage })));
+
+/**
+ * Once the first screen is up and the browser is idle, fetches the chunks a
+ * walker is most likely to open next (the loops screen, the other two tabs),
+ * so tapping through still feels instant. Not part of the first load. Skipped
+ * where `requestIdleCallback` does not exist (jsdom, some WebViews).
+ */
+export function preloadScreens(): void {
+  if (typeof requestIdleCallback !== 'function') return;
+  requestIdleCallback(() => {
+    for (const load of [loadLoops, loadWalks, loadStats]) void load().catch(() => undefined);
+  });
+}
+
+/**
+ * A layout route that only holds the Suspense boundary a lazy screen waits
+ * in. A tab's screen waits inside `TabsLayout`, so the tab bar stays put.
+ */
+function Lazy() {
+  return (
+    <Suspense fallback={null}>
+      <Outlet />
+    </Suspense>
+  );
+}
 
 /**
  * Screen map (SPEC §9). Walk is home; Walks and Stats are the other tabs;
@@ -37,22 +75,17 @@ export function AppRoutes() {
         <Route path="walks" element={<WalksScreen />} />
         <Route path="stats" element={<StatsScreen />} />
       </Route>
-      <Route path="settings" element={<SettingsScreen />} />
-      {/* Also built as plain static pages (vite.site.ts), so the Play listing link needs no JS. */}
-      <Route path={PRIVACY_PATH} element={<PrivacyPage />} />
-      <Route path={TERMS_PATH} element={<TermsPage />} />
-      {/* Full-bleed map screens sit outside the tab bar. */}
-      <Route path={LOOPS_PATH} element={<LoopOptions />} />
-      <Route
-        path={WALKING_PATH}
-        element={
-          <Suspense fallback={null}>
-            <WalkingScreen />
-          </Suspense>
-        }
-      />
-      <Route path={SUMMARY_PATH} element={<SummaryScreen />} />
-      <Route path={WALK_DETAIL_PATH} element={<WalkDetail />} />
+      <Route element={<Lazy />}>
+        <Route path="settings" element={<SettingsScreen />} />
+        {/* Also built as plain static pages (vite.site.ts), so the Play listing link needs no JS. */}
+        <Route path={PRIVACY_PATH} element={<PrivacyPage />} />
+        <Route path={TERMS_PATH} element={<TermsPage />} />
+        {/* Full-bleed map screens sit outside the tab bar. */}
+        <Route path={LOOPS_PATH} element={<LoopOptions />} />
+        <Route path={WALKING_PATH} element={<WalkingScreen />} />
+        <Route path={SUMMARY_PATH} element={<SummaryScreen />} />
+        <Route path={WALK_DETAIL_PATH} element={<WalkDetail />} />
+      </Route>
       {devPagesEnabled && (
         <Route element={<DevLayout />}>
           <Route path="dev" element={<DevIndex />} />

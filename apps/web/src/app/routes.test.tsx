@@ -20,9 +20,10 @@ describe('routes', () => {
     ['/walks', strings.walks.title],
     ['/stats', strings.stats.title],
     ['/settings', strings.settings.title],
-  ])('%s shows its heading', (path, heading) => {
+  ])('%s shows its heading', async (path, heading) => {
     at(path);
-    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeTruthy();
+    // Every screen but Walk is a lazy chunk (the shell budget, SPEC §13), so it arrives a tick later.
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy();
   });
 
   it('marks exactly the current tab', () => {
@@ -42,13 +43,17 @@ describe('routes', () => {
     );
   });
 
-  it('moves between tabs and to Settings', () => {
+  it('moves between tabs and to Settings', async () => {
     at('/');
     fireEvent.click(screen.getByRole('link', { name: 'Stats' }));
-    expect(screen.getByRole('heading', { level: 1, name: strings.stats.title })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: strings.stats.title }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: 'Walk' }));
     fireEvent.click(screen.getByRole('link', { name: strings.nav.settings }));
-    expect(screen.getByRole('heading', { level: 1, name: strings.settings.title })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: strings.settings.title }),
+    ).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: strings.nav.label })).toBeNull();
   });
 

@@ -1,4 +1,4 @@
-import { ApiErrorSchema, type ApiError } from '@offlead/core';
+import type { ApiError } from '@offlead/core';
 
 /**
  * The Worker's address. Dev defaults to the orchestrator's `wrangler dev`
@@ -56,7 +56,12 @@ async function call<T>(
   }
   const json: unknown = await res.json().catch(() => undefined);
   if (!res.ok) {
-    const body = ApiErrorSchema.safeParse(json);
+    // zod is a chunk of its own (the shell budget, SPEC §13); only a failed call needs it here,
+    // and a call that fails to fetch it still fails, just without the Worker's error body.
+    const body = await import('@offlead/core/api').then(
+      (m) => m.ApiErrorSchema.safeParse(json),
+      () => ({ success: false as const }),
+    );
     const retryAfter = Number(res.headers.get('Retry-After'));
     throw new ApiFailure(
       res.status === 429 ? 'busy' : 'http',

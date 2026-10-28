@@ -11,7 +11,10 @@
 //   (`EventSchema` from core is the gate), no timestamps of the user's day
 //   reach the Worker, and the install hash is made at send time, with the
 //   weekly salt of the day the batch is sent.
-import { EventSchema, type EventsRequest } from '@offlead/core';
+import { EventSchema, type EventsRequest } from '@offlead/core/api';
+import { STORAGE_KEY } from './storageKey';
+
+export { STORAGE_KEY };
 
 export type TelemetryEvent = EventsRequest['events'][number];
 
@@ -28,7 +31,6 @@ export interface EmitterDeps {
   isOnline?: () => boolean;
 }
 
-export const STORAGE_KEY = 'offlead.telemetry.queue';
 export const FLUSH_DELAY_MS = 5_000;
 export const BATCH_SIZE = 20;
 /** The Worker's limit per call. */
