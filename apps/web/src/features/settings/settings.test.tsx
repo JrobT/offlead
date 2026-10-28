@@ -9,7 +9,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OffleadDB } from '../../lib/db/schema';
-import { currentSettings, initSettings, resetSettingsStoreForTests } from '../../lib/settings';
+import {
+  currentSettings,
+  initSettings,
+  resetSettingsStoreForTests,
+  updateSettings,
+} from '../../lib/settings';
 
 const journal = vi.hoisted(() => ({
   ids: [] as string[],
@@ -130,6 +135,17 @@ describe('deleteAllData', () => {
     expect(currentSettings()).toEqual(fresh);
   });
 
+  it('puts usage counts back to their default (on) and removes the mirror', async () => {
+    const { setUsageCounts, usageCountsEnabled } = await import('../../lib/telemetry');
+    await initSettings(db);
+    await updateSettings({ shareUsageCounts: false }, db);
+    setUsageCounts(false);
+    await deleteAllData(db);
+    expect(usageCountsEnabled()).toBe(true);
+    expect(localStorage.getItem('offlead.usageCounts')).toBeNull();
+    expect((await db.settings.get('app'))!.shareUsageCounts).toBeUndefined();
+  });
+
   it('leaves the data alone if a journal cannot be cleared', async () => {
     await initSettings(db);
     await db.walks.put(walk(1, 80));
@@ -159,6 +175,22 @@ describe('SettingsScreen', () => {
     fireEvent.click(await screen.findByRole('radio', { name: t.units.mi }));
     await waitFor(() => expect(currentSettings()?.units).toBe('mi'));
     expect((await appDb.settings.get('app'))!.units).toBe('mi');
+  });
+
+  it('switches anonymous usage counts off and on, saves the choice and mirrors it', async () => {
+    const appDb = await open();
+    const { usageCountsEnabled } = await import('../../lib/telemetry');
+    expect(usageCountsEnabled()).toBe(true);
+    fireEvent.click(await screen.findByRole('radio', { name: t.usage.off }));
+    await waitFor(() => expect(currentSettings()?.shareUsageCounts).toBe(false));
+    expect((await appDb.settings.get('app'))!.shareUsageCounts).toBe(false);
+    expect(usageCountsEnabled()).toBe(false);
+    expect(localStorage.getItem('offlead.usageCounts')).toBe('off');
+    expect(screen.getByText(t.usageOff)).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: t.usage.on }));
+    await waitFor(() => expect(currentSettings()?.shareUsageCounts).toBe(true));
+    expect(usageCountsEnabled()).toBe(true);
+    expect(localStorage.getItem('offlead.usageCounts')).toBeNull();
   });
 
   it('saves a manual pace and shows an error for a bad one', async () => {

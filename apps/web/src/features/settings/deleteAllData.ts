@@ -2,7 +2,7 @@ import type { OffleadDB } from '../../lib/db/schema';
 import { geo } from '../../lib/platform/geo';
 // The app database loads on demand, like lib/settings (Dexie stays out of the shell chunk).
 import { reloadSettings } from '../../lib/settings';
-import { clearTelemetryQueue } from '../../lib/telemetry';
+import { clearTelemetryQueue, setUsageCounts } from '../../lib/telemetry';
 
 /** Keys the app writes to localStorage and sessionStorage start with `offlead.` (dev tools with `offlead:`). */
 const APP_KEY = /^offlead[.:]/;
@@ -54,6 +54,8 @@ export async function deleteAllData(
   await db.transaction('rw', db.tables, async () => {
     await Promise.all(db.tables.map((table) => table.clear()));
   });
+  // First-run settings mean counters are back to their default (on), and the queue is emptied.
+  setUsageCounts(true);
   clearTelemetryQueue();
   removeAppKeys(() => window.localStorage);
   removeAppKeys(() => window.sessionStorage);

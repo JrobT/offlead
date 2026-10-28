@@ -150,7 +150,16 @@ describe('what leaves the device', () => {
   // PRIV-06: the install id (stored on the device) feeds the usage counters;
   // under PECR that needs consent or, with the Data (Use and Access) Act 2025
   // exemption, clear information and an easy way to say no.
-  it.todo('PRIV-06: Settings has a "Send anonymous usage counts" switch, and off sends nothing');
+  // Behaviour is tested in lib/telemetry/optout.test.ts and features/settings/settings.test.tsx.
+  it('PRIV-06: Settings has a "Share anonymous usage counts" switch, and off sends nothing', async () => {
+    const screen = read('apps/web/src/features/settings/SettingsScreen.tsx');
+    const strings = read('apps/web/src/features/settings/settingsStrings.ts');
+    expect(strings).toContain("usageLabel: 'Share anonymous usage counts'");
+    expect(screen).toMatch(/setUsageCounts\(on\)/);
+    // Off drops the batch before the install id is read.
+    const telemetry = read('apps/web/src/lib/telemetry/index.ts');
+    expect(telemetry).toMatch(/if \(!usageCounts\) return \{ kind: 'drop' \};\s+let hash/);
+  });
 
   // PRIV-01: Sentry (T24, lib/telemetry) sends nothing that places or identifies the walker.
   describe('PRIV-01 Sentry', () => {
