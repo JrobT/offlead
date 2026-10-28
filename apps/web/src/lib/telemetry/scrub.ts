@@ -118,11 +118,12 @@ export function scrubValue(value: unknown, depth = 0, seen = new WeakSet<object>
 export function scrubEvent<T extends object>(event: T): T {
   const scrubbed = scrubValue(event) as Record<string, unknown>;
   // Sentry's own envelope fields that identify the person or the session.
-  // No id or IP from the app. Sentry's servers still infer the request's IP
-  // (and a city) for browser errors whatever the SDK sends (seen on
-  // OFFLEAD-1): the project setting "Prevent Storing of IP Addresses" is what
-  // stops that, and it must stay on (docs/audits/privacy.md, PRIV-01).
-  scrubbed.user = { ip_address: null };
+  // No id, and a placeholder IP. Sentry's servers infer the request's IP for
+  // browser errors when the event has none (null counts as none), then look
+  // up a city from it before the project setting "Prevent Storing of IP
+  // Addresses" deletes the IP (seen on OFFLEAD-1 and -2). A placeholder
+  // leaves nothing to infer or look up; the setting then removes it too.
+  scrubbed.user = { ip_address: '0.0.0.0' };
   delete scrubbed.server_name;
   if (Array.isArray(scrubbed.breadcrumbs)) {
     scrubbed.breadcrumbs = scrubbed.breadcrumbs.filter(keepBreadcrumb);

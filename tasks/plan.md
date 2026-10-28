@@ -15,17 +15,17 @@ The app is built (SPEC §8) and live on free Cloudflare addresses. What is
 left is the queued work below, the owner's accounts, final testing on the
 A15, and the Play release.
 
-| What    | Where                                                                                                                                                                                                                                                             |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web app | `https://offlead.pages.dev` (Pages project `offlead`)                                                                                                                                                                                                             |
-| Worker  | `https://offlead-worker-production.offlead-worker.workers.dev`                                                                                                                                                                                                    |
-| D1      | `offlead` (WEUR), migrations 0001–0007 applied                                                                                                                                                                                                                    |
-| Parks   | 25,000 of 28,845 GB parks loaded                                                                                                                                                                                                                                  |
-| R2      | Bucket `offlead-data`, empty; `DATA_SERVING` off. Budget alerts at $0.01, $1 and $10                                                                                                                                                                              |
-| Sentry  | Project `properapps/offlead` (EU, `de.sentry.io`). DSN in the git-ignored `apps/web/.env.production.local`; the key is limited to 60 events an hour. Coordinates are scrubbed; the app sends no IP (`50accde`), and the project setting must block inference (§3) |
-| Android | Signed release builds work. Upload keystore `~/.android/offlead-upload.jks`, outside the repo                                                                                                                                                                     |
-| Routing | openrouteservice until a GraphHopper host exists (§3)                                                                                                                                                                                                             |
-| Copy    | Signed off automatically (decision 59); sensible defaults are decided by the builder (decisions 51–59)                                                                                                                                                            |
+| What    | Where                                                                                                                                                                                                                                                                                                |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web app | `https://offlead.pages.dev` (Pages project `offlead`)                                                                                                                                                                                                                                                |
+| Worker  | `https://offlead-worker-production.offlead-worker.workers.dev`                                                                                                                                                                                                                                       |
+| D1      | `offlead` (WEUR), migrations 0001–0007 applied                                                                                                                                                                                                                                                       |
+| Parks   | 25,000 of 28,845 GB parks loaded                                                                                                                                                                                                                                                                     |
+| R2      | Bucket `offlead-data`, empty; `DATA_SERVING` off. Budget alerts at $0.01, $1 and $10                                                                                                                                                                                                                 |
+| Sentry  | Project `properapps/offlead` (EU, `de.sentry.io`). DSN in the git-ignored `apps/web/.env.production.local`; the key is limited to 60 events an hour. Verified live 2026-10-28: no coordinates, IP, user or location stored (the app sends a placeholder IP; "Prevent Storing of IP Addresses" is on) |
+| Android | Signed release builds work. Upload keystore `~/.android/offlead-upload.jks`, outside the repo                                                                                                                                                                                                        |
+| Routing | openrouteservice until a GraphHopper host exists (§3)                                                                                                                                                                                                                                                |
+| Copy    | Signed off automatically (decision 59); sensible defaults are decided by the builder (decisions 51–59)                                                                                                                                                                                               |
 
 **Read these for detail:**
 
@@ -86,8 +86,6 @@ Accounts and settings only the owner can do.
   `play-release.md` §13.
 - **UK IPO trademark search** for "Offlead" (before the listing) and
   **openrouteservice's commercial terms**.
-- **Sentry:** switch on "Prevent Storing of IP Addresses" in the project
-  settings.
 
 ## 4. Final testing (with the owner and the A15)
 

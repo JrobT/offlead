@@ -678,3 +678,19 @@ Each skipped test was run unskipped and failed for the stated reason before its 
   - share-card time (PRIV-14);
   - the Play target age and Data safety answers (§6);
   - keep Cloudflare Pages Web Analytics off.
+
+## Sentry, verified live (2026-10-28)
+
+Three test errors from `https://offlead.pages.dev` to `properapps/offlead`
+(EU):
+
+- With no user block, Sentry's servers inferred the IP and a city (OFFLEAD-1).
+- With "Prevent Storing of IP Addresses" on, the IP went but the city
+  stayed (OFFLEAD-2): the city is looked up before the IP is deleted.
+- With the app sending a placeholder IP (`0.0.0.0`) and the setting on,
+  nothing about the person or place was stored (OFFLEAD-3). Coordinates in
+  messages were redacted in every test.
+
+Keep both: the placeholder in `scrub.ts` and the project setting.
+OFFLEAD-1 was deleted by the owner; OFFLEAD-2 still holds a city and should
+be deleted from the Sentry dashboard.

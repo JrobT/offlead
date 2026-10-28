@@ -246,7 +246,7 @@ describe('what leaves the device', () => {
         tags: {},
         extra: { installId: 'x', installHash: 'y' },
       });
-      expect(out).toHaveProperty('user', { ip_address: null }); // explicit null: Sentry must not infer the IP
+      expect(out).toHaveProperty('user', { ip_address: '0.0.0.0' }); // placeholder: Sentry must not infer the IP
       expect(JSON.stringify(out)).not.toContain('203.0.113.7');
       expect(out.extra).toEqual({ installId: '[redacted]', installHash: '[redacted]' });
     });

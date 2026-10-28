@@ -109,7 +109,7 @@ describe('scrubEvent', () => {
     expect(text).not.toContain('osm:w1290065');
     expect(text).not.toContain('l_1abc9xyz2k');
     expect(text).not.toContain('_p~iF');
-    expect(out.user).toEqual({ ip_address: null }); // no id; null stops Sentry inferring the IP
+    expect(out.user).toEqual({ ip_address: '0.0.0.0' }); // no id; a placeholder stops Sentry inferring the IP
     expect(out.server_name).toBeUndefined();
     expect(out.request).toEqual({ url: 'https://app.offlead.test/walk' });
     // What a developer needs survives.
@@ -146,7 +146,7 @@ describe('Sentry config', () => {
     expect(o.tracesSampleRate).toBe(0);
     const sent = o.beforeSend({ message: 'at 51.461734,-0.138529', user: { id: '1' } });
     expect(dump(sent)).not.toContain('51.46');
-    expect(sent).toHaveProperty('user', { ip_address: null });
+    expect(sent).toHaveProperty('user', { ip_address: '0.0.0.0' });
     const crumb = o.beforeBreadcrumb({ message: 'GET /x?lat=51.461734&lng=-0.138529' });
     expect(dump(crumb)).not.toContain('51.46');
   });

@@ -26,7 +26,7 @@ false`, weekly full-history gitleaks, audit at `moderate` (56)
 - [ ] 12+ closed testers
 - [ ] UK IPO trademark search for "Offlead"
 - [ ] Confirm openrouteservice's commercial terms
-- [ ] Sentry: "Prevent Storing of IP Addresses" on
+- [x] Sentry: "Prevent Storing of IP Addresses" on (verified 2026-10-28)
 
 ## Final testing (A15, release build)
 
