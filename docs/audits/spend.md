@@ -494,7 +494,19 @@ Revisit at T27. If a domain exists and requests get tight, the cheapest hybrid
 is a custom domain with a cache rule for the pins file only, behind a WAF rule
 that allows only that path.
 
-## Founder: set up in the dashboard (step by step)
+## Done on 2026-10-28 (owner approved)
+
+- Workers is on the **Free** plan; the only subscription is "R2 Paid"
+  (pay-as-you-go after the free allowance).
+- R2 bucket `offlead-data` created in WEUR, empty; the r2.dev public URL is
+  disabled; no custom domains; lifecycle rules `abort-stale-uploads` (1 day)
+  and `delete-old-builds` (`builds/`, 35 days) added.
+- Budget alerts (`billing_budget_alert`) at **$0.01** and **$1**, emailed to
+  the account address, plus Cloudflare's default $10 alert.
+- Still to do when publishing is approved: a CI token scoped to
+  `offlead-data` (step 3), and the optional R2 usage notification (step 6).
+
+## Owner: set up in the dashboard (step by step)
 
 **Do these before turning on publishing or `DATA_SERVING`.**
 

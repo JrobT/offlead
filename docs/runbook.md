@@ -196,3 +196,18 @@ unknown or too large.
 4. Check Workers & Pages → **Plans** still says **Free**.
 5. Look at the Worker's logs for `"route":"GET /data"` lines. They give the
    status and `r2Reads` per request; there are no IPs in them.
+
+## Deploy (free Cloudflare addresses, until a domain is bought)
+
+- **Worker:** `https://offlead-worker-production.offlead-worker.workers.dev`
+  - `cd apps/worker && npx wrangler deploy --env production`
+  - Secrets (already set): `ORS_API_KEY`, `LIMITS_SECRET`, `REPORTS_SECRET`.
+  - D1 `offlead` (WEUR): `npx wrangler d1 migrations apply offlead --env production --remote`
+    after any new migration (approval first).
+- **Web (Pages, classic project `offlead`):** `https://offlead.pages.dev`
+  - `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev npx vite build`
+  - From a folder with no `wrangler.toml`:
+    `<repo>/apps/worker/node_modules/.bin/wrangler pages deploy <repo>/apps/web/dist --project-name offlead --branch main`
+  - Never pass `--force` again (it was only for creating the classic project).
+- Rollback: `npx wrangler rollback --env production` (Worker); Pages →
+  Deployments → a previous one → Rollback.
