@@ -94,7 +94,7 @@ export const privacy: LegalDocument = {
           'To find loops, the app sends the point you start from to our server. We use it to answer and do not log it.',
           'There are no accounts, no adverts and no tracking cookies.',
           'We count things like "a walk was started" with an anonymous code that changes every week. It cannot be traced back to you.',
-          'You can wipe everything on your device at any time with "Delete all data" in Settings.',
+          'You can wipe everything on your device at any time with "Delete all data" in Settings, and switch the anonymous counts off in Settings.',
         ),
       ],
     },
@@ -116,7 +116,8 @@ export const privacy: LegalDocument = {
         p('These are saved in your browser or app storage and are never uploaded in this release:'),
         ul(
           'Your walks: start and end time, distance, duration, and the recorded track (a list of points with time and GPS accuracy).',
-          'Loops you were shown or saved, your favourites, and which parks you have passed.',
+          'Loops you were shown or saved, your favourites, and which parks you have passed. A loop you were shown but did not walk or save is deleted from your device after 7 days. It includes the point you started from, which is why.',
+          'On Android, a copy of the map around the loops you walk, so the map still draws with no signal. It holds up to 800 map tiles, the oldest dropped first.',
           'Photos you pick for a share card. They are drawn into the image on your device and are not uploaded by us.',
           'Your settings (units, theme, walking pace) and a random install code made on first use.',
         ),
@@ -136,8 +137,10 @@ export const privacy: LegalDocument = {
           'Our server is a Cloudflare Worker. It receives only what it needs for each request, and its logs never contain coordinates or your install code.',
         ),
         ul(
-          'Finding loops and a way home: the point you start from (or your current point), the length you want, and a random request number. We round the point to about 100 m to reuse answers for nearby requests. We pass it to the routing providers listed below to draw the loops. We do not store it.',
+          'Finding loops: the point you start from, rounded on your phone to about 100 m, the length you want, and a random request number. We reuse answers for nearby requests for 24 hours. We pass the rounded point to the routing providers listed below to draw the loops. We do not store it.',
+          'Finding a way home: your current position and the point you started from, as they are. We pass them to the routing providers to draw the way back, and do not store them.',
           'A postcode you type: the postcode is looked up through postcodes.io. We keep the answer briefly in a cache, not linked to you.',
+          "Walkers' off-lead scores: to show them on loop cards, the app asks for the scores of parks in an area around your start. The area is rounded outwards to a grid of about 1 km, so it names a neighbourhood, not a street.",
           'Dog spots and green space data: your device asks our server for map data files. These requests say which file you want, not where you are.',
           'Off-lead reports: when you answer "Was off-lead OK?", we store the park, your answer (yes, no or not sure), and the day. Not the time, and not where you were.',
           'Anonymous counters: see the next section.',
@@ -155,6 +158,9 @@ export const privacy: LegalDocument = {
           'The counters table keeps totals per day and event. It records how many different installs there were as an approximate count, never a list of codes.',
           'Off-lead reports keep only a scrambled (HMAC) form of your weekly code and of your IP address, so that one person cannot vote twice on a park in a day. We delete individual reports after 90 days. The running totals per park, which hold nothing about you, stay.',
           'Counters hold no coordinates, no device identifiers and no third-party analytics code.',
+        ),
+        p(
+          'You can switch the counters off. In Settings, "Share anonymous usage counts" is on by default. When you switch it off, the app stops counting at once, throws away any counts it has not sent yet, and does not send your hashed install code for counting. This does not affect off-lead reports, which you send only when you answer.',
         ),
         p(
           'Aggregate daily counters are kept for [FOUNDER: how long to keep aggregate counters, or "indefinitely"].',
@@ -178,7 +184,7 @@ export const privacy: LegalDocument = {
       title: 'Crash reports (Sentry)',
       blocks: [
         p(
-          'Offlead can send crash and error reports to Sentry so we can fix bugs. This is switched off until we configure it, and we will update this page the day we do. When it is on, the app removes latitude, longitude and other coordinates from a report before it leaves your device. A report can include the error message, the type of phone and browser, and the app version.',
+          'Offlead can send crash and error reports to Sentry so we can fix bugs. This is switched off until we configure it, and we will update this page the day we do. When it is on, the app removes latitude, longitude, other coordinates, the addresses of map tiles, postcodes, ids and any query part of a web address from a report before it leaves your device. It sends no screen recording, no screenshot, no IP address from the app and no user id, and it leaves out the console and the map and postcode requests that led up to the error. A report can include the error message, the type of phone and browser, and the app version.',
         ),
       ],
     },
@@ -225,8 +231,9 @@ export const privacy: LegalDocument = {
         ),
         ul(
           'See your data: open Walks, Stats and Settings in the app. That is everything we hold about your walks.',
-          'Delete your data: Settings, then "Delete all data". This empties the database on your device and, on Android, clears any walk still being recorded. Uninstalling the app or clearing site data does the same.',
+          'Delete your data: Settings, then "Delete all data". This empties the database on your device, the saved copy of the map, and the app’s saved settings in the browser, and on Android clears any walk still being recorded. Uninstalling the app or clearing site data does the same.',
           'Stop location: switch it off in your browser or phone settings at any time.',
+          'Object to counting: switch off "Share anonymous usage counts" in Settings.',
           'Server-side data: we do not hold anything that identifies you, so we usually cannot find your data to show or delete it. Reports and counters are keyed to a code that changes weekly and is scrambled. If you think we hold something about you, write to us and we will look and answer within one month.',
           "Complain: if you are unhappy, tell us first. You can also complain to the Information Commissioner's Office at ico.org.uk.",
         ),
