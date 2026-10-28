@@ -57,7 +57,7 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [ ] **Checkpoint A: go / no-go**: loop quality passed live; recording passed on the emulator; founder walks pending
 
 - [x] **GraphHopper tuning** towards the founder's own route (Opus · xhigh)
-- [ ] **T3b GraphHopper service:** packaging, weekly UK graph, private endpoint, ORS fallback (W2)
+- [ ] **T3b GraphHopper service:** packaging, weekly UK graph, private endpoint, ORS fallback (W2) _(packaging, weekly build, private endpoint done 2026-10-28; waits on the host choice)_
 
 ## Phase 1: App foundation
 
@@ -86,33 +86,33 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 ## Phase 4: Summary and share (J3)
 
 - [x] T15 Walk summary and favourites · W5 · Sonnet · medium
-- [ ] T16 Off-lead reports (client) · W6 · Sonnet · medium
+- [x] T16 Off-lead reports (client) · W6 · Sonnet · medium _(2026-10-28)_
 - [x] T17 Share card renderer · W2 · Sonnet · high
-- [ ] T18 Share delivery (Instagram sticker, share sheet, web) · W4 · Opus · high
+- [ ] T18 Share delivery (Instagram sticker, share sheet, web) · W4 · Opus · high _(built 2026-10-28; Instagram path needs the Meta App ID and the A15)_
 - [ ] **Checkpoint E: walk → summary → report → Story**
 
 ## Phase 5: History, stats and settings (J4)
 
-- [ ] T19 Walks tab and walk detail · W3 · Sonnet · medium
-- [ ] T20 Stats tab (UI) · W4 · Sonnet · medium
-- [ ] T21 Settings and data controls (UI) · W3 · Sonnet · medium
+- [x] T19 Walks tab and walk detail · W3 · Sonnet · medium _(2026-10-28)_
+- [x] T20 Stats tab (UI) · W4 · Sonnet · medium _(2026-10-28)_
+- [x] T21 Settings and data controls (UI) · W3 · Sonnet · medium _(2026-10-28)_
 - [ ] **Checkpoint F: all four journeys work; 3 days of real use**
 
 ## Phase 6: Data, telemetry and polish
 
 - [x] T22 Dog-data pipeline (GB) · W1 · Sonnet · medium
-- [ ] T23 Dog pins and off-lead estimate in the app · W4 · Sonnet · high
-- [ ] T24 Counters (client) and Sentry · W6 · Sonnet · medium
+- [x] T23 Dog pins and off-lead estimate in the app · W4 · Sonnet · high _(2026-10-28; pins off until R2 data is published)_
+- [ ] T24 Counters (client) and Sentry · W6 · Sonnet · medium _(built 2026-10-28; Sentry off until a DSN)_
 - [ ] T25 Teemo in Rive · W6 · Sonnet · high
-- [ ] T26 Accessibility (everywhere) and performance pass · W7 · Sonnet · high auditors + Sonnet · medium fixers
+- [ ] T26 Accessibility (everywhere) and performance pass · W7 · Sonnet · high auditors + Sonnet · medium fixers _(audit + fixes 2026-10-28; TalkBack on the A15, perf and bundle check open)_
 - [ ] **Checkpoint G: feature-complete against SPEC §8**
 
 ## Phase 7: Launch
 
-- [ ] T27 Production deploys, landing and legal pages · W8 · Sonnet · medium + release engineer (Sonnet · high)
+- [ ] T27 Production deploys, landing and legal pages · W8 · Sonnet · medium + release engineer (Sonnet · high) _(pages built 2026-10-28; deploys wait on the domain; legal drafts have [FOUNDER] gaps)_
 - [ ] T28 Play release and closed test · W8 · Orchestrator + founder
-- [ ] T30 Privacy and GDPR audit · W8 · Opus · high
-- [ ] T31 Security audit · W8 · Opus · high
-- [ ] T32 SEO audit · W8 · Sonnet · medium
-- [ ] T33 Rate limits and spend guards (R2, Workers, D1, ORS, Sentry, GraphHopper host) · W8 · Opus · high
+- [ ] T30 Privacy and GDPR audit · W8 · Opus · high _(inventory + fixes 2026-10-28; legal items and migrations 0005/0006 need you)_
+- [ ] T31 Security audit · W8 · Opus · high _(2026-10-28; no open high/medium; CI hardening recommended)_
+- [x] T32 SEO audit · W8 · Sonnet · medium _(2026-10-28; Lighthouse 100s; domain items open)_
+- [ ] T33 Rate limits and spend guards (R2, Workers, D1, ORS, Sentry, GraphHopper host) · W8 · Opus · high _(2026-10-28; caps, budgets, kill switches, abuse script; dashboard steps for you)_
 - [ ] **Checkpoint H: launched** _(after T26, T30–T33 pass)_

@@ -2,13 +2,12 @@
 
 > **Inputs:** [`docs/spec/SPEC.md`](../docs/spec/SPEC.md) ·
 > [`DESIGN.md`](../DESIGN.md) · **Created:** 2026-10-27 · **Status
-> (2026-10-28, evening):** W0–W5 are built and merged on `main`. The fix
-> wave (C1–C7, C9, C10) and T12–T15 (walking screen, off-route and way home,
-> Android walking integration, summary and favourites) landed in parallel;
-> unit tests and the full e2e suite (500 passed) are green. **C6 is only
-> partly fixed** (a founder decision on the green bar), C8 waits for the
-> founder's loop review. **Resume from "Next steps (resume here)": the A15
-> pass on the merged build, then Checkpoint D (the real walk).**
+> (2026-10-28, late):** W0–W6 are built and merged, plus the launch audits'
+> first passes (accessibility, privacy and GDPR, security, SEO, spend). What
+> remains is blocked on the founder: the real Checkpoint D walk, accounts
+> (Play, Meta App ID, Sentry DSN), the GraphHopper host, the domain, Teemo's
+> drawing, legal facts, and approving D1 migrations 0005/0006. **Resume from
+> "Next steps (resume here)".**
 
 ## Progress log (2026-10-27)
 
@@ -274,21 +273,51 @@ area and stay out of git.
   the full suite passes locally, and the walking spec passes at 8× CPU
   throttling.
 
+### W6 and the launch audits (2026-10-28): what landed
+
+Built in parallel worktrees; evidence and reports in `docs/evidence/<ID>/`
+and `docs/audits/`.
+
+- **T19** Walks tab and detail · **T20** Stats tab · **T21** Settings and
+  data controls (Delete all data also clears journals, caches and, on
+  Android, WebView data) · **T16** off-lead question on the summary and
+  "Walkers say" on cards · **T23** dog pins and off-lead estimate (data via
+  `VITE_DATA_BASE`, unset = off) plus the **C8** small-detour cut · **T18**
+  share delivery (Instagram Stories needs the Meta App ID) · **T24**
+  counters and Sentry (off until `VITE_SENTRY_DSN`) · **T27 pages**
+  (landing, privacy, terms drafts with `[FOUNDER: …]` gaps) · **T3b**
+  GraphHopper image, weekly build, private endpoint (no host yet).
+- **T33** spend guards: `/data` R2 read path behind the cache with daily
+  caps and `DATA_SERVING` (production off); global daily caps and D1 write
+  budgets on every endpoint; kill switches; `apps/worker/scripts/abuse.ts`.
+  Worst case at all caps: $0, within every free allowance.
+- **T31** security: no open high or medium; IPv6 limits by /64, CSP and
+  headers, R8, `pnpm audit` clean. CI hardening recommended in
+  `docs/audits/security.md` (workflow edits are ask-first).
+- **T30** privacy: inventory and fixes (Sentry scrubbing, coarse boxes,
+  POST geocode, reports anonymous after a day, loop purge, counts opt-out).
+- **T32** SEO: Lighthouse 100 on the landing page; domain items open.
+- **T26** accessibility: audit (2 blockers, 6 serious, 11 minor) and fixes;
+  open: phone pan/zoom buttons, TalkBack on the A15, perf and bundle check.
+
 ### Next steps (resume here)
 
-1. **CI decision (founder):** shard e2e into 2 jobs or raise the limit;
-   until then e2e is cancelled at 30 minutes on `main`. Still to check on
-   the A15: C5 with Location off (founder toggles it) and Save on the
-   summary.
-2. **Checkpoint D itself (founder):** a real 40-minute screen-off walk with
-   Teemo on the A15, battery above 60% at the start, per
-   `docs/evidence/T14/real-walk-checklist.md`; testers recruited.
-3. **Founder decisions:** C8 reviewed 2026-10-28 (ranking matches; cut small detours), accounts (Play,
-   testers, Meta, Sentry, GraphHopper hosting). Decided 2026-10-28: C6
-   (decision 48), copy signed off, history rewrite approved, CI left as is
-   (the e2e suite was trimmed to fit instead).
-4. Then W6 (T16 off-lead reports client, T24 counters and Sentry, T25 Teemo
-   in Rive) toward Checkpoints E and F.
+1. **Founder, unblocks the most:**
+   - Checkpoint D walk on the A15 (40 min, screen off, Battery saver off).
+   - Approve D1 migrations `0005_report_guards` and `0006_park_scores_position`.
+   - Sentry: restart Claude Code (the Sentry plugin is installed), authorise
+     it with `/mcp`, then "get started with Sentry" (org `properapps`); set
+     `VITE_SENTRY_DSN` outside git; Sentry project switches per
+     `docs/audits/privacy.md`.
+   - Accounts and choices: Google Play, Meta App ID, GraphHopper host,
+     domain, Teemo drawing; legal facts for `/privacy` and `/terms`; the
+     dashboard steps in `docs/audits/spend.md` (budget alerts, lifecycle,
+     token scope).
+   - Sign off the new copy from the accessibility fixes (DESIGN.md §9).
+2. **On the A15 with the founder:** TalkBack walkthroughs (list in
+   `docs/audits/accessibility.md`), C5 Location off, summary Save, share.
+3. **Then:** T25 Teemo in Rive, T26 performance and bundle check, T27
+   deploys, T28 Play release.
 
 ### Known environment gotchas (also in `docs/evidence/lessons.md`)
 
