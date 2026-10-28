@@ -1,0 +1,515 @@
+# Privacy and UK GDPR audit (T30)
+
+**Goal:** know every piece of personal data Offlead touches, where it goes and
+for how long, and list what must change before launch.
+
+**Scope:** this first pass is the **data inventory and the gap list**. It was
+written from the code on `main` at `2172335` (2026-10-28), read in full:
+
+- the Dexie schema and every write;
+- `lib/platform/*` and the Android manifest, backup rules and Java sources;
+- every Worker route, migration and helper;
+- `installHash`;
+- the share and export paths;
+- the pipeline outputs.
+
+No application code was changed. Guard tests were added (see §6).
+
+**Not legal advice.** Items marked **Founder** or **Lawyer** need a decision
+from a person. Everything else is engineering.
+
+**Status of parallel work.** Sentry and the client event emitter (T24), the
+`/privacy` and `/terms` pages (T27), the Instagram sticker (T18) and Rive
+(T25) are not on `main` yet. They are covered here as requirements.
+
+---
+
+## 1. Summary
+
+Offlead is privacy-friendly by design:
+
+- walks never leave the device;
+- the Worker never logs coordinates, and tests prove it per route;
+- install ids are hashed weekly;
+- report ids and IPs are HMACed per day;
+- nothing is backed up off the phone.
+
+The gaps are mostly about **claims and edges**, not the core design:
+
+| Id      | Severity | Gap (short)                                                                                            |
+| ------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| PRIV-01 | High     | Sentry (T24) is not built yet. The default SDK setup would leak coordinates, URLs, IPs and screenshots |
+| PRIV-02 | High     | Reports are pseudonymous for 90 days (HMAC of IP and install), but SPEC and the policy say "anonymous" |
+| PRIV-03 | Medium   | The postcode and the start-centred box travel in GET query strings                                     |
+| PRIV-04 | Medium   | "Delete all data" leaves the offline tile cache, the WebView HTTP cache and `files/exports`            |
+| PRIV-05 | Medium   | Loops are never purged (SPEC: 7 days). Each one stores the exact start point                           |
+| PRIV-06 | Medium   | Usage counters (T24) need a PECR route: consent, or the 2025 statistics exemption with an opt-out      |
+| PRIV-07 | Medium   | `/route-home` sends the exact start (often home) to openrouteservice. The client sends the exact start |
+| PRIV-08 | Medium   | Data regions and processor terms are not fixed yet: D1, Sentry, the GraphHopper host                   |
+| PRIV-09 | Medium   | `/privacy` and `/terms` don't exist yet. The Settings links lead to "Not found"                        |
+| PRIV-10 | Low      | The Capacitor bridge logs plugin results, including fixes, to logcat in debug builds                   |
+| PRIV-11 | Low      | `events_seen` (per-day install buckets) is never deleted                                               |
+| PRIV-12 | Low      | The geocode cache key is a plain SHA-256 of the postcode, so it can be reversed                        |
+| PRIV-13 | Low      | Rive (T25) loads its WASM from a public CDN by default                                                 |
+| PRIV-14 | Low      | Share cards: the trimmed true-shape route plus the date and time can still be matched to a map         |
+
+Details, fixes and tests are in §5.
+
+---
+
+## 2. Data inventory
+
+### 2.1 On the device
+
+On the web, this is the browser's IndexedDB, Cache Storage and
+local/session storage for the app's origin. On Android, it is the same
+inside the WebView, plus app-private files.
+
+None of it is sent anywhere, except where the "Leaves the device" column
+says so. **Release 1 has no sync and no accounts.**
+
+| Data                                                                                             | Where                                                                                             | Why                                                | Retention (enforced?)                                                                                                                  | Leaves the device                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Walks**: full GPS track (lat, lng, time, accuracy), times, distance, steps, goal, parks passed | Dexie `walks` (`lib/db/schema.ts`)                                                                | History, stats, pace calibration                   | Until the user deletes the walk or uses "Delete all data" (enforced)                                                                   | No                                                                                                                                                                       |
+| **Walk draft** while recording                                                                   | Dexie `walks` with `recording: true` (`WalkRecorder.ts`)                                          | Survives the page being killed                     | Becomes a walk, or is discarded (`RecoveryPrompt.tsx`)                                                                                 | No                                                                                                                                                                       |
+| **Native journal**: every fix as JSONL                                                           | `files/journal/<walkId>.jsonl`, app-private (`WalkJournal.java`)                                  | Recording with the screen off (decision 43)        | Cleared after it is folded into Dexie. Orphans are cleared at launch (`recovery.ts`). "Delete all data" clears all journals (enforced) | No                                                                                                                                                                       |
+| **Loops shown**: geometry, **exact start point**, pins, parks, seed                              | Dexie `loops` (`useLoops.ts:272`)                                                                 | Walk a shown loop; favourites; "walk this again"   | SPEC: 7 days unless walked or favourited. **Not enforced: kept forever (PRIV-05)**                                                     | No                                                                                                                                                                       |
+| Favourites                                                                                       | Dexie `favourites`                                                                                | Pinned loops                                       | Until deleted                                                                                                                          | No                                                                                                                                                                       |
+| Parks seen (park id, first seen, visits)                                                         | Dexie `parksSeen`                                                                                 | "New parks", "favourite spots"                     | Until "Delete all data"                                                                                                                | No                                                                                                                                                                       |
+| Settings: pace, units, theme, last goal, **`installId`** (random UUID)                           | Dexie `settings`                                                                                  | Preferences. `installId` feeds the weekly hash     | Until "Delete all data", which also issues a new `installId` (enforced, tested)                                                        | `installId`: never raw. Only `SHA-256("offlead-install-v1:<week>:<id>")` (`lib/installHash.ts`)                                                                          |
+| Theme mirror, power-tip dismissal                                                                | `localStorage` (`offlead.theme`, the sleep-tip key)                                               | First paint without a flash; don't nag twice       | Not cleared by "Delete all data". Not personal                                                                                         | No                                                                                                                                                                       |
+| Used history keys                                                                                | `sessionStorage` `offlead.walking.used`                                                           | Back after a walk doesn't start another            | Tab session                                                                                                                            | No                                                                                                                                                                       |
+| Goal and **start point** in router state                                                         | `history.state` (`GoalScreen.tsx:92`, `LoopOptions.tsx:194`)                                      | Passing the query between screens                  | Tab session (and browser session restore)                                                                                              | No                                                                                                                                                                       |
+| **Offline map tiles** (OpenFreeMap z10–14 around each walked loop, plus glyphs)                  | Cache Storage `offlead-tiles-v1`, Android only (`lib/map/tileCache.ts`, `prefetch.ts`)            | Map works with no signal mid-walk                  | Up to 800 entries, oldest dropped. **Not cleared by "Delete all data" (PRIV-04)**. The tile x/y values trace the areas of past walks   | No (the requests themselves go to OpenFreeMap, see §2.3)                                                                                                                 |
+| WebView HTTP cache: tiles, `/park-scores?bbox=` responses (5 min), `/data` ranges (1 day)        | Browser/WebView cache                                                                             | Normal HTTP caching                                | Browser-managed. **Not cleared by "Delete all data" (PRIV-04)**                                                                        | No                                                                                                                                                                       |
+| GeoJSON exports                                                                                  | `files/exports/` (release) or the external files dir (debug), `OffleadNativePlugin.writeTextFile` | Dev and spike pages only (compiled out of release) | Never cleaned (PRIV-04)                                                                                                                | Only if the user copies them. Debug builds put them where `adb` can read them                                                                                            |
+| Share image (PNG)                                                                                | Memory, then a download or a share sheet                                                          | Share a walk                                       | Not stored by the app                                                                                                                  | **Yes, when the user shares it.** Route trimmed 200 m at each end, no start dot, no map, no coordinates. A chosen photo's EXIF never reaches the card (`decodePhoto.ts`) |
+| Android backups                                                                                  | none                                                                                              | n/a                                                | `allowBackup=false`. Extraction rules exclude every domain from cloud backup and device transfer (tested)                              | No                                                                                                                                                                       |
+
+### 2.2 On the server (Cloudflare Worker, D1, Cache API)
+
+| Data                                                                                                                                       | Where                                                                     | Why                                                           | Retention (enforced?)                                                                                                     | Personal?                                                                                                                                         | Who can see                  |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| **Start point** (`POST /loops`): exact, as sent                                                                                            | Worker memory only                                                        | Generate loops                                                | The request only. Used exactly once, for the UK check (`loops.ts`). Everything else uses it snapped to 3 dp (about 100 m) | Yes, precise location (often home)                                                                                                                | Nobody: not logged or stored |
+| Snapped start (3 dp) + distance bucket + seed → loop geometry                                                                              | Cache API key `cache.offlead.invalid/loops/v4?...` (`cache.ts`)           | Reuse loops, protect the ORS quota                            | 24 h (Cache-Control)                                                                                                      | Approximate location, not linked to anyone                                                                                                        | Cloudflare (per data centre) |
+| **Current position and start** (`POST /route-home`): exact                                                                                 | Worker memory, then GraphHopper or ORS                                    | Directions back                                               | The request only. Not cached, not logged                                                                                  | Yes, precise location                                                                                                                             | The router host (see §2.3)   |
+| **Postcode** (`GET /geocode?q=`)                                                                                                           | URL query string; postcodes.io; Cache API key = `SHA-256(postcode)`       | Start from a postcode                                         | Cache 30 days (24 h when not found). Never logged by our code                                                             | Can be a home. **In a URL (PRIV-03). Plain hash (PRIV-12)**                                                                                       | Cloudflare; postcodes.io     |
+| **Box around the start** (`GET /park-scores?bbox=`), 5 dp                                                                                  | URL query string                                                          | Walkers' scores for nearby parks                              | The request; browser cache 5 min                                                                                          | Its centre is the start point (PRIV-03)                                                                                                           | Cloudflare                   |
+| **IP address** (`cf-connecting-ip`)                                                                                                        | Worker memory; Workers Rate Limiting keys `ip:<addr>`                     | Rate limits, quota protection                                 | Rate-limit windows are 60 s, inside Cloudflare                                                                            | Yes                                                                                                                                               | Cloudflare                   |
+| **Install hash** (weekly SHA-256 of `installId`), on `/loops`, `/reports` and `/events`                                                    | Worker memory; rate-limit keys `install:<hash>`                           | Per-install limits; counting distinct installs                | The request; 60 s windows                                                                                                 | Pseudonymous identifier, linkable within one week                                                                                                 | Cloudflare                   |
+| `limit_counters`: `HMAC(LIMITS_SECRET, scope:window:ip or hash)`, a count, an expiry                                                       | D1 (`0003_limits.sql`, `limits.ts`)                                       | Hourly and daily limits; ORS and R2 budgets                   | Window + 1 day; pruned by the daily cron and on 2% of loop requests (enforced). Request-id rows: 10 min                   | Pseudonymous for at most 2 days (whoever holds the secret and an IP can recompute the key)                                                        | Founder (D1 console)         |
+| **`offlead_reports`**: park id, answer, day, `install_hmac` = HMAC(REPORTS_SECRET, hash + day), `ip_hmac` = HMAC(REPORTS_SECRET, IP + day) | D1 (`0001_reports.sql`, `reports.ts`)                                     | Walkers' off-lead answers; one per park, per install, per day | **90 days**, by the daily cron (`retention.ts`, enforced and tested). `REPORTS_RETENTION_DAYS` can change it              | **Pseudonymous, not anonymous (PRIV-02).** With the secret and an IP, the founder can tell which parks that IP reported on a day: a location fact | Founder                      |
+| `park_scores`: yes / no / unsure totals per park                                                                                           | D1                                                                        | The score shown on cards                                      | Kept (aggregate)                                                                                                          | No                                                                                                                                                | Public via `/park-scores`    |
+| `events_daily`: day, event, dimension bucket, count, value sum, occupied install buckets                                                   | D1 (`0002_events.sql`, `events.ts`)                                       | Success metrics (SPEC §3)                                     | Kept (aggregate)                                                                                                          | No                                                                                                                                                | Founder                      |
+| `events_seen`: day, event, dimension, bucket (first 12 bits of the install hash)                                                           | D1                                                                        | Linear counting of distinct installs                          | **Never deleted (PRIV-11)**                                                                                               | Very weak. With few users, one bucket is about one install for a week                                                                             | Founder                      |
+| `parks`: park id, a point inside it, name                                                                                                  | D1 (`0004_parks.sql`), from the pipeline                                  | Validating reports; box queries                               | Rebuilt with the data                                                                                                     | No (public OSM and OS data)                                                                                                                       | Public                       |
+| Log lines (`logLine`, `console.error`)                                                                                                     | Workers runtime                                                           | Operations                                                    | **No `[observability]` in `wrangler.toml`: not persisted.** Seen live only through `wrangler tail`                        | No. Counts, statuses, buckets, latency, error names. Tests check every route, the error path and the cron                                         | Founder                      |
+| Request metadata (URL with query string, IP, Cloudflare's IP geolocation)                                                                  | Cloudflare edge; `wrangler tail`; Workers Logs invocation logs if enabled | Platform                                                      | Cloudflare's own terms                                                                                                    | Yes. **The query strings carry the postcode and box (PRIV-03)**                                                                                   | Cloudflare; founder via tail |
+| Dog-data PMTiles, `GET /data/:file` ranges                                                                                                 | R2 + Cache API                                                            | Map pins and green spaces                                     | Weekly builds; range cache 30 days                                                                                        | No. Logs carry the file name only, never the range or the IP                                                                                      | Public                       |
+
+**`installHash` in short.** The hash is `SHA-256("offlead-install-v1:<UTC
+week>:<installId>")`. The salt is public, so it is pseudonymisation, not
+anonymisation. Within one week, the Worker could link one install's requests
+together (it doesn't store them). Across weeks it can't. Without the
+`installId`, which never leaves the phone, no one can compute it. "Delete
+all data" issues a new `installId`.
+
+### 2.3 Third parties and processors
+
+| Party                                                                                   | Role (to confirm, **Lawyer**)                                                        | Receives                                                                                                                                                                                                      | Location / transfer                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Cloudflare** (Workers, D1, R2, Cache, Rate Limiting, Pages)                           | Processor under its self-serve DPA                                                   | Everything the app sends the Worker: IP, start point, route-home positions, postcode, box, install hash, reports, counters. Pages: the IP and URL of every web visit                                          | US company with a global edge (requests are handled near the user). D1's primary region is set when the database is created: **not chosen yet (PRIV-08)**. UK→US: Cloudflare's DPA (UK addendum / IDTA, and its Data Privacy Framework certification) |
+| **Self-hosted GraphHopper** (host not chosen: Oracle Always Free or a VPS, decision 45) | We are the controller. The hosting company is a processor                            | From the Worker only: the snapped start (loops), and the **exact** current position and start (route home). No IP, no install hash. Its logging is configured off (`services/graphhopper/config.yml`, tested) | Choose a UK or EU region (PRIV-08)                                                                                                                                                                                                                    |
+| **openrouteservice** (HeiGIT gGmbH)                                                     | Fallback router. Their terms decide processor or independent controller (**Lawyer**) | From the Worker only, with our API key: the snapped start (loops), and the **exact** current position and start (route home, PRIV-07). No user IP                                                             | Germany (EU). UK adequacy regulations cover transfers to the EEA                                                                                                                                                                                      |
+| **postcodes.io** (Ideal Postcodes)                                                      | Independent service                                                                  | From the Worker only: a postcode, from Cloudflare's IP, not the user's                                                                                                                                        | UK                                                                                                                                                                                                                                                    |
+| **OpenFreeMap**                                                                         | Independent service (no contract)                                                    | **Directly from the device**: the user's IP, user agent, Origin, and the z/x/y tiles around the start, the loops and the walk (z10–14). That reveals the area to about 1–2 km                                 | Unknown: **Founder** to check OpenFreeMap's hosting and log policy                                                                                                                                                                                    |
+| **Sentry** (T24, not built)                                                             | Processor                                                                            | Error events, breadcrumbs, device and OS details. Must be scrubbed (PRIV-01)                                                                                                                                  | Choose the **EU data region** at sign-up. US company: DPF / IDTA                                                                                                                                                                                      |
+| **Google Play**                                                                         | Independent controller (Play Console, Android vitals)                                | Install, Play statistics, crash reports from users who share diagnostics. Fused location runs in Google Play services under the user's device settings                                                        | US                                                                                                                                                                                                                                                    |
+| **Meta / Instagram** (T18 sticker, not built)                                           | Independent controller                                                               | Only when the user shares to Stories: the card image or sticker and Offlead's Meta App ID, passed to the Instagram app on the device                                                                          | US                                                                                                                                                                                                                                                    |
+| **Rive** (T25, not built)                                                               | n/a if self-hosted                                                                   | By default the runtime fetches its WASM from a public CDN, which sends the user's IP to the CDN (PRIV-13)                                                                                                     | Self-host it                                                                                                                                                                                                                                          |
+| GitHub Actions, Geofabrik, OS Open Greenspace                                           | Pipeline only                                                                        | No user data. Public map data in, PMTiles out (`pipeline/`)                                                                                                                                                   | n/a                                                                                                                                                                                                                                                   |
+
+Fonts are self-hosted (`@fontsource`). MapLibre has no telemetry. There are
+no ad, attribution or analytics SDKs. `index.html` loads nothing from
+another host (tested).
+
+### 2.4 Lawful basis (proposed; **Lawyer** to confirm)
+
+| Processing                                                          | Proposed basis                                                                                                                                                                 |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Data that stays on the device                                       | The founder never receives it. It isn't his processing in the usual sense, but the policy should still describe it                                                             |
+| Start point, route home and postcode sent to the Worker and routers | Art. 6(1)(b), the service the user asked for (if the terms form a contract), or 6(1)(f), legitimate interests                                                                  |
+| IPs and install hashes for rate limits                              | 6(1)(f): security, fair use, keeping a free service free. Needs a short legitimate interests assessment                                                                        |
+| Off-lead reports                                                    | 6(1)(f). Optional and skippable                                                                                                                                                |
+| Usage counters                                                      | 6(1)(f) for the counting. **PECR reg. 6** for reading `installId` from device storage for analytics (PRIV-06)                                                                  |
+| Sentry crash reports                                                | 6(1)(f)                                                                                                                                                                        |
+| DPIA                                                                | The ICO lists "tracking an individual's geolocation" as likely high risk. Most location stays on the device, but start points are sent. **A short DPIA is advisable (Lawyer)** |
+
+---
+
+## 3. Every way a coordinate or an id could leak
+
+| Channel                                  | Today                                                                                                                                                                                                                                                                                          | Guard                                                                                                          |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **Worker log lines**                     | Clean. `logLine` gets counts, statuses, buckets and latency. Errors log `err.name` only (`index.ts` `onError`, `limits.ts`). `GET /data` logs `file` only after allow-listing                                                                                                                  | Per-route tests, plus `apps/worker/test/privacy.test.ts`: all routes, the error path and the cron in one sweep |
+| **Cloudflare request logs / tail**       | **Leaks** `?q=<postcode>` and `?bbox=` (centred on the start) through the request URL in `wrangler tail`, and in invocation logs if Workers Logs is switched on (PRIV-03)                                                                                                                      | `privacy.test.ts` (web): if `[observability]` is added, `invocation_logs = false`. Plus the PRIV-03 tests      |
+| **D1**                                   | No raw IP, hash or coordinate (tested). HMACs remain for 90 days (PRIV-02)                                                                                                                                                                                                                     | Worker `privacy.test.ts` checks every written table. PRIV-02 test                                              |
+| **Cache API**                            | Loops: snapped start in the key, 24 h. Geocode: plain postcode hash, 30 days (PRIV-12). Not reachable from outside the Worker                                                                                                                                                                  | Existing `loops.test.ts` and `geocode.test.ts`                                                                 |
+| **Upstream routers**                     | Loops: snapped start only, no hash or IP (tested). Route home: **exact** positions (PRIV-07)                                                                                                                                                                                                   | Worker `privacy.test.ts`                                                                                       |
+| **GraphHopper server logs**              | Off: no access log, resource and http loggers at WARN                                                                                                                                                                                                                                          | Web `privacy.test.ts` reads `config.yml`                                                                       |
+| **Sentry**                               | Not built. Risks for T24: fetch breadcrumbs carry `?q=` and `?bbox=` URLs; MapLibre errors carry tile URLs (`tileCache.ts` `httpError`); console breadcrumbs; default IP capture; Capacitor screenshots and view hierarchy show the map round home; replay and tracing record URLs and screens | PRIV-01 `it.todo`s                                                                                             |
+| **Analytics**                            | `/events` takes names from an enum and dimensions matching `isAllowedDim` (no runs of 5+ digits). `value` is any number ≤ 1e9, so a buggy client could send a latitude, summed per day                                                                                                         | `events.test.ts` checks rows and logs                                                                          |
+| **App URLs**                             | No coordinates in paths or queries (router state instead). Walk ids (UUIDv7, which carry a start time) appear in `/walks/:id` paths. On the web, a reload sends that path to Pages                                                                                                             | n/a (low)                                                                                                      |
+| **Native logs**                          | Java logs only through `debugLog`, which is debug-only and never takes a coordinate (`android-logging.test.ts`). **The Capacitor bridge logs plugin results (fixes) to logcat in debug builds (PRIV-10).** Release builds are clean                                                            | PRIV-10 test                                                                                                   |
+| **Crash reports (Android vitals)**       | Java stack traces only. Exceptions are built without coordinates                                                                                                                                                                                                                               | n/a                                                                                                            |
+| **Debug builds**                         | Cleartext to localhost only; WebView remote debugging on (Capacitor default for debuggable); exports in the external files dir; bridge logging (PRIV-10). Founder and rig builds only, never Play                                                                                              | Release check in T31                                                                                           |
+| **Backups and device transfer**          | None (manifest plus rules)                                                                                                                                                                                                                                                                     | Web `privacy.test.ts`                                                                                          |
+| **FileProvider / sharing**               | Only the cache dir can be shared, never the journal or exports                                                                                                                                                                                                                                 | Web `privacy.test.ts`                                                                                          |
+| **Share images**                         | No map, coordinates, place names or start dot; 200 m trimmed off each end; photo EXIF dropped. The route keeps its true north-up shape, and the card shows date and time (PRIV-14)                                                                                                             | `renderCard.test.ts`                                                                                           |
+| **Third-party requests from the device** | OpenFreeMap only (IP + tile area). Rive's CDN later (PRIV-13)                                                                                                                                                                                                                                  | Web `privacy.test.ts` allow-lists the hosts in the source                                                      |
+| **Repository**                           | Spike start files list public parks only; private starts go in git-ignored `pipeline/out/`. Founder-area evidence is described, not geolocated, as far as this pass read. Images in `docs/evidence` and the git history (the phone serial) are T31's gitleaks pass                             | T31                                                                                                            |
+
+---
+
+## 4. UK GDPR rights and other duties
+
+| Right / duty                           | How it works today                                                                                                                                                                                                                                                                                                                              | Gap                                                                                |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| **Be informed** (Art. 13)              | No policy page yet (T27). Settings links to `/privacy` and `/terms`, but no route serves them                                                                                                                                                                                                                                                   | PRIV-09                                                                            |
+| **Access / portability** (Art. 15, 20) | Device data: the user sees it in the app. There is no export in release builds. Server data can't be tied to a person without the `installId` (never shown) or an IP plus a day. Art. 11 applies: the policy should say so, and that the founder will help if the user can supply those details                                                 | Optional: a "Download my walks" GPX/JSON export (release 2)                        |
+| **Erasure** (Art. 17)                  | "Delete all data" (Settings, with a confirm dialog) clears every Dexie table and the native journals, and issues a new `installId` (tested). It does not clear the tile cache, the WebView HTTP cache, `localStorage` (theme only) or the exports dir. Server reports age out after 90 days; counters are aggregates                            | PRIV-04; PRIV-02 makes server reports truly unlinkable after a day                 |
+| **Object** (Art. 21)                   | Reports are optional. There is no way to opt out of counters                                                                                                                                                                                                                                                                                    | PRIV-06                                                                            |
+| **Rectify / restrict**                 | Not meaningful: the user edits or deletes on the device                                                                                                                                                                                                                                                                                         | n/a                                                                                |
+| **Automated decisions**                | None with legal or similar effects (loop ranking only)                                                                                                                                                                                                                                                                                          | n/a                                                                                |
+| **Children**                           | Not targeted (no age gate). The ICO Children's code applies if children are _likely_ to use it. Good defaults already: location is asked for only on tap, a visible notification while recording, no profiling, no nudges, no sharing by default                                                                                                | **Founder/Lawyer**: Play target age (18+ suggested) and a "not for under-13s" line |
+| **Cookies / storage (PECR reg. 6)**    | No cookies (tested). IndexedDB and `localStorage` hold what the user asked for (walks, settings): strictly necessary. Reading `installId` for **rate limits** is security, so strictly necessary; for **counters** it is not (PRIV-06). The landing page must stay script-free. Keep Cloudflare Pages _Web Analytics_ off (it injects a beacon) | PRIV-06                                                                            |
+| **International transfers**            | Cloudflare (US, global), Sentry (US unless the EU region is chosen), Google and Meta (US), HeiGIT (EU, adequate), postcodes.io (UK), OpenFreeMap (unknown), GraphHopper host (to choose)                                                                                                                                                        | PRIV-08                                                                            |
+| **EU visitors** (web app)              | EU GDPR may apply (Art. 3(2)). An Art. 27 EU representative is probably exempt (occasional, low risk), and EU ePrivacy is stricter on analytics storage                                                                                                                                                                                         | **Lawyer**                                                                         |
+| **Security** (Art. 32)                 | TLS everywhere (Cloudflare; release Android blocks cleartext); secrets only in Worker secrets; HMACs; no backups. The device relies on OS encryption                                                                                                                                                                                            | T31                                                                                |
+| **Records / ICO**                      | No record of processing yet. A sole trader processing personal data for a business probably owes the ICO data protection fee                                                                                                                                                                                                                    | **Founder**: pay the fee; this file can serve as the record                        |
+
+---
+
+## 5. Gaps
+
+Each gap has a fix, the files to change, and a test. The test ids match
+`it.skip` and `it.todo` names in `apps/worker/test/privacy.test.ts` and
+`apps/web/src/lib/privacy.test.ts`.
+
+### High
+
+**PRIV-01: Sentry must not leak (T24, before release).**
+Requirements for `apps/web/src/lib/sentry.ts`:
+
+- `sendDefaultPii: false`, and the Sentry project's "Prevent storing of IP
+  addresses" and server-side scrubbing switched on. EU data region.
+- No Session Replay, no tracing (spans record URLs), and for
+  `@sentry/capacitor` no screenshots and no view hierarchy (`attachScreenshot`
+  and `attachViewHierarchy` false): the map shows where the user is.
+- `beforeBreadcrumb`: drop `console` breadcrumbs. Strip the query string
+  from `fetch`/`xhr`/navigation URLs, or drop them for `/geocode`,
+  `/park-scores` and tile hosts.
+- `beforeSend`: walk the event recursively. Drop keys matching
+  `/^(lat|lng|lon|latitude|longitude|start|from|to|track|coordinates|geometry|bbox|point|points|installId|installHash)$/i`.
+  Replace any number pair that looks like a UK lat/lng. Strip query strings
+  from `request.url`, and tile URLs (`/\d+/\d+/\d+\.pbf`) from messages
+  (MapLibre's errors include them, see `lib/map/tileCache.ts` `httpError`).
+- Set no `user` and no tags with ids.
+
+_Tests:_ three `it.todo('PRIV-01: …')` in `apps/web/src/lib/privacy.test.ts`.
+Turn each into a test that feeds a crafted event and breadcrumb through the
+exported hooks.
+
+**PRIV-02: "Anonymous" reports are pseudonymous for 90 days.**
+
+`offlead_reports` keeps `install_hmac` and `ip_hmac`. The founder holds
+`REPORTS_SECRET`, so given an IP and a day he can find which parks it
+reported on: personal data, and location-flavoured. The HMACs are needed
+only to stop a second report for the same park on the _same day_.
+
+Fix (`apps/worker/src/retention.ts`, plus a migration): move the two HMACs
+into a `report_guards (park_id, install_hmac, ip_hmac, day)` table with the
+unique indexes. The daily cron deletes guard rows for past days, and
+`offlead_reports` keeps `park_id`, `answer` and `day` only. Blanking in
+place doesn't work, because the unique indexes would collide.
+
+Until then, SPEC §13/F12 and the policy must say **"pseudonymous for up to
+90 days"**, not "anonymous". The same wording applies to `limit_counters`
+(up to 2 days).
+
+_Test:_ `it.skip('PRIV-02: …')` in `apps/worker/test/privacy.test.ts`.
+
+### Medium
+
+**PRIV-03: Postcode and start-centred box in URLs.**
+
+`GET /geocode?q=<postcode>` and `GET /park-scores?bbox=` (5 dp around the
+start) put near-home data in request URLs. They show up in `wrangler tail`,
+in Workers Logs invocation logs if enabled, in Sentry breadcrumbs and in the
+HTTP cache.
+
+Fix:
+
+- Make the geocode a `POST /geocode {q}` (`apps/worker/src/geocode.ts`,
+  `index.ts`, `apps/web/src/features/walk/startPointApi.ts`).
+- In `apps/web/src/features/loops/parkScores.ts`, snap the box outwards to
+  a 0.01° grid before sending. It reveals only the area, and caches better.
+- Never enable `invocation_logs`.
+
+_Tests:_ `it.skip` in both files. The guard on `[observability]` passes
+today.
+
+**PRIV-04: "Delete all data" isn't all.** The UI says _"All your data is
+deleted."_, but these stay:
+
+- the tile cache `offlead-tiles-v1`, whose tile x/y trace past walk areas;
+- the WebView HTTP cache;
+- `files/exports`.
+
+Fix:
+
+- In `apps/web/src/features/settings/deleteAllData.ts`, call
+  `caches.delete(TILE_CACHE)`.
+- Add an `OffleadNative.clearWebData()` that calls
+  `WebView.clearCache(true)` and deletes `files/exports`
+  (`OffleadNativePlugin.java`).
+- Also remove `offlead.*` keys from `localStorage`.
+
+_Test:_ `it.skip('PRIV-04: …')` in `apps/web/src/lib/privacy.test.ts`.
+
+**PRIV-05: Loops are never purged.** Every loop shown is stored with its exact
+start point (`useLoops.ts:272`), and SPEC §11's 7-day purge doesn't exist.
+
+Fix: add a `purgeStaleLoops(db, now)` in `apps/web/src/lib/db/`. It deletes
+loops older than 7 days unless a walk's `loopId` or a favourite points to
+them. Run it at app start, after recovery.
+
+_Test:_ `it.todo('PRIV-05: …')`. Write it against the new function.
+
+**PRIV-06: Counters and PECR (T24).** The event emitter reads `installId` from
+device storage for analytics. Under PECR that needs either consent or the
+Data (Use and Access) Act 2025 statistical-purposes exemption: clear
+information plus a simple way to object. **Lawyer**: which one, and whether
+it is in force yet.
+
+Either way, add a Settings switch, "Send anonymous usage counts". When it is
+off, `/events` is never called (`apps/web/src/lib/analytics.ts`,
+`SettingsScreen.tsx`). EU web visitors may need opt-in.
+
+_Test:_ `it.todo('PRIV-06: …')`.
+
+**PRIV-07: Exact positions sent where a snapped one would do.**
+
+- `POST /loops`: the client sends the exact start, but the Worker uses it
+  only snapped. Snap it to 3 dp in `useLoops.ts` `requestCandidates`.
+- `POST /route-home`: the exact `to` (usually home) and `from` go to
+  GraphHopper, and to HeiGIT when GraphHopper is absent or down. Options:
+  snap `to` to 3 dp in `useWayHome.ts` (the walker knows the last 100 m),
+  or skip ORS for route-home. Otherwise disclose HeiGIT in the policy.
+  **Founder** to choose.
+
+_Tests:_ `it.skip('PRIV-07: …')` (Worker), `it.todo('PRIV-07: …')` (web).
+
+**PRIV-08: Regions and processor terms (Founder, at T27).**
+
+- Create D1 with `--location weur` (or `--jurisdiction eu`).
+- Choose Sentry's EU region.
+- Pick a UK or EU region for the GraphHopper host.
+- Accept the DPAs (Cloudflare, Sentry, the VPS host).
+- Read the openrouteservice and OpenFreeMap terms on logging.
+- Record the choices in this file.
+
+_No automated test._
+
+**PRIV-09: Policy surfaces (T27, T28).**
+
+- Add `/privacy` and `/terms` routes (`apps/web/src/app/routes.tsx`). Today
+  the Settings links land on "Not found".
+- Link them from the landing page and the first-run screen, and give the
+  URL to the Play listing.
+- The Data safety form must match §6.
+
+_Test:_ `it.todo('PRIV-09: …')`. The Settings link test already exists.
+
+### Low
+
+**PRIV-10: Bridge logging.** Set `loggingBehavior: 'none'` in
+`apps/web/capacitor.config.ts` (switch it on locally when debugging).
+Otherwise debug builds print `WalkRecorder` results, which include lat/lng,
+to logcat.
+
+_Test:_ `it.skip('PRIV-10: …')`.
+
+**PRIV-11: `events_seen` forever.** In `runDailyCleanup`
+(`apps/worker/src/retention.ts`), delete rows where `day < today`.
+`installs_buckets` already holds the count.
+
+_Test:_ `it.skip('PRIV-11: …')`.
+
+**PRIV-12: Reversible geocode cache key.** In
+`apps/worker/src/geocode.ts` `geocodeCacheKey`, use
+`hmacHex(LIMITS_SECRET, …)` (or a new secret) instead of a plain
+`sha256Hex`.
+
+_Test:_ `it.todo('PRIV-12: …')`.
+
+**PRIV-13: Rive WASM from a CDN (T25).** Serve `rive.wasm` from the app with
+`RuntimeLoader.setWasmUrl` and check the Network tab. The source host check
+can't see a library's default URL.
+
+_Test:_ `it.todo('PRIV-13: …')`.
+
+**PRIV-14: Share-card residue (Founder, decision 46).** The trimmed route
+keeps its true shape and is drawn north-up, and the card shows the date and
+time of day. A determined viewer could match the shape to a map. Options:
+round the time to "morning" or "evening", or a "hide time" switch. Leave the
+shape: it is the product.
+
+_No test (`renderCard.test.ts` covers the trim)._
+
+---
+
+## 6. What the privacy policy (T27) and Play's forms must say
+
+**Facts the `/privacy` page must state, matching the code:**
+
+1. **Who:** the controller's name and a contact email. **Founder/Lawyer**: a
+   service address rather than a home address.
+2. **No account.** Walks, tracks, loops, favourites, parks seen and settings
+   are **stored only on your device** (browser storage, or app-private
+   storage on Android). They are never uploaded, synced or backed up, on
+   Android or anywhere else.
+3. **Location:**
+   - The app uses your location only after you tap to use it, and records
+     while a walk is running. On Android a notification shows during
+     recording.
+   - The app never asks for "all the time" access.
+4. **Sent to our server (Cloudflare) to find loops:** your start point. It is
+   not logged or stored. It is rounded to about 100 m for a 24-hour cache
+   of the loops.
+   - "Find a way home" sends your current position and start point. Neither
+     is stored.
+   - A postcode you type is looked up via postcodes.io. It is not logged,
+     and a hashed form is cached for 30 days.
+5. **Routing providers:** our own GraphHopper server, and openrouteservice
+   (HeiGIT, Germany) as a fallback. They receive the positions above, never
+   your IP address or an id.
+6. **Map tiles** come from **OpenFreeMap**, directly from your device. They
+   see your IP address and the map area you view.
+7. **Off-lead answers** (optional):
+   - Stored with the park, the answer and the day.
+   - To stop repeat answers, the server keeps a keyed hash of your install
+     and IP address for the same day. The policy says "for up to 90 days"
+     until PRIV-02 is fixed, and "for one day" after.
+   - Answers are deleted after **90 days**. Per-park totals are kept.
+8. **Usage counts:**
+   - Daily totals of a fixed list of events, with no coordinates and no
+     device id.
+   - A weekly-changing hash of a random install id is used to count
+     distinct installs and to rate-limit. It is not stored.
+   - How to switch counts off (PRIV-06).
+9. **Rate limiting:** your IP address and the weekly hash are used for
+   minutes or hours to stop abuse. Only keyed hashes are kept, and they are
+   deleted within 2 days.
+10. **Crash reports (Sentry, EU region):**
+    - Error details and device model and OS.
+    - Coordinates, IP addresses, screenshots and ids are removed before
+      sending (PRIV-01).
+11. **Sharing** happens only when you choose it. Cards never show a map,
+    coordinates or your start or finish (the first and last 200 m are cut).
+    Sharing to Instagram passes the image to the Instagram app.
+12. **No cookies, no ads, no trackers, no selling, no profiling.**
+13. **Your rights:**
+    - "Delete all data" in Settings removes everything on the device and
+      gives the app a new random id.
+    - We can't link server data to you without details only your device
+      has (Art. 11). Contact us anyway.
+    - You can complain to the ICO.
+14. **Processors and transfers:** Cloudflare (US, global network), Sentry,
+    HeiGIT (EU), postcodes.io (UK), OpenFreeMap, Google Play, and the
+    GraphHopper host and its region. Name the safeguards (UK IDTA / Addendum,
+    UK–US data bridge).
+15. **Children:** not directed at under-13s (or the age the founder picks).
+16. The date, and how changes are announced.
+
+**Play Data safety (draft for the founder; collected = sent off the device):**
+
+| Data type                                         | Collected?                                                                   | Shared? | Notes                                                              |
+| ------------------------------------------------- | ---------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
+| Location: precise                                 | Yes                                                                          | No      | App functionality. Processed ephemerally (start point, route home) |
+| Location: approximate                             | Yes                                                                          | No      | Rounded start in a 24 h cache; postcode lookup                     |
+| App activity: app interactions                    | Yes                                                                          | No      | Counters (analytics). Optional once PRIV-06 lands                  |
+| App activity: other user-generated content        | Yes                                                                          | No      | Off-lead answers. Optional                                         |
+| App info and performance: crash logs, diagnostics | Yes (T24)                                                                    | No      | Sentry                                                             |
+| Device or other IDs                               | Yes                                                                          | No      | Weekly install hash (fraud prevention, analytics)                  |
+| Encrypted in transit                              | Yes                                                                          |         |                                                                    |
+| Deletion                                          | In-app "Delete all data". No account, so no web deletion request is required |         | **Founder** to confirm Play's current wording                      |
+
+Also needed:
+
+- the **foreground service (location) declaration**, with a video of
+  Start → screen off → notification → Stop;
+- the **precise location** declaration (core function: recording the walk);
+- the **Health apps** declaration (steps and walks).
+
+The in-app wording (first-run, location rationale, the Settings delete
+dialog) must use the same words as the policy. Check them all together in
+T27.
+
+---
+
+## 7. Guard tests added in this pass
+
+**`apps/worker/test/privacy.test.ts`** runs in workerd with a real D1.
+
+Passing today:
+
+- Every route, the error path and the cron log no coordinate, postcode,
+  install hash, IP or secret.
+- No written D1 table holds one.
+- The router calls carry no hash or IP.
+- Loops are routed from the snapped start.
+- Report retention is 90 days.
+
+Skipped or todo: PRIV-02, 03, 07, 11, 12.
+
+**`apps/web/src/lib/privacy.test.ts`** runs in Node and jsdom.
+
+Passing today:
+
+- Workers Logs invocation logs stay off if observability is added.
+- GraphHopper keeps no access or route log.
+- No Android backups or device transfer.
+- No background location permission.
+- The FileProvider shares only the cache dir.
+- `index.html` loads nothing from another host.
+- No `document.cookie`.
+- The app calls only the Worker and OpenFreeMap.
+
+Skipped or todo: PRIV-01, 03, 04, 05, 06, 07, 09, 10, 13.
+
+Each skipped test was run unskipped and fails today for the stated reason.
+
+---
+
+## 8. Needs the founder or a lawyer
+
+- **Lawyer:**
+  - lawful bases and a short legitimate interests assessment (§2.4);
+  - whether to do a DPIA (advisable for geolocation);
+  - the PECR route for counters, and whether the DUAA 2025 exemption is in
+    force (PRIV-06);
+  - EU visitors and the Art. 27 representative;
+  - the Children's code and the age line;
+  - the roles of HeiGIT and OpenFreeMap;
+  - the transfer safeguards wording;
+  - the "anonymous" vs "pseudonymous" wording (PRIV-02).
+- **Founder:**
+  - pay the ICO fee;
+  - the controller name and contact address for the policy;
+  - D1, Sentry and GraphHopper regions and DPAs (PRIV-08);
+  - read OpenFreeMap's and ORS's logging terms;
+  - the route-home option (PRIV-07);
+  - share-card time (PRIV-14);
+  - the Play target age and Data safety answers (§6);
+  - keep Cloudflare Pages Web Analytics off.
