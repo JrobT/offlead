@@ -1,0 +1,192 @@
+// Privacy guards (Task 30, docs/audits/privacy.md): cheap checks that the
+// configuration keeps location history on the device and out of logs, and
+// that nothing adds trackers. They read config files as text, like
+// platform/android-logging.test.ts does for the Java sources.
+//
+// Tests marked `it.skip` or `it.todo` describe a gap from the audit (its id
+// is in the name). They fail today; the fix turns them on.
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deleteAllData } from '../features/settings/deleteAllData';
+import { fetchParkScores } from '../features/loops/parkScores';
+import { OffleadDB } from './db/schema';
+import { TILE_CACHE } from './map/tileCache';
+
+const repo = path.resolve(import.meta.dirname, '../../../..');
+const read = (file: string) => readFileSync(path.join(repo, file), 'utf8');
+
+/** Every non-test source file under a directory, as { file, text }. */
+function sources(dir: string): { file: string; text: string }[] {
+  const out: { file: string; text: string }[] = [];
+  const walk = (d: string) => {
+    for (const name of readdirSync(d)) {
+      const full = path.join(d, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name)) {
+        out.push({ file: path.relative(repo, full), text: readFileSync(full, 'utf8') });
+      }
+    }
+  };
+  walk(path.join(repo, dir));
+  return out;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('Worker and server logging config', () => {
+  it('Workers Logs invocation logs stay off (they record full URLs and request metadata)', () => {
+    // No [observability] block today: logs are not persisted. If one is
+    // added, invocation logs must be off, because they would store
+    // `/geocode?q=<postcode>` and `/park-scores?bbox=...` (PRIV-03).
+    const toml = read('apps/worker/wrangler.toml');
+    if (/^\s*\[(env\.\w+\.)?observability/m.test(toml)) {
+      expect(toml).toMatch(/invocation_logs\s*=\s*false/);
+    }
+  });
+
+  it('GraphHopper keeps no access log and logs no route requests', () => {
+    const config = read('services/graphhopper/config.yml');
+    expect(config).toMatch(/request_log:\s*\n\s*appenders:\s*\[\]/);
+    expect(config).toMatch(/com\.graphhopper\.resources:\s*WARN/);
+    expect(config).toMatch(/com\.graphhopper\.http:\s*WARN/);
+  });
+});
+
+describe('Android', () => {
+  const manifest = read('apps/web/android/app/src/main/AndroidManifest.xml');
+
+  it('backs nothing up and transfers nothing to a new phone', () => {
+    expect(manifest).toMatch(/android:allowBackup="false"/);
+    expect(manifest).toMatch(/android:dataExtractionRules="@xml\/data_extraction_rules"/);
+    expect(manifest).toMatch(/android:fullBackupContent="@xml\/backup_rules"/);
+    const rules = read('apps/web/android/app/src/main/res/xml/data_extraction_rules.xml');
+    for (const section of ['cloud-backup', 'device-transfer']) {
+      const body = rules.split(`<${section}>`)[1]?.split(`</${section}>`)[0] ?? '';
+      for (const domain of ['root', 'file', 'database', 'sharedpref', 'external']) {
+        expect(body, `${section} ${domain}`).toContain(`domain="${domain}" path="."`);
+      }
+      expect(body).not.toContain('<include');
+    }
+  });
+
+  it('never asks for background location and shares only the cache dir', () => {
+    expect(manifest).toMatch(
+      /android\.permission\.ACCESS_BACKGROUND_LOCATION"\s+tools:node="remove"/,
+    );
+    const paths = read('apps/web/android/app/src/main/res/xml/file_paths.xml');
+    expect(paths).toContain('<cache-path');
+    expect(paths).not.toMatch(/<(files|external|external-files|root)-path/);
+  });
+
+  // PRIV-10: Capacitor's default loggingBehavior ('debug') prints plugin
+  // calls and results to logcat in debug builds, including
+  // WalkRecorder.currentPosition's lat/lng.
+  it.skip('PRIV-10: the Capacitor bridge logs nothing', () => {
+    expect(read('apps/web/capacitor.config.ts')).toMatch(/loggingBehavior:\s*'none'/);
+  });
+});
+
+describe('no trackers', () => {
+  it('index.html loads no third-party script, style or font', () => {
+    const html = read('apps/web/index.html');
+    expect(html).not.toMatch(/<script[^>]+src=["']?(https?:)?\/\//i);
+    expect(html).not.toMatch(/<link[^>]+href=["']?(https?:)?\/\//i);
+  });
+
+  it('the app sets no cookies', () => {
+    for (const { file, text } of sources('apps/web/src')) {
+      expect(text, file).not.toMatch(/document\.cookie/);
+    }
+  });
+
+  it('the app talks only to its Worker and OpenFreeMap', () => {
+    // A new host is a new third party: add it to docs/audits/privacy.md and the
+    // privacy policy first, then here.
+    const allowed = new Set(['tiles.openfreemap.org', 'localhost']);
+    for (const { file, text } of sources('apps/web/src')) {
+      if (file.includes('/dev/') || file.includes('/spike/')) continue;
+      for (const [, host] of text.matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/gi)) {
+        // Links people tap (credits) are not requests the app makes.
+        if (
+          /openstreetmap\.org|openfreemap\.org$|openmaptiles\.org|protomaps\.com|w3\.org/.test(
+            host!,
+          )
+        )
+          continue;
+        expect(allowed.has(host!), `${file} calls ${host}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('what leaves the device', () => {
+  // PRIV-03: `GET /park-scores?bbox=` is a box centred on the start point
+  // (often home) to 5 decimal places (about 1 m), in a URL. A box snapped
+  // outwards to a coarse grid tells the Worker no more than "this area".
+  it.skip('PRIV-03: the park-scores box is snapped to a 0.01 degree grid', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ scores: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    // Synthetic values with many decimals; any box works.
+    await fetchParkScores([-1.234567, 52.123457, -1.214567, 52.143457]);
+    const url = new URL(String((fetchMock.mock.calls[0] as unknown[])[0]));
+    for (const n of (url.searchParams.get('bbox') ?? '').split(',')) {
+      expect(n).toMatch(/^-?\d+(\.\d{1,2})?$/);
+    }
+  });
+
+  // PRIV-07: the Worker only ever uses the start snapped to 3 decimals
+  // (about 100 m), so the app need not send more.
+  it.todo('PRIV-07: POST /loops sends the start rounded to 3 decimal places');
+
+  // PRIV-06: the install id (stored on the device) feeds the usage counters;
+  // under PECR that needs consent or, with the Data (Use and Access) Act 2025
+  // exemption, clear information and an easy way to say no.
+  it.todo('PRIV-06: Settings has a "Send anonymous usage counts" switch, and off sends nothing');
+
+  // PRIV-01: Sentry is not built yet (T24). These are its acceptance tests.
+  it.todo('PRIV-01: Sentry beforeSend removes lat/lng, start, from, to, track, geometry and bbox');
+  it.todo('PRIV-01: Sentry breadcrumbs keep no request URL query string (postcode, bbox)');
+  it.todo('PRIV-01: Sentry sends no IP, install id, install hash, screenshot or replay');
+});
+
+describe('Delete all data', () => {
+  // PRIV-04: the offline tile cache keeps up to 800 tile URLs whose z/x/y
+  // trace the areas of past walks; "All your data is deleted" must cover it.
+  it.skip('PRIV-04: also empties the offline map tile cache', async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal('caches', {
+      delete: vi.fn(async (name: string) => {
+        deleted.push(name);
+        return true;
+      }),
+      keys: vi.fn(async () => [TILE_CACHE]),
+      open: vi.fn(),
+      has: vi.fn(async () => true),
+      match: vi.fn(),
+    });
+    const db = new OffleadDB(`privacy-delete-${Date.now()}`);
+    await deleteAllData(db, { list: async () => [], clear: async () => {} });
+    expect(deleted).toContain(TILE_CACHE);
+    db.close();
+  });
+
+  // PRIV-05: SPEC §11 says loops not walked or favourited are purged after 7
+  // days. Every loop shown is stored with its exact start point, and nothing
+  // purges them.
+  it.todo('PRIV-05: loops older than 7 days that are neither walked nor favourited are purged');
+
+  // PRIV-09: Settings links to /privacy and /terms, which no route serves yet (T27).
+  it.todo('PRIV-09: /privacy and /terms render their pages in the app and on the web');
+
+  // PRIV-13: the Rive runtime (T25) fetches its WASM from a public CDN unless
+  // told otherwise, which the host check above cannot see.
+  it.todo('PRIV-13: the Rive WASM is served from the app, not a CDN');
+
+  it('the audit file this suite points to exists', () => {
+    expect(existsSync(path.join(repo, 'docs/audits/privacy.md'))).toBe(true);
+  });
+});
