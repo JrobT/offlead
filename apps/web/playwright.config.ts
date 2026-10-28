@@ -31,14 +31,27 @@ export default defineConfig({
         screenshot: 'only-on-failure',
       }
     : { baseURL, video: 'on', trace: 'on', screenshot: 'on' },
+  // Every spec runs once on mobile-light. The other projects repeat only the specs where
+  // their difference shows (552 tests across all four no longer fit CI's 30-minute job):
+  // dark for the screens and axe, reduced motion for the map fly and confetti, desktop for
+  // the wide layout.
   projects: [
     { name: 'mobile-light', use: { ...devices['Pixel 7'], colorScheme: 'light' } },
-    { name: 'mobile-dark', use: { ...devices['Pixel 7'], colorScheme: 'dark' } },
+    {
+      name: 'mobile-dark',
+      testMatch: /(dev-ui|shell|goal|j2-off-route|j3-summary)\.spec\.ts/,
+      use: { ...devices['Pixel 7'], colorScheme: 'dark' },
+    },
     {
       name: 'mobile-reduced-motion',
+      testMatch: /(dev-ui|j1-find-loop|j2-off-route|j3-summary)\.spec\.ts/,
       use: { ...devices['Pixel 7'], contextOptions: { reducedMotion: 'reduce' } },
     },
-    { name: 'desktop-light', use: { ...devices['Desktop Chrome'], colorScheme: 'light' } },
+    {
+      name: 'desktop-light',
+      testMatch: /(shell|j1-find-loop)\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], colorScheme: 'light' },
+    },
   ],
   webServer: {
     command: `pnpm dev --port ${port}`,
