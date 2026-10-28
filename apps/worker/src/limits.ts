@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
 import type { Env } from './env';
-import { apiError, logLine } from './guards';
+import { apiError, ipv6Prefix64, logLine } from './guards';
 import { hmacHex } from './hmac';
 
 /** The persistent limits (SPEC F14), in D1. The per-minute binding limit lives in `ratelimit.ts`. */
@@ -57,17 +57,27 @@ export const LIMITS = {
    */
   loopsDailyBudget: 1_500,
   routeHomeDailyBudget: 600,
-  reportsDailyBudget: 400,
-  /** In event units: each event is 1, and each call adds EVENTS_UNITS_PER_CALL. */
-  eventsDailyBudget: 4_000,
+  /**
+   * Telemetry and reports have their own daily budgets of D1 rows written
+   * (T31 S-3): each call is charged its worst case up front (REPORT_WRITES,
+   * EVENTS_WRITES_PER_CALL + EVENTS_WRITES_PER_EVENT per event), so neither
+   * can starve the ORS and data budgets, whatever labels or install hashes
+   * an attacker makes up. 6,800 rows is 400 reports.
+   */
+  reportsDailyWrites: 6_800,
+  eventsDailyWrites: 15_000,
   /** In D1 rows read by the park-scores query (each call counts at least PARK_SCORES_MIN_ROWS). */
   parkScoresDailyRows: 1_200_000,
   /** Cache misses sent to postcodes.io. */
   geocodeDailyBudget: 600,
 } as const;
 
-/** Global event units per POST /events call, on top of one per event: its counters' own writes. */
-export const EVENTS_UNITS_PER_CALL = 3;
+/** Worst-case D1 rows one POST /reports writes: IP 4, install 4, global 1, the report 5 (+1 purge), the park's total 2. */
+export const REPORT_WRITES = 17;
+/** Worst-case D1 rows of one POST /events call's counters: IP 4, install 4, global 1. */
+export const EVENTS_WRITES_PER_CALL = 9;
+/** Worst-case D1 rows per event: events_seen 1, a new events_daily row 2, the installs update 1. */
+export const EVENTS_WRITES_PER_EVENT = 4;
 /** Every park-scores call counts at least this many rows read against the daily row budget. */
 export const PARK_SCORES_MIN_ROWS = 1_000;
 /** D1's free plan: rows written per UTC day. Past it, D1 stops (no bill) until 00:00 UTC. */
@@ -106,26 +116,14 @@ export interface ConsumeResult {
 }
 
 /**
- * The address a limit counts against. IPv4 as it is; IPv6 cut to its /64,
- * because one subscriber is usually given a whole /64 and could otherwise
- * rotate through 2^64 addresses, each with a fresh allowance. IPv4-mapped
- * IPv6 (`::ffff:192.0.2.1`) is the IPv4 address.
+ * The address a limit counts against: IPv4 as it is, IPv6 as its /64
+ * (`ipv6Prefix64`, T31 S-1). `clientIp` already returns that; this repeats it
+ * for callers that pass a raw address, and keeps an already-cut `…::/64`.
  */
 export function limitSubjectIp(ip: string | undefined): string {
   const raw = (ip ?? '').trim().toLowerCase();
-  if (!raw.includes(':')) return raw || 'unknown';
-  const mapped = /^(?:0{0,4}:){0,5}:?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(raw);
-  if (mapped) return mapped[1]!;
-  const [head = '', tail] = raw.split('::');
-  const left = head ? head.split(':') : [];
-  const right = tail ? tail.split(':') : [];
-  const missing = tail === undefined ? 0 : 8 - left.length - right.length;
-  const groups = [...left, ...Array<string>(Math.max(0, missing)).fill('0'), ...right];
-  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return raw;
-  return `${groups
-    .slice(0, 4)
-    .map((g) => g.replace(/^0+(?=.)/, ''))
-    .join(':')}::/64`;
+  if (!raw) return 'unknown';
+  return raw.endsWith('::/64') ? raw : (ipv6Prefix64(raw) ?? raw);
 }
 
 /** Reads a counter: its count (0 when absent), or null when D1 is missing or errors. */
@@ -247,8 +245,8 @@ export interface SpendEnv extends Env {
   /** Lower-only overrides of the global daily caps in LIMITS. */
   LOOPS_DAILY_BUDGET?: string;
   ROUTE_HOME_DAILY_BUDGET?: string;
-  REPORTS_DAILY_BUDGET?: string;
-  EVENTS_DAILY_BUDGET?: string;
+  REPORTS_DAILY_WRITES?: string;
+  EVENTS_DAILY_WRITES?: string;
   PARK_SCORES_DAILY_ROWS?: string;
   GEOCODE_DAILY_BUDGET?: string;
   GRAPHHOPPER_DAILY_BUDGET?: string;
@@ -282,11 +280,12 @@ export function globalCap(env: SpendEnv, scope: string): GlobalCap | null {
     case 'route-home':
       return cap(capSetting(env.ROUTE_HOME_DAILY_BUDGET, LIMITS.routeHomeDailyBudget));
     case 'reports':
-      return cap(capSetting(env.REPORTS_DAILY_BUDGET, LIMITS.reportsDailyBudget));
+      return cap(capSetting(env.REPORTS_DAILY_WRITES, LIMITS.reportsDailyWrites), REPORT_WRITES, 0);
     case 'events':
       return cap(
-        capSetting(env.EVENTS_DAILY_BUDGET, LIMITS.eventsDailyBudget),
-        EVENTS_UNITS_PER_CALL,
+        capSetting(env.EVENTS_DAILY_WRITES, LIMITS.eventsDailyWrites),
+        EVENTS_WRITES_PER_CALL,
+        EVENTS_WRITES_PER_EVENT,
       );
     case 'park-scores':
       return cap(
@@ -670,10 +669,9 @@ export const WRITES_PER_UNIT = {
   loops: 15,
   /** IP 4 + global 1. */
   'route-home': 5,
-  /** IP 4 + install 4 + global 1, the report row 5 (+1 when purged), the park's total 2. */
-  reports: 17,
-  /** Per event unit: an event's rows (seen 1, daily 2, installs 1); a call's counters (9) fit in its 3 extra units. */
-  events: 4,
+  /** Reports and events count rows written: their caps are write budgets. */
+  reports: 1,
+  events: 1,
   /** IP 4 + the upfront global charge 1 + the rows-read top-up 1, per call (PARK_SCORES_MIN_ROWS units). */
   parkScoresPerCall: 6,
   /** IP 4 + global 1, per cache miss sent to postcodes.io. */

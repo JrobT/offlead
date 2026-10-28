@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
 import { ApiErrorSchema, EventName, isAllowedDim } from '@offlead/core';
-import { INSTALL_BUCKETS, installBucket } from '../src/events';
+import { EVENT_DIMS, INSTALL_BUCKETS, OTHER_DIM, installBucket, storedDim } from '../src/events';
 import { LIMITS } from '../src/limits';
 import {
   COORD_NEEDLES,
@@ -40,9 +40,9 @@ describe('POST /events', () => {
       batch([
         ev('app_open'),
         ev('app_open'),
-        ev('loops_shown', { dim: '3', value: 1200 }),
-        ev('loops_shown', { dim: '3', value: 800 }),
-        ev('loops_shown', { dim: '2', value: 500 }),
+        ev('loops_shown', { dim: '3_<2s', value: 1200 }),
+        ev('loops_shown', { dim: '3_<2s', value: 800 }),
+        ev('loops_shown', { dim: '2_<2s', value: 500 }),
         ev('walk_completed', { dim: '40-60min' }),
       ]),
     );
@@ -52,8 +52,8 @@ describe('POST /events', () => {
     const out = await daily();
     expect(out.map((r) => [r.event, r.dim, r.count, r.value_sum])).toEqual([
       ['app_open', '', 2, 0],
-      ['loops_shown', '2', 1, 500],
-      ['loops_shown', '3', 2, 2000],
+      ['loops_shown', '2_<2s', 1, 500],
+      ['loops_shown', '3_<2s', 2, 2000],
       ['walk_completed', '40-60min', 1, 0],
     ]);
     expect(out.every((r) => r.day === new Date().toISOString().slice(0, 10))).toBe(true);
@@ -243,9 +243,12 @@ describe('POST /events', () => {
             : value;
         },
       });
-      const events = Array.from({ length: 50 }, (_, i) =>
-        ev('loops_shown', { dim: `d${i}`, value: i }),
-      );
+      const labels = [...EVENT_DIMS.loops_shown].slice(0, 48);
+      const events = [
+        ...labels.map((dim, i) => ev('loops_shown', { dim, value: i })),
+        ev('loop_selected', { dim: '0', value: 48 }),
+        ev('loop_selected', { dim: '1', value: 49 }),
+      ];
       const res = await post(batch(events), testEnv({ DB: counting }));
       expect(res.status).toBe(202);
       const eventStatements = seen.filter((sql) => /events_(daily|seen)/.test(sql));
@@ -262,6 +265,34 @@ describe('POST /events', () => {
         batch(Array.from({ length: 30 }, () => ev('loops_shown', { dim: '3', value: 10 }))),
       );
       expect((await daily())[0]).toMatchObject({ count: 30, value_sum: 300, installs_buckets: 1 });
+    });
+  });
+
+  describe('dimension allow-list (T31 S-3)', () => {
+    it('lists every label the app sends, and nothing that could carry a position or an id', () => {
+      expect(Object.keys(EVENT_DIMS).sort()).toEqual([...EventName.options].sort());
+      for (const labels of Object.values(EVENT_DIMS)) {
+        for (const label of labels) expect(isAllowedDim(label)).toBe(true);
+      }
+      // The app's buckets (apps/web/src/lib/telemetry/buckets.ts).
+      expect(storedDim('loops_shown', '3_2-5s')).toBe('3_2-5s');
+      expect(storedDim('loops_shown', '12_10s+')).toBe('12_10s+');
+      expect(storedDim('walk_completed', '90+min')).toBe('90+min');
+      expect(storedDim('share_sent', 'photo')).toBe('photo');
+      expect(storedDim('loop_selected', '11')).toBe('11');
+      expect(storedDim('app_open', undefined)).toBe('');
+    });
+
+    it('stores a made-up label as "other": the event counts, but adds no row of its own', async () => {
+      const made = Array.from({ length: 50 }, (_, i) => ev('loops_shown', { dim: `x${i}` }));
+      expect((await post(batch(made))).status).toBe(202);
+      await post(batch([ev('app_open', { dim: 'abc' }), ev('loop_selected', { dim: '99' })]));
+      const out = await daily();
+      expect(out.map((r) => [r.event, r.dim, r.count])).toEqual([
+        ['app_open', OTHER_DIM, 1],
+        ['loop_selected', OTHER_DIM, 1],
+        ['loops_shown', OTHER_DIM, 50],
+      ]);
     });
   });
 
