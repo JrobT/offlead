@@ -1,0 +1,6 @@
+# gitleaks false positives in history (T31, docs/audits/security.md): fake
+# secrets in Worker test fixtures, never real keys. New ones are marked
+# inline with `gitleaks:allow` instead.
+befa2ad320727fafb50b93ea1ca80ff40d600b65:apps/worker/test/helpers.ts:generic-api-key:14
+5197e23aded9a6a16d875f089cdcbea6b06c2e12:apps/worker/test/helpers.ts:generic-api-key:10
+e07cf99bb47b7b66124e47729078fdb9c73738d8:apps/worker/test/loops.test.ts:generic-api-key:7
