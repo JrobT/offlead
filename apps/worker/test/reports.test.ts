@@ -290,7 +290,9 @@ describe('POST /reports', () => {
       const keys = (await rows<{ key: string }>('SELECT key FROM limit_counters')).map(
         (r) => r.key,
       );
-      expect(keys).toHaveLength(2);
+      // The IP and install counters, and the global daily counter (no subject in it).
+      expect(keys).toHaveLength(3);
+      expect(keys.filter((k) => /^reports:\d+$/.test(k))).toHaveLength(1);
       for (const key of keys) {
         expect(key).not.toContain(HASH);
         expect(key).not.toContain('203.0.113.20');
