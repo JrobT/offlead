@@ -1,7 +1,7 @@
 // Getting a start point: one position fix, or a postcode through the Worker.
 // A postcode is personal (it can be home): it is never logged or stored here.
 import { GeocodeResponseSchema, type LatLng } from '@offlead/core';
-import { ApiFailure, getJson } from '../../lib/api/client';
+import { ApiFailure, postJson } from '../../lib/api/client';
 import { GeoError } from '../../lib/platform/geoError';
 
 /** refused: the user said no to the app. off: Location is switched off on the phone. */
@@ -40,11 +40,8 @@ export async function lookupPostcode(
   const q = text.trim();
   if (!q) return { ok: false, reason: 'empty' };
   try {
-    const found = await getJson(
-      `/geocode?q=${encodeURIComponent(q)}`,
-      GeocodeResponseSchema,
-      options,
-    );
+    // In the body, never the URL: a URL ends up in logs and breadcrumbs (privacy audit PRIV-03).
+    const found = await postJson('/geocode', { q }, GeocodeResponseSchema, options);
     return { ok: true, point: found.point };
   } catch (error) {
     if (!(error instanceof ApiFailure)) throw error;

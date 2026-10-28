@@ -121,9 +121,14 @@ export function useHarness(): Harness {
     resetBreakers();
     // Counters, reports and events from an earlier test must not leak into this one.
     await workerEnv.DB.batch(
-      ['limit_counters', 'offlead_reports', 'park_scores', 'events_daily', 'events_seen'].map(
-        (table) => workerEnv.DB.prepare(`DELETE FROM ${table}`),
-      ),
+      [
+        'limit_counters',
+        'offlead_reports',
+        'report_guards',
+        'park_scores',
+        'events_daily',
+        'events_seen',
+      ].map((table) => workerEnv.DB.prepare(`DELETE FROM ${table}`)),
     );
     h.cache = await caches.open(`test-${cacheCounter++}`);
     vi.stubGlobal('caches', { default: h.cache });

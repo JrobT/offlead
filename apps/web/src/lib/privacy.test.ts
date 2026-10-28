@@ -314,6 +314,20 @@ describe('Delete all data', () => {
     db.close();
   });
 
+  // PRIV-04, native half: the WebView's HTTP cache and `files/exports` are out of the page's
+  // reach. The behaviour is tested in features/settings/deleteAllData.test.ts and the JVM test
+  // ClearWebDataTest; this pins the native method to what it must clear.
+  it('PRIV-04: the native plugin clears the WebView HTTP cache and both exports folders', () => {
+    const java = read('apps/web/android/app/src/main/java/app/offlead/OffleadNativePlugin.java');
+    const method = java.slice(java.indexOf('public void clearWebData'));
+    expect(method).toMatch(/getWebView\(\)\.clearCache\(true\)/);
+    expect(method).toMatch(/getFilesDir\(\), "exports"/);
+    expect(method).toMatch(/getExternalFilesDir\(null\)[\s\S]*"exports"/);
+    expect(read('apps/web/src/features/settings/deleteAllData.ts')).toMatch(
+      /OffleadNative\.clearWebData\(\)/,
+    );
+  });
+
   // PRIV-05: SPEC §11 says loops not walked or favourited are purged after 7
   // days. Every loop shown is stored with its exact start point, and nothing
   // purges them.

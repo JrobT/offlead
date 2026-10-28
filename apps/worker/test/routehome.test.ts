@@ -110,6 +110,25 @@ describe('POST /route-home', () => {
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('upstream_error');
   });
 
+  it.each([401, 403])(
+    'a refused GraphHopper token (%i) opens its breaker: the next walk home goes straight to ORS',
+    async (status) => {
+      h.mock({ graphhopper: () => new Response('refused', { status }), ...orsRoute() });
+      expect((await post(body, ghEnv())).status).toBe(200);
+      expect(breakerFor('graphhopper').isBusy()).toBe(true);
+      h.calls.length = 0;
+      expect((await post(body, ghEnv())).status).toBe(200);
+      expect(h.callsOf('graphhopper')).toHaveLength(0);
+      expect(h.callsOf('ors')).toHaveLength(1);
+    },
+  );
+
+  it('a GraphHopper 400 (a point outside the graph) does not open its breaker', async () => {
+    h.mock({ graphhopper: () => new Response('bad point', { status: 400 }), ...orsRoute() });
+    expect((await post(body, ghEnv())).status).toBe(200);
+    expect(breakerFor('graphhopper').isBusy()).toBe(false);
+  });
+
   it('answers 503 upstream_busy on ORS 429, and opens the ORS breaker', async () => {
     h.mock({ ors: () => Response.json(rateLimitedBody, { status: 429 }) });
     const res = await post(body);

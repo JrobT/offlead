@@ -53,6 +53,12 @@ export interface OffleadNativePlugin {
   openLocationSettings(): Promise<void>;
   /** Writes to the app's external files dir (`.../files/exports/<name>`) and returns the absolute path. */
   writeTextFile(options: { name: string; data: string }): Promise<{ path: string }>;
+  /**
+   * "Delete all data", the native half (privacy audit PRIV-04): clears the WebView's HTTP
+   * cache (memory and disk) and deletes every file under `files/exports` (and the external
+   * `exports` dir debug builds use). Rejects if anything could not be deleted.
+   */
+  clearWebData(): Promise<{ cacheCleared: boolean; exportsDeleted: number }>;
 }
 
 export const OffleadNative = registerPlugin<OffleadNativePlugin>('OffleadNative');

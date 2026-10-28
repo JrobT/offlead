@@ -30,9 +30,12 @@ function isUniqueViolation(err: unknown): boolean {
  * transaction. Returns the park's totals; whether they are enough to show
  * (>= 3 reports) is the client's call (F6).
  *
- * Privacy: neither the install hash nor the IP address is stored. The table
- * holds HMAC(REPORTS_SECRET, ... + day), a day-granular timestamp, and is
- * cleared after the retention period (src/retention.ts).
+ * Privacy (PRIV-02): neither the install hash nor the IP address is stored.
+ * The duplicate guard keeps HMAC(REPORTS_SECRET, ... + day) of each in
+ * `report_guards` for the rest of the UTC day only: the daily cron deletes
+ * every earlier day's guards (src/retention.ts). The report itself is park,
+ * answer and day, with nothing to link it to a person, and is deleted after
+ * the retention period.
  */
 export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Response> {
   const startedAt = Date.now();
@@ -73,9 +76,9 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
   }
 
   const known = await db
-    .prepare('SELECT 1 AS found FROM parks WHERE park_id = ?1')
+    .prepare('SELECT lat, lng FROM parks WHERE park_id = ?1')
     .bind(parkId)
-    .first();
+    .first<{ lat: number; lng: number }>();
   if (!known) {
     log(404);
     return apiError(c, 404, { error: 'not_found', message: 'Unknown park.' });
@@ -91,24 +94,32 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
   const no = answer === 'no' ? 1 : 0;
   const unsure = answer === 'unsure' ? 1 : 0;
   try {
-    const [, , scoreRow] = await db.batch([
+    // One transaction: a second report today trips a unique key on the guard
+    // (install or IP), and then neither the report nor the totals change.
+    const [, , , scoreRow] = await db.batch([
       db
         .prepare(
-          `INSERT INTO offlead_reports (park_id, answer, created_at, install_hmac, ip_hmac, day)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+          `INSERT INTO report_guards (day, park_id, install_hmac, ip_hmac) VALUES (?1, ?2, ?3, ?4)`,
         )
-        .bind(parkId, answer, dayStart, installHmac, ipHmac, day),
+        .bind(day, parkId, installHmac, ipHmac),
       db
         .prepare(
-          `INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5)
+          `INSERT INTO offlead_reports (park_id, answer, created_at, day) VALUES (?1, ?2, ?3, ?4)`,
+        )
+        .bind(parkId, answer, dayStart, day),
+      // The park's position is copied once, with its first report, so that
+      // GET /park-scores reads park_scores alone (migration 0006).
+      db
+        .prepare(
+          `INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at, lat, lng)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
            ON CONFLICT(park_id) DO UPDATE SET
              "yes" = "yes" + excluded."yes",
              "no" = "no" + excluded."no",
              unsure = unsure + excluded.unsure,
              updated_at = excluded.updated_at`,
         )
-        .bind(parkId, yes, no, unsure, dayStart),
+        .bind(parkId, yes, no, unsure, dayStart, known.lat, known.lng),
       db.prepare('SELECT "yes", "no", unsure FROM park_scores WHERE park_id = ?1').bind(parkId),
     ]);
     const row = scoreRow?.results[0] as { yes: number; no: number; unsure: number } | undefined;
@@ -157,16 +168,21 @@ const BboxSchema = z
     { message: `must span at most ${MAX_BBOX_SPAN_DEGREES} degree on each axis` },
   );
 
-/** The query behind GET /park-scores; exported so a test can ask SQLite for its plan. */
-export const PARK_SCORES_SQL = `SELECT p.park_id, s."yes", s."no", s.unsure
-  FROM parks p JOIN park_scores s ON s.park_id = p.park_id
-  WHERE p.lat BETWEEN ?1 AND ?2 AND p.lng BETWEEN ?3 AND ?4
-  ORDER BY s."yes" + s."no" + s.unsure DESC, p.park_id
+/**
+ * The query behind GET /park-scores; exported so a test can ask SQLite for its
+ * plan. Driven from park_scores and its (lat, lng) index (migration 0006): it
+ * reads only parks that have reports, never the whole `parks` latitude band.
+ */
+export const PARK_SCORES_SQL = `SELECT park_id, "yes", "no", unsure
+  FROM park_scores
+  WHERE lat BETWEEN ?1 AND ?2 AND lng BETWEEN ?3 AND ?4
+  ORDER BY "yes" + "no" + unsure DESC, park_id
   LIMIT ?5`;
 
 /**
  * GET /park-scores?bbox=minLng,minLat,maxLng,maxLat: the running totals for
- * parks inside the box (joined to `parks`, which holds their positions).
+ * parks inside the box (by the position copied from `parks` with each park's
+ * first report).
  * Counts only: the client shows them from 3 reports (F6).
  */
 export async function handleParkScores(c: Context<{ Bindings: Env }>): Promise<Response> {

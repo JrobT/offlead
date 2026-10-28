@@ -1,7 +1,12 @@
 import type { Context } from 'hono';
 import { RouteHomeRequestSchema, type LatLng, type RouteHomeResponse } from '@offlead/core';
 import type { Env } from './env';
-import { BUSY_STATUSES, breakerFor } from './breaker';
+import {
+  BUSY_STATUSES,
+  GRAPHHOPPER_AUTH_BREAKER_MS,
+  GRAPHHOPPER_AUTH_STATUSES,
+  breakerFor,
+} from './breaker';
 import { NOT_IN_UK_MESSAGE, inUk } from './geo';
 import { apiError, clientIp, internalError, logLine, readBody, tooManyRequests } from './guards';
 import { LIMITS, consumeSubjects, reserveRouterCalls } from './limits';
@@ -114,6 +119,10 @@ export async function handleRouteHome(c: Context<{ Bindings: Env }>): Promise<Re
       if (router.id === 'ors' && BUSY_STATUSES.includes(status)) {
         breakerFor('ors').trip();
         busy = true;
+      }
+      // A refused GraphHopper token: later loads and walks home go straight to ORS.
+      if (router.id === 'graphhopper' && GRAPHHOPPER_AUTH_STATUSES.includes(status)) {
+        breakerFor('graphhopper').trip(Date.now(), GRAPHHOPPER_AUTH_BREAKER_MS);
       }
     }
   }

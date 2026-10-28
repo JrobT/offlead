@@ -28,14 +28,22 @@ async function noAxeViolations(page: Page) {
   expect(violations).toEqual([]);
 }
 
+/** POST /geocode with the postcode in the body (PRIV-03), and its CORS preflight. */
 async function routeGeocode(page: Page, status: number, body: unknown) {
-  await page.route('**/geocode?q=*', (route) =>
-    route.fulfill({
-      status,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify(body),
-    }),
+  const cors = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-methods': 'POST',
+    'access-control-allow-headers': 'content-type',
+  };
+  await page.route('**/geocode', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fulfill({ status: 204, headers: cors })
+      : route.fulfill({
+          status,
+          contentType: 'application/json',
+          headers: cors,
+          body: JSON.stringify(body),
+        }),
   );
 }
 

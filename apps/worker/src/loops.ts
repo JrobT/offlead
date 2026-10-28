@@ -7,7 +7,13 @@ import {
   type LoopsResponse,
 } from '@offlead/core';
 import type { Env } from './env';
-import { BUSY_STATUSES, breakerFor } from './breaker';
+import {
+  BUSY_STATUSES,
+  GRAPHHOPPER_AUTH_BREAKER_MS,
+  GRAPHHOPPER_AUTH_STATUSES,
+  breakerFor,
+  graphHopperFailed,
+} from './breaker';
 import { candidateKey, readCandidate, snapStart, targetBucket, writeCandidate } from './cache';
 import { NOT_IN_UK_MESSAGE, inUk } from './geo';
 import {
@@ -40,7 +46,7 @@ const MIN_CALL_MS = 1_000;
 export const MIN_CANDIDATES = 3;
 /** The most ORS calls one request makes when ORS is only the fallback behind GraphHopper. */
 export const ORS_FALLBACK_MAX_CALLS = 4;
-/** Trip the GraphHopper breaker when this share of a fan-out failed (5xx, network, timeout). */
+/** Trip the GraphHopper breaker when this share of a fan-out failed (5xx, network, timeout, refused token). */
 export const GRAPHHOPPER_TRIP_SHARE = 0.5;
 
 /**
@@ -99,6 +105,15 @@ async function fanOut(
             breaker.trip();
             abort.abort();
           }
+          // GraphHopper: a refused token (401 or 403) fails every sibling the same way.
+          if (
+            router.id === 'graphhopper' &&
+            err instanceof RouterError &&
+            GRAPHHOPPER_AUTH_STATUSES.includes(err.upstreamStatus)
+          ) {
+            breaker.trip(Date.now(), GRAPHHOPPER_AUTH_BREAKER_MS);
+            abort.abort();
+          }
           throw err;
         }),
     ),
@@ -115,10 +130,11 @@ async function fanOut(
     }
   }
   // GraphHopper: when half the calls or more failed for a server-side reason (5xx, network
-  // error, timeout; never a 4xx such as "point out of the graph") skip it for a while, so
-  // each request does not wait for the timeout before the fallback.
+  // error, timeout) or a refused token (401, 403), skip it for a while, so each request
+  // does not wait for the timeout, or spend its calls on 401s, before the fallback. Other
+  // 4xx (such as "point out of the graph") never count.
   if (router.id === 'graphhopper' && out.statuses.length > 0) {
-    const failed = out.statuses.filter((s) => s === 0 || s >= 500).length;
+    const failed = out.statuses.filter(graphHopperFailed).length;
     if (failed / out.statuses.length >= GRAPHHOPPER_TRIP_SHARE) breaker.trip();
   }
   return out;
