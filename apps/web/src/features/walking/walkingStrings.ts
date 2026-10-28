@@ -7,7 +7,14 @@ import { strings } from '../../strings';
 export const walkingStrings = {
   title: 'Walking',
   mapLabel: 'Map of your walk',
+  /** The map's description for assistive technology (T26, M10): what is drawn, in words. */
+  mapDescription: (distance: string, percent: number) =>
+    `The loop is ${distance}. You have walked ${percent}% of it.`,
+  mapDescriptionWayHome: 'The way home, back to where you started.',
   controlsLabel: 'Walk controls',
+  /** Names the notices and the numbers when they scroll (at large text), so a keyboard can reach them. */
+  noticesLabel: 'Notices',
+  statsLabel: 'Walk progress, time and distance',
   loopFallback: 'Free walk',
 
   elapsed: 'Time',

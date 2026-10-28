@@ -45,6 +45,45 @@ function useContinuousAngle(deg: number | undefined): number {
   return acc.shown;
 }
 
+type Phase = 'none' | 'off' | 'offer' | 'loading' | 'active' | 'error';
+
+/**
+ * What the live region says. Each phase is spoken once as it starts, and an episode (from going
+ * off route until back on it) says "you are off the route" only once: the offer that follows
+ * speaks just the offer (or both, if the nudge was skipped by a gap in fixes), so nothing is
+ * repeated and the way-home offer is no longer silent. A failed lookup says nothing here: its
+ * card is a `role="alert"`.
+ */
+function useSpoken(phase: Phase, distanceMeters: number): string {
+  const [state, setState] = useState({ phase: 'none' as Phase, text: '', episode: false });
+  if (phase !== state.phase) {
+    let text = '';
+    let episode = true;
+    switch (phase) {
+      case 'none':
+        episode = false;
+        break;
+      case 'off':
+        text = state.episode ? '' : s.announce;
+        break;
+      case 'offer':
+        text = state.episode ? s.announceOffer : `${s.announce} ${s.announceOffer}`;
+        break;
+      case 'loading':
+        text = s.loading;
+        break;
+      case 'active':
+        text = `${s.activeTitle}. ${s.activeBody(formatDistance(distanceMeters))}`;
+        break;
+      case 'error':
+        break;
+    }
+    setState({ phase, text, episode });
+    return text;
+  }
+  return state.text;
+}
+
 /** True when the nudge shows a card (the walking screen then holds back lesser notices). */
 export function nudgeVisible({
   update,
@@ -93,11 +132,29 @@ export function OffRouteNudge({
   const showOffer = offerWayHome && wayHome.status === 'idle';
   const visible = off || offerWayHome || showWayHome;
 
+  const spoken = useSpoken(
+    wayHome.status === 'loading'
+      ? 'loading'
+      : wayHome.status === 'active'
+        ? 'active'
+        : wayHome.status === 'error'
+          ? 'error'
+          : showOffer
+            ? 'offer'
+            : off
+              ? 'off'
+              : 'none',
+    wayHome.status === 'active' ? wayHome.distanceMeters : 0,
+  );
+
   return (
     <>
-      {/* Mounted before it has anything to say, so the one announcement is spoken. */}
+      {/* The one place this card speaks from. It is mounted before it has anything to say (a
+          region that appears already full is often not announced), and every message of the
+          episode is written into it: off route, the offer, looking, the way home. A failed
+          lookup is the card's own `role="alert"`. */}
       <div role="status" className="sr-only" data-testid="off-route-live">
-        {off ? s.announce : ''}
+        {spoken}
       </div>
       <AnimatePresence>
         {visible && (
@@ -147,9 +204,7 @@ export function OffRouteNudge({
                     <Button variant="secondary" isLoading isDisabled>
                       {s.loading}
                     </Button>
-                    <p className="text-small text-text-muted" role="status">
-                      {s.loading}
-                    </p>
+                    <p className="text-small text-text-muted">{s.loading}</p>
                   </div>
                 )}
                 {wayHome.status === 'error' && (
@@ -218,9 +273,7 @@ function Active({ distanceMeters, onDismiss }: { distanceMeters: number; onDismi
   return (
     <div className="flex flex-col gap-space-2">
       <h2 className="font-display text-subtitle">{s.activeTitle}</h2>
-      <p className="text-small text-text-muted" role="status">
-        {s.activeBody(formatDistance(distanceMeters))}
-      </p>
+      <p className="text-small text-text-muted">{s.activeBody(formatDistance(distanceMeters))}</p>
       <div>
         <Button variant="quiet" onPress={onDismiss}>
           {s.activeAction}
