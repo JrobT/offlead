@@ -24,8 +24,9 @@ export const shareStrings = {
     photoRefused: 'No photo access. The graphic card works without one.',
     photoFailed: "Couldn't open that photo. Try another one.",
     photoNeeded: 'Pick a photo to use as the background.',
-    // DESIGN.md section 9: "Share to Stories" · "Save image".
-    shareToStories: 'Share to Stories',
+    // DESIGN.md section 9: "Share" · "Save image".
+    share: 'Share',
+    shareTitle: 'My walk on Offlead',
     shareFailed: "Couldn't share the image. Try again.",
     saveImage: 'Save image',
     saved: 'Image saved.',

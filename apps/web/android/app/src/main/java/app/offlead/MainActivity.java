@@ -23,7 +23,7 @@ public class MainActivity extends BridgeActivity {
         // App-local plugins must be registered before the bridge starts.
         registerPlugin(OffleadNativePlugin.class);
         registerPlugin(WalkRecorderPlugin.class);
-        registerPlugin(InstagramStoriesPlugin.class);
+        registerPlugin(ShareFilesPlugin.class);
         // Edge-to-edge: the window draws under the status bar and the gesture
         // bar, both transparent, so the page's own background (the theme's
         // `bg`) shows there. Which icon colour they use is set from the web

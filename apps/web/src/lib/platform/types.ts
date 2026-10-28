@@ -51,24 +51,14 @@ export interface GeoProvider {
 }
 
 export interface ShareImage {
-  /** PNG bytes. */
+  /** The full 1080 x 1920 story-sized card, PNG bytes. */
   png: Blob;
-  /** Transparent sticker PNG for Instagram Stories, if available. */
-  sticker?: Blob;
-  backgroundTopColor?: string;
-  backgroundBottomColor?: string;
-  /**
-   * T18: the user's photo (re-encoded, so no EXIF), as the Stories background
-   * under the sticker. Without it, Stories uses the top and bottom colours.
-   */
-  backgroundPhoto?: Blob;
-  /** T18: the file name when the PNG is shared as a file or downloaded. */
+  /** The file name when the PNG is shared as a file or downloaded. */
   fileName?: string;
 }
 
 export interface ShareProvider {
-  canShareToStories(): Promise<boolean>;
-  shareToStories(image: ShareImage): Promise<void>;
+  /** Opens the system share sheet with the card (a download where the browser has none). */
   shareSheet(image: ShareImage, title: string): Promise<void>;
   saveImage(image: ShareImage, fileName: string): Promise<void>;
 }

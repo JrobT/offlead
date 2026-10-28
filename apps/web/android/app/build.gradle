@@ -1,15 +1,5 @@
 apply plugin: 'com.android.application'
 
-// The Meta (Facebook) App ID for Instagram Stories sharing (T18). Not a secret,
-// but the founder's own, so it stays out of git: set the Gradle property
-// `offleadMetaAppId` (for example in ~/.gradle/gradle.properties) or the env var
-// OFFLEAD_META_APP_ID. Empty by default, and then "Share to Stories" opens the
-// system share sheet instead (InstagramStoriesPlugin).
-def metaAppId = (findProperty('offleadMetaAppId') ?: System.getenv('OFFLEAD_META_APP_ID') ?: '').toString().trim()
-if (!(metaAppId ==~ /[0-9]*/)) {
-    throw new GradleException('offleadMetaAppId / OFFLEAD_META_APP_ID must be the numeric Meta App ID')
-}
-
 android {
     namespace = "app.offlead"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -20,7 +10,6 @@ android {
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField "String", "META_APP_ID", "\"${metaAppId}\""
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

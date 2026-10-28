@@ -8,23 +8,18 @@ import { londonWalk } from './fixtures/londonWalk';
 const { renderCard, canvasToBlob, buildShareImage } = vi.hoisted(() => ({
   renderCard: vi.fn(async () => ({})),
   canvasToBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
-  buildShareImage: vi.fn(
-    async (opts: { stories: boolean; fileName: string }): Promise<ShareImage> => ({
-      png: new Blob(['card'], { type: 'image/png' }),
-      fileName: opts.fileName,
-      ...(opts.stories ? { sticker: new Blob(['sticker'], { type: 'image/png' }) } : {}),
-    }),
-  ),
+  buildShareImage: vi.fn(async (opts: { fileName: string }): Promise<ShareImage> => ({
+    png: new Blob(['card'], { type: 'image/png' }),
+    fileName: opts.fileName,
+  })),
 }));
 vi.mock('./renderCard', () => ({ renderCard, canvasToBlob }));
 vi.mock('./shareImage', () => ({ buildShareImage }));
 
 const { ShareComposer } = await import('./ShareComposer');
 
-function provider(stories: boolean) {
+function provider() {
   return {
-    canShareToStories: vi.fn<ShareProvider['canShareToStories']>(async () => stories),
-    shareToStories: vi.fn<ShareProvider['shareToStories']>(async () => undefined),
     shareSheet: vi.fn<ShareProvider['shareSheet']>(async () => undefined),
     saveImage: vi.fn<ShareProvider['saveImage']>(async () => undefined),
   };
@@ -41,44 +36,36 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ShareComposer with share delivery', () => {
-  it('has no "Share to Stories" without a provider', async () => {
+  it('has no "Share" without a provider', async () => {
     render(<ShareComposer data={londonWalk} />);
     await settled();
-    expect(screen.queryByRole('button', { name: 'Share to Stories' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
   });
 
-  it('builds the Stories assets and hands them to the provider', async () => {
-    const share = provider(true);
-    render(<ShareComposer data={londonWalk} share={share} timeZone="Europe/London" units="mi" />);
+  it('has no "Share to Stories" button anywhere', async () => {
+    render(<ShareComposer data={londonWalk} share={provider()} />);
     await settled();
-    fireEvent.click(screen.getByRole('button', { name: 'Share to Stories' }));
-    await waitFor(() => expect(share.shareToStories).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/stories/i)).toBeNull();
+  });
+
+  it('hands the full story-sized card to the system share sheet', async () => {
+    const share = provider();
+    render(<ShareComposer data={londonWalk} share={share} timeZone="Europe/London" />);
+    await settled();
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await waitFor(() => expect(share.shareSheet).toHaveBeenCalledTimes(1));
     expect(buildShareImage).toHaveBeenCalledWith(
       expect.objectContaining({
-        stories: true,
-        data: londonWalk,
-        units: 'mi',
-        timeZone: 'Europe/London',
-        photo: null,
         fileName: expect.stringMatching(/^offlead-walk-\d{4}-\d{2}-\d{2}\.png$/),
       }),
     );
-    const image = share.shareToStories.mock.calls[0]?.[0] as ShareImage;
-    expect(image.sticker).toBeInstanceOf(Blob);
-  });
-
-  it('skips the sticker where there are no Stories (the web)', async () => {
-    const share = provider(false);
-    render(<ShareComposer data={londonWalk} share={share} />);
-    await settled();
-    fireEvent.click(screen.getByRole('button', { name: 'Share to Stories' }));
-    await waitFor(() => expect(share.shareToStories).toHaveBeenCalledTimes(1));
-    expect(buildShareImage).toHaveBeenCalledWith(expect.objectContaining({ stories: false }));
-    expect((share.shareToStories.mock.calls[0]?.[0] as ShareImage).sticker).toBeUndefined();
+    const [image, title] = share.shareSheet.mock.calls[0] as [ShareImage, string];
+    expect(image.png).toBeInstanceOf(Blob);
+    expect(title).toBe('My walk on Offlead');
   });
 
   it('saves through the provider', async () => {
-    const share = provider(true);
+    const share = provider();
     render(<ShareComposer data={londonWalk} share={share} timeZone="Europe/London" />);
     await settled();
     fireEvent.click(screen.getByRole('button', { name: 'Save image' }));
@@ -90,20 +77,20 @@ describe('ShareComposer with share delivery', () => {
   });
 
   it('reports a failed share in plain words', async () => {
-    const share = provider(true);
-    share.shareToStories.mockRejectedValueOnce(new Error('boom'));
+    const share = provider();
+    share.shareSheet.mockRejectedValueOnce(new Error('boom'));
     render(<ShareComposer data={londonWalk} share={share} />);
     await settled();
-    fireEvent.click(screen.getByRole('button', { name: 'Share to Stories' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
     expect(await screen.findByText("Couldn't share the image. Try again.")).toBeTruthy();
   });
 
   it('does not share the photo style before a photo is chosen', async () => {
-    const share = provider(true);
+    const share = provider();
     render(<ShareComposer data={londonWalk} share={share} />);
     await settled();
     fireEvent.click(screen.getByRole('radio', { name: 'Photo' }));
-    const button = await screen.findByRole('button', { name: 'Share to Stories' });
+    const button = await screen.findByRole('button', { name: 'Share' });
     await waitFor(() => expect(button.hasAttribute('disabled')).toBe(true));
   });
 });
