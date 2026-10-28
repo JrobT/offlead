@@ -24,14 +24,24 @@ afterEach(() => {
 
 describe('reportablePark', () => {
   it('takes the first real park id and skips anything else', () => {
-    expect(reportablePark(['park-clapham', 'os:ABC-1', PARK])).toBe('os:ABC-1');
+    expect(reportablePark(['park-clapham', PARK, 'osm:w5'])).toBe(PARK);
     expect(reportablePark(['park-clapham'])).toBeUndefined();
+  });
+
+  it('skips ids the pipeline never loads (os: sites), so they are never asked about', () => {
+    expect(reportablePark(['os:ABC-1', PARK])).toBe(PARK);
+    expect(reportablePark(['os:ABC-1'])).toBeUndefined();
   });
 });
 
 describe('OffLeadQuestion', () => {
   it('renders nothing when the walk has no reportable park', () => {
     const { container } = render(<OffLeadQuestion parkIds={['park-a']} />);
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('renders nothing when the only park is an os: id the data does not know', () => {
+    const { container } = render(<OffLeadQuestion parkIds={['os:ABC-1']} />);
     expect(container.innerHTML).toBe('');
   });
 

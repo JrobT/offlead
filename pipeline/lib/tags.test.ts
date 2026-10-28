@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { greenKindFor, osKeep, osmObjectId, parkIdFor, pinTypeFor } from './tags';
+import {
+  ALIAS_KINDS,
+  MIN_GARDEN_AREA_M2,
+  gardenBigEnough,
+  greenKindFor,
+  isPublicGarden,
+  osKeep,
+  osmObjectId,
+  parkIdFor,
+  pinTypeFor,
+} from './tags';
 
 describe('pinTypeFor', () => {
   it.each([
@@ -48,6 +58,37 @@ describe('greenKindFor', () => {
     expect(greenKindFor({ leisure: 'pitch' })).toBeNull();
     expect(greenKindFor({ landuse: 'residential' })).toBeNull();
     expect(greenKindFor({ natural: 'water' })).toBeNull();
+  });
+});
+
+describe('public gardens', () => {
+  it.each([
+    [{ leisure: 'garden' }],
+    [{ leisure: 'garden', 'garden:type': 'community' }],
+    [{ leisure: 'garden', access: 'yes', name: 'Fenton Gardens' }],
+    [{ leisure: 'garden', access: 'permissive' }],
+  ])('%j is a public garden', (tags) => {
+    expect(isPublicGarden(tags)).toBe(true);
+    expect(greenKindFor(tags)).toBe('garden');
+  });
+
+  it.each([
+    [{ leisure: 'garden', access: 'private' }],
+    [{ leisure: 'garden', access: 'no' }],
+    [{ leisure: 'garden', 'garden:type': 'residential' }],
+    [{ leisure: 'garden', 'garden:type': 'private' }],
+    [{ leisure: 'garden', building: 'house' }],
+    [{ leisure: 'garden', 'building:part': 'yes' }],
+    [{ leisure: 'garden', landuse: 'residential' }],
+  ])('%j is not', (tags) => {
+    expect(isPublicGarden(tags)).toBe(false);
+    expect(greenKindFor(tags)).toBeNull();
+  });
+
+  it('a garden is never an OS alias kind, and tiny ones are dropped by area', () => {
+    expect(ALIAS_KINDS.has('garden')).toBe(false);
+    expect(gardenBigEnough(MIN_GARDEN_AREA_M2 - 1)).toBe(false);
+    expect(gardenBigEnough(MIN_GARDEN_AREA_M2)).toBe(true);
   });
 });
 

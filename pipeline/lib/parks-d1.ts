@@ -26,8 +26,8 @@ export type ParkFilter = 'reportable' | 'all';
 
 export const PARK_FILTERS: readonly ParkFilter[] = ['reportable', 'all'];
 
-/** The park-like kinds a report can be about (the OS alias kinds: never grass, wood or forest). */
-export const REPORTABLE_KINDS: ReadonlySet<string> = ALIAS_KINDS;
+/** The park-like kinds a report can be about (the OS alias kinds plus public gardens: never grass, wood or forest). */
+export const REPORTABLE_KINDS: ReadonlySet<string> = new Set([...ALIAS_KINDS, 'garden']);
 
 /** Whether a green feature's properties pass the filter (the geometry is checked later). */
 export function keepPark(props: Record<string, unknown> | null, filter: ParkFilter): boolean {
