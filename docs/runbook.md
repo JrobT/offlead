@@ -190,8 +190,10 @@ running (below), which you should stop.
 
 The Worker's daily caps are sized to use at most **90,000** of D1's 100k
 rows written a day, so a bulk load gets **at most 10,000 rows a day** on a
-day of full traffic. Each park costs about 2 rows (the row and its primary
-key) after migration 0007 drops `parks_position` (3 before).
+day of full traffic. Each park costs 2 rows written (the row and its primary
+key), new or replaced by `INSERT OR REPLACE`, once migration 0007 has
+dropped `parks_position` (3 before; measured in
+`apps/worker/test/migrations.test.ts`). Apply 0007 before the load.
 
 - Load at most **4,000 parks a day** (about 8,000 rows) while the app is
   live, or
@@ -201,6 +203,15 @@ key) after migration 0007 drops `parks_position` (3 before).
   endpoint away with `429` all day.
 - If D1 runs out anyway, routing keeps working (above); reports, events and
   dog data come back at 00:00 UTC.
+- **After the last chunk,** run 0007's backfill once more, so walkers'
+  reports on parks that weren't loaded when 0006 ran show again (approval
+  first; it writes only rows that change):
+
+  ```sh
+  npx wrangler d1 execute offlead --env production --remote --command "UPDATE park_scores SET lat = (SELECT p.lat FROM parks p WHERE p.park_id = park_scores.park_id), lng = (SELECT p.lng FROM parks p WHERE p.park_id = park_scores.park_id) WHERE (lat IS NULL OR lng IS NULL) AND EXISTS (SELECT 1 FROM parks p WHERE p.park_id = park_scores.park_id)"
+  ```
+
+  Each such park also heals with its next report.
 
 ## Abuse test (local only)
 
@@ -209,9 +220,11 @@ node apps/worker/scripts/abuse.ts            # http://127.0.0.1:8793
 node apps/worker/scripts/abuse.ts --url http://127.0.0.1:8795
 ```
 
-It starts its own `wrangler dev --local` on that port, with stub upstreams
-and lowered caps, attacks every endpoint, prints a table, stops the Worker,
-and exits 0 when every limit held. It refuses any URL that isn't
+It starts its own `wrangler dev --local` on that port, with stub upstreams,
+attacks every endpoint (bursts, one address against its share of each cap,
+a distributed attacker with lowered caps, the router budgets unreadable, and
+every kill switch off), prints a table, stops the Worker, and exits 0 when
+every limit held. It refuses any URL that isn't
 `http://localhost`, `127.0.0.1` or `[::1]`, and never touches the
 Cloudflare account. Stop any other server on that port first.
 
@@ -252,13 +265,42 @@ unknown or too large.
 5. Look at the Worker's logs for `"route":"GET /data"` lines. They give the
    status and `r2Reads` per request; there are no IPs in them.
 
+## Day 1: does the cache work on `*.workers.dev`? (review S2)
+
+Cloudflare's "How the cache works" page says Cache API calls on
+`*.workers.dev` may have no effect. If so, every loop load is a full router
+fan-out, every postcode lookup a postcodes.io call, and every dog-data range
+an R2 read: still $0, but the daily caps run out sooner. Check once, the
+day after a deploy:
+
+1. **Loops.** Send the same request twice (a public landmark, not anyone's
+   home). The second answer should say `"cached": true`:
+
+   ```sh
+   BODY='{"start":{"lat":51.5007,"lng":-0.1246},"targetMeters":3000,"count":2,"installHash":"'$(printf 'a%.0s' {1..64})'"}'
+   for i in 1 2; do
+     curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: https://offlead.pages.dev' \
+       -d "$BODY" https://<worker-host>/loops | grep -o '"cached":[a-z]*'
+   done
+   ```
+
+2. **Dog data** (only once `DATA_SERVING` is on): the `X-Offlead-Cache`
+   check in "Turn data on" above.
+
+**If the second answer is still `"cached":false`:** the Cache API does
+nothing on this host. Tell the developer, and move the Worker to a route on
+a custom domain **before** turning `DATA_SERVING` on (pins would otherwise
+spend the 3,000 daily R2 reads in about 100 sessions).
+
 ## Deploy (free Cloudflare addresses, until a domain is bought)
 
 - **Worker:** `https://offlead-worker-production.offlead-worker.workers.dev`
   - `cd apps/worker && npx wrangler deploy --env production`
   - Secrets (already set): `ORS_API_KEY`, `LIMITS_SECRET`, `REPORTS_SECRET`.
   - D1 `offlead` (WEUR): `npx wrangler d1 migrations apply offlead --env production --remote`
-    after any new migration (approval first).
+    after any new migration (approval first). Applied: 0001 to 0006.
+    Pending: `0007_drop_parks_position.sql` (review S5, S6): apply it
+    before the parks load.
 - **Web (Pages, classic project `offlead`):** `https://offlead.pages.dev`
   - `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev npx vite build`
   - From a folder with no `wrangler.toml`:

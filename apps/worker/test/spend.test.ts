@@ -320,6 +320,24 @@ describe('rows written per request, measured (fresh address and install hash eac
     // +1: the report row is purged after 90 days.
     expect(writes + 1).toBeLessThanOrEqual(REPORT_WRITES);
     expect(writes + 1).toBeGreaterThan(REPORT_WRITES - 3); // the charge is not far above the cost
+    // A park the pipeline moved: its totals row moves with the next report (S6), within the charge.
+    await workerEnv.DB.prepare('UPDATE parks SET lat = lat + 0.001 WHERE park_id = ?')
+      .bind(PARK2)
+      .run();
+    const t = fresh();
+    const moved = await lifetimeWrites(
+      (db) =>
+        postJson(
+          '/reports',
+          { parkId: PARK2, answer: 'yes', installHash: t.hash },
+          reportsEnv(db),
+          {
+            headers: { 'cf-connecting-ip': t.ip },
+          },
+        ),
+      201,
+    );
+    expect(moved + 1).toBeLessThanOrEqual(REPORT_WRITES);
   });
 
   it('events with made-up labels: at most what they are charged, per call and per event', async () => {

@@ -132,14 +132,20 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
 
 ### Notes
 
-- **workers.dev and the Cache API.**
-  - Cloudflare's docs say the Cache API works for Workers on custom domains.
-    They don't say whether it works on `*.workers.dev`.
-  - If it does nothing there, every range is an R2 read. That is still
-    capped by the 3k-a-day budget, so it's still $0, but pins would stop
-    earlier on busy days.
-  - After the first deploy, check that a repeated range answers
-    `X-Offlead-Cache: HIT`.
+- **workers.dev and the Cache API** (review S2).
+  - Cloudflare's "How the cache works" page says Cache API operations on
+    `*.workers.dev` may have no effect. The first pass read the docs as
+    silent, and considered only `/data`.
+  - If it does nothing there, it affects more than pins: every loop load
+    is a full router fan-out (the loop-candidate cache), every postcode
+    lookup is a postcodes.io miss charged to the geocode cap, and every
+    dog-data range is an R2 read. All still capped, so still $0, but the
+    caps run out sooner: the 3,000 daily R2 reads would last about 100
+    sessions.
+  - On day 1, run the runbook's "Day 1: does the cache work on
+    `*.workers.dev`?" (a repeated `/loops` answers `"cached": true`; a
+    repeated range answers `X-Offlead-Cache: HIT`). If not, move the Worker
+    to a custom-domain route before turning `DATA_SERVING` on.
 - **Data requests count toward Workers' 100k requests a day.**
   - A map pan reads tens of ranges.
   - The browser keeps each range for a day (`max-age=86400`), and the
