@@ -1,10 +1,11 @@
 // The goal choices on the Walk screen, and remembering the last one.
 // The last goal lives in the `settings` row (`lastGoal`, SPEC §11), so it
-// survives launches. A module cache lets Walk show it at once when you come
-// back from the loops screen, without waiting for IndexedDB again.
+// survives launches. Once the settings store has the row (every save
+// republishes it), Walk shows the goal at once when you come back from the
+// loops screen, without waiting for IndexedDB again.
 import type { Goal } from '@offlead/core';
 import type { OffleadDB } from '../../lib/db/schema';
-import { loadSettings, updateSettings } from '../../lib/settings';
+import { currentSettings, loadSettings, updateSettings } from '../../lib/settings';
 
 export type GoalKind = Goal['kind'];
 
@@ -48,11 +49,11 @@ export function validGoal(value: unknown): Goal | undefined {
   return undefined;
 }
 
-let remembered: Goal | undefined;
-
 /** The saved goal, or undefined on a first run or when storage is blocked. */
 export async function readLastGoal(db?: OffleadDB): Promise<Goal | undefined> {
-  if (remembered) return remembered;
+  // A test database is always read; the app's own store answers from memory.
+  const known = db ? null : currentSettings();
+  if (known) return validGoal(known.lastGoal);
   try {
     const { settings } = await loadSettings(db);
     return validGoal(settings.lastGoal);
@@ -61,17 +62,11 @@ export async function readLastGoal(db?: OffleadDB): Promise<Goal | undefined> {
   }
 }
 
-/** Remembers the goal now and saves it; a failed save only costs the next launch. */
+/** Saves the goal (and publishes it); a failed save only costs the next launch. */
 export async function saveLastGoal(goal: Goal, db?: OffleadDB): Promise<void> {
-  remembered = goal;
   try {
     await updateSettings({ lastGoal: goal }, db);
   } catch {
     // Blocked storage (private window): the goal still holds for this session.
   }
-}
-
-/** Test helper: forgets the in-memory copy (not the database). */
-export function resetGoalCacheForTests(): void {
-  remembered = undefined;
 }

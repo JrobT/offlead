@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OffleadDB } from './db/schema';
 import {
   THEME_STORAGE_KEY,
+  currentSettings,
   applyTheme,
   initSettings,
   loadSettings,
@@ -73,6 +74,37 @@ describe('loadSettings', () => {
     const { settings } = await loadSettings(db);
     expect(settings).toMatchObject({ installId: 'keep-me', theme: 'system', units: 'mi' });
     expect(settings.metresPerMinute).toBe(80);
+  });
+});
+
+describe('updateSettings republishes', () => {
+  function Probe() {
+    const { settings } = useSettings();
+    return <p data-testid="units">{settings?.units ?? 'none'}</p>;
+  }
+
+  it('shows the saved row to useSettings readers at once', async () => {
+    render(<Probe />);
+    expect(screen.getByTestId('units').textContent).toBe('none');
+    await act(async () => {
+      await updateSettings({ units: 'mi' }, db);
+    });
+    expect(screen.getByTestId('units').textContent).toBe('mi');
+    cleanup();
+  });
+
+  it('keeps the first-run installId and merges later patches into the published row', async () => {
+    const first = await updateSettings({ units: 'mi' }, db);
+    const second = await updateSettings({ lastGoal: { kind: 'time', minutes: 40 } }, db);
+    expect(currentSettings()).toEqual(second);
+    expect(second.installId).toBe(first.installId);
+    expect(second.units).toBe('mi');
+  });
+
+  it('publishes nothing when the write fails', async () => {
+    db.close();
+    await updateSettings({ units: 'mi' }, db).catch(() => undefined);
+    expect(currentSettings()).toBeNull();
   });
 });
 
