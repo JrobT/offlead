@@ -322,6 +322,10 @@ never removed.
 | Start                | "Start walk"                                                                                                                         |
 | Off route            | "Back this way"                                                                                                                      |
 | Way home             | "Find a way home from here"                                                                                                          |
+| Way home loading     | "Finding a way home…"                                                                                                                |
+| Way home found       | "Heading home" · "1.2 km to the start. We’re still recording." with "Back to the loop"                                               |
+| Way home failed      | "Couldn’t find a way home just now. Check your signal and try again." with "Try again" / "Not now"                                   |
+| Off route, spoken    | "You are off the route. The arrow points back." (once per episode, with "The route is about 90 m away." on screen)                   |
 | Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                             |
 | Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                        |
 | Report thanks        | "Thanks, that helps the next walker."                                                                                                |
