@@ -104,11 +104,16 @@ Opus code reviewer (plus an Opus security auditor for Worker tasks).
 - [ ] T23 Dog pins and off-lead estimate in the app · W4 · Sonnet · high
 - [ ] T24 Counters (client) and Sentry · W6 · Sonnet · medium
 - [ ] T25 Teemo in Rive · W6 · Sonnet · high
-- [ ] T26 Accessibility and performance pass · W7 · Sonnet · high auditors + Sonnet · medium fixers
+- [ ] T29 Four languages: English, French, Spanish, Portuguese · W7 · Orchestrator + 2–3 Sonnet · medium
+- [ ] T26 Accessibility (everywhere) and performance pass · W7 · Sonnet · high auditors + Sonnet · medium fixers
 - [ ] **Checkpoint G: feature-complete against SPEC §8**
 
 ## Phase 7: Launch
 
 - [ ] T27 Production deploys, landing and legal pages · W8 · Sonnet · medium + release engineer (Sonnet · high)
 - [ ] T28 Play release and closed test · W8 · Orchestrator + founder
-- [ ] **Checkpoint H: launched**
+- [ ] T30 Privacy and GDPR audit · W8 · Opus · high
+- [ ] T31 Security audit · W8 · Opus · high
+- [ ] T32 SEO audit · W8 · Sonnet · medium
+- [ ] T33 Rate limits and spend guards (R2, Workers, D1, ORS, Sentry, GraphHopper host) · W8 · Opus · high
+- [ ] **Checkpoint H: launched** _(after T26, T29–T33 pass)_

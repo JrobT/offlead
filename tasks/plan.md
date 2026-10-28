@@ -443,8 +443,8 @@ reuse them.
 | **W4** (4 builders) | T12, T18, T20-UI, T23                                 | T12 Sonnet · high · T18 Opus · high (Kotlin plugin) · T20-UI Sonnet · medium · T23 Sonnet · high                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | —                          |
 | **W5** (3 builders) | T13-UI, T14, T15                                      | T13-UI Sonnet · medium · T14 **Opus · xhigh** · T15 Sonnet · medium                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | **Checkpoint D**           |
 | **W6** (3 builders) | T16-client, T24-client and Sentry, T25                | Sonnet · medium · Sonnet · medium · Sonnet · high                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | **Checkpoints E and F**    |
-| **W7**              | T26                                                   | Performance engineer + accessibility specialist (Sonnet · high) audit; fixes split across 2–3 Sonnet · medium builders, one per feature area                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Checkpoint G**           |
-| **W8**              | T27, T28                                              | T27 Sonnet · medium + `agent-protocols:release-engineer` (Sonnet · high) · T28 Orchestrator + founder; Haiku for docs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **Checkpoint H**           |
+| **W7**              | T29, then T26                                         | T29: Orchestrator sets the catalogue shape, then 2–3 Sonnet · medium builders by feature area. T26: performance engineer + accessibility specialist (Sonnet · high) audit; fixes split across 2–3 Sonnet · medium builders, one per feature area                                                                                                                                                                                                                                                                                                                                                                                                                           | **Checkpoint G**           |
+| **W8**              | T27, T28, then T30–T33                                | T27 Sonnet · medium + `agent-protocols:release-engineer` (Sonnet · high) · T28 Orchestrator + founder; Haiku for docs. Audits in parallel during the closed test: T30 privacy/GDPR and T31 security (Opus · high), T32 SEO (Sonnet · medium), T33 spend guards (Opus · high)                                                                                                                                                                                                                                                                                                                                                                                               | **Checkpoint H**           |
 
 Each wave also runs Evidence runners (Haiku), Visual reviewers (Sonnet) and
 Code reviewers (Opus) for each task as it finishes, so a busy wave has about
@@ -1436,12 +1436,64 @@ previous build.
 `apps/web/src/assets/teemo/*.webp`
 **Estimated scope:** S–M
 
-### Task 26: Accessibility and performance pass
+### Task 29: Four languages (English, French, Spanish, Portuguese)
 
-**Description:**
+**Description:** Founder decision 2026-10-28 (SPEC decision 47): the app,
+landing page, legal pages, notification and Play listing ship in English,
+French, Spanish and Portuguese.
 
-- Run axe on every screen.
-- Check TalkBack on the A15, keyboard use on the web, and 200% text.
+- Language follows the device (`navigator.languages`; Android locale), with
+  an override in Settings. Unknown languages fall back to English.
+- `strings.ts` and the feature `*Strings.ts` files become one typed catalogue
+  per language (`en-GB`, `fr`, `es`, `pt`); a missing key is a type error.
+  No new dependency: plurals, numbers, distances and dates go through `Intl`
+  (`PluralRules`, `NumberFormat`, `DateTimeFormat`, `ListFormat`).
+- Native text: Android `strings.xml` in `values-fr`, `values-es`,
+  `values-pt` (notification, channel name); the notification templates come
+  from the page in the current language.
+- Share card text, the off-lead question, error copy and Teemo lines in all
+  four. Park names stay as OpenStreetMap has them.
+- Layout: French and Spanish run about 20–30% longer. Check every screen at
+  200% text in the longest language.
+- Translations are drafted in the DESIGN.md §9 voice (warm, brief, no
+  guilt), then checked by a native speaker for each language before launch
+  (founder to find reviewers, e.g. among the closed testers).
+
+**Acceptance criteria:**
+
+- [ ] Every user-facing string, in the app and on Android, exists in all four
+      languages (a test fails on a missing or extra key).
+- [ ] Switching language in Settings changes every screen without a reload;
+      a French device opens in French.
+- [ ] No text is cut or overlaps at 200% text in any language (e2e on the
+      longest language).
+- [ ] A native speaker has signed off each language.
+
+**Verification:**
+
+- [ ] `pnpm test` (catalogue completeness, `Intl` formatting)
+- [ ] `pnpm test:e2e` with a French and a Portuguese run of J1–J3
+- [ ] A15 spot check in French at font scale 1.3
+
+**Dependencies:** T21 (Settings), T25 (copy settled); founder: reviewers,
+Portuguese variant (Open questions)
+**Files likely touched:** `apps/web/src/strings.ts` → `apps/web/src/i18n/*`, feature `*Strings.ts`,
+`apps/web/android/app/src/main/res/values-*/strings.xml`, `features/settings/*`
+**Estimated scope:** L (split by feature area across 2–3 builders once the catalogue shape is in)
+
+### Task 26: Accessibility (everywhere) and performance pass
+
+**Description:** WCAG 2.2 AA everywhere, not just the main journeys.
+
+- **Everywhere means:** every app screen and state (loading, empty, error,
+  offline, busy, recovery, summary, settings, dialogs, sheets, the map
+  controls), the landing page, the privacy and terms pages, the share card's
+  alt text, the Android notification and the permission prompts' lead-in
+  screens; in both themes, all four languages (T29), and at 200% text.
+- Run axe on every screen and state. Check TalkBack on the A15 (each journey
+  end to end, eyes closed), keyboard-only use on the web, focus order and
+  visible focus, touch targets ≥ 44 px, reduced motion, colour contrast on
+  the map overlays.
 - Measure the SPEC §13 budgets on the A15 (cold start, loops p90, pan fps,
   battery).
 - Add a CI bundle-size check (shell ≤ 150 KB gzip).
@@ -1449,18 +1501,23 @@ previous build.
 
 **Acceptance criteria:**
 
-- [ ] axe is clean on all screens in both themes.
+- [ ] axe is clean on every screen and state, in both themes and all four
+      languages.
+- [ ] J1–J4 are completed with TalkBack alone on the A15, and with the
+      keyboard alone on the web; findings logged and fixed.
 - [ ] Cold start < 2.5 s and loops p90 < 10 s on the A15, recorded in
       `docs/perf.md`.
 - [ ] The CI bundle check fails a PR that pushes the shell over budget.
 
 **Verification:**
 
-- [ ] `pnpm test:e2e` (full suite)
+- [ ] `pnpm test:e2e` (full suite) and the axe sweep
+- [ ] `docs/accessibility.md`: the TalkBack and keyboard walkthroughs
 - [ ] The measurements logged in `docs/perf.md`
 
-**Dependencies:** T21, T23, T25
-**Files likely touched:** `.github/workflows/ci.yml`, `docs/perf.md`, plus fixes across `apps/web/src/features/*`
+**Dependencies:** T21, T23, T25, T29 (and T27's landing and legal pages for
+those pages)
+**Files likely touched:** `.github/workflows/ci.yml`, `docs/perf.md`, `docs/accessibility.md`, plus fixes across `apps/web/src/features/*`
 **Estimated scope:** M
 
 ### ✅ Checkpoint G: feature-complete
@@ -1531,8 +1588,138 @@ previous build.
 **Files likely touched:** `apps/web/android/app/build.gradle`, `docs/play-release.md`
 **Estimated scope:** M (mostly Play Console work)
 
+### Launch audits (T30–T33): before the production rollout
+
+Run in parallel once T27 has the landing and legal pages on a preview and
+T29 has the four languages in. They can overlap T28's 14-day closed test;
+**the production rollout waits for all four**. Each writes its report to
+`docs/audits/<topic>.md` and fixes what it finds.
+
+### Task 30: Privacy and GDPR audit
+
+**Description:**
+
+- **Data inventory** (`docs/audits/privacy.md`): every piece of data, where
+  it lives, why, for how long, who can see it. Device: walks, loops,
+  favourites, settings, journals. Worker: `installHash`, IPs in rate
+  limiting, D1 reports and counters, logs (no coordinates). Third parties:
+  Cloudflare, Sentry, openrouteservice/HeiGIT, GraphHopper host,
+  OpenFreeMap, postcodes.io, Google Play.
+- **GDPR (UK GDPR and EU GDPR, since the app ships in EU languages):**
+  lawful basis for each processing; data minimisation; retention enforced in
+  code (`retention.ts`) and matching the policy; the rights (access,
+  erasure, objection) and how they work when almost everything is on the
+  device ("Delete all data" in Settings; how to reach the founder for
+  server-side data); processors and international transfers listed; no
+  cookies or trackers without consent (landing page included); no
+  coordinates or install ids in logs, Sentry or analytics; children not
+  targeted.
+- **Policies everywhere:** the privacy policy and terms in all four
+  languages, linked from Settings, the landing page, the Play listing and
+  the first-run screen; Play's data safety form and the foreground-service
+  and location declarations say exactly what the app does.
+- Fix gaps; anything legal-judgement goes to the founder.
+
+**Acceptance criteria:**
+
+- [ ] The inventory matches the code (checked by reading the Worker, the
+      Dexie schema, the Sentry config and the Android manifest).
+- [ ] The policy, the data safety form and the in-app wording agree, in all
+      four languages.
+- [ ] A test asserts no coordinates or install ids reach logs or Sentry
+      events.
+
+**Dependencies:** T24 (Sentry, counters), T27, T29 · **Agent:**
+`agent-protocols:security-auditor` (Opus · high) with a privacy brief
+**Estimated scope:** M
+
+### Task 31: Security audit
+
+**Description:**
+
+- **Worker:** every endpoint's validation, auth-free abuse paths, CORS,
+  security headers, error leaks, secrets only in Wrangler secrets, the
+  request-id and `installHash` schemes, D1 queries parameterised.
+- **Web:** Content-Security-Policy and other headers on Pages, no secrets in
+  the bundle, dependency audit, third-party scripts (none expected).
+- **Android:** exported components, WebView settings, cleartext only in
+  debug, release signing, backups off, the journal files' permissions,
+  ProGuard/R8, the merged manifest.
+- **Repo and CI:** gitleaks over the whole history (and the pending history
+  rewrite for the phone serial), least-privilege workflow permissions,
+  pinned actions, supply-chain settings.
+- Threat model in `docs/audits/security.md`; fix every high and medium.
+
+**Acceptance criteria:**
+
+- [ ] No open high or medium findings; lows logged with a decision.
+- [ ] Security headers verified on the production URLs.
+- [ ] `pnpm audit` and gitleaks clean.
+
+**Dependencies:** T27 · **Agents:** `agent-protocols:security-auditor` and
+`backend-design:security-reviewer` (Opus · high), in parallel, then a fixer
+**Estimated scope:** M
+
+### Task 32: SEO audit
+
+**Description:**
+
+- The landing page in all four languages with `hreflang`, a sitemap,
+  `robots.txt`, titles, descriptions, OG and Twitter images, structured
+  data (`SoftwareApplication` / `MobileApplication`), canonical URLs.
+- App routes and dev pages are `noindex`; the legal pages are indexable.
+- Lighthouse SEO and Core Web Vitals on mobile.
+- Use the `seo-audit:technical-seo-code-audit` skill on the code and
+  `seo-audit:seo-audit` on the preview.
+
+**Acceptance criteria:**
+
+- [ ] Lighthouse SEO ≥ 95 and good Core Web Vitals on each language's
+      landing page.
+- [ ] No app route is indexable; the sitemap lists exactly the public pages.
+
+**Dependencies:** T27, T29 · **Agent:** Sonnet · medium
+**Estimated scope:** S
+
+### Task 33: Rate limits and spend guards
+
+**Description:** Make sure nothing can run up a bill, by accident or abuse.
+
+- **Every paid or metered service** (R2, Workers, D1, Pages, the
+  GraphHopper host, openrouteservice, Sentry, Play): look up its current
+  free allowance and what happens past it (hard stop or billing), from the
+  provider's docs at the time.
+- **R2:** no public write path; reads only through the CDN cache or a
+  Worker with caching, so repeated tile and PMTiles range requests don't
+  count as new operations each time; per-IP rate limits on any Worker that
+  reads R2; lifecycle rules so old weekly builds are deleted; a
+  storage-size check in the weekly pipeline.
+- **Workers and D1:** stay on plans that stop rather than bill where
+  possible; per-IP and per-install limits on every endpoint (re-check
+  `/loops`, `/route-home`, `/geocode`, `/reports`, `/events`); the ORS
+  daily budget; a kill switch (an env var that turns routing or reports
+  off) documented in `docs/runbook.md`.
+- **Alerts:** billing and usage notifications in Cloudflare (and the
+  GraphHopper host, Sentry quotas) at a low threshold, sent to the founder.
+- **Abuse tests:** a script that hammers each endpoint and shows the limits
+  hold and the bill can't move.
+
+**Acceptance criteria:**
+
+- [ ] `docs/audits/spend.md` lists every service, its allowance, its
+      worst-case monthly cost under abuse, and the guard that caps it.
+- [ ] The abuse script shows every endpoint refusing past its limit.
+- [ ] Billing alerts are set up (founder confirms in each dashboard).
+
+**Dependencies:** T27 (production resources exist) · **Agent:** Opus · high
+(`agent-protocols:release-engineer`), founder for dashboards
+**Estimated scope:** M
+
 ### ✅ Checkpoint H: launch
 
+- [ ] The launch audits pass: accessibility (T26), languages (T29), privacy
+      and GDPR (T30), security (T31), SEO (T32), rate limits and spend
+      guards (T33).
 - [ ] Web is live in production; Android production rollout has started.
 - [ ] The success-metric queries work; the founder starts the 4-week habit
       measurement.
@@ -1561,6 +1748,11 @@ previous build.
 | Instagram intent quirks (App ID extra key)                                      | Low    | T18 tries both keys; share-sheet fallback.                                               |
 
 ## Open questions (from SPEC §16)
+
+- **Languages (decision 47):** European Portuguese or Brazilian (`pt-PT` or
+  `pt-BR`)? European Spanish or Latin American? Who reviews each language?
+  Do the extra languages mean launching outside GB (the dog data and parks
+  are GB-only today), or GB users only?
 
 1. One-year success goal: still to be set by the founder.
 2. Should release 1 include a JSON/GPX walk export? It would be about an
