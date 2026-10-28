@@ -26,9 +26,27 @@ const REPORT_CONFIDENCE_TO = 0.9;
 /** The Worker refuses boxes wider than a degree; stay well inside. */
 const MAX_RADIUS_M = 40_000;
 
+/** The grid the box is snapped to, in degrees (about 1 km). */
+export const BOX_GRID_DEGREES = 0.01;
+
+/**
+ * The box grown outwards to the grid: the south-west corner rounds down, the north-east up.
+ * The box is centred on the start point (often home) and travels in a URL, so it says only
+ * "somewhere in this area" (privacy audit PRIV-03). It also makes repeat requests cacheable.
+ */
+export function snapBoxOutwards(bbox: BBox): BBox {
+  const cells = 1 / BOX_GRID_DEGREES;
+  // The tolerance stops a value already on the grid (0.29 * 100 = 28.999999999999996) growing a cell.
+  const down = (n: number) => Math.floor(n * cells + 1e-6) / cells;
+  const up = (n: number) => Math.ceil(n * cells - 1e-6) / cells;
+  return [down(bbox[0]), down(bbox[1]), up(bbox[2]), up(bbox[3])];
+}
+
 /** `GET /park-scores` for a box; the Worker answers counts only. */
 export async function fetchParkScores(bbox: BBox, signal?: AbortSignal): Promise<ParkScore[]> {
-  const query = bbox.map((n) => n.toFixed(5)).join(',');
+  const query = snapBoxOutwards(bbox)
+    .map((n) => n.toFixed(2))
+    .join(',');
   const res = await getJson(
     `/park-scores?bbox=${query}`,
     ParkScoresResponseSchema,

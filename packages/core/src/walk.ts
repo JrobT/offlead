@@ -94,5 +94,10 @@ export interface Settings {
   lastGoal?: Goal;
   /** 'auto' calibrates pace from recent walks (T21); 'manual' keeps the user's value. */
   paceMode?: 'auto' | 'manual';
+  /**
+   * "Share anonymous usage counts" (privacy audit PRIV-06). Missing means on, the default;
+   * false means the app never queues or sends a counter. Not an indexed field.
+   */
+  shareUsageCounts?: boolean;
   installId: string;
 }

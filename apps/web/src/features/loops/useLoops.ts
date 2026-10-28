@@ -151,6 +151,14 @@ interface CallIds {
   installHash: string | undefined;
 }
 
+/**
+ * The Worker routes from the start rounded to 3 decimal places (about 100 m) and caches on it,
+ * so the exact start (often home) is never sent (privacy audit PRIV-07). Same rounding as there.
+ */
+export function startForRequest(start: LatLng): LatLng {
+  return { lat: Math.round(start.lat * 1000) / 1000, lng: Math.round(start.lng * 1000) / 1000 };
+}
+
 async function requestCandidates(
   start: LatLng,
   targetMeters: number,
@@ -160,7 +168,7 @@ async function requestCandidates(
 ): Promise<LoopCandidate[]> {
   const excludeSeeds = [...exclude].sort((a, b) => a - b).slice(-MAX_EXCLUDED_SEEDS);
   const body: LoopsRequest = {
-    start: { lat: start.lat, lng: start.lng },
+    start: startForRequest(start),
     targetMeters,
     requestId: ids.requestId,
   };

@@ -20,14 +20,19 @@ export const settingsStrings = {
   paceSaved: 'Pace saved.',
   paceError: (loMin: number, hiMin: number, loStep: number, hiStep: number) =>
     `Pick ${loMin} to ${hiMin} metres per minute and ${loStep} to ${hiStep} metres per step.`,
+  usageLabel: 'Share anonymous usage counts',
+  usageIntro:
+    'We count things like walks started, so we know Offlead works. No places, no names, nothing that points to you.',
+  usage: { on: 'On', off: 'Off' },
+  usageOff: 'Nothing is counted.',
   aboutLabel: 'About Offlead',
   mapCredits: 'Map credits',
   privacy: 'Privacy policy',
   terms: 'Terms of use',
   dataLabel: 'Your data',
   dataBody:
-    'Your walks stay on this phone. Deleting wipes them, your saved loops and your settings.',
-  confirmBody: 'Your walks, saved loops and settings go from this phone for good.',
+    'Your walks stay on this phone. Deleting wipes them, your saved loops, your settings and the offline map.',
+  confirmBody: 'Your walks, saved loops, settings and offline map go from this phone for good.',
   deleteAll: {
     ...strings.settings.deleteAll,
     button: 'Delete all data',

@@ -10,7 +10,10 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deleteAllData } from '../features/settings/deleteAllData';
 import { fetchParkScores } from '../features/loops/parkScores';
+import { startForRequest } from '../features/loops/useLoops';
+import { purgeStaleLoops } from './db/loops';
 import { OffleadDB } from './db/schema';
+import { sentryOptions } from './telemetry/sentry';
 import { TILE_CACHE } from './map/tileCache';
 
 const repo = path.resolve(import.meta.dirname, '../../../..');
@@ -85,7 +88,7 @@ describe('Android', () => {
   // PRIV-10: Capacitor's default loggingBehavior ('debug') prints plugin
   // calls and results to logcat in debug builds, including
   // WalkRecorder.currentPosition's lat/lng.
-  it.skip('PRIV-10: the Capacitor bridge logs nothing', () => {
+  it('PRIV-10: the Capacitor bridge logs nothing', () => {
     expect(read('apps/web/capacitor.config.ts')).toMatch(/loggingBehavior:\s*'none'/);
   });
 });
@@ -128,7 +131,7 @@ describe('what leaves the device', () => {
   // PRIV-03: `GET /park-scores?bbox=` is a box centred on the start point
   // (often home) to 5 decimal places (about 1 m), in a URL. A box snapped
   // outwards to a coarse grid tells the Worker no more than "this area".
-  it.skip('PRIV-03: the park-scores box is snapped to a 0.01 degree grid', async () => {
+  it('PRIV-03: the park-scores box is snapped to a 0.01 degree grid', async () => {
     const fetchMock = vi.fn(async () => Response.json({ scores: [] }));
     vi.stubGlobal('fetch', fetchMock);
     // Synthetic values with many decimals; any box works.
@@ -137,27 +140,123 @@ describe('what leaves the device', () => {
     for (const n of (url.searchParams.get('bbox') ?? '').split(',')) {
       expect(n).toMatch(/^-?\d+(\.\d{1,2})?$/);
     }
+    // Grown outwards, never inwards: west and south down, east and north up.
+    expect(url.searchParams.get('bbox')).toBe('-1.24,52.12,-1.21,52.15');
   });
 
   // PRIV-07: the Worker only ever uses the start snapped to 3 decimals
   // (about 100 m), so the app need not send more.
-  it.todo('PRIV-07: POST /loops sends the start rounded to 3 decimal places');
+  it('PRIV-07: POST /loops sends the start rounded to 3 decimal places', () => {
+    // Synthetic point with many decimals. The behaviour through the hook is in useLoops.test.tsx.
+    expect(startForRequest({ lat: 52.123457, lng: -1.234567 })).toEqual({
+      lat: 52.123,
+      lng: -1.235,
+    });
+  });
 
   // PRIV-06: the install id (stored on the device) feeds the usage counters;
   // under PECR that needs consent or, with the Data (Use and Access) Act 2025
   // exemption, clear information and an easy way to say no.
-  it.todo('PRIV-06: Settings has a "Send anonymous usage counts" switch, and off sends nothing');
+  // Behaviour is tested in lib/telemetry/optout.test.ts and features/settings/settings.test.tsx.
+  it('PRIV-06: Settings has a "Share anonymous usage counts" switch, and off sends nothing', async () => {
+    const screen = read('apps/web/src/features/settings/SettingsScreen.tsx');
+    const strings = read('apps/web/src/features/settings/settingsStrings.ts');
+    expect(strings).toContain("usageLabel: 'Share anonymous usage counts'");
+    expect(screen).toMatch(/setUsageCounts\(on\)/);
+    // Off drops the batch before the install id is read.
+    const telemetry = read('apps/web/src/lib/telemetry/index.ts');
+    expect(telemetry).toMatch(/if \(!usageCounts\) return \{ kind: 'drop' \};\s+let hash/);
+  });
 
-  // PRIV-01: Sentry is not built yet (T24). These are its acceptance tests.
-  it.todo('PRIV-01: Sentry beforeSend removes lat/lng, start, from, to, track, geometry and bbox');
-  it.todo('PRIV-01: Sentry breadcrumbs keep no request URL query string (postcode, bbox)');
-  it.todo('PRIV-01: Sentry sends no IP, install id, install hash, screenshot or replay');
+  // PRIV-01: Sentry (T24, lib/telemetry) sends nothing that places or identifies the walker.
+  describe('PRIV-01 Sentry', () => {
+    const options = sentryOptions({ dsn: 'https://key@o0.ingest.sentry.io/1' });
+    const LAT = '51.461734';
+    const LNG = '0.138529';
+
+    it('PRIV-01: Sentry beforeSend removes lat/lng, start, from, to, track, geometry and bbox', () => {
+      const out = options.beforeSend({
+        message: `route failed at ${LAT}, -${LNG}`,
+        extra: {
+          lat: Number(LAT),
+          lng: -Number(LNG),
+          start: { lat: Number(LAT), lng: -Number(LNG) },
+          from: [-Number(LNG), Number(LAT)],
+          to: { lat: Number(LAT), lng: -Number(LNG) },
+          track: [{ lat: Number(LAT), lng: -Number(LNG), t: 1 }],
+          geometry: '_p~iF~ps|U_ulLnnqC',
+          bbox: [-0.15, 51.45, -0.12, 51.47],
+          installId: '3b0c6f0e-2f7a-4c1d-8e9b-5a6d7c8e9f01',
+          installHash: 'ab'.repeat(32),
+        },
+        exception: {
+          values: [
+            {
+              type: 'Error',
+              value: `404: https://tiles.openfreemap.org/planet/20260101_001001_pt/14/8185/5448.pbf`,
+            },
+          ],
+        },
+      });
+      const text = JSON.stringify(out);
+      for (const needle of [LAT, LNG, '_p~iF', '3b0c6f0e', 'abab', '51.45', '8185/5448']) {
+        expect(text, needle).not.toContain(needle);
+      }
+      expect(out.exception.values[0]!.value).toContain('404');
+    });
+
+    it('PRIV-01: Sentry breadcrumbs keep no request URL query string (postcode, bbox)', () => {
+      const fetchCrumb = (url: string) => ({ category: 'fetch', data: { method: 'GET', url } });
+      const kept = options.beforeBreadcrumb(
+        fetchCrumb('http://localhost:8787/loops?near=51.46,-0.13'),
+      );
+      expect(JSON.stringify(kept)).not.toContain('near=');
+      // Location lookups and map tiles have no breadcrumb at all, nor does the console.
+      for (const url of [
+        'https://api.offlead.test/geocode?q=SW1A%201AA',
+        'https://api.offlead.test/park-scores?bbox=-0.15,51.45,-0.12,51.47',
+        'https://tiles.openfreemap.org/planet/x/14/8185/5448.pbf',
+      ]) {
+        expect(options.beforeBreadcrumb(fetchCrumb(url)), url).toBeNull();
+      }
+      expect(options.beforeBreadcrumb({ category: 'console', message: `at ${LAT}` })).toBeNull();
+      // And a breadcrumb that reached the event some other way is filtered again at send time.
+      const event = options.beforeSend({
+        breadcrumbs: [
+          fetchCrumb('https://api.offlead.test/geocode?q=SW1A%201AA'),
+          { category: 'console', message: 'hi' },
+          { category: 'ui.click', message: 'button.start' },
+        ],
+        request: { url: 'https://app.offlead.test/walk?postcode=SW1A1AA' },
+      });
+      expect(event.breadcrumbs).toEqual([{ category: 'ui.click', message: 'button.start' }]);
+      expect(event.request).toEqual({ url: 'https://app.offlead.test/walk' });
+    });
+
+    it('PRIV-01: Sentry sends no IP, install id, install hash, screenshot or replay', () => {
+      expect(options.sendDefaultPii).toBe(false);
+      expect(options.tracesSampleRate).toBe(0);
+      expect(options.replaysSessionSampleRate).toBe(0);
+      expect(options.replaysOnErrorSampleRate).toBe(0);
+      expect(options.attachScreenshot).toBe(false);
+      expect(options.attachViewHierarchy).toBe(false);
+      const out = options.beforeSend({
+        user: { id: '1', ip_address: '203.0.113.7' },
+        server_name: 'phone',
+        tags: {},
+        extra: { installId: 'x', installHash: 'y' },
+      });
+      expect(out).not.toHaveProperty('user');
+      expect(JSON.stringify(out)).not.toContain('203.0.113.7');
+      expect(out.extra).toEqual({ installId: '[redacted]', installHash: '[redacted]' });
+    });
+  });
 });
 
 describe('Delete all data', () => {
   // PRIV-04: the offline tile cache keeps up to 800 tile URLs whose z/x/y
   // trace the areas of past walks; "All your data is deleted" must cover it.
-  it.skip('PRIV-04: also empties the offline map tile cache', async () => {
+  it('PRIV-04: also empties the offline map tile cache', async () => {
     const deleted: string[] = [];
     vi.stubGlobal('caches', {
       delete: vi.fn(async (name: string) => {
@@ -175,13 +274,84 @@ describe('Delete all data', () => {
     db.close();
   });
 
+  it('PRIV-04: also removes every other cache and the app keys in browser storage', async () => {
+    const deleted: string[] = [];
+    vi.stubGlobal('caches', {
+      delete: vi.fn(async (name: string) => {
+        deleted.push(name);
+        return true;
+      }),
+      keys: vi.fn(async () => [TILE_CACHE, 'workbox-precache', 'other']),
+    });
+    localStorage.setItem('offlead.theme', 'dark');
+    localStorage.setItem('offlead.telemetry.queue', '[]');
+    localStorage.setItem('unrelated', 'kept');
+    sessionStorage.setItem('offlead.walking.used', '[]');
+    const db = new OffleadDB(`privacy-delete-keys-${Date.now()}`);
+    await deleteAllData(db, { list: async () => [], clear: async () => {} });
+    expect(deleted.sort()).toEqual([TILE_CACHE, 'other', 'workbox-precache'].sort());
+    expect(localStorage.getItem('offlead.theme')).toBeNull();
+    expect(localStorage.getItem('offlead.telemetry.queue')).toBeNull();
+    expect(sessionStorage.getItem('offlead.walking.used')).toBeNull();
+    expect(localStorage.getItem('unrelated')).toBe('kept');
+    localStorage.clear();
+    db.close();
+  });
+
+  it('PRIV-04: still deletes everything else, then reports it, when a cache cannot be deleted', async () => {
+    vi.stubGlobal('caches', {
+      delete: vi.fn(async () => {
+        throw new Error('cache busy');
+      }),
+      keys: vi.fn(async () => [TILE_CACHE]),
+    });
+    const db = new OffleadDB(`privacy-delete-fail-${Date.now()}`);
+    await db.walks.put({ id: 'w1' } as never);
+    await expect(
+      deleteAllData(db, { list: async () => [], clear: async () => {} }),
+    ).rejects.toThrow('cache busy');
+    expect(await db.walks.count()).toBe(0);
+    db.close();
+  });
+
   // PRIV-05: SPEC §11 says loops not walked or favourited are purged after 7
   // days. Every loop shown is stored with its exact start point, and nothing
   // purges them.
-  it.todo('PRIV-05: loops older than 7 days that are neither walked nor favourited are purged');
+  it('PRIV-05: loops older than 7 days that are neither walked nor favourited are purged', async () => {
+    const db = new OffleadDB(`privacy-purge-${Date.now()}`);
+    const now = Date.UTC(2026, 9, 28);
+    const day = 86_400_000;
+    const loop = (id: string, ageDays: number) =>
+      ({ id, createdAt: now - ageDays * day, start: { lat: 52, lng: -1 } }) as never;
+    await db.loops.bulkPut([
+      loop('old-plain', 8),
+      loop('old-walked', 30),
+      loop('old-favourite', 30),
+      loop('recent', 6),
+    ]);
+    await db.walks.put({ id: 'w1', loopId: 'old-walked', recording: true } as never);
+    await db.favourites.put({ loopId: 'old-favourite', savedAt: 1 });
+    expect(await purgeStaleLoops(db, now)).toBe(1);
+    expect((await db.loops.toArray()).map((l) => l.id).sort()).toEqual([
+      'old-favourite',
+      'old-walked',
+      'recent',
+    ]);
+    db.close();
+  });
 
   // PRIV-09: Settings links to /privacy and /terms, which no route serves yet (T27).
-  it.todo('PRIV-09: /privacy and /terms render their pages in the app and on the web');
+  // The page content and behaviour are tested in legal/legal.test.tsx (in-app routes and the
+  // static pages); this pins that Settings links to routes that exist.
+  it('PRIV-09: /privacy and /terms render their pages in the app and on the web', () => {
+    const routes = read('apps/web/src/app/routes.tsx');
+    expect(routes).toMatch(/path=\{PRIVACY_PATH\}\s+element=\{<PrivacyPage/);
+    expect(routes).toMatch(/path=\{TERMS_PATH\}\s+element=\{<TermsPage/);
+    expect(read('apps/web/src/features/settings/SettingsScreen.tsx')).toMatch(
+      /PRIVACY_PATH = '\/privacy'[\s\S]*TERMS_PATH = '\/terms'/,
+    );
+    expect(existsSync(path.join(repo, 'apps/web/src/legal/content.ts'))).toBe(true);
+  });
 
   // PRIV-13: the Rive runtime (T25) fetches its WASM from a public CDN unless
   // told otherwise, which the host check above cannot see.

@@ -6,6 +6,7 @@ import { devPagesEnabled } from '../../app/dev/registry';
 import { Screen, useDocumentTitle } from '../../app/Screen';
 import { useGoBack } from '../../app/back';
 import { updateSettings, useSettings, useTheme, type ThemeChoice } from '../../lib/settings';
+import { setUsageCounts } from '../../lib/telemetry';
 import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
 import { MapCredits } from '../loops/MapCredits';
@@ -27,6 +28,10 @@ const themeOptions = [
 const unitOptions = [
   { value: 'km', label: t.units.km },
   { value: 'mi', label: t.units.mi },
+];
+const usageOptions = [
+  { value: 'on', label: t.usage.on },
+  { value: 'off', label: t.usage.off },
 ];
 const paceOptions = [
   { value: 'auto', label: t.paceMode.auto },
@@ -60,6 +65,7 @@ export function SettingsScreen() {
   const goBack = useGoBack();
   const units = settings?.units ?? 'km';
   const paceMode = settings?.paceMode ?? 'auto';
+  const usageOn = settings?.shareUsageCounts !== false;
 
   const [calibrated, setCalibrated] = useState<CalibratedPace | undefined>();
   const [perMinute, setPerMinute] = useState('');
@@ -102,6 +108,13 @@ export function SettingsScreen() {
         setPerStep(String(settings.metresPerStep));
       }
     });
+  }
+
+  /** Applies at once (nothing more is queued or sent), then saves, like the theme. */
+  function chooseUsage(value: string) {
+    const on = value === 'on';
+    setUsageCounts(on);
+    void updateSettings({ shareUsageCounts: on });
   }
 
   function savePace(event: FormEvent) {
@@ -212,6 +225,21 @@ export function SettingsScreen() {
                 <Button type="submit">{t.paceSave}</Button>
               </form>
             )}
+          </Section>
+
+          <Section id="usage-heading" title={t.usageLabel}>
+            <p className="mt-space-2 font-body text-body text-text-muted">{t.usageIntro}</p>
+            <Segmented
+              className="mt-space-3 w-full"
+              aria-labelledby="usage-heading"
+              value={usageOn ? 'on' : 'off'}
+              onChange={chooseUsage}
+              options={usageOptions}
+              isDisabled={!settings}
+            />
+            <p aria-live="polite" className="m-0 mt-space-2 font-body text-small text-text-muted">
+              {usageOn ? '' : t.usageOff}
+            </p>
           </Section>
 
           <Section id="about-heading" title={t.aboutLabel}>

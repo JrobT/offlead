@@ -155,7 +155,8 @@ describe('useLoops', () => {
     expect(state.loops).toHaveLength(3);
     expect(requests).toHaveLength(1);
     expect(requests[0]!.body).toEqual({
-      start: START,
+      // Rounded to 3 decimal places before it leaves the phone (PRIV-07).
+      start: { lat: 51.459, lng: -0.147 },
       targetMeters: TARGET,
       requestId: expect.stringMatching(UUID) as unknown,
       installHash: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
