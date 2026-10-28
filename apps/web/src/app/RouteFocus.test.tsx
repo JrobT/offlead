@@ -51,6 +51,17 @@ describe('RouteFocus', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
   });
 
+  it('takes focus from the tab or link that started the navigation once the h1 renders', async () => {
+    setup(true);
+    const go = screen.getByRole('button', { name: 'Go' });
+    go.focus();
+    press('Go');
+    expect(document.activeElement).toBe(go);
+    press('Reveal');
+    await flush();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+
   it('does not take focus from a control the user already reached', async () => {
     setup(true);
     press('Go');

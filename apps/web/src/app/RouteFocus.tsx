@@ -31,11 +31,18 @@ export function RouteFocus() {
     // the next one if the focused h1 is replaced. Never take focus back from a
     // user who has already moved on to another control.
     let focused: HTMLElement | null = null;
+    // The control that started the navigation (a tab, a link) still holds focus
+    // while a lazy screen loads; moving on from it is not the user moving on.
+    const trigger = document.activeElement;
     const settle = (force = false) => {
       const heading = document.querySelector<HTMLElement>('h1');
       if (!heading || heading === focused) return;
       const active = document.activeElement;
-      const onBody = !active || active === document.body || !document.contains(active);
+      const onBody =
+        !active ||
+        active === document.body ||
+        !document.contains(active) ||
+        (!focused && active === trigger);
       if (!force && (focused ? focused.isConnected || !onBody : !onBody)) return;
       focused = heading;
       focusHeading(heading);
