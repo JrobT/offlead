@@ -10,8 +10,8 @@ export function DevPage() {
   const entry = findDevPage(name);
   if (!entry) {
     return (
-      <main className="min-h-dvh bg-bg text-text">
-        <Screen insetTop>
+      <>
+        <Screen>
           <h1 className="font-display text-title font-extrabold">{devStrings.unknownTitle}</h1>
           <p className="mt-space-3">
             <Link to="/dev" className="font-semibold text-primary underline underline-offset-4">
@@ -19,7 +19,7 @@ export function DevPage() {
             </Link>
           </p>
         </Screen>
-      </main>
+      </>
     );
   }
   return (

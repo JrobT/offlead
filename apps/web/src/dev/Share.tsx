@@ -114,7 +114,7 @@ export default function Share() {
   const [units, setUnits] = useState<Units>('km');
 
   return (
-    <main className="mx-auto flex max-w-[960px] flex-col gap-space-6 p-space-3 pb-space-7">
+    <div className="mx-auto flex max-w-[960px] flex-col gap-space-6 p-space-3 pb-space-7">
       <header className="flex flex-col gap-space-3">
         <h1 className="font-display text-display-l font-black">Share cards</h1>
         <p className="font-body text-body text-text-muted">
@@ -164,6 +164,6 @@ export default function Share() {
         </h2>
         <AllOutputs units={units} />
       </section>
-    </main>
+    </div>
   );
 }

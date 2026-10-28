@@ -11,6 +11,7 @@ import { WalksScreen } from '../features/history/WalksScreen';
 import { NotFound } from './NotFound';
 import { TabsLayout } from './TabsLayout';
 import { DevIndex } from './dev/DevIndex';
+import { DevLayout } from './dev/DevLayout';
 import { DevPage } from './dev/DevPage';
 import { devPagesEnabled } from './dev/registry';
 
@@ -35,10 +36,10 @@ export function AppRoutes() {
       <Route path={WALKING_PATH} element={<WalkingPlaceholder />} />
       <Route path={SUMMARY_PATH} element={<SummaryScreen />} />
       {devPagesEnabled && (
-        <>
+        <Route element={<DevLayout />}>
           <Route path="dev" element={<DevIndex />} />
           <Route path="dev/:name" element={<DevPage />} />
-        </>
+        </Route>
       )}
       <Route path="*" element={<NotFound />} />
     </Routes>
