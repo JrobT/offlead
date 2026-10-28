@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
 import { App } from './app/App';
+import { preloadScreens } from './app/routes';
 import { purgeStaleLoopsOnStart } from './lib/db/loops';
 import { syncThemeChrome } from './lib/platform/themeChrome';
 import { initSettings, readStoredTheme } from './lib/settings';
@@ -36,3 +37,5 @@ createRoot(root).render(
     </MotionConfig>
   </StrictMode>,
 );
+// After the first screen: warm the chunks a walker opens next (not part of the first load).
+preloadScreens();

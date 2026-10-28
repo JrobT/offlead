@@ -361,7 +361,7 @@ describe('Delete all data', () => {
     const routes = read('apps/web/src/app/routes.tsx');
     expect(routes).toMatch(/path=\{PRIVACY_PATH\}\s+element=\{<PrivacyPage/);
     expect(routes).toMatch(/path=\{TERMS_PATH\}\s+element=\{<TermsPage/);
-    expect(read('apps/web/src/features/settings/SettingsScreen.tsx')).toMatch(
+    expect(read('apps/web/src/features/settings/paths.ts')).toMatch(
       /PRIVACY_PATH = '\/privacy'[\s\S]*TERMS_PATH = '\/terms'/,
     );
     expect(existsSync(path.join(repo, 'apps/web/src/legal/content.ts'))).toBe(true);

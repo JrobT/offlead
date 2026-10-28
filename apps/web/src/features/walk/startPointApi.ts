@@ -1,6 +1,6 @@
 // Getting a start point: one position fix, or a postcode through the Worker.
 // A postcode is personal (it can be home): it is never logged or stored here.
-import { GeocodeResponseSchema, type LatLng } from '@offlead/core';
+import type { LatLng } from '@offlead/core';
 import { ApiFailure, postJson } from '../../lib/api/client';
 import { GeoError } from '../../lib/platform/geoError';
 
@@ -41,7 +41,11 @@ export async function lookupPostcode(
   if (!q) return { ok: false, reason: 'empty' };
   try {
     // In the body, never the URL: a URL ends up in logs and breadcrumbs (privacy audit PRIV-03).
-    const found = await postJson('/geocode', { q }, GeocodeResponseSchema, options);
+    // zod is a chunk of its own (the shell budget, SPEC §13), fetched with the first lookup.
+    // A chunk that cannot be fetched is a connection problem like any other.
+    const schemas = await import('@offlead/core/api').catch(() => null);
+    if (!schemas) return { ok: false, reason: 'offline' };
+    const found = await postJson('/geocode', { q }, schemas.GeocodeResponseSchema, options);
     return { ok: true, point: found.point };
   } catch (error) {
     if (!(error instanceof ApiFailure)) throw error;

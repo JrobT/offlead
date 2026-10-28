@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "check:bundle": "BUNDLE_REPORT=1 vitest run src/perf/bundleBudget.test.ts",
     "typecheck": "tsc -p tsconfig.json",
     "android:sync": "pnpm build && cap sync android",
     "android:run": "cap run android"

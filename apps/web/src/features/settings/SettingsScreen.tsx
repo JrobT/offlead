@@ -14,11 +14,8 @@ import { ConfirmDialog } from '../walking/ConfirmDialog';
 import { Field } from '../walk/Field';
 import { deleteAllData } from './deleteAllData';
 import { PACE_LIMITS, parseManualPace, recalibrate } from './paceSettings';
+import { PRIVACY_PATH, TERMS_PATH } from './paths';
 import { settingsStrings as t } from './settingsStrings';
-
-/** The legal pages arrive in T27 (static pages on the site); until then these links hit NotFound. */
-export const PRIVACY_PATH = '/privacy';
-export const TERMS_PATH = '/terms';
 
 const themeOptions = [
   { value: 'system', label: t.theme.system },

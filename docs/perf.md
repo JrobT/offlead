@@ -1,0 +1,204 @@
+# Performance (SPEC §13, Task 26)
+
+Budgets from SPEC §13, reference phone Samsung Galaxy A15 on 4G:
+
+| Budget                                 | Target        | Status                         |
+| -------------------------------------- | ------------- | ------------------------------ |
+| App shell JS (first load)              | ≤ 150 KB gzip | **136.0 KB**, checked in CI    |
+| Cold start to an interactive goal      | < 2.5 s       | Proxy 1.3 s; A15 not yet timed |
+| Loops shown                            | < 10 s p90    | A15 not yet timed              |
+| Map pans                               | ≥ 50 fps      | A15 not yet timed              |
+| 40-minute recording                    | ≤ 8% battery  | A15 not yet timed              |
+| Recorded distance against a known loop | within ±5%    | A15 not yet timed              |
+
+## 1. First-load JS: before and after
+
+Measured on the production build (`VITE_API_BASE=https://example.workers.dev pnpm --filter @offlead/web build`),
+gzip level 6 (the level Vite reports), counting every JS file `index.html` loads
+(its module script, the `modulepreload` links, and everything those import
+statically). Walk (`/`) is the first screen, so this is what Walk loads.
+
+| Build                     | First-load JS, gzip | Files |
+| ------------------------- | ------------------- | ----- |
+| Before (commit `01c4b93`) | **304.0 KB**        | 2     |
+| After (this task)         | **136.0 KB**        | 15    |
+| Budget                    | 150 KB              |       |
+
+The first-load CSS is one 9.1 KB gzip file (`app-*.css`). The map's 71 KB CSS
+(10.3 KB gzip) belongs to the lazy map chunk.
+
+### What the 304 KB was
+
+Attributed through a source-map build (share of the entry chunk, gzip):
+
+| Part                                                                  | KB gzip  | Where it is now                                                          |
+| --------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------ |
+| react-dom                                                             | 64.6     | first load (needed)                                                      |
+| motion (motion-dom, framer)                                           | 44.6     | lazy: the animating screens load it; the shell keeps only `MotionConfig` |
+| Dexie                                                                 | 30.5     | lazy chunk `schema`, fetched by `initSettings` after paint               |
+| zod                                                                   | 26.9     | lazy chunk `api`, with the telemetry emitter                             |
+| react-aria                                                            | 29.4     | first load: Button, Chip and Segmented on the goal screen                |
+| react-router, Phosphor, other                                         | rest     | first load                                                               |
+| Screens (loops, walking, summary, stats, walks, settings, legal text) | about 25 | one lazy chunk each                                                      |
+
+### What changed
+
+- **Lazy routes** in `app/routes.tsx` for walks, stats, settings, loops,
+  walking, summary, walk detail, privacy and terms. Paths are unchanged. Walk
+  stays eager. A lazy tab waits inside `TabsLayout`, so the tab bar does not
+  flash; every other lazy screen waits in a `Suspense` layout route.
+  `RouteFocus` already waited for a late `h1`, so focus handling is unchanged.
+  The two legal route paths moved to `features/settings/paths.ts` so
+  `routes.tsx` need not import `SettingsScreen` to read them.
+- **Idle warm-up** (`preloadScreens`, called from `main.tsx`): when the browser
+  is idle after the first screen, the loops, walks and stats chunks are fetched,
+  so tapping through still feels instant. It is not in the first load. It is
+  skipped where `requestIdleCallback` is missing.
+- **zod and the telemetry emitter are a lazy chunk.** zod (27 KB gzip) came in
+  through three places in the shell: the API client's error body, the postcode
+  lookup's response schema, and the telemetry emitter's event gate. The first
+  two `import('@offlead/core/api')` on use (new `./api` export in
+  `packages/core`); a failed chunk fetch there behaves like a failed network
+  call. `lib/telemetry/index.ts` keeps its fire-and-forget API but loads the
+  emitter on the first call; the on/off choice is read when the event reaches
+  the emitter, and "Delete all data" clears after events still on their way
+  (both pinned in `optout.test.ts`).
+- Already lazy before this task, and kept lazy by the budget check: MapLibre and
+  its CSS (`WalkMap`), PMTiles, the share renderer and composer, confetti, the
+  Capacitor plugins, and Sentry (loaded only when `VITE_SENTRY_DSN` is set).
+
+### What is still in the first load (86 KB entry plus 14 shared chunks)
+
+| KB gzip | File                                                                             |
+| ------- | -------------------------------------------------------------------------------- |
+| 86.0    | `app` (react-dom 62, Phosphor 5.6, the goal screen, settings mirror, API client) |
+| 16.7    | `Button` (react-aria-components Button)                                          |
+| 10.0    | `Screen` (react-router)                                                          |
+| 4.9     | `Segmented`                                                                      |
+| 4.6     | `FocusScope`                                                                     |
+| 3.6     | `components` (react-router)                                                      |
+| 3.2     | `dist` (Capacitor core)                                                          |
+| 3.0     | `react`                                                                          |
+| 3.9     | the rest (nine files of 1.7 KB and under)                                        |
+
+There is about 14 KB of headroom. The next candidates, if the budget is ever
+tight again: replace react-aria's `Button`, `ToggleButton` and `RadioGroup` on
+the goal screen with plain elements (an estimated 20 to 25 KB, not measured, and it gives up
+their accessibility handling, so run the a11y suite first), and lazy-load the
+Capacitor core on the web build (3 KB).
+
+### Largest lazy chunks (fetched on demand)
+
+| KB gzip | Chunk                         | Fetched when                           |
+| ------- | ----------------------------- | -------------------------------------- |
+| 290.9   | `WalkMap` (MapLibre, PMTiles) | the first map (loops, walking, detail) |
+| 147.5   | `maplibre-gl-worker`          | with the first map                     |
+| 43.6    | `react` (motion)              | with the loops screen                  |
+| 33.7    | Sentry (`esm`)                | only when a DSN is set                 |
+| 31.2    | `schema` (Dexie)              | right after the first paint            |
+| 25.6    | `api` (zod)                   | after the first paint                  |
+| 24.3    | `LoopOptions`                 | warmed when idle                       |
+| 21.3    | `WalkingScreen`               | when a walk starts                     |
+
+The map is about 440 KB gzip with its worker. It is the biggest part of
+"loops shown < 10 s" on a cold 4G start, so time it on the A15 before
+deciding whether to warm it when idle too (it costs data and CPU for someone
+who never opens a map).
+
+## 2. The budget check
+
+`apps/web/src/perf/bundleBudget.test.ts` runs inside `pnpm test` (so in the
+existing CI test job; no workflow file was edited). It builds the app once into
+a temp folder (about a second with Vite 8), reads `index.html`, follows the
+static imports, and fails when:
+
+- the first-load JS is over 150 KB gzip (the message lists the biggest files);
+- MapLibre, Dexie, zod, Sentry or the share renderer appears in a first-load
+  chunk. Each is found by a string only that library leaves in a minified
+  chunk, and the test also checks that some lazy chunk still holds the string,
+  so a library update that changes the string fails loudly instead of passing
+  an empty search.
+
+`pnpm --filter @offlead/web check:bundle` runs only that file and prints the
+per-chunk table (`BUNDLE_REPORT=1`). The budget is counted in 1000-byte KB, as
+Vite reports it, which is a little stricter than 1024.
+
+Checked by hand: with the budget set to 100 KB the test fails with the
+message above.
+
+## 3. Cold-start proxy (laptop, not the A15)
+
+`apps/web/scripts/perf-shell.mjs` loads the built app in mobile Chromium
+(Pixel-sized viewport, 1.75 DPR, touch) with the throttling Lighthouse's mobile
+preset uses: 4x CPU slowdown, Slow 4G (150 ms RTT, 1.6 Mbps down, 750 kbps up),
+a cold cache. Five runs, median. It serves `dist` itself with gzip, as
+Cloudflare Pages does, because `vite preview` sends everything uncompressed and
+the throttled download would then be about three times too slow.
+
+Environment: Apple silicon Mac, Playwright 1.64.1 Chromium, `dist` built from
+this branch (after) and from `01c4b93` (before). The "goal controls" time is
+when the first button inside `<main>` (the goal chips) exists.
+
+| Metric (median of 5)                | Before  | After        |
+| ----------------------------------- | ------- | ------------ |
+| First contentful paint              | 2088 ms | 1264-1328 ms |
+| Largest contentful paint            | 2088 ms | 1264-1328 ms |
+| Goal controls on screen             | 2068 ms | 1249-1309 ms |
+| Total blocking time (after FCP)     | 0 ms    | 0 ms         |
+| Cumulative layout shift             | 0.0002  | 0.0002       |
+| JS fetched before the goal controls | 304 KB  | 136 KB       |
+| JS fetched in the first 6 s         | 305 KB  | 297 KB       |
+
+The "after" range is two separate five-run sets (1328 ms and 1264 ms).
+
+Read this as a proxy: the A15's CPU is slower than a 4x-throttled M-series
+core, and its WebView is not Chromium on a Mac. The idle warm-up fetches about
+160 KB more after the first screen (loops, tabs, Dexie, the emitter), so total
+bytes in the first 6 s are about the same as before; what moved is how much is
+on the way to the first screen.
+
+**Lighthouse itself was not run.** It is not installed in the repo or on the
+machine, and the task allows no new dependency, so installing it (an `npx`
+download) was left for you to approve. To get the official score on the same
+build:
+
+```sh
+VITE_API_BASE=https://example.workers.dev pnpm --filter @offlead/web build
+PORT=5176 pnpm --filter @offlead/web preview &     # then stop it by its port
+npx lighthouse http://localhost:5176/ --preset=perf --form-factor=mobile \
+  --only-categories=performance --output=json --output-path=./lh.json
+```
+
+Note that `vite preview` does not compress, so the simulated-throttling
+numbers will read worse than production. Run Lighthouse against the deployed
+Pages URL for the number that counts.
+
+## 4. A15 measurements (to do at final testing)
+
+Not measured yet. On the founder's A15, release build, 4G (or the throttled
+profile), after the Play-style install, Chrome DevTools or `adb` as noted.
+Record the date, build and result in the table below.
+
+- [ ] **Cold start to an interactive goal screen, < 2.5 s.** Kill the app,
+      `adb shell am start -W` for the launch time, then the time until the goal
+      chips take a tap (CDP: first `main button` present). Ten cold starts,
+      median and worst.
+- [ ] **Loops shown, p90 < 10 s.** From tapping a goal and a start point to the
+      first loop card, 20 requests over a mix of cached and uncached areas, on
+      4G. p50, p90, p99. The app records this itself as the `loops_shown`
+      counter's latency bucket.
+- [ ] **Map pans at ≥ 50 fps.** Drag the map for 10 s on the loops screen and
+      on the walking screen (`adb shell dumpsys gfxinfo` janky-frame share, or
+      DevTools Performance).
+- [ ] **40-minute recording, ≤ 8% battery.** Screen off, GPS recording, started
+      at a known charge (`adb shell dumpsys batterystats --reset`, then
+      `--charged`), Doze as in real use.
+- [ ] **Recorded distance within ±5% of the loop**, on a loop of known length.
+- [ ] **Shell on the device:** confirm the Capacitor build's first load matches
+      the web's 136 KB (assets are local, so only parse and execute time
+      count), and time `Walk` visible on the phone.
+- [ ] Re-run `pnpm check:bundle` on the release build commit.
+
+| Date | Build | Cold start | Loops p50 / p90 | Pan fps | Battery, 40 min | Distance error |
+| ---- | ----- | ---------- | --------------- | ------- | --------------- | -------------- |
+|      |       |            |                 |         |                 |                |

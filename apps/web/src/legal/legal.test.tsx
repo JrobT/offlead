@@ -67,13 +67,14 @@ describe('app routes', () => {
   it.each([
     ['/privacy', legalDocuments.privacy.title],
     ['/terms', legalDocuments.terms.title],
-  ])('%s shows its page, not NotFound', (path, title) => {
+  ])('%s shows its page, not NotFound', async (path, title) => {
     render(
       <MemoryRouter initialEntries={[path]}>
         <AppRoutes />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy();
+    // The legal pages are lazy chunks (the shell budget, SPEC §13).
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
     expect(screen.getAllByText(/\[OWNER:/).length).toBeGreaterThan(0);
   });
 });

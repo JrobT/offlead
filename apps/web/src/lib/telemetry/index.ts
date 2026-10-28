@@ -1,4 +1,6 @@
-// Anonymous counters (SPEC F15). One-line calls from the places events happen:
+// Anonymous counters (SPEC F15). The emitter (and zod, which gates every event) is a chunk
+// of its own, loaded after the first screen, so the app shell stays within its 150 KB budget
+// (SPEC §13): the calls below are fire-and-forget and take effect a moment later. One-line calls from the places events happen:
 //
 //   trackLoopsShown(count, latencyMs)   trackLoopSelected(index)
 //   trackWalkStarted()                  trackWalkCompleted(durationSec, pct)
@@ -17,11 +19,11 @@ import { API_BASE } from '../api/client';
 import { installHash } from '../installHash';
 import { loadSettings } from '../settings';
 import { completionPct, durationBucket, latencyBucket } from './buckets';
-import { Emitter, STORAGE_KEY, type SendResult, type TelemetryEvent } from './emitter';
+import type { Emitter, SendResult, TelemetryEvent } from './emitter';
+import { STORAGE_KEY } from './storageKey';
 import { isOnline } from '../platform/network';
 
 export { completionPct, durationBucket, latencyBucket } from './buckets';
-export { Emitter } from './emitter';
 
 function safeStorage(): Storage | null {
   try {
@@ -101,15 +103,26 @@ export function setUsageCounts(on: boolean): void {
 // Off in unit tests, and in e2e runs (no Worker there; the emitter has its own tests).
 const enabled = import.meta.env.MODE !== 'test' && import.meta.env.VITE_TELEMETRY !== 'off';
 let emitter: Emitter | null = null;
+let loading: Promise<typeof import('./emitter')> | null = null;
 
-function get(): Emitter | null {
-  if (!enabled || !usageCounts || typeof window === 'undefined') return null;
-  emitter ??= new Emitter({
-    send: (events, opts) => sendBatch(events, opts),
-    storage: safeStorage(),
-    isOnline: isOnline,
-  });
-  return emitter;
+/**
+ * Runs `action` with the emitter once its chunk is in, in the order the calls were made. The
+ * on/off choice is read when `action` runs, not when it was asked for, so switching counters off
+ * while the chunk loads still means nothing is queued.
+ */
+function withEmitter(action: (emitter: Emitter) => void): void {
+  if (!enabled || !usageCounts || typeof window === 'undefined') return;
+  const run = (module: typeof import('./emitter')) => {
+    if (!usageCounts) return;
+    emitter ??= new module.Emitter({
+      send: (events, opts) => sendBatch(events, opts),
+      storage: safeStorage(),
+      isOnline,
+    });
+    action(emitter);
+  };
+  loading ??= import('./emitter');
+  void loading.then(run, (error: unknown) => console.warn('[telemetry] could not load', error));
 }
 
 let started = false;
@@ -120,29 +133,31 @@ export function startTelemetry(): void {
   started = true;
   // Counters left over from before the walker switched them off are forgotten, not sent.
   if (!usageCounts) clearTelemetryQueue();
-  get()?.track('app_open');
+  withEmitter((e) => {
+    e.track('app_open');
+    // Counters left by the last session go out now rather than at the next event.
+    if (e.pending > 0) void e.flush();
+  });
   // The listeners stay even with counters off, so switching them on later works at once;
-  // `get()` is null while they are off, and then there is nothing to flush.
-  const flush = (opts?: { keepalive: boolean }) => void get()?.flush(opts);
+  // `withEmitter` does nothing while they are off, and then there is nothing to flush.
+  const flush = (opts?: { keepalive: boolean }) => withEmitter((e) => void e.flush(opts));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flush({ keepalive: true });
   });
   window.addEventListener('pagehide', () => flush({ keepalive: true }));
   window.addEventListener('online', () => flush());
-  // Counters left by the last session go out now rather than at the next event.
-  if ((get()?.pending ?? 0) > 0) flush();
 }
 
 /** "Delete all data": forget counters that haven't been sent. */
 export function clearTelemetryQueue(): void {
-  if (emitter) emitter.clear();
-  else {
-    try {
-      safeStorage()?.removeItem(STORAGE_KEY);
-    } catch {
-      // Nothing was stored.
-    }
+  try {
+    safeStorage()?.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing was stored.
   }
+  // Events asked for just before are still on their way to the emitter: clear after them.
+  if (emitter) emitter.clear();
+  else if (loading) void loading.then(() => emitter?.clear()).catch(() => undefined);
 }
 
 /**
@@ -151,16 +166,18 @@ export function clearTelemetryQueue(): void {
  * (SPEC §3 speed) can be read from the counters; the value keeps the mean.
  */
 export function trackLoopsShown(count: number, latencyMs: number): void {
-  get()?.track('loops_shown', { dim: `${count}_${latencyBucket(latencyMs)}`, value: latencyMs });
+  withEmitter((e) =>
+    e.track('loops_shown', { dim: `${count}_${latencyBucket(latencyMs)}`, value: latencyMs }),
+  );
 }
 
 /** The walker picked the loop at `index` (0 = the first card) to walk. */
 export function trackLoopSelected(index: number): void {
-  get()?.track('loop_selected', { dim: String(index) });
+  withEmitter((e) => e.track('loop_selected', { dim: String(index) }));
 }
 
 export function trackWalkStarted(): void {
-  get()?.track('walk_started');
+  withEmitter((e) => e.track('walk_started'));
 }
 
 /** `walkedMeters` and `loopMeters` become a whole percentage; neither is sent. */
@@ -169,18 +186,20 @@ export function trackWalkCompleted(
   walkedMeters: number,
   loopMeters?: number,
 ): void {
-  get()?.track('walk_completed', {
-    dim: durationBucket(durationSec),
-    value: completionPct(walkedMeters, loopMeters),
-  });
+  withEmitter((e) =>
+    e.track('walk_completed', {
+      dim: durationBucket(durationSec),
+      value: completionPct(walkedMeters, loopMeters),
+    }),
+  );
 }
 
 /** `style` is the card style: 'graphic' or 'photo'. */
 export function trackShareSent(style: string): void {
-  get()?.track('share_sent', { dim: style });
+  withEmitter((e) => e.track('share_sent', { dim: style }));
 }
 
 /** The off-lead question was answered; which answer is not sent. */
 export function trackOffLeadReport(): void {
-  get()?.track('offlead_report');
+  withEmitter((e) => e.track('offlead_report'));
 }
