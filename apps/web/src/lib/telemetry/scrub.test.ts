@@ -24,6 +24,18 @@ describe('scrubString', () => {
     expect(out).toBe('[id] [id] [id] [id] [id]');
   });
 
+  it('removes map tile URLs and tile paths, which name the area', () => {
+    const url = 'https://tiles.openfreemap.org/planet/20260101_001001_pt/14/8185/5448.pbf';
+    expect(scrubString(`404 Not Found: ${url}`)).toBe('404 Not Found: [map-tile-url]');
+    expect(scrubString('offlead-cache://tiles.openfreemap.org/planet/v/12/2045/1362.pbf')).toBe(
+      '[map-tile-url]',
+    );
+    expect(scrubString('failed /14/8185/5448.pbf')).toBe('failed /[tile]');
+    expect(scrubString('glyphs https://tiles.openfreemap.org/fonts/Noto%20Sans/0-255.pbf')).toBe(
+      'glyphs [map-tile-url]',
+    );
+  });
+
   it('leaves ordinary text and short numbers alone', () => {
     expect(scrubString('TypeError: x is undefined at line 42, version 1.2.3, 12.5 km')).toBe(
       'TypeError: x is undefined at line 42, version 1.2.3, 12.5 km',

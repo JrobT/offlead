@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deleteAllData } from '../features/settings/deleteAllData';
 import { fetchParkScores } from '../features/loops/parkScores';
 import { OffleadDB } from './db/schema';
+import { sentryOptions } from './telemetry/sentry';
 import { TILE_CACHE } from './map/tileCache';
 
 const repo = path.resolve(import.meta.dirname, '../../../..');
@@ -148,10 +149,89 @@ describe('what leaves the device', () => {
   // exemption, clear information and an easy way to say no.
   it.todo('PRIV-06: Settings has a "Send anonymous usage counts" switch, and off sends nothing');
 
-  // PRIV-01: Sentry is not built yet (T24). These are its acceptance tests.
-  it.todo('PRIV-01: Sentry beforeSend removes lat/lng, start, from, to, track, geometry and bbox');
-  it.todo('PRIV-01: Sentry breadcrumbs keep no request URL query string (postcode, bbox)');
-  it.todo('PRIV-01: Sentry sends no IP, install id, install hash, screenshot or replay');
+  // PRIV-01: Sentry (T24, lib/telemetry) sends nothing that places or identifies the walker.
+  describe('PRIV-01 Sentry', () => {
+    const options = sentryOptions({ dsn: 'https://key@o0.ingest.sentry.io/1' });
+    const LAT = '51.461734';
+    const LNG = '0.138529';
+
+    it('PRIV-01: Sentry beforeSend removes lat/lng, start, from, to, track, geometry and bbox', () => {
+      const out = options.beforeSend({
+        message: `route failed at ${LAT}, -${LNG}`,
+        extra: {
+          lat: Number(LAT),
+          lng: -Number(LNG),
+          start: { lat: Number(LAT), lng: -Number(LNG) },
+          from: [-Number(LNG), Number(LAT)],
+          to: { lat: Number(LAT), lng: -Number(LNG) },
+          track: [{ lat: Number(LAT), lng: -Number(LNG), t: 1 }],
+          geometry: '_p~iF~ps|U_ulLnnqC',
+          bbox: [-0.15, 51.45, -0.12, 51.47],
+          installId: '3b0c6f0e-2f7a-4c1d-8e9b-5a6d7c8e9f01',
+          installHash: 'ab'.repeat(32),
+        },
+        exception: {
+          values: [
+            {
+              type: 'Error',
+              value: `404: https://tiles.openfreemap.org/planet/20260101_001001_pt/14/8185/5448.pbf`,
+            },
+          ],
+        },
+      });
+      const text = JSON.stringify(out);
+      for (const needle of [LAT, LNG, '_p~iF', '3b0c6f0e', 'abab', '51.45', '8185/5448']) {
+        expect(text, needle).not.toContain(needle);
+      }
+      expect(out.exception.values[0]!.value).toContain('404');
+    });
+
+    it('PRIV-01: Sentry breadcrumbs keep no request URL query string (postcode, bbox)', () => {
+      const fetchCrumb = (url: string) => ({ category: 'fetch', data: { method: 'GET', url } });
+      const kept = options.beforeBreadcrumb(
+        fetchCrumb('http://localhost:8787/loops?near=51.46,-0.13'),
+      );
+      expect(JSON.stringify(kept)).not.toContain('near=');
+      // Location lookups and map tiles have no breadcrumb at all, nor does the console.
+      for (const url of [
+        'https://api.offlead.test/geocode?q=SW1A%201AA',
+        'https://api.offlead.test/park-scores?bbox=-0.15,51.45,-0.12,51.47',
+        'https://tiles.openfreemap.org/planet/x/14/8185/5448.pbf',
+      ]) {
+        expect(options.beforeBreadcrumb(fetchCrumb(url)), url).toBeNull();
+      }
+      expect(options.beforeBreadcrumb({ category: 'console', message: `at ${LAT}` })).toBeNull();
+      // And a breadcrumb that reached the event some other way is filtered again at send time.
+      const event = options.beforeSend({
+        breadcrumbs: [
+          fetchCrumb('https://api.offlead.test/geocode?q=SW1A%201AA'),
+          { category: 'console', message: 'hi' },
+          { category: 'ui.click', message: 'button.start' },
+        ],
+        request: { url: 'https://app.offlead.test/walk?postcode=SW1A1AA' },
+      });
+      expect(event.breadcrumbs).toEqual([{ category: 'ui.click', message: 'button.start' }]);
+      expect(event.request).toEqual({ url: 'https://app.offlead.test/walk' });
+    });
+
+    it('PRIV-01: Sentry sends no IP, install id, install hash, screenshot or replay', () => {
+      expect(options.sendDefaultPii).toBe(false);
+      expect(options.tracesSampleRate).toBe(0);
+      expect(options.replaysSessionSampleRate).toBe(0);
+      expect(options.replaysOnErrorSampleRate).toBe(0);
+      expect(options.attachScreenshot).toBe(false);
+      expect(options.attachViewHierarchy).toBe(false);
+      const out = options.beforeSend({
+        user: { id: '1', ip_address: '203.0.113.7' },
+        server_name: 'phone',
+        tags: {},
+        extra: { installId: 'x', installHash: 'y' },
+      });
+      expect(out).not.toHaveProperty('user');
+      expect(JSON.stringify(out)).not.toContain('203.0.113.7');
+      expect(out.extra).toEqual({ installId: '[redacted]', installHash: '[redacted]' });
+    });
+  });
 });
 
 describe('Delete all data', () => {

@@ -5,7 +5,7 @@
 //
 // On a phone (Capacitor) `@sentry/capacitor` adds native crash capture; on the
 // web `@sentry/react` runs. Only one of them is ever initialised.
-import { scrubEvent } from './scrub';
+import { keepBreadcrumb, scrubEvent } from './scrub';
 
 export interface SentryConfig {
   dsn: string | undefined;
@@ -30,8 +30,15 @@ export function sentryOptions(config: SentryConfig & { dsn: string }) {
     sendDefaultPii: false,
     tracesSampleRate: 0,
     attachStacktrace: true,
+    // Session Replay records the screen (the map shows where the walker is): never on.
+    replaysSessionSampleRate: 0,
+    replaysOnErrorSampleRate: 0,
+    // @sentry/capacitor: a screenshot or view hierarchy would show the map round home.
+    attachScreenshot: false,
+    attachViewHierarchy: false,
     beforeSend: <T extends object>(event: T): T => scrubEvent(event),
-    beforeBreadcrumb: <T extends object>(breadcrumb: T): T => scrubEvent(breadcrumb),
+    beforeBreadcrumb: <T extends object>(breadcrumb: T): T | null =>
+      keepBreadcrumb(breadcrumb) ? scrubEvent(breadcrumb) : null,
   };
 }
 
