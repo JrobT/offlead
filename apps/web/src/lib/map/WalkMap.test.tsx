@@ -97,6 +97,17 @@ describe('<WalkMap> and the map it creates', () => {
     expect(container.querySelector('[role="region"]')).toBeNull();
   });
 
+  it('has no pins layer, and reads no pins archive, unless it is given one', async () => {
+    const { container } = await mount();
+    expect(container.querySelector('[data-testid=walk-map]')?.getAttribute('data-pins')).toBe(
+      'idle',
+    );
+    // The pins host isn't allowed either: nothing is read from it.
+    expect(
+      lastMap().options.transformRequest('pmtiles://https://data.example.org/pins-gb.pmtiles').url,
+    ).toBe('data:,');
+  });
+
   it('turns off keyboard and touch rotation', async () => {
     await mount();
     expect(lastMap().keyboard.disableRotation).toHaveBeenCalledTimes(1);
@@ -340,5 +351,18 @@ describe('the position dot and walked prop', () => {
     });
     expect(live.fake.layer('offlead-route-line').paint['line-width']).toBe(3);
     expect(live.fake.layer('offlead-route-line').paint['line-opacity']).toBe(0.45);
+  });
+});
+
+// Last: giving the map pins loads the mocked pmtiles reader, which the
+// "reader cannot be loaded" test above needs not to have been loaded yet.
+describe('the dog pins', () => {
+  it('lets the pins archive’s host out when given one (a cached path, never the bucket)', async () => {
+    await mount({ pinsUrl: 'https://data.example.org/dog/pins-gb.pmtiles' });
+    const { transformRequest } = lastMap().options;
+    expect(transformRequest('pmtiles://https://data.example.org/dog/pins-gb.pmtiles').url).toBe(
+      'pmtiles://https://data.example.org/dog/pins-gb.pmtiles',
+    );
+    expect(transformRequest('https://other.example.org/x.pmtiles').url).toBe('data:,');
   });
 });
