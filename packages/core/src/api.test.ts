@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { EventSchema, isAllowedDim, ParkIdSchema, ReportRequestSchema } from './api';
+import {
+  EventSchema,
+  isAllowedDim,
+  LOOPS_CALLS_PER_REQUEST,
+  LoopsRequestSchema,
+  ParkIdSchema,
+  ReportRequestSchema,
+} from './api';
 
 describe('ParkIdSchema', () => {
   it('accepts pipeline park ids', () => {
@@ -32,6 +39,32 @@ describe('ParkIdSchema', () => {
     const base = { answer: 'yes', installHash: 'a'.repeat(64) };
     expect(ReportRequestSchema.safeParse({ ...base, parkId: 'osm:w1' }).success).toBe(true);
     expect(ReportRequestSchema.safeParse({ ...base, parkId: 'anything' }).success).toBe(false);
+  });
+});
+
+describe('LoopsRequestSchema requestId', () => {
+  const base = { start: { lat: 51.5, lng: -0.1 }, targetMeters: 1440 };
+
+  it('is optional, and accepts a lower-case UUID', () => {
+    expect(LoopsRequestSchema.safeParse(base).success).toBe(true);
+    const requestId = '0f8b2c1e-4d3a-4b5c-9e7f-1a2b3c4d5e6f';
+    expect(LoopsRequestSchema.safeParse({ ...base, requestId }).success).toBe(true);
+  });
+
+  it('rejects anything else: upper case, no dashes, too long, free text', () => {
+    for (const requestId of [
+      '0F8B2C1E-4D3A-4B5C-9E7F-1A2B3C4D5E6F',
+      '0f8b2c1e4d3a4b5c9e7f1a2b3c4d5e6f',
+      '0f8b2c1e-4d3a-4b5c-9e7f-1a2b3c4d5e6f0',
+      'load-1',
+      '',
+    ]) {
+      expect(LoopsRequestSchema.safeParse({ ...base, requestId }).success).toBe(false);
+    }
+  });
+
+  it('covers a first call and two top-ups', () => {
+    expect(LOOPS_CALLS_PER_REQUEST).toBe(3);
   });
 });
 

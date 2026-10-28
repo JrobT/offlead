@@ -14,12 +14,17 @@
 //
 // A shuffle sends every seed received for the query and never shows a loop
 // already shown. A new query, or unmounting, aborts the request in flight.
+//
+// Every call carries the weekly install hash, and one request id per load or
+// shuffle: the Worker charges a load's first call to its rate limits and lets
+// its top-ups through free (at most LOOPS_CALLS_PER_REQUEST calls per id).
 import {
   bboxAround,
   bboxOfLines,
   clearAreaContextCache,
   goalToDistance,
   loadAreaContext,
+  LOOPS_CALLS_PER_REQUEST,
   LoopsResponseSchema,
   recentTracks,
   TileLoadError,
@@ -34,6 +39,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFailure, postJson } from '../../lib/api/client';
 import type { OffleadDB } from '../../lib/db/schema';
+import { installHash } from '../../lib/installHash';
 import { loadSettings } from '../../lib/settings';
 import { strings } from '../../strings';
 import type { LoopsState, UseLoops, UseLoopsResult } from './contract';
@@ -44,10 +50,11 @@ export const MAX_EXCLUDED_SEEDS = 64;
 /**
  * Short loops vary most in length (docs/evidence/GH-CAL): up to this target a
  * second top-up lifts "3 loops in the window" from about 80% to over 90%.
+ * A load's calls (the first and its top-ups) must fit one request id.
  */
 export const SHORT_LOOP_MAX_M = 45 * 72;
 export function topUpsFor(targetMeters: number): number {
-  return targetMeters <= SHORT_LOOP_MAX_M ? 2 : 1;
+  return Math.min(targetMeters <= SHORT_LOOP_MAX_M ? 2 : 1, LOOPS_CALLS_PER_REQUEST - 1);
 }
 /** Tiles warmed around the start while the Worker routes, as a share of the target. */
 const WARM_RADIUS_SHARE = 0.35;
@@ -130,14 +137,26 @@ function checkAborted(signal: AbortSignal) {
   if (signal.aborted) throw new Aborted();
 }
 
+/** What every call of one load or shuffle sends besides the query. */
+interface CallIds {
+  requestId: string;
+  installHash: string | undefined;
+}
+
 async function requestCandidates(
   start: LatLng,
   targetMeters: number,
   exclude: Iterable<number>,
+  ids: CallIds,
   signal: AbortSignal,
 ): Promise<LoopCandidate[]> {
   const excludeSeeds = [...exclude].sort((a, b) => a - b).slice(-MAX_EXCLUDED_SEEDS);
-  const body: LoopsRequest = { start: { lat: start.lat, lng: start.lng }, targetMeters };
+  const body: LoopsRequest = {
+    start: { lat: start.lat, lng: start.lng },
+    targetMeters,
+    requestId: ids.requestId,
+  };
+  if (ids.installHash) body.installHash = ids.installHash;
   if (excludeSeeds.length > 0) body.excludeSeeds = excludeSeeds;
   const res = await postJson('/loops', body, LoopsResponseSchema, { signal });
   return res.candidates;
@@ -169,6 +188,12 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
   };
   const targetMeters = targetFor(goal, pace);
   const now = Date.now();
+  // One id for this load's calls; no hash (rather than no loops) if Web Crypto is missing.
+  const ids: CallIds = {
+    requestId: crypto.randomUUID(),
+    installHash: await installHash(settings.installId, now).catch(() => undefined),
+  };
+  checkAborted(signal);
 
   // Warm the tiles round the start while the Worker routes; failures surface later.
   loadAreaContext(bboxAround(start, targetMeters * WARM_RADIUS_SHARE), { signal }).catch(
@@ -189,6 +214,7 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
     start,
     targetMeters,
     kind === 'shuffle' ? session.seeds : [],
+    ids,
     signal,
   );
   checkAborted(signal);
@@ -216,7 +242,7 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
   for (let i = 0; i < topUpsFor(targetMeters) && ranked.loops.length < 3; i++) {
     // A top-up, with every seed received so far.
     try {
-      const more = await requestCandidates(start, targetMeters, session.seeds, signal);
+      const more = await requestCandidates(start, targetMeters, session.seeds, ids, signal);
       checkAborted(signal);
       received(more);
       const seen = new Set(pool.map((c) => c.seed));

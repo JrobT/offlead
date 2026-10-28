@@ -5,6 +5,8 @@ import {
   OPENFREEMAP_TILEJSON_URL,
   type LatLng,
   type Line,
+  LOOPS_CALLS_PER_REQUEST,
+  LoopsRequestSchema,
   type LoopCandidate,
   type LoopsRequest,
 } from '@offlead/core';
@@ -41,6 +43,7 @@ const START: LatLng = { lng: ORIGIN[0], lat: ORIGIN[1] };
 /** 20 minutes at the default 72 m/min. */
 const QUERY: LoopQuery = { goal: { kind: 'time', minutes: 20 }, start: START, startSource: 'gps' };
 const TARGET = 1440;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A 360 × 360 m loop (1,440 m) with its south-west corner at (x, y) m. */
 function square(seed: number, x: number, y: number): LoopCandidate {
@@ -131,7 +134,13 @@ describe('useLoops', () => {
     if (state.status !== 'ready') return;
     expect(state.loops).toHaveLength(3);
     expect(requests).toHaveLength(1);
-    expect(requests[0]!.body).toEqual({ start: START, targetMeters: TARGET });
+    expect(requests[0]!.body).toEqual({
+      start: START,
+      targetMeters: TARGET,
+      requestId: expect.stringMatching(UUID) as unknown,
+      installHash: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
+    });
+    expect(LoopsRequestSchema.safeParse(requests[0]!.body).success).toBe(true);
     for (const loop of state.loops) {
       expect(loop.distanceM).toBeGreaterThan(TARGET * 0.9);
       expect(loop.distanceM).toBeLessThan(TARGET * 1.1);
@@ -157,6 +166,9 @@ describe('useLoops', () => {
     expect(requests).toHaveLength(3);
     expect(requests[1]!.body.excludeSeeds).toEqual([0, 1, 2, 3]);
     expect(requests[2]!.body.excludeSeeds).toEqual([0, 1, 2, 3, 4, 5]);
+    // One load, one request id: the Worker charges the first call only.
+    expect(new Set(requests.map((r) => r.body.requestId)).size).toBe(1);
+    expect(requests.length).toBeLessThanOrEqual(LOOPS_CALLS_PER_REQUEST);
     expect(state).toMatchObject({ status: 'partial', reason: 'below_quality_bar' });
     if (state.status !== 'partial') return;
     expect(state.loops).toHaveLength(2);
@@ -243,6 +255,9 @@ describe('useLoops', () => {
     expect((await settle(result)).status).toBe('ready');
     expect(requests).toHaveLength(2);
     expect(requests[1]!.body.excludeSeeds).toBeUndefined();
+    // A retry is a new load: a new request id, the same install hash.
+    expect(requests[1]!.body.requestId).not.toBe(requests[0]!.body.requestId);
+    expect(requests[1]!.body.installHash).toBe(requests[0]!.body.installHash);
   });
 
   it('keeps a top-up failure quiet when there are loops to show', async () => {
@@ -279,6 +294,9 @@ describe('useLoops', () => {
     expect(next.loops.some((l) => shownIds.includes(l.id))).toBe(false);
     // The single top-up excludes the shuffle's seeds as well.
     expect(requests[2]!.body.excludeSeeds).toEqual([0, 1, 2, 8, 9]);
+    // The shuffle has its own request id, shared by its top-up.
+    expect(requests[1]!.body.requestId).not.toBe(requests[0]!.body.requestId);
+    expect(requests[2]!.body.requestId).toBe(requests[1]!.body.requestId);
   });
 
   it('a shuffle that finds only loops already shown says too_similar', async () => {
@@ -291,10 +309,11 @@ describe('useLoops', () => {
     expect(result.current.state).toEqual({ status: 'none', reason: 'too_similar' });
   });
 
-  it('tops up twice up to 45 minutes and once above', () => {
+  it('tops up twice up to 45 minutes and once above, within one request id', () => {
     expect(topUpsFor(20 * 72)).toBe(2);
     expect(topUpsFor(45 * 72)).toBe(2);
     expect(topUpsFor(46 * 72)).toBe(1);
+    expect(1 + topUpsFor(500)).toBeLessThanOrEqual(LOOPS_CALLS_PER_REQUEST);
   });
 
   it('caps excludeSeeds at the Worker limit', () => {

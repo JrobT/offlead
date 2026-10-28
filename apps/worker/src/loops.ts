@@ -1,5 +1,6 @@
 import type { Context } from 'hono';
 import {
+  LOOPS_CALLS_PER_REQUEST,
   LoopsRequestSchema,
   type LatLng,
   type LoopCandidate,
@@ -21,8 +22,10 @@ import {
 import {
   LIMITS,
   PRUNE_PROBABILITY,
+  claimFollowUp,
   consumeSubjects,
   pruneExpired,
+  recordCharged,
   reserveOrsCalls,
 } from './limits';
 import { allowRequest } from './ratelimit';
@@ -129,7 +132,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
 
   const body = await readBody(c, LoopsRequestSchema);
   if ('response' in body) return body.response;
-  const { start, targetMeters, excludeSeeds = [], installHash } = body.data;
+  const { start, targetMeters, excludeSeeds = [], installHash, requestId } = body.data;
   const count = body.data.count ?? DEFAULT_COUNT;
   const bucket = targetBucket(targetMeters);
   const cacheBypass = excludeSeeds.length > 0;
@@ -140,6 +143,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     budgetExhausted: false,
     /** Loops generated per request (more than `count` when GraphHopper oversamples). */
     pool: count,
+    /** Whether this call went through the rate limits (false for a request id's follow-up). */
+    charged: false,
   };
   /** One line per request. Deliberately has no access to coordinates, hashes or the key. */
   const log = (f: {
@@ -156,6 +161,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       fallback: state.fallback,
       budgetExhausted: state.budgetExhausted,
       pool: state.pool,
+      charged: state.charged,
       ...f,
       latencyMs: Date.now() - startedAt,
     });
@@ -166,20 +172,29 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
   }
 
   const ip = clientIp(c);
-  if (!(await allowRequest(c.env.LOOPS_LIMITER, ip, installHash))) {
-    log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
-    return tooManyRequests(c, 60);
-  }
-  const hourly = await consumeSubjects(
-    c.env,
-    'loops',
-    'hour',
-    { ip, installHash },
-    { ip: LIMITS.loopsPerHourIp, install: LIMITS.loopsPerHourInstall },
-  );
-  if (!hourly.allowed) {
-    log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
-    return tooManyRequests(c, hourly.retryAfter);
+  // One load or shuffle is one unit: its first call is charged to the per-minute and hourly
+  // limits, and up to two top-ups with the same request id are not (see `claimFollowUp`).
+  const idSubject = requestId ? { ip, installHash, requestId } : null;
+  const followUp =
+    idSubject !== null && (await claimFollowUp(c.env, 'loops', idSubject, LOOPS_CALLS_PER_REQUEST));
+  if (!followUp) {
+    state.charged = true;
+    if (!(await allowRequest(c.env.LOOPS_LIMITER, ip, installHash))) {
+      log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
+      return tooManyRequests(c, 60);
+    }
+    const hourly = await consumeSubjects(
+      c.env,
+      'loops',
+      'hour',
+      { ip, installHash },
+      { ip: LIMITS.loopsPerHourIp, install: LIMITS.loopsPerHourInstall },
+    );
+    if (!hourly.allowed) {
+      log({ candidates: 0, cached: false, upstreamStatuses: [], status: 429 });
+      return tooManyRequests(c, hourly.retryAfter);
+    }
+    if (idSubject) await recordCharged(c.env, 'loops', idSubject);
   }
   if (Math.random() < PRUNE_PROBABILITY) await defer(c, pruneExpired(c.env.DB));
 

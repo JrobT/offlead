@@ -6,6 +6,9 @@
  * does not help) and by install hash when the client sends one.
  *
  * Fails open: no binding (tests, plain Node) or a binding error means allowed.
+ *
+ * POST /loops calls it once per load or shuffle, not per call: a request id's
+ * follow-up calls skip it (`claimFollowUp` in `limits.ts`).
  */
 export async function allowRequest(
   limiter: RateLimit | undefined,
