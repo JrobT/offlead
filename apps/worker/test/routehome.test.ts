@@ -321,6 +321,30 @@ describe('POST /route-home privacy', () => {
     );
   });
 
+  it('keeps coordinates out of logs and error bodies on the rate-limited, busy and invalid paths', async () => {
+    const bodies: string[] = [];
+    // Per-minute limit.
+    bodies.push(
+      await (await post(body, testEnv({ API_LIMITER: fakeLimiter(() => true).binding }))).text(),
+    );
+    // Upstream busy (ORS 429 opens the breaker, then the next call short-circuits).
+    h.mock({ ors: () => Response.json(rateLimitedBody, { status: 429 }) });
+    breakerFor('ors').reset();
+    bodies.push(await (await post(body)).text());
+    bodies.push(await (await post(body)).text());
+    breakerFor('ors').reset();
+    // Invalid values are named by field, never echoed back.
+    bodies.push(await (await post({ from: { lat: 91.123456, lng: -0.138529 }, to: TO })).text());
+    bodies.push(await (await post({ from: { lat: '51.461734', lng: -0.138529 }, to: TO })).text());
+    // Outside Great Britain.
+    bodies.push(await (await post({ from: { lat: 48.858844, lng: 2.294351 }, to: TO })).text());
+    const all = [...h.logs, ...bodies].join('\n');
+    expect(h.logs.length).toBeGreaterThan(0);
+    for (const needle of [...COORD_NEEDLES, '91.1234', '48.8588', '2.2943', '51.4617']) {
+      expect(all, `output contains ${needle}`).not.toContain(needle);
+    }
+  });
+
   it('returns the route as geometry only', async () => {
     h.mock(orsRoute());
     const out = await json<Record<string, unknown>>(await post(body));
