@@ -227,10 +227,19 @@ export const androidGeo: GeoProvider = {
     return () => {
       if (stopped) return Promise.resolve();
       stopping ??= WalkRecorder.stop()
-        .then(() => {
-          stopped = true;
-          detach();
-        })
+        .then(
+          () => {
+            stopped = true;
+            detach();
+          },
+          (error: unknown) => {
+            // The page has given up on this walk: `journal.clear` must now stop the
+            // recording itself rather than leave it running. Fixes still arrive until a
+            // retried stop succeeds.
+            if (walkId) attached.delete(walkId);
+            throw error;
+          },
+        )
         .finally(() => {
           stopping = undefined;
         });

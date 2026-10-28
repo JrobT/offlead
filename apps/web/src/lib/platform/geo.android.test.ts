@@ -204,6 +204,21 @@ describe('androidGeo.watch', () => {
     expect(onPoint).toHaveBeenCalledTimes(1);
   });
 
+  it('after a failed stop, clearing the journal stops the recording itself (S6)', async () => {
+    const stopWatch = await androidGeo.watch(
+      { background: true, walkId: 'walk-9' },
+      vi.fn(),
+      vi.fn(),
+    );
+    recorder.stop.mockRejectedValueOnce(new Error('timed out'));
+    await expect(stopWatch()).rejects.toThrow('timed out');
+    recorder.status.mockResolvedValueOnce(recordingStatus('walk-9'));
+    await androidGeo.journal!.clear('walk-9');
+    expect(recorder.status).toHaveBeenCalledOnce();
+    expect(recorder.stop).toHaveBeenCalledTimes(2);
+    expect(native.journalClear).toHaveBeenCalledWith({ walkId: 'walk-9' });
+  });
+
   it('shares one stop between concurrent calls', async () => {
     const stopWatch = await androidGeo.watch({ background: false }, vi.fn(), vi.fn());
     await Promise.all([stopWatch(), stopWatch()]);

@@ -143,6 +143,8 @@ export class WalkRecorder {
   private lastSaveAt = 0;
   private closed = false;
   private disposed = false;
+  /** Set once `deps.finish` has committed, and never reset: nothing may write the draft again. */
+  private finished = false;
   private ending: Promise<string> | undefined;
   private detach: (() => void) | undefined;
 
@@ -176,6 +178,8 @@ export class WalkRecorder {
     this.failure = null;
     this.publish();
     if (!(await this.locationAllowed())) return this.failToIdle('denied');
+    // The walker left while the permission prompt was up: no walk was started.
+    if (this.disposed) return;
     const draft = this.draft ?? newDraft(this.deps.now(), this.options.loop);
     try {
       // The draft goes in first: a journal with no walk means the walk was deleted.
@@ -184,9 +188,13 @@ export class WalkRecorder {
       console.warn('[walking] could not write the draft', error);
       return this.failToIdle('storage');
     }
+    if (this.disposed) {
+      this.closed = true;
+      await this.deps.db.walks.delete(draft.id).catch(() => {});
+      return;
+    }
     this.draft = draft;
-    trackWalkStarted();
-    await this.begin();
+    if (await this.begin()) trackWalkStarted();
   }
 
   /**
@@ -275,8 +283,10 @@ export class WalkRecorder {
   async resumeFromPause(): Promise<void> {
     if (this.status !== 'paused') return;
     if (this.locationLost) {
-      // Still switched off? Stay paused and keep saying why.
-      if (!(await this.locationAllowed())) return;
+      // Still switched off, or still not allowed? Stay paused and keep saying why.
+      const locationOn = await this.deps.geo.locationEnabled().catch(() => true);
+      if (!locationOn || !(await this.locationAllowed())) return;
+      if (this.status !== 'paused') return;
       this.locationLost = false;
     }
     const open = this.pauses.find(isOpenPause);
@@ -290,6 +300,8 @@ export class WalkRecorder {
 
   /** Stops watching, folds the journal, finishes the walk and returns its id. */
   end(): Promise<string> {
+    // Already finished: a second caller gets the same walk, and nothing runs again.
+    if (this.finished && this.draft) return Promise.resolve(this.draft.id);
     this.ending ??= this.finishWalk().finally(() => {
       this.ending = undefined;
     });
@@ -298,7 +310,7 @@ export class WalkRecorder {
 
   /** Leaves the screen without finishing: the draft stays for the recovery prompt. */
   dispose(): void {
-    if (this.status === 'ended' || this.disposed) return;
+    if (this.finished || this.status === 'ended' || this.disposed) return;
     this.disposed = true;
     this.teardown();
     // One last save of whatever arrived, then no more.
@@ -353,8 +365,10 @@ export class WalkRecorder {
   };
 
   private onGeoError = (error: Error): void => {
-    // Weak signal errors repeat every second; only a revoked permission matters.
-    if (error instanceof GeoError && error.code === 'denied' && this.status === 'recording') {
+    // Weak signal errors repeat every second; only Location switched off (Android's
+    // `off`) or a revoked permission (`denied`) pauses the walk.
+    const lost = error instanceof GeoError && (error.code === 'off' || error.code === 'denied');
+    if (lost && this.status === 'recording') {
       this.locationLost = true;
       this.pause();
     }
@@ -369,7 +383,8 @@ export class WalkRecorder {
     if (!live) return;
     const phase = this.progress?.state.phase;
     if (this.detector && phase && phase !== 'locating') {
-      const update = this.detector.update(fix, this.deps.now());
+      // The fix's own time: a fix folded in from the journal was taken minutes ago.
+      const update = this.detector.update(fix, fix.t);
       this.offRoute = update;
       if (update.event === 'offerWayHome' && !this.wayHomeLine) this.offerWayHome = true;
       else if (update.event === 'backOnRoute') this.offerWayHome = false;
@@ -415,7 +430,8 @@ export class WalkRecorder {
 
   // -- the watcher ---------------------------------------------------------------------
 
-  private async begin(): Promise<void> {
+  /** Starts watching; resolves true once the watcher runs for this (still open) screen. */
+  private async begin(): Promise<boolean> {
     const draft = this.draft!;
     const { loop } = this.options;
     this.status = 'recording';
@@ -442,17 +458,25 @@ export class WalkRecorder {
         await this.deps.db.walks.delete(draft.id).catch(() => {});
         this.draft = null;
       }
-      return this.failToIdle(
+      this.failToIdle(
         error instanceof GeoError && error.code === 'denied' ? 'denied' : 'unavailable',
       );
+      return false;
     }
-    if (this.closed) {
+    if (this.disposed) {
+      // The screen went away while the watcher started: stop it again. A new walk
+      // recorded nothing, so its draft goes too; a resumed one keeps its draft.
       await this.stopWatcher();
-      return;
+      if (!this.resumeSource) {
+        this.closed = true;
+        await this.deps.db.walks.delete(draft.id).catch(() => {});
+      }
+      return false;
     }
     this.attach();
     if (this.dirty) void this.save();
     if (loop) void this.deps.prefetch(loop).catch(() => {});
+    return true;
   }
 
   private attach(): void {
@@ -476,20 +500,23 @@ export class WalkRecorder {
     };
   }
 
-  private async stopWatcher(): Promise<void> {
+  /** Stops the watcher; resolves false if the stop failed (the platform may still record). */
+  private async stopWatcher(): Promise<boolean> {
     const stop = this.stopWatch;
     this.stopWatch = undefined;
     try {
       await stop?.();
+      return true;
     } catch (error) {
       console.warn('[walking] could not stop watching', error);
+      return false;
     }
   }
 
-  private teardown(): void {
+  private teardown(): Promise<boolean> {
     this.detach?.();
     this.detach = undefined;
-    void this.stopWatcher();
+    return this.stopWatcher();
   }
 
   // -- persistence -----------------------------------------------------------------------
@@ -498,7 +525,7 @@ export class WalkRecorder {
   save(): Promise<void> {
     const run = async () => {
       const draft = this.draft;
-      if (!draft || this.closed) return;
+      if (!draft || this.closed || this.finished) return;
       const track = this.track.slice();
       const pauses = this.pauses.map((p) => ({ ...p }));
       this.dirty = false;
@@ -562,8 +589,11 @@ export class WalkRecorder {
     this.status = 'ending';
     this.failure = null;
     this.publish();
-    this.teardown();
     const endedAt = this.deps.now();
+    // Wait for the stop, so the journal is complete when it is folded in. If the stop failed
+    // the platform may still be recording: `journal.clear` below stops a recording that no
+    // watch is attached to before it deletes the file (geo.android.ts).
+    await this.teardown();
     const open = this.pauses.find(isOpenPause);
     if (open) open.to = Math.max(endedAt, open.from + 1);
     await this.saveChain;
@@ -575,9 +605,11 @@ export class WalkRecorder {
       if (this.dirty) throw new Error('The draft could not be saved');
       this.closed = true;
       await this.deps.finish(draft.id, endedAt);
+      this.finished = true;
     } catch (error) {
       console.warn('[walking] could not finish the walk', error);
-      this.closed = false;
+      // Only a finish that did not commit may write the draft again.
+      if (!this.finished) this.closed = false;
       this.failure = 'save';
       this.publish();
       throw error instanceof Error ? error : new Error(String(error));
