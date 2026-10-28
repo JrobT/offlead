@@ -4,7 +4,7 @@ import type { Env } from './env';
 import { BUSY_STATUSES, breakerFor } from './breaker';
 import { NOT_IN_UK_MESSAGE, inUk } from './geo';
 import { apiError, clientIp, internalError, logLine, readBody, tooManyRequests } from './guards';
-import { LIMITS, consumeSubjects, reserveOrsCalls } from './limits';
+import { LIMITS, consumeSubjects, reserveRouterCalls } from './limits';
 import { allowRequest } from './ratelimit';
 import { RouterError, createRouters, type RouterId } from './router';
 import { REQUEST_DEADLINE_MS, callTimeout } from './loops';
@@ -92,14 +92,12 @@ export async function handleRouteHome(c: Context<{ Bindings: Env }>): Promise<Re
       busy ||= router.id === 'ors';
       continue;
     }
-    if (router.id === 'ors') {
-      const budget = await reserveOrsCalls(c.env, 1, ip);
-      if (!budget.allowed) {
-        state.budgetExhausted = true;
-        if (budget.refusedBy === 'ip') ipShareRetryAfter = budget.retryAfter;
-        else busy = true;
-        continue;
-      }
+    const budget = await reserveRouterCalls(c.env, router.id, 1, ip);
+    if (!budget.allowed) {
+      state.budgetExhausted = true;
+      if (budget.refusedBy === 'ip') ipShareRetryAfter = budget.retryAfter;
+      else busy = true;
+      continue;
     }
     try {
       const route = await router.route(from, to, {

@@ -513,7 +513,7 @@ describe('POST /loops with GraphHopper', () => {
           return original(...args);
         }) as never);
       }
-      // Every D1 statement is a subrequest too: count them (the request id adds one or two).
+      // Every D1 round trip is a subrequest too: count them (a batch is one).
       let statements = 0;
       const db = new Proxy(workerEnv.DB, {
         get(target, prop) {
@@ -523,18 +523,23 @@ describe('POST /loops with GraphHopper', () => {
               return target.prepare(sql);
             };
           }
+          if (prop === 'batch') {
+            return (stmts: D1PreparedStatement[]) => {
+              statements -= stmts.length - 1;
+              return target.batch(stmts);
+            };
+          }
           const value = Reflect.get(target, prop) as unknown;
           return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
         },
       });
-      // Forced pruning, so the worst case is counted.
-      vi.spyOn(Math, 'random').mockReturnValue(0);
       await post(
         { start: LONDON, targetMeters: 1_080, installHash: HASH, requestId: REQ },
         ghEnv({ DB: db }),
       );
       // A cold request: 12 reads, 12 GraphHopper calls and 12 writes, and D1: the request id's
-      // check and record, the IP and install counters, and the prune.
+      // check, the IP counter (gated on the daily cap), the global and install counters (one
+      // batch), the request id's record and the GraphHopper budget. No prune (the cron does it).
       expect(statements).toBe(5);
       const total = operations.length + h.calls.length + statements;
       expect(h.callsOf('graphhopper')).toHaveLength(12);
@@ -668,15 +673,22 @@ describe('POST /loops with GraphHopper', () => {
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('upstream_error');
   });
 
-  it('does not use the ORS daily budget for GraphHopper calls, and works with D1 down', async () => {
+  it('does not use the ORS daily budget for GraphHopper calls; with D1 down it serves the cache, and calls neither', async () => {
     await post(ghBody, ghEnv());
     expect(await rows('SELECT * FROM limit_counters WHERE key LIKE ?', 'ors%')).toHaveLength(0);
+    expect(await rows('SELECT * FROM limit_counters WHERE key LIKE ?', 'graphhopper:%')).toEqual([
+      expect.objectContaining({ count: h.callsOf('graphhopper').length }),
+    ]);
     const broken = {
       prepare: () => {
         throw new Error('D1 down');
       },
     } as unknown as D1Database;
-    expect((await post({ ...body, targetMeters: 5000 }, ghEnv({ DB: broken }))).status).toBe(200);
+    expect((await post(ghBody, ghEnv({ DB: broken }))).status).toBe(200); // cached
+    h.calls.length = 0;
+    // Uncached: both routers' budgets fail closed, so no upstream call is made.
+    expect((await post({ ...ghBody, targetMeters: 8000 }, ghEnv({ DB: broken }))).status).toBe(503);
+    expect(h.calls).toHaveLength(0);
   });
 
   it('refuses a GRAPHHOPPER_URL that is not https (or localhost) and uses ORS', async () => {

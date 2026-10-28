@@ -155,46 +155,70 @@ describe('consumeSubjects', () => {
     ).toBe(true);
   });
 
-  it('charges both counters even when one refuses, and reports the longer Retry-After', async () => {
+  it('an install refusal still charges the IP; an IP refusal leaves the install counter alone', async () => {
     const a = subjects('203.0.113.1', 'a'.repeat(64));
     for (let i = 0; i < 2; i++) await consumeSubjects(env(), 's', 'day', a, { ip: 10, install: 2 });
     const refused = await consumeSubjects(env(), 's', 'day', a, { ip: 10, install: 2 });
-    expect(refused.allowed).toBe(false);
+    expect(refused).toMatchObject({ allowed: false, refusedBy: 'install' });
     expect(refused.retryAfter).toBeGreaterThan(0);
-    const counts = await rows<{ key: string; count: number }>(
-      'SELECT key, count FROM limit_counters ORDER BY key',
-    );
+    const counts = async () =>
+      (await rows<{ count: number }>('SELECT count FROM limit_counters'))
+        .map((c) => c.count)
+        .sort();
     // The IP counter was charged for all three, the install counter holds at its limit.
-    expect(counts.map((c) => c.count).sort()).toEqual([2, 3]);
+    expect(await counts()).toEqual([2, 3]);
+    // An address over its limit: refused at the IP, and a fresh install hash costs no row.
+    const b = subjects('203.0.113.1', 'b'.repeat(64));
+    expect(await consumeSubjects(env(), 's', 'day', b, { ip: 3, install: 2 })).toMatchObject({
+      allowed: false,
+      refusedBy: 'ip',
+    });
+    expect(await counts()).toEqual([2, 3]);
   });
 
-  it('checks the two counters in parallel: one round trip, not two', async () => {
-    const calls: string[] = [];
-    let release = (): void => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const slow = {
-      prepare: (sql: string) => ({
-        bind: (key: string) => ({
-          all: async () => {
-            calls.push(key);
-            await gate;
-            return { results: [{ count: 1 }] };
-          },
-        }),
-        sql,
-      }),
-    } as unknown as D1Database;
-    const pending = consumeSubjects(
-      testEnv({ DB: slow }),
-      's',
-      'day',
-      subjects('203.0.113.1', 'a'.repeat(64)),
-      limits,
-    );
-    // Both queries are in flight before either has answered.
-    await vi.waitFor(() => expect(calls).toHaveLength(2));
-    release();
-    expect((await pending).allowed).toBe(true);
+  it('takes two round trips: the IP counter, then the install counter (batched with the global one)', async () => {
+    let roundTrips = 0;
+    const real = db();
+    const counting = new Proxy(real, {
+      get(target, prop) {
+        if (prop === 'prepare') {
+          return (sql: string) => {
+            const stmt = target.prepare(sql);
+            return new Proxy(stmt, {
+              get(t, p) {
+                if (p === 'bind') {
+                  return (...args: unknown[]) => {
+                    const bound = t.bind(...args);
+                    const all = bound.all.bind(bound);
+                    bound.all = (async () => {
+                      roundTrips++;
+                      return all();
+                    }) as typeof bound.all;
+                    return bound;
+                  };
+                }
+                const v = Reflect.get(t, p) as unknown;
+                return typeof v === 'function' ? (v as () => unknown).bind(t) : v;
+              },
+            });
+          };
+        }
+        if (prop === 'batch') {
+          return (stmts: D1PreparedStatement[]) => {
+            roundTrips++;
+            return target.batch(stmts);
+          };
+        }
+        const value = Reflect.get(target, prop) as unknown;
+        return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
+      },
+    });
+    const e = testEnv({ DB: counting });
+    expect(
+      (await consumeSubjects(e, 'reports', 'day', subjects('203.0.113.1', 'a'.repeat(64)), limits))
+        .allowed,
+    ).toBe(true);
+    expect(roundTrips).toBe(2);
   });
 
   it('works without an install hash (IP only), and with an unknown IP', async () => {

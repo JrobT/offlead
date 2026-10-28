@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
 import type { Env } from '../src/env';
 import { DATA_FILES, MAX_RANGE_BYTES, metaKey, parseRange } from '../src/data';
-import { LIMITS } from '../src/limits';
+import { LIMITS, WRITES_PER_UNIT } from '../src/limits';
 import { ORIGIN, fakeLimiter, rows, send, testEnv, useHarness } from './helpers';
 
 const h = useHarness();
@@ -245,8 +245,9 @@ describe('GET /data/:file', () => {
 
     it('defaults keep a month of reads under the 10M free Class B operations', () => {
       expect(LIMITS.dataR2DailyBudget * 31).toBeLessThan(10_000_000);
-      // Two D1 counter writes per read: data may use under half of D1's 100k free writes a day.
-      expect(LIMITS.dataR2DailyBudget * 2).toBeLessThanOrEqual(40_000);
+      // Up to 5 D1 rows per read (a new per-IP counter, its deletion, the global counter):
+      // data may use at most 15% of D1's 100k free writes a day (test/spend.test.ts sums them all).
+      expect(LIMITS.dataR2DailyBudget * WRITES_PER_UNIT.dataR2).toBeLessThanOrEqual(15_000);
       expect(LIMITS.dataR2DailyIpShare).toBeLessThan(LIMITS.dataR2DailyBudget);
     });
   });

@@ -11,17 +11,34 @@ ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:
 # or unset answers 503 without touching R2. On here, for wrangler dev and tests,
 # which only ever use Wrangler's local R2. See docs/runbook.md.
 DATA_SERVING = "on"
+# Kill switches for the other costly features (src/limits.ts, docs/runbook.md).
+# On unless set to "off": "off" answers 503 before any D1 row, rate-limit
+# count or upstream call. ROUTING = POST /loops and /route-home; REPORTS =
+# POST /reports and GET /park-scores; EVENTS = POST /events.
+ROUTING_SERVING = "on"
+REPORTS_SERVING = "on"
+EVENTS_SERVING = "on"
 
 # Optional (all unset by default):
 #   GRAPHHOPPER_URL       base URL of the self-hosted GraphHopper (https, or localhost); unset = ORS only
 #   GRAPHHOPPER_PROFILE   loop profile, default "foot_green_tuned"
 #   GRAPHHOPPER_ROUTE_PROFILE  walking-home profile, default "foot"
 #   GRAPHHOPPER_CUSTOM_MODEL   "true" sends only the delta in src/router/graphhopper-delta.json (server without the tuned profile)
-#   ORS_DAILY_BUDGET      daily cap on ORS calls, all callers, default 1800
-#   ORS_DAILY_IP_SHARE    daily cap on ORS calls per IP, default 100
 #   REPORTS_RETENTION_DAYS  reports older than this are deleted by the daily cron, default 90
-#   DATA_R2_DAILY_BUDGET  daily cap on R2 reads by GET /data, all callers, default 20000 (fails closed)
-#   DATA_R2_DAILY_IP_SHARE  daily cap on R2 reads by GET /data per IP, default 1000
+# Daily caps (UTC day). They can only LOWER the audited defaults in src/limits.ts;
+# a higher value is ignored. Together they keep D1 under its free 100k rows
+# written a day (docs/audits/spend.md, test/spend.test.ts).
+#   ORS_DAILY_BUDGET      ORS calls, all callers, default 1800 (fails closed)
+#   ORS_DAILY_IP_SHARE    ORS calls per IP, default 100
+#   GRAPHHOPPER_DAILY_BUDGET  GraphHopper calls, all callers, default 30000 (fails closed)
+#   LOOPS_DAILY_BUDGET    charged POST /loops loads, all callers, default 1500
+#   ROUTE_HOME_DAILY_BUDGET  POST /route-home calls, all callers, default 600
+#   REPORTS_DAILY_WRITES  D1 rows POST /reports may write, default 6800 (400 reports)
+#   EVENTS_DAILY_WRITES   D1 rows POST /events may write, default 15000
+#   PARK_SCORES_DAILY_ROWS  D1 rows GET /park-scores may read, default 1200000
+#   GEOCODE_DAILY_BUDGET  GET /geocode cache misses sent to postcodes.io, default 600
+#   DATA_R2_DAILY_BUDGET  R2 reads by GET /data, all callers, default 3000 (fails closed)
+#   DATA_R2_DAILY_IP_SHARE  R2 reads by GET /data per IP, default 300
 #   ORS_URL, POSTCODES_URL  upstream URL overrides, for local fakes only (https or localhost;
 #                           ignored when ENVIRONMENT = "production")
 # Secrets (set with `wrangler secret put`, locally in .dev.vars):
@@ -33,8 +50,10 @@ DATA_SERVING = "on"
 # Per-minute rate limits (Workers Rate Limiting binding). `period` can only be
 # 10 or 60 seconds. Counts are per Cloudflare location and eventually
 # consistent. `namespace_id` must be unique within the account.
-# LOOPS_LIMITER guards POST /loops; API_LIMITER guards every other route.
-# The hourly and daily limits and the ORS budget are in D1 (src/limits.ts).
+# LOOPS_LIMITER guards POST /loops; API_LIMITER guards /geocode, /route-home,
+# /reports and /events (20 a minute per IP between them) and, under its own
+# key, GET /park-scores (another 20). The hourly and daily limits, the global
+# daily caps and the router budgets are in D1 (src/limits.ts).
 [[ratelimits]]
 name = "LOOPS_LIMITER"
 namespace_id = "1001"
@@ -101,6 +120,10 @@ name = "offlead-worker-production"
   # OFF until the founder approves serving dog data (billing alerts set,
   # docs/audits/spend.md signed off). Turning it on: docs/runbook.md.
   DATA_SERVING = "off"
+  # On at launch; set "off" to stop a feature (docs/runbook.md).
+  ROUTING_SERVING = "on"
+  REPORTS_SERVING = "on"
+  EVENTS_SERVING = "on"
 
   [[env.production.ratelimits]]
   name = "LOOPS_LIMITER"

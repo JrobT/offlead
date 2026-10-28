@@ -21,12 +21,10 @@ import {
 } from './guards';
 import {
   LIMITS,
-  PRUNE_PROBABILITY,
   claimFollowUp,
   consumeSubjects,
-  pruneExpired,
   recordCharged,
-  reserveOrsCalls,
+  reserveRouterCalls,
 } from './limits';
 import { allowRequest } from './ratelimit';
 import { RouterError, createRouters, type LoopRouter, type RouterId } from './router';
@@ -196,7 +194,6 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     }
     if (idSubject) await recordCharged(c.env, 'loops', idSubject);
   }
-  if (Math.random() < PRUNE_PROBABILITY) await defer(c, pruneExpired(c.env.DB));
 
   const routers = createRouters(c.env);
   if (routers.length === 0) {
@@ -249,14 +246,12 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     const seeds =
       router.id === 'ors' && hasGraphHopper ? missing.slice(0, ORS_FALLBACK_MAX_CALLS) : missing;
 
-    if (router.id === 'ors') {
-      const budget = await reserveOrsCalls(c.env, seeds.length, ip);
-      if (!budget.allowed) {
-        state.budgetExhausted = true;
-        if (budget.refusedBy === 'ip') ipShareRetryAfter = budget.retryAfter;
-        else busy = true;
-        continue;
-      }
+    const budget = await reserveRouterCalls(c.env, router.id, seeds.length, ip);
+    if (!budget.allowed) {
+      state.budgetExhausted = true;
+      if (budget.refusedBy === 'ip') ipShareRetryAfter = budget.retryAfter;
+      else busy = true;
+      continue;
     }
 
     const hasFallback = index < routers.length - 1;

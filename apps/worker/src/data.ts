@@ -103,7 +103,8 @@ type Reservation = { allowed: true } | { allowed: false; by: 'ip' | 'global'; re
 async function reserveR2Read(env: Env, ip: string | undefined): Promise<Reservation> {
   const share = dataR2IpShare(env);
   const perIp = await consumeSubjects(env, 'data-r2', 'day', { ip }, { ip: share, install: share });
-  if (!perIp.allowed) return { allowed: false, by: 'ip', retryAfter: perIp.retryAfter };
+  const by = perIp.refusedBy === 'global' ? 'global' : 'ip';
+  if (!perIp.allowed) return { allowed: false, by, retryAfter: perIp.retryAfter };
   const window = windowOf('day');
   const global = await consume(env.DB, `data-r2:${window.id}`, 1, dataR2Budget(env), window, true);
   return global.allowed

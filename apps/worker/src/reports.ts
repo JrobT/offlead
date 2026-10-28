@@ -2,9 +2,17 @@ import type { Context } from 'hono';
 import { ReportRequestSchema, type ParkScoresResponse, type ReportResponse } from '@offlead/core';
 import { z } from 'zod';
 import type { Env } from './env';
-import { apiError, clientIp, internalError, logLine, readBody, tooManyRequests } from './guards';
+import {
+  apiError,
+  clientIp,
+  defer,
+  internalError,
+  logLine,
+  readBody,
+  tooManyRequests,
+} from './guards';
 import { hmacHex } from './hmac';
-import { LIMITS, consumeSubjects, utcDay } from './limits';
+import { LIMITS, chargeParkScoreReads, consumeSubjects, utcDay } from './limits';
 import { allowRequest } from './ratelimit';
 
 function isUniqueViolation(err: unknown): boolean {
@@ -126,6 +134,8 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
   }
 }
 
+const PS_LIMITS = { ip: LIMITS.parkScoresPerDayIp, install: LIMITS.parkScoresPerDayIp };
+
 /** Widest bbox we answer for, per axis, in degrees (about 110 km north-south). */
 export const MAX_BBOX_SPAN_DEGREES = 1;
 /** The most parks returned for one box. */
@@ -177,7 +187,7 @@ export async function handleParkScores(c: Context<{ Bindings: Env }>): Promise<R
     });
   }
 
-  if (!(await allowRequest(c.env.API_LIMITER, clientIp(c)))) {
+  if (!(await allowRequest(c.env.API_LIMITER, clientIp(c), undefined, 'park-scores'))) {
     log(429);
     return tooManyRequests(c, 60);
   }
@@ -187,12 +197,18 @@ export async function handleParkScores(c: Context<{ Bindings: Env }>): Promise<R
     log(500);
     return internalError(c);
   }
+  const spend = await consumeSubjects(c.env, 'park-scores', 'day', { ip: clientIp(c) }, PS_LIMITS);
+  if (!spend.allowed) {
+    log(429);
+    return tooManyRequests(c, spend.retryAfter);
+  }
 
   const [minLng, minLat, maxLng, maxLat] = bbox.data;
-  const { results } = await db
+  const { results, meta } = await db
     .prepare(PARK_SCORES_SQL)
     .bind(minLat, maxLat, minLng, maxLng, MAX_PARK_SCORES)
     .all<{ park_id: string; yes: number; no: number; unsure: number }>();
+  await defer(c, chargeParkScoreReads(c.env, meta.rows_read));
 
   const response: ParkScoresResponse = {
     scores: results.map((r) => ({ parkId: r.park_id, yes: r.yes, no: r.no, unsure: r.unsure })),

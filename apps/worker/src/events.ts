@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import { EventsRequestSchema, type EventsResponse } from '@offlead/core';
+import { EventsRequestSchema, type EventsRequest, type EventsResponse } from '@offlead/core';
 import type { Env } from './env';
 import { apiError, clientIp, internalError, logLine, readBody, tooManyRequests } from './guards';
 import { LIMITS, consumeSubjects, utcDay } from './limits';
@@ -23,6 +23,41 @@ export const EventsBodySchema = EventsRequestSchema.superRefine((body, ctx) => {
     }
   });
 });
+
+type EventName = EventsRequest['events'][number]['name'];
+
+const LATENCY_BUCKETS = ['<2s', '2-5s', '5-10s', '10s+'];
+/** The most loops one load can show (the Worker returns up to 12). */
+const MAX_LOOPS_SHOWN = 12;
+
+/**
+ * The dimension labels each event may carry: the buckets the app sends
+ * (apps/web/src/lib/telemetry). A fixed list bounds the rows a day of
+ * events can create in `events_daily` and `events_seen`, whatever an
+ * attacker makes up (T31 S-3). Events without a list take no dimension.
+ */
+export const EVENT_DIMS: Readonly<Record<EventName, ReadonlySet<string>>> = {
+  app_open: new Set(),
+  loops_shown: new Set(
+    Array.from({ length: MAX_LOOPS_SHOWN }, (_, i) =>
+      LATENCY_BUCKETS.map((l) => `${i + 1}_${l}`),
+    ).flat(),
+  ),
+  loop_selected: new Set(Array.from({ length: MAX_LOOPS_SHOWN }, (_, i) => String(i))),
+  walk_started: new Set(),
+  walk_completed: new Set(['<5min', '5-20min', '20-40min', '40-60min', '60-90min', '90+min']),
+  share_sent: new Set(['graphic', 'photo']),
+  offlead_report: new Set(),
+};
+
+/** Stored for a label not on the event's list, so the event still counts but adds no new row. */
+export const OTHER_DIM = 'other';
+
+/** The label stored for an event: '' without one, the label when it is on the list, else `other`. */
+export function storedDim(name: EventName, dim: string | undefined): string {
+  if (dim === undefined || dim === '') return '';
+  return EVENT_DIMS[name].has(dim) ? dim : OTHER_DIM;
+}
 
 export const INSTALL_BUCKETS = 4096;
 
@@ -78,7 +113,7 @@ export async function handleEvents(c: Context<{ Bindings: Env }>): Promise<Respo
   // One entry per (event, dim) in the batch.
   const groups = new Map<string, { e: string; d: string; c: number; v: number }>();
   for (const e of events) {
-    const dim = e.dim ?? '';
+    const dim = storedDim(e.name, e.dim);
     const key = `${e.name}\u0000${dim}`;
     const group = groups.get(key) ?? { e: e.name, d: dim, c: 0, v: 0 };
     group.c += 1;

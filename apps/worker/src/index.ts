@@ -7,6 +7,7 @@ import type { Env } from './env';
 import { handleEvents } from './events';
 import { handleGeocode } from './geocode';
 import { apiError, originGuard, parseOrigins, requireJson } from './guards';
+import { killSwitch } from './limits';
 import { handleLoops } from './loops';
 import { handleParkScores, handleReport } from './reports';
 import { runDailyCleanup } from './retention';
@@ -57,14 +58,14 @@ const postGuards = (maxBytes: number) =>
 
 app.get('/health', (c) => c.json({ ok: true }));
 
-app.post('/loops', ...postGuards(2048), handleLoops);
-app.post('/route-home', ...postGuards(1024), handleRouteHome);
-app.post('/reports', ...postGuards(1024), handleReport);
-app.post('/events', ...postGuards(16_384), handleEvents);
+app.post('/loops', killSwitch('routing'), ...postGuards(2048), handleLoops);
+app.post('/route-home', killSwitch('routing'), ...postGuards(1024), handleRouteHome);
+app.post('/reports', killSwitch('reports'), ...postGuards(1024), handleReport);
+app.post('/events', killSwitch('events'), ...postGuards(16_384), handleEvents);
 
 // GETs have no body, but a foreign Origin is still turned away.
 app.get('/geocode', originGuard, handleGeocode);
-app.get('/park-scores', originGuard, handleParkScores);
+app.get('/park-scores', killSwitch('reports'), originGuard, handleParkScores);
 app.get('/data/:file', originGuard, handleData);
 
 export default {
