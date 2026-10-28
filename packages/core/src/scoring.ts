@@ -348,6 +348,20 @@ export const MOSTLY_OUT_AND_BACK = 0.25;
 /** Loops with less green than this are "barely green". */
 export const MIN_GREEN_SHARE = 0.15;
 
+/**
+ * Short walks (founder, C6): suburban 20-minute loops are often 10–15% green,
+ * so up to SHORT_WALK_MAX_METERS the bar is SHORT_WALK_MIN_GREEN_SHARE. Those
+ * loops only fill gaps: `pickBest` takes every loop that clears
+ * MIN_GREEN_SHARE first.
+ */
+export const SHORT_WALK_MIN_GREEN_SHARE = 0.1;
+export const SHORT_WALK_MAX_METERS = 45 * 72;
+
+/** The green bar for a target length. */
+export function minGreenShareFor(targetMeters: number): number {
+  return targetMeters <= SHORT_WALK_MAX_METERS ? SHORT_WALK_MIN_GREEN_SHARE : MIN_GREEN_SHARE;
+}
+
 /** Proposed strict bar: more self-touches than this is a messy shape. */
 export const STRICT_MAX_SELF_TOUCHES = 2;
 
@@ -359,6 +373,11 @@ export function isMostlyOutAndBack(loop: ScoredLoop): boolean {
 }
 
 export interface QualityBarOptions {
+  /**
+   * The green bar (default MIN_GREEN_SHARE). Below MIN_GREEN_SHARE, the
+   * greener loops are still picked first (see `pickBest`).
+   */
+  minGreenShare?: number;
   /**
    * The proposed stricter bar (default off, pending the founder): also hide
    * loops with more than STRICT_MAX_SELF_TOUCHES self-touches, or more than
@@ -378,7 +397,10 @@ export function qualityBarReason(
   loop: ScoredLoop,
   options: QualityBarOptions = {},
 ): 'below_quality_bar' | 'messy_shape' | 'mostly_roads' | null {
-  if (isMostlyOutAndBack(loop) || loop.metrics.greenShare < MIN_GREEN_SHARE) {
+  if (
+    isMostlyOutAndBack(loop) ||
+    loop.metrics.greenShare < (options.minGreenShare ?? MIN_GREEN_SHARE)
+  ) {
     return 'below_quality_bar';
   }
   if (!options.strictShape) return null;
@@ -503,7 +525,11 @@ export function pickBest(
   const picks: ScoredLoop[] = [];
   const dropped: DroppedLoop[] = [];
 
-  const ordered = [...candidates].sort(byScore);
+  // With a lowered green bar, loops that clear the usual bar come first and
+  // the less green ones only fill what's left.
+  const lowered = (options.minGreenShare ?? MIN_GREEN_SHARE) < MIN_GREEN_SHARE;
+  const tier = (loop: ScoredLoop) => (lowered && loop.metrics.greenShare < MIN_GREEN_SHARE ? 1 : 0);
+  const ordered = [...candidates].sort((a, b) => tier(a) - tier(b) || byScore(a, b));
   let inWindowCount = 0;
   for (const loop of ordered) {
     const { distanceMeters, targetMeters } = loop.metrics;

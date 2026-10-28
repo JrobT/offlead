@@ -11,6 +11,7 @@ import {
   qualityBarReason,
   RETRACED_SOFT_LIMIT,
   retracedPenalty,
+  minGreenShareFor,
   pickBest,
   SCORE_WEIGHTS,
   scoreCandidates,
@@ -672,5 +673,30 @@ describe('the proposed strict shape bar (PickOptions.strictShape)', () => {
       qualityBar: false,
     });
     expect(result.picks).toHaveLength(2);
+  });
+});
+
+describe('the short-walk green bar (C6)', () => {
+  it('is 10% up to 45 minutes of walking, 15% above', () => {
+    expect(minGreenShareFor(20 * 72)).toBe(0.1);
+    expect(minGreenShareFor(45 * 72)).toBe(0.1);
+    expect(minGreenShareFor(60 * 72)).toBe(0.15);
+  });
+
+  it('picks every loop over 15% green before any 10–15% one, whatever the score', () => {
+    const lessGreenTopScore = scored(1, 9, { greenShare: 0.12 });
+    const green = scored(2, 5, { greenShare: 0.4 });
+    const alsoGreen = scored(3, 4, { greenShare: 0.2 });
+    const lessGreen = scored(4, 3, { greenShare: 0.11 });
+    const tooGrey = scored(5, 8, { greenShare: 0.08 });
+    const { picks } = pickBest([lessGreenTopScore, green, alsoGreen, lessGreen, tooGrey], 3, {
+      minGreenShare: 0.1,
+    });
+    expect(picks.map((p) => p.candidate.seed)).toEqual([2, 3, 1]);
+  });
+
+  it('still hides 10–15% loops at the usual bar', () => {
+    const { picks } = pickBest([scored(1, 9, { greenShare: 0.12 }), scored(2, 5)], 3);
+    expect(picks.map((p) => p.candidate.seed)).toEqual([2]);
   });
 });

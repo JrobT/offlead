@@ -9,6 +9,7 @@ import {
   loopId,
   nameLoops,
   OffLeadEstimator,
+  minGreenShareFor,
   pickBest,
   placesPassed,
   prepareAreas,
@@ -88,7 +89,13 @@ export function rankLoops(input: RankInput): Ranked {
     offLeadEstimate: (c) => estimateFor(c).score,
   });
   const { kept, repeats } = excludeShown(scored, input.shown);
-  const { picks, shortfall: picked, dropped } = pickBest(kept, LOOPS_SHOWN);
+  const {
+    picks,
+    shortfall: picked,
+    dropped,
+  } = pickBest(kept, LOOPS_SHOWN, {
+    minGreenShare: minGreenShareFor(input.targetMeters),
+  });
 
   // Nothing new because the router only had loops already shown: say so.
   let shortfall = picked;

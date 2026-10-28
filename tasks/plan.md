@@ -171,8 +171,8 @@ founder's area stay in the git-ignored `pipeline/out/checkpoint-c/`.
   Tune against the founder's 10 known parks.
 - The "ready" copy is plain ("Three loops ready. Swipe to compare."). Add the
   conditional line ("passes a pond…") only when the loop really does.
-- New error copy needs founder sign-off: "Teemo couldn't fetch loops just
-  now. Try again in a moment."
+- ~~New error copy needs founder sign-off~~: signed off 2026-10-28 ("Teemo
+  couldn't fetch loops just now. Try again in a moment."
 - `installHash` is not sent yet (no salting helper); required at T9 per the
   contract notes. Do it with C7.
 - Worker CPU time with the 12-loop pool is unmeasured against the free
@@ -220,8 +220,8 @@ journal again first.
 
 **Open from this wave:**
 
-- **C6 decision (founder):** lower the green bar for short walks? Near home
-  at 20 min: 72% of loads show 3 loops at 10% green, 85% at 5%.
+- **C6 decided (decision 48):** 10% green bar up to 45 min, greener loops
+  first (`minGreenShareFor`, `pickBest` tiers).
 - `navigator.onLine` is always true in the Android app, so offline states
   never show there. Needs `ACCESS_NETWORK_STATE` and a `MainActivity`
   change (ask first: a new permission).
@@ -232,8 +232,8 @@ journal again first.
 - `installHash` is optional in the schema; make it required once all
   clients send it. `excludeSeeds` cap (64) wastes one call on a second
   shuffle.
-- New copy needing sign-off: location off, way home, recovery, summary,
-  power notice (DESIGN.md §9).
+- New copy (location off, way home, recovery, summary, power notice):
+  signed off by the founder 2026-10-28.
 - `loopStrings.walking` is unused since T12; remove.
 
 ### A15 pass on the merged build (2026-10-28)
@@ -273,10 +273,10 @@ area and stay out of git.
 2. **Checkpoint D itself (founder):** a real 40-minute screen-off walk with
    Teemo on the A15, battery above 60% at the start, per
    `docs/evidence/T14/real-walk-checklist.md`; testers recruited.
-3. **Founder decisions:** C6 green bar, C8 loop review, history rewrite
-   (phone serial in `5fb621e`), CI change (gitleaks permission, e2e
-   shards), new copy sign-off, accounts (Play, testers, Meta, Sentry,
-   GraphHopper hosting).
+3. **Founder decisions:** C8 loop review (in progress), accounts (Play,
+   testers, Meta, Sentry, GraphHopper hosting). Decided 2026-10-28: C6
+   (decision 48), copy signed off, history rewrite approved, CI left as is
+   (the e2e suite was trimmed to fit instead).
 4. Then W6 (T16 off-lead reports client, T24 counters and Sentry, T25 Teemo
    in Rive) toward Checkpoints E and F.
 
