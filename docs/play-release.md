@@ -605,11 +605,20 @@ shows: the map shows real streets, and nothing in the images should reveal home.
 
 Also:
 
-- **App icon:** 512 × 512 px, 32-bit PNG, up to 1 MB. **Teemo is making the
-  icons.** Don't ship with the Capacitor default icon: replace the launcher
-  icons in `apps/web/android/app/src/main/res/mipmap-*` and the Play icon
-  together, then rebuild.
-- **Feature graphic:** 1,024 × 500 px, PNG or JPEG. [OWNER: design with Teemo]
+- **App icon:** 512 × 512 px, 32-bit PNG, up to 1 MB:
+  [`docs/play-assets/play-icon-512.png`](play-assets/play-icon-512.png) (Teemo on his
+  mint disc over pine, full bleed: Play rounds the corners itself). Upload it in
+  **Grow users → Store presence → Main store listing → App icon**. It is the same
+  drawing as the launcher icon in `apps/web/android/app/src/main/res/` (adaptive,
+  themed and legacy mipmaps), which replaced the Capacitor default.
+- **Feature graphic:** 1,024 × 500 px, PNG:
+  [`docs/play-assets/feature-graphic-1024x500.png`](play-assets/feature-graphic-1024x500.png)
+  (Teemo, the "offlead" wordmark and a walking loop; no small text, so it reads in the
+  thumbnail).
+- **Regenerating them:** `cd apps/web && node scripts/build-icons.mjs` rebuilds every
+  icon, the favicon, the Android resources and both Play graphics from Teemo's drawing
+  (`src/ui/teemo/art.ts`); `node scripts/icons-contact-sheet.mjs` redraws the contact
+  sheet in `docs/evidence/ICONS/`. Look at it before committing.
 - **Tablet screenshots** (7-inch and 10-inch): optional but recommended, as they
   help with tablet visibility. Add them if you have time.
 - **Off-lead pins and green areas** only show when dog data is on
@@ -631,5 +640,5 @@ Also:
 | 6   | Privacy policy effective date and contact (still `[OWNER: …]` in `content.ts`)                                                | Before the first public release                       |
 | 7   | Is Sentry switched on for the release? If yes, set `VITE_SENTRY_DSN` at build time, change the data safety row and the policy | Sections 2, 6                                         |
 | 8   | Turn dog data (`DATA_SERVING`) on before the screenshots, or leave pins out                                                   | Section 12                                            |
-| 9   | Who builds the icon and feature graphic (Teemo)                                                                               | Section 12                                            |
+| 9   | ~~Who builds the icon and feature graphic~~ Done (ICONS): `docs/play-assets/`. Look at them once before uploading             | Section 12                                            |
 | 10  | Domain: if you buy one, update the privacy policy URL in Play and `SITE_URL`                                                  | Section 3                                             |

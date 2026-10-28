@@ -17,7 +17,14 @@
     </style>
 
 
+    <!--
+        The launch theme: the Android 12 splash screen (and its AndroidX compat version before 12),
+        Teemo on his mint disc over pine, or over the dark `bg` at night. BridgeActivity swaps to
+        AppTheme.NoActionBar once the app starts. The old Capacitor splash.png is gone.
+    -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">@color/ol_splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

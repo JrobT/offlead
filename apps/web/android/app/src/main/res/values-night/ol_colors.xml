@@ -2,4 +2,6 @@
 <resources>
     <!-- DESIGN.md `bg` (dark). See values/ol_colors.xml. -->
     <color name="ol_window_background">#0C1410</color>
+    <!-- DESIGN.md `bg` (dark): the splash background at night. See values/ol_colors.xml. -->
+    <color name="ol_splash_background">#0C1410</color>
 </resources>

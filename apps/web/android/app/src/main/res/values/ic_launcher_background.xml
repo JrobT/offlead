@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- DESIGN.md `primary` (light), pine: behind Teemo's mint disc in the adaptive icon. -->
+    <color name="ic_launcher_background">#14532D</color>
 </resources>

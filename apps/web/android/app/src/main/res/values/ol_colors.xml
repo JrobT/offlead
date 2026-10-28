@@ -9,4 +9,9 @@
     <color name="ol_window_background">#FFFFFF</color>
     <!-- DESIGN.md `primary` (light): the recording notification's accent. -->
     <color name="ol_notification">#14532D</color>
+    <!--
+        The splash screen's background: DESIGN.md `primary` (light), pine, behind Teemo's mint disc
+        (drawable/ic_splash.xml). Dark is `bg` (dark), in values-night/ol_colors.xml.
+    -->
+    <color name="ol_splash_background">#14532D</color>
 </resources>
