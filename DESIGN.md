@@ -327,6 +327,7 @@ never removed.
 | Way home failed      | "Couldn’t find a way home just now. Check your signal and try again." with "Try again" / "Not now"                                   |
 | Off route, spoken    | "You are off the route. The arrow points back." (once per episode, with "The route is about 90 m away." on screen)                   |
 | Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                             |
+| Save loop            | "Save loop" · after saving "Saved to favourites." · under 5 min "Save anyway?" with "Save anyway" / "Not now" · "Done" returns home  |
 | Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                        |
 | Report thanks        | "Thanks, that helps the next walker."                                                                                                |
 | Share                | "Share to Stories" · "Save image"                                                                                                    |

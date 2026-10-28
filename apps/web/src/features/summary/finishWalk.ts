@@ -1,16 +1,38 @@
-// Contract (Orchestrator); T15 owns and extends it. T12 calls `finishWalk`
-// when a walk ends, then navigates to `summaryPath(walk.id)`. It turns the
-// draft (raw fixes only) into a finished walk: summary fields filled,
-// `recording` removed, parksSeen updated, all in one Dexie transaction.
-import { DEFAULT_PACE, applyParksSeen, summariseWalk, type Walk } from '@offlead/core';
+// Contract (Orchestrator), now owned by T15. T12 calls `finishWalk` when a walk
+// ends, then navigates to `summaryPath(walk.id)`. It turns the draft (raw
+// fixes only) into a finished walk: summary fields filled, `recording`
+// removed, parksSeen updated, all in one Dexie transaction. Calling it again
+// for a finished walk changes nothing (parks are not counted twice).
+//
+// Green share and parks without map data. The client has no park or green
+// polygons yet (the pipeline's T22/T23 deliver them), so they cannot be
+// measured from the track. Instead they come from the loop that was walked,
+// and only when the walk really followed it:
+//   - followed: at least FOLLOW_MIN_SHARE of the cleaned track lies within
+//     FOLLOW_RADIUS_M of the loop's line. A free walk (no `loopId`, loop not
+//     stored, or a different route) gets greenShare 0 and no parks. The
+//     summary shows 0 as "–" (not measured) rather than "0%".
+//   - greenShare is the loop's own value. It is a ratio, so walking part of the
+//     loop keeps it (the walked part is assumed to be as green as the whole).
+//   - parksPassed are the loop's parks in loop order, scaled by progress
+//     (walked distance / loop distance, at most 1): a half-walked loop with
+//     four parks passes the first two. Past PROGRESS_ALL the whole list counts.
+//   - newParks are the passed parks not yet in `parksSeen` (each park is new
+//     exactly once). When real polygons arrive, replace `measuresFromLoop`
+//     with `summariseWalk({ greenAreas, parks })`; nothing else changes.
+import { DEFAULT_PACE, summariseWalk, type Walk } from '@offlead/core';
+import { recordParksPassed } from '../../lib/db/parksSeen';
 import { db as defaultDb, type OffleadDB } from '../../lib/db/schema';
+import { measuresFromLoop } from './loopMeasures';
+
+export * from './loopMeasures';
 
 export async function finishWalk(
   walkId: string,
   endedAt = Date.now(),
   db: OffleadDB = defaultDb,
 ): Promise<Walk> {
-  return db.transaction('rw', db.walks, db.parksSeen, db.settings, async () => {
+  return db.transaction('rw', db.walks, db.parksSeen, db.settings, db.loops, async () => {
     const draft = await db.walks.get(walkId);
     if (!draft) throw new Error(`No walk ${walkId}`);
     if (!draft.recording) return draft;
@@ -18,17 +40,16 @@ export async function finishWalk(
     const pace = settings
       ? { metresPerMinute: settings.metresPerMinute, metresPerStep: settings.metresPerStep }
       : DEFAULT_PACE;
-    const seen = await db.parksSeen.toArray();
     const summary = summariseWalk({
       track: draft.track,
       startedAt: draft.startedAt,
       endedAt,
       pauses: draft.pauses,
       pace,
-      seenParkIds: seen.map((p) => p.parkId),
     });
-    const { updated } = applyParksSeen(seen, summary.parksPassed, endedAt);
-    await db.parksSeen.bulkPut(updated);
+    const loop = draft.loopId ? await db.loops.get(draft.loopId) : undefined;
+    const measures = measuresFromLoop(summary, loop);
+    const newParks = await recordParksPassed(db, measures.parksPassed, summary.endedAt);
     const walk: Walk = {
       ...draft,
       endedAt: summary.endedAt,
@@ -36,9 +57,9 @@ export async function finishWalk(
       movingSec: summary.movingSec,
       distanceM: summary.distanceM,
       stepsEst: summary.stepsEst,
-      greenShare: summary.greenShare,
-      parksPassed: summary.parksPassed,
-      newParks: summary.newParks,
+      greenShare: measures.greenShare,
+      parksPassed: measures.parksPassed,
+      newParks,
     };
     delete walk.recording;
     await db.walks.put(walk);
