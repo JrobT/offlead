@@ -8,8 +8,21 @@ import {
   breakerFor,
 } from './breaker';
 import { NOT_IN_UK_MESSAGE, inUk } from './geo';
-import { apiError, clientIp, internalError, logLine, readBody, tooManyRequests } from './guards';
-import { LIMITS, consumeSubjects, reserveRouterCalls } from './limits';
+import {
+  apiError,
+  clientIp,
+  defer,
+  internalError,
+  logLine,
+  readBody,
+  tooManyRequests,
+} from './guards';
+import {
+  ROUTER_RESERVATION_ROWS,
+  chargeGlobal,
+  consumeSubjects,
+  reserveRouterCalls,
+} from './limits';
 import { allowRequest } from './ratelimit';
 import { RouterError, createRouters, type RouterId } from './router';
 import { REQUEST_DEADLINE_MS, callTimeout } from './loops';
@@ -69,17 +82,14 @@ export async function handleRouteHome(c: Context<{ Bindings: Env }>): Promise<Re
     log(429);
     return tooManyRequests(c, 60);
   }
-  const hourly = await consumeSubjects(
-    c.env,
-    'route-home',
-    'hour',
-    { ip },
-    { ip: LIMITS.routeHomePerHourIp, install: LIMITS.routeHomePerHourIp },
-  );
-  if (!hourly.allowed) {
+  // This address's daily share of the route-home cap (review M1).
+  const limit = await consumeSubjects(c.env, 'route-home', { ip }, undefined);
+  if (!limit.allowed) {
     log(429);
-    return tooManyRequests(c, hourly.retryAfter);
+    return tooManyRequests(c, limit.retryAfter);
   }
+  // Charged in rows written: its counter, the global's own row and its router reservation.
+  await defer(c, chargeGlobal(c.env, 'route-home', limit.rows + 1 + ROUTER_RESERVATION_ROWS));
 
   const routers = createRouters(c.env);
   if (routers.length === 0) {

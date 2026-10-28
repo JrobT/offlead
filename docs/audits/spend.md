@@ -21,9 +21,9 @@ them again before launch (T27).
 | R2 Class B (reads)  | 10M ops                                   | **$0** (at most 93k)                                | `GET /data`: cache first, then a daily R2 read budget of 3,000 that fails closed  |
 | R2 egress           | Free                                      | **$0**                                              | n/a                                                                               |
 | Workers (Free plan) | 100k requests a day                       | **$0**: Workers stops, it doesn't bill              | Free plan hard limit; per-IP limiters                                             |
-| D1 (Free plan)      | 5M rows read and 100k written a day; 5 GB | **$0**: D1 stops, it doesn't bill                   | Free plan hard limit; global daily caps keep all endpoints under 87k writes a day |
-| openrouteservice    | Free key, 2,000 directions a day          | **$0**: no payment method, quota refusals only      | Daily budget of 1,800, and 100 per IP; fails closed                               |
-| GraphHopper host    | Not chosen yet                            | **Depends on the host** (see below); calls capped   | Daily budget of 30,000 calls; fails closed                                        |
+| D1 (Free plan)      | 5M rows read and 100k written a day; 5 GB | **$0**: D1 stops, it doesn't bill                   | Free plan hard limit; global daily caps keep all endpoints under 90k writes a day |
+| openrouteservice    | Free key, 2,000 directions a day          | **$0**: no payment method, quota refusals only      | Daily budget of 1,800, and 100 per IP; fails open (20 a minute per isolate)       |
+| GraphHopper host    | Not chosen yet                            | **Depends on the host** (see below); calls capped   | Daily budget of 30,000 calls; fails open unless `GRAPHHOPPER_METERED=true`        |
 | postcodes.io        | Free, no key, fair use                    | **$0**                                              | 30-day cache; 600 misses a day, 60 per IP                                         |
 | Sentry              | Off until there is a DSN                  | **$0** while off                                    | No DSN, no events; quota and spike protection before adding one                   |
 
@@ -89,9 +89,9 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
      range is **0 R2 operations**.
    - **Limits, cheapest first.** Every request passes a per-IP limiter of
      600 a minute, which uses no D1. Each R2 read then needs a share of the
-     per-IP daily allowance of 300 and of the **global daily budget of
-     3,000 R2 reads**. (T33b lowered both, from 1,000 and 20,000: see
-     "Every endpoint under abuse".)
+     per-IP daily allowance of 150 (5% of the budget, review M1) and of the
+     **global daily budget of 3,000 R2 reads**. (T33b lowered both, from
+     1,000 and 20,000: see "Every endpoint under abuse".)
      - The global budget **fails closed**. If D1 is down, data is off.
      - Cached ranges are still served when the budget is spent.
    - **Every refusal happens before any R2 call.** Tests check this by
@@ -132,14 +132,20 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
 
 ### Notes
 
-- **workers.dev and the Cache API.**
-  - Cloudflare's docs say the Cache API works for Workers on custom domains.
-    They don't say whether it works on `*.workers.dev`.
-  - If it does nothing there, every range is an R2 read. That is still
-    capped by the 3k-a-day budget, so it's still $0, but pins would stop
-    earlier on busy days.
-  - After the first deploy, check that a repeated range answers
-    `X-Offlead-Cache: HIT`.
+- **workers.dev and the Cache API** (review S2).
+  - Cloudflare's "How the cache works" page says Cache API operations on
+    `*.workers.dev` may have no effect. The first pass read the docs as
+    silent, and considered only `/data`.
+  - If it does nothing there, it affects more than pins: every loop load
+    is a full router fan-out (the loop-candidate cache), every postcode
+    lookup is a postcodes.io miss charged to the geocode cap, and every
+    dog-data range is an R2 read. All still capped, so still $0, but the
+    caps run out sooner: the 3,000 daily R2 reads would last about 100
+    sessions.
+  - On day 1, run the runbook's "Day 1: does the cache work on
+    `*.workers.dev`?" (a repeated `/loops` answers `"cached": true`; a
+    repeated range answers `X-Offlead-Cache: HIT`). If not, move the Worker
+    to a custom-domain route before turning `DATA_SERVING` on.
 - **Data requests count toward Workers' 100k requests a day.**
   - A map pan reads tens of ranges.
   - The browser keeps each range for a day (`max-age=86400`), and the
@@ -191,8 +197,10 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
   - The R2 part assumed 2 rows per R2 read. A new per-IP counter is really
     3 rows, plus 1 when it is deleted, so 20,000 reads a day could have used
     all 100k. T33b lowered the budget to 3,000 (at most 15k rows).
-  - When D1 is out of writes, the ORS, GraphHopper and data budgets **fail
-    closed**: loops and pins stop, nothing is billed.
+  - When D1 is out of writes (or down), only the R2 data budget **fails
+    closed**: pins stop, nothing is billed. The ORS and GraphHopper budgets
+    **fail open** (review M2, 2026-10-28): neither router can bill, so a D1
+    outage must not stop routing for the day. See "Fail modes" below.
 - **Worst case: $0.**
 
 ## openrouteservice (fallback router)
@@ -206,7 +214,11 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
 - **Guards:**
   - `orsDailyBudget` of 1,800 a day.
   - `orsDailyIpShare` of 100 per IP per day.
-  - The budget fails closed (in `src/limits.ts`).
+  - The budget **fails open** when its D1 counter can't be read (a D1
+    error, D1 out of writes, or no `LIMITS_SECRET`): each isolate may then
+    make 20 ORS calls a minute. ORS itself refuses past 2,000 a day, at $0.
+    It used to fail closed, which protected no money and turned any D1 write
+    failure into "routing is busy" until 00:00 UTC (review M2).
   - The key lives only in Worker secrets.
 - **Worst case: $0.** Loops fall back to "Busy" until the UTC reset.
 
@@ -227,68 +239,126 @@ everyone.
 - **Cheapest refusal first.**
   1. A kill switch (an env var, no D1).
   2. The per-minute Rate Limiting binding (no D1).
-  3. One D1 statement: the per-IP counter, which also checks that the
-     endpoint's **global daily cap** has room. Either refusal writes nothing.
-  4. One D1 batch: the global counter and the per-install counter.
+  3. One D1 statement: the address's **daily share** of the endpoint's
+     global cap, which also checks that the **global daily cap** has room
+     for the call's worst case. Either refusal writes nothing.
+  4. One D1 batch: the per-install counter, and the global counter for the
+     caps charged up front (reports, geocode).
+  5. Loops, the way home and events then charge their global counter **the
+     rows they really wrote** (review M1); park scores, the rows their query
+     read.
 - **Every D1 row is under a global cap.** A refused request writes 0 rows
-  (measured). An address over its limit can't write per-install rows by
+  (measured). An address over its share can't write per-install rows by
   rotating install hashes.
+- **One address gets 5% of each cap a day** (`IP_DAILY_SHARE`, review M1),
+  counted in the cap's units at each call's worst case, and never less than
+  one request. It takes 20 addresses, not 1, to spend a cap and stop an
+  endpoint for everyone until 00:00 UTC. See "One address" below.
 - **Caps can only be lowered** by a Worker variable. Raising one needs a
   code change and this audit.
 - **IPv6 counts by /64** (T31 S-1). One subscriber can't rotate addresses.
-- **Fail modes:**
-  - The ORS, GraphHopper and R2 budgets **fail closed**: if D1 is down,
-    nothing is spent.
+- **Fail modes** (when a D1 counter can't be read: a D1 error, D1 out of
+  its 100k writes, or no `LIMITS_SECRET`):
+  - **Only the R2 read budget fails closed.** R2 is the one service here
+    that can bill, so if D1 is down, pins are off.
+  - **The ORS and GraphHopper budgets fail open** (review M2). Neither can
+    bill: the ORS key has no payment method, and the GraphHopper host is
+    fixed-price or not chosen. Each isolate then caps its own calls (ORS 20,
+    GraphHopper 240 a minute, `FAIL_OPEN_PER_MINUTE`). Set
+    `GRAPHHOPPER_METERED=true` if the host ever bills per request: then the
+    GraphHopper budget fails closed again.
   - The fairness counters (per IP, per install, the other global caps)
     **fail open**: if D1 is down, the app still works.
+  - Every fail-open logs `{"cause":"limits_unavailable","budget":…}` with
+    the error's name only: no message, address or coordinates.
 
 ### Per endpoint
 
 "Worst case" is a distributed attacker hitting the global cap every day.
 Rows written count the cron's later delete of each new counter row. They
 are measured against the real local D1 in `apps/worker/test/spend.test.ts`.
+Caps revised on 2026-10-28 for a launch of a few hundred walkers a day
+(review M1).
 
-| Endpoint             | Per-minute (binding, per IP)                | Per IP / per install (D1) | Global daily cap (D1)                                | Upstream it guards             | Rows written at the cap            | Realistic use                     |
-| -------------------- | ------------------------------------------- | ------------------------- | ---------------------------------------------------- | ------------------------------ | ---------------------------------- | --------------------------------- |
-| `POST /loops`        | 9 loads (`LOOPS_LIMITER`), also per install | 120 / 30 loads an hour    | **1,500 loads** (a load = up to 3 calls)             | ORS, GraphHopper               | 1,500 × 15 = **22,500**            | 6 to 20 loads a day per walker    |
-| ↳ ORS budget         |                                             | 100 calls a day per IP    | **1,800 calls**, fails closed                        | openrouteservice (2,000 a day) | 1,800 × 5 = **9,000**              | Only the fallback                 |
-| ↳ GraphHopper budget |                                             |                           | **30,000 calls**, fails closed                       | GraphHopper host               | 5,100 reservations × 1 = **5,100** | About 15 a load                   |
-| `POST /route-home`   | 20 (`API_LIMITER`, shared)                  | 60 an hour per IP         | **600 calls**                                        | ORS, GraphHopper               | 600 × 5 = **3,000**                | A few a walk                      |
-| `POST /reports`      | 20 (shared), also per install               | 20 a day / 20 a day (F14) | **7,600 rows** = 400 reports                         | none                           | **7,600**                          | 1 a walk                          |
-| `GET /park-scores`   | 20 (own key in `API_LIMITER`)               | 300 a day per IP          | **1.2M rows read** (each call counts at least 1,000) | D1 reads                       | 1,200 calls × 6 = **7,200**        | 1 a loop load                     |
-| `POST /events`       | 20 (shared), also per install               | 1,000 / 200 events a day  | **15,000 rows** (9 a call + 5 an event)              | none                           | **15,000**                         | About 30 events a day per install |
-| `POST /geocode`      | 20 (shared); the deprecated GET the same    | 60 misses a day per IP    | **600 misses** (hits are free)                       | postcodes.io                   | 600 × 5 = **3,000**                | 1 a day per walker                |
-| `GET /data/:file`    | 600 (`DATA_LIMITER`)                        | 300 R2 reads a day per IP | **3,000 R2 reads**, fails closed                     | R2 Class B                     | 3,000 × 5 = **15,000**             | Mostly cache hits                 |
-| **Total**            |                                             |                           |                                                      |                                | **87,400** of 100k                 |                                   |
+| Endpoint             | Per-minute (binding, per IP)                | Per address a day (D1, 5% of the cap) / per install    | Global daily cap (D1)                                           | Upstream it guards             | Rows written at the cap  | Real use                                      |
+| -------------------- | ------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------- | ------------------------------ | ------------------------ | --------------------------------------------- |
+| `POST /loops`        | 9 loads (`LOOPS_LIMITER`), also per install | 1,500 rows = 75 loads at 20 / 30 loads an hour         | **30,000 rows written**, its GraphHopper reservations included  | ORS, GraphHopper               | **30,000**               | 8 rows a load (11 in a new hour): 2,700 loads |
+| ↳ ORS budget         |                                             | 100 calls                                              | **1,800 calls**, fails open                                     | openrouteservice (2,000 a day) | 1,800 × 5 = **9,000**    | Only the fallback                             |
+| ↳ GraphHopper budget |                                             | through the loops and route-home shares: about 9%      | **30,000 calls**, fails open unless metered                     | GraphHopper host               | inside loops, route-home | About 15 a load                               |
+| `POST /route-home`   | 20 (`API_LIMITER`, shared)                  | 150 rows = 25 calls at 6                               | **3,000 rows written**                                          | ORS, GraphHopper               | **3,000**                | 3 rows a call                                 |
+| `POST /reports`      | 20 (shared), also per install               | 380 rows = 20 reports / 20 a day (F14)                 | **7,600 rows** = 400 reports, charged 19 each up front          | none                           | **7,600**                | 1 a walk                                      |
+| `GET /park-scores`   | 20 (own key in `API_LIMITER`)               | 60,000 rows read = 150 calls                           | **1.2M rows read** (each call counts at least 400): 3,000 calls | D1 reads                       | 3,000 × 5 = **15,000**   | 1 a loop load                                 |
+| `POST /events`       | 20 (shared), also per install               | 350 rows (9 a call + 5 an event at worst) / 200 events | **7,000 rows written**                                          | none                           | **7,000**                | 7 rows for a returning install's batch        |
+| `POST /geocode`      | 20 (shared); the deprecated GET the same    | 30 misses                                              | **600 misses** (hits are free)                                  | postcodes.io                   | 600 × 5 = **3,000**      | 1 a day per walker                            |
+| `GET /data/:file`    | 600 (`DATA_LIMITER`)                        | 150 R2 reads                                           | **3,000 R2 reads**, fails closed                                | R2 Class B                     | 3,000 × 5 = **15,000**   | Mostly cache hits                             |
+| **Total**            |                                             |                                                        |                                                                 |                                | **89,600** of 100k       |                                               |
 
-- **Under 90k planned.** The remaining 12.6k is margin for races and
-  retries. `test/spend.test.ts` fails if a cap or a measured cost pushes the
-  total past 90k.
-- **Events and reports have their own write budgets** (T31 S-3). Each call
-  is charged its worst case up front: 19 rows for a report; 9 rows plus 5 an
-  event for events.
-  - Since `task/worker-privacy-fixes` (`422596d`) a report writes a guard
-    row (2, and 1 more when the cron deletes it, PRIV-02) and a park's
-    first totals row has a position index (3, was 2): 19, was 17. The
-    reports budget went from 6,800 to 7,600 rows to keep 400 reports a day.
-  - The cron now deletes each day's `events_seen` rows (PRIV-11), 1 more
-    row per event: 5, was 4. The events budget stays 15,000 rows.
-  - Telemetry can use at most 15% of D1's writes, whatever labels or install
-    hashes an attacker makes up.
-  - `/events` now stores only the labels the app sends. Anything else is
-    counted under `other`.
-- **The ORS and GraphHopper reservations** are bounded by the calls that
-  make them: a charged load makes at most 3 (its call and 2 follow-ups), and
-  a route-home call makes 1.
+- **Under 90k planned.** The remaining 10.4k is margin for races, retries
+  and a parks load (see the runbook). `test/spend.test.ts` fails if a cap
+  or a measured cost pushes the total past 90k.
+- **Loops, the way home and events are charged the rows they write**
+  (review M1). Each call first needs room for its worst case (a load from a
+  fresh address and install: 20 rows), then its counter is charged what its
+  statements reported (`meta.rows_written`), plus 1 for each new row the
+  cron deletes later, plus its router reservation and request id.
+  - Measured: a returning walker's load is **8 rows** (11 in a new hour,
+    when its install's hourly counter is a new row); a fresh attacker's is
+    14, and 20 with both follow-ups. So 30,000 rows serve about **2,700 real
+    loads** (250 to 350 walkers at 10 loads) but only about 1,500 attacker
+    loads. The old cap counted loads: 1,500 of them, about 150 walkers.
+  - A returning install's batch of 2 events is 7 rows, against 19 charged
+    up front before. 7,000 rows cover roughly 100 to 150 installs'
+    telemetry (about 5 batches a day each).
+  - Follow-ups (the same request id) are free of the limits but are charged
+    their 3 rows when they happen.
+- **Reports are still charged their worst case up front:** 19 rows, so
+  7,600 rows are 400 reports a day.
+- **GraphHopper reservations are inside the loops and route-home caps**
+  (1 row per call). ORS reservations are bounded by the ORS budget: each
+  reserves at least one call, and writes at most 5 rows.
+- **Park scores last as long as loops** (review S4): 3,000 calls at the
+  400-row minimum, one per loop load. The address's share counter is kept
+  (it is the M1 share), so a call costs up to 5 rows, not the 1 that S4
+  suggested; the global counter is now charged once, after the query.
+- **Telemetry goes first:** events have the smallest budget, 7,000 rows (8%
+  of D1's writes), whatever labels or install hashes an attacker makes up.
+  `/events` stores only the labels the app sends; anything else is counted
+  under `other`.
 - **Hitting a cap answers 429 until 00:00 UTC.** The app shows "Busy",
   hides walkers' scores or pins, or keeps its events for later. The other
   endpoints keep working.
-- **The caps are sized for launch.** At worst-case charging they cover
-  about 150 walkers' loads (10 each), about 75 installs' events and 400
-  reports a day. Past that, the endpoint rests until 00:00 UTC. To grow,
-  raise the defaults in `src/limits.ts` and redo this table: the total must
-  stay under 90k. The first to move are the data budget (if pins are moved
-  off the Worker) and the loops cap.
+- **To grow,** raise the defaults in `src/limits.ts` and redo this table:
+  the total must stay under 90k. The first to move are the data budget (if
+  pins are moved off the Worker) and events.
+
+### One address (review M1)
+
+The table above is the distributed attacker. Before 2026-10-28 the audit
+analysed only that case, and one address could do almost as much:
+
+- **Before:** the per-IP limit of `/loops` was hourly (120 an hour, 2,880 a
+  day) against a global cap of 1,500 loads, and install hashes are chosen
+  by the client. One IPv4 address sending 2 loads a minute with random
+  install hashes spent the cap in about 12.5 hours, and every `/loops` call
+  in the world got 429 until midnight. `/route-home` fell the same way in
+  10 hours; park scores, events and data fell to 3 to 10 addresses.
+- **Now:** every global cap has a daily share per address of 5%
+  (`IP_DAILY_SHARE`), counted in the cap's own units at each call's worst
+  case. One address rotating install hashes is refused at its share (429
+  until 00:00 UTC) while every other address carries on. It takes 20
+  addresses to spend any cap. Tested for every capped endpoint in
+  `test/limits.test.ts`, and shown by the abuse script.
+- **GraphHopper** has no per-address counter (it would add rows to every
+  call): one address's loads are capped by its loops share (75 loads, at
+  most 36 GraphHopper calls each) and its way-home share (25), so about 9%
+  of the 30,000 budget at most (`test/spend.test.ts`).
+- **Carrier-grade NAT** shares one IPv4 address between many phones. 75
+  loads a day per address is about 7 walkers' days; IPv6 counts by /64, so
+  each subscriber has their own.
+- **Alert:** the daily cron logs yesterday's use of every global cap, and a
+  `cap_over_half` line for each at 50% or more (`wrangler tail`; the logs
+  aren't persisted). A cap that keeps reaching half is the sign to raise it
+  or to look for an attacker.
 
 ### Loading parks (operator writes, not an endpoint)
 
@@ -324,7 +394,8 @@ are measured against the real local D1 in `apps/worker/test/spend.test.ts`.
 - **`/events`** recounts install buckets per label. With the label
   allow-list, that is under about 0.5M a day at the write budget.
 - **`/park-scores`** has its own budget of **1.2M rows read a day**. Each
-  call counts the rows its query actually read, and at least 1,000.
+  call counts the rows its query actually read, and at least 400 (1,000
+  before review S4).
 - **Total: about 3.7M at worst,** under 5M.
 
 **Fixed (`422596d`): the park-scores query no longer reads the `parks`
@@ -339,9 +410,10 @@ country and join `park_scores`.
   600 of them scored, a loop-sized box: **219 rows** read. The old query
   read **7,534** for the same box and data (11,078 in the first T33
   measurement, with a different box).
-- **So the 1,000-row minimum charge now dominates:** the 1.2M budget is
-  1,200 calls a day (one per loop load) whatever parks are loaded, where
-  London's 68k parks would have cut it to about 60. The worst case is
+- **So the minimum charge dominates:** the 1.2M budget is 3,000 calls a
+  day at the 400-row minimum (one per loop load, as many as the loops cap
+  serves), whatever parks are loaded. It was 1,200 at a 1,000-row minimum,
+  so scores stopped before loops did (review S4). The worst case is
   unchanged: 1.2M rows a day, and the D1 read total stays about 3.7M.
 - **`MAX_BBOX_SPAN_DEGREES` stays 1.** The app asks for up to a 40 km
   radius (0.72°), and a wide box now costs only the scored parks in its
@@ -353,10 +425,12 @@ country and join `park_scores`.
 
 - **A cold `/loops` call with a request id** now makes 5 D1 round trips:
   - the follow-up check;
-  - the gated IP counter;
-  - the global and install batch;
-  - the request-id record;
+  - the address's share, gated on the global cap;
+  - the install counter;
+  - the request-id record with the global charge, in one batch;
   - the GraphHopper budget.
+- A follow-up makes 3: the check, its deferred charge and its router
+  budget.
 - **That is the same count as before T33b.** The prune on the request path
   is gone (the daily cron prunes), and a batch is one round trip.
 - **Worst case is unchanged at 50 or 51:** GraphHopper failing and the ORS
@@ -368,7 +442,8 @@ country and join `park_scores`.
 ## GraphHopper host: what the choice changes
 
 - **The calls are already capped.** `GRAPHHOPPER_DAILY_BUDGET` defaults to
-  30,000 a day, fails closed, and can only be lowered. That is at most 930k
+  30,000 a day and can only be lowered. It fails open on a D1 error unless
+  `GRAPHHOPPER_METERED=true`. That is at most 930k
   requests a month. Each loop load uses about 12 to 36.
 - **What it costs depends on the host.** The two candidates are in
   `services/graphhopper/README.md` (T3b).
@@ -388,15 +463,17 @@ country and join `park_scores`.
   - **A metered or serverless host** (per request, CPU-second or GB, with no
     hard stop):
     - The budget **is** the cap. Set `GRAPHHOPPER_DAILY_BUDGET` to the
-      monthly free requests ÷ 31.
+      monthly free requests ÷ 31, and `GRAPHHOPPER_METERED=true` so the
+      budget fails closed when D1 can't be read.
     - Turn on the host's own spend cap.
     - Avoid any host that bills with no way to stop.
 - **If the host can't stop billing,** keep it behind the kill switch
   (`ROUTING_SERVING=off` stops all routing at once) and a budget alert at
   $0.01.
-- **When D1 is down,** the GraphHopper budget fails closed. Loops then need
-  the cache; uncached loads answer "Busy" until D1 is back. That trades
-  availability for a guaranteed cap.
+- **When D1 is down,** the GraphHopper budget fails open (240 calls a
+  minute per isolate) unless `GRAPHHOPPER_METERED=true`, in which case it
+  fails closed and loops fall back to ORS (which fails open), then the
+  cache.
 
 ## Sentry
 
@@ -428,57 +505,78 @@ rate-limit count, no upstream call. The runbook has the steps.
   `--url http://127.0.0.1:8793` and refuses any URL that isn't http on
   localhost.
 - **It starts its own `wrangler dev --local`:**
-  - a throwaway state directory;
+  - throwaway state directories;
   - stub upstreams on 127.0.0.1;
-  - no Cloudflare credentials;
-  - caps lowered with `--var`, so each cap is reached in seconds.
-- **Then it hammers every endpoint:**
-  - from one address;
-  - as one install;
-  - as a distributed attacker with a fresh address and install hash each
-    time.
-- **Then it restarts with every kill switch off,** and checks the local
-  D1's global counters against the upstream calls the stubs saw.
+  - no Cloudflare credentials.
+- **Then it hammers every endpoint, in four runs of the Worker:**
+  - bursts from one address, at the production caps (the per-minute
+    bindings);
+  - on a fresh state with the caps lowered with `--var`: one address
+    rotating install hashes against its daily share of each cap (review
+    M1), then a distributed attacker with a fresh address and install hash
+    each time;
+  - with no `LIMITS_SECRET`, so the ORS budget can't be read: loops must
+    still be served, up to the per-isolate cap (review M2);
+  - with every kill switch off.
+- **Then it checks** the local D1's global counters and each address's
+  largest share against the caps, and the upstream calls the stubs saw.
 
-Run on 2026-10-28 (exit 0), again after the `task/worker-privacy-fixes`
-changes (POST /geocode, 19-row reports, 5-row events):
+Run on 2026-10-28 after the review fixes (`fix/worker-review`), exit 0.
+Lowered caps: loops 2,000 rows, route-home 300 rows, ORS 400 calls and 10
+per address, reports 190 rows, events 600 rows, park scores 12,000 rows
+read, geocode 10, R2 30 reads.
 
-| Scenario                                                     | Sent | OK  | 429 (minute) | 429 (cap) | 503 | First refusal |
+| Scenario                                                     | Sent | OK  | 429 (minute) | 429 (day) | 503 | First refusal |
 | ------------------------------------------------------------ | ---- | --- | ------------ | --------- | --- | ------------- |
 | `/loops`, 1 address, 12 loads in a minute                    | 12   | 9   | 3            | 0         | 0   | 10            |
 | `POST /geocode`, 1 address, 25 in a minute (20 answered 404) | 25   | 0   | 5            | 0         | 0   | 21            |
 | `GET /geocode` (deprecated), 1 address, 25 in a minute       | 25   | 0   | 5            | 0         | 0   | 21            |
 | `/park-scores`, 1 address, 25 in a minute                    | 25   | 20  | 5            | 0         | 0   | 21            |
 | `/data`, 1 address, 620 cached ranges                        | 620  | 600 | 20           | 0         | 0   | 601           |
-| `/loops`, 1 address, ORS share 16 calls                      | 8    | 5   | 0            | 3         | 0   | 6             |
-| `/events`, 1 install from 6 addresses                        | 6    | 4   | 0            | 2         | 0   | 5             |
-| `/loops`, distributed, cap 30 loads                          | 30   | 13  | 0            | 17        | 0   | 14            |
-| `/route-home`, distributed, cap 15                           | 25   | 15  | 0            | 10        | 0   | 16            |
-| `/reports`, distributed, 190 rows                            | 15   | 10  | 0            | 5         | 0   | 11            |
-| `/events`, distributed, made-up labels, 2,400 rows           | 10   | 3   | 0            | 7         | 0   | 4             |
-| `/park-scores`, distributed, 30k rows                        | 15   | 10  | 0            | 5         | 0   | 11            |
-| `POST /geocode` misses, distributed, cap 10 (9 answered 404) | 15   | 0   | 0            | 6         | 0   | 10            |
-| `/data` cache misses, distributed, 30 R2 reads               | 40   | 28  | 0            | 0         | 12  | 29            |
+| `/loops`, 1 address, ORS share 10 calls (3 a load)           | 8    | 3   | 0            | 5         | 0   | 4             |
+| `/loops`, 1 address rotating install hashes (share 5 loads)  | 8    | 5   | 0            | 3         | 0   | 6             |
+| `/route-home`, 1 address (share 2 calls)                     | 5    | 2   | 0            | 3         | 0   | 3             |
+| `/reports`, 1 address rotating install hashes (share 1)      | 3    | 1   | 0            | 2         | 0   | 2             |
+| `/events`, 1 address rotating install hashes (share 2 calls) | 5    | 2   | 0            | 3         | 0   | 3             |
+| `/park-scores`, 1 address (share 1 call)                     | 3    | 1   | 0            | 2         | 0   | 2             |
+| `POST /geocode` misses, 1 address (share 1)                  | 3    | 0   | 0            | 2         | 0   | 2             |
+| `/data` cache misses, 1 address (share 2 R2 reads)           | 3    | 1   | 0            | 2         | 0   | 2             |
+| `/loops`, distributed, cap 2,000 rows                        | 200  | 133 | 0            | 67        | 0   | 134           |
+| `/route-home`, distributed, cap 300 rows                     | 60   | 47  | 0            | 13        | 0   | 48            |
+| `/reports`, distributed, 190 rows                            | 15   | 8   | 0            | 7         | 0   | 9             |
+| `/events`, distributed, made-up labels, 600 rows             | 80   | 43  | 0            | 37        | 0   | 44            |
+| `/park-scores`, distributed, 12,000 rows read                | 35   | 28  | 0            | 7         | 0   | 29            |
+| `POST /geocode` misses, distributed, cap 10 (8 answered 404) | 15   | 0   | 0            | 7         | 0   | 9             |
+| `/data` cache misses, distributed, 30 R2 reads               | 40   | 27  | 0            | 0         | 13  | 28            |
+| `/loops`, ORS budget unreadable (no `LIMITS_SECRET`)         | 22   | 20  | 0            | 0         | 2   | 21            |
 | Every kill switch off                                        | 6    | 0   | 0            | 0         | 6   | 1             |
+
+In every "1 address" row, a call from another address right after was
+served.
 
 **Checks after the run:**
 
-- **openrouteservice:** 78 upstream calls. That is at most the budget of
-  100, and equal to the D1 counter.
+- **openrouteservice:** 198 upstream calls, under the budget of 400, and
+  equal to the D1 counter.
 - **postcodes.io:** 10 calls, equal to the cap.
-- **Global counters:** each at or under its cap. Loops 30 of 30, route-home
-  15 of 15, report rows 190 of 190, event rows 2,331 of 2,400, park-score
-  rows 30,000 of 30,000, R2 reads 30 of 30.
+- **Global counters:** each at or under its cap. Loops 1,992 of 2,000 rows,
+  route-home 297 of 300, report rows 190 of 190, event rows 597 of 600,
+  park-score rows 12,000 of 12,000, R2 reads 30 of 30.
+- **Shares:** the largest any address used was at or under its share for
+  every cap (loops 100 of 100 rows, route-home 12 of 15, reports 19 of 19,
+  events 28 of 30, park scores 400 of 600, geocode 1 of 1, R2 2 of 2).
+- **Fail open:** with the ORS budget unreadable, 20 loads were served (20
+  ORS calls), then "busy" for the rest of the minute.
 - **Kill switches:** no upstream call with every switch off.
 - **Clean-up:** wrangler stopped, and port 8793 was free afterwards.
 
 **Not shown by the script:**
 
-- **The D1 per-IP limit for reports** (20 a day) coincides with the shared
-  per-minute binding (20), so the binding refuses first. A test covers it:
-  a refused address writes 0 rows.
+- **The per-install limits** of reports (20 a day) and events (200 a day)
+  are covered by tests: one address's share now refuses first.
 - **The GraphHopper budget** is covered by tests: a spent budget falls back
-  to ORS and never calls GraphHopper.
+  to ORS and never calls GraphHopper; with D1 down it fails open, or closed
+  when `GRAPHHOPPER_METERED=true`.
 
 ## Read path design: Worker route versus R2 custom domain
 

@@ -145,6 +145,34 @@ describe('POST /reports', () => {
     expect(await rows('SELECT lat, lng FROM park_scores WHERE park_id = ?', PARK)).toEqual([park]);
   });
 
+  it('fixes a totals row with no position, or an old one, with the next report (review S6)', async () => {
+    const [park] = await rows<{ lat: number; lng: number }>(
+      'SELECT lat, lng FROM parks WHERE park_id = ?',
+      PARK,
+    );
+    // A row left NULL by migration 0006 (the park was not loaded then): invisible to the box.
+    await workerEnv.DB.prepare(
+      'INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at) VALUES (?, 5, 0, 0, 0)',
+    )
+      .bind(PARK)
+      .run();
+    expect((await (await scores(BBOX)).json()) as unknown).toEqual({ scores: [] });
+    expect((await post(report())).status).toBe(201);
+    expect(await rows('SELECT lat, lng FROM park_scores WHERE park_id = ?', PARK)).toEqual([park]);
+    const out = ParkScoresResponseSchema.parse(await (await scores(BBOX)).json());
+    expect(out.scores).toEqual([{ parkId: PARK, yes: 6, no: 0, unsure: 0 }]);
+    // The weekly pipeline moves the park: the next report moves its totals too.
+    await workerEnv.DB.prepare('UPDATE parks SET lat = lat + 0.001 WHERE park_id = ?')
+      .bind(PARK)
+      .run();
+    expect((await post(report({ installHash: HASH_B }))).status).toBe(201);
+    const [moved] = await rows<{ lat: number }>(
+      'SELECT lat FROM park_scores WHERE park_id = ?',
+      PARK,
+    );
+    expect(moved!.lat).toBeCloseTo(park!.lat + 0.001, 9);
+  });
+
   it('aggregates answers from different installs into the park score', async () => {
     const hashes = ['1', '2', '3', '4', '5'].map((c) => c.repeat(64));
     const answers = ['yes', 'yes', 'no', 'unsure', 'yes'];

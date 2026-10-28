@@ -5,7 +5,7 @@ import type { Env } from './env';
 import { defaultCache } from './cache';
 import { apiError, clientIp, defer, logLine, readBody, tooManyRequests } from './guards';
 import { hmacHex } from './hmac';
-import { LIMITS, consumeSubjects } from './limits';
+import { consumeSubjects } from './limits';
 import { allowRequest } from './ratelimit';
 import { upstreamOverride } from './upstream';
 
@@ -15,7 +15,6 @@ const CACHE_FOUND_SECONDS = 30 * 24 * 60 * 60;
 /** Unknown postcodes are cached briefly, so a typo loop does not hit postcodes.io each time. */
 const CACHE_MISSING_SECONDS = 24 * 60 * 60;
 const MAX_QUERY_LENGTH = 16;
-const GEO_LIMITS = { ip: LIMITS.geocodeMissesPerDayIp, install: LIMITS.geocodeMissesPerDayIp };
 
 /** Outward code (A9, A99, AA9, AA99, A9A, AA9A) then inward code (9AA). */
 const POSTCODE = /^([A-Z]{1,2}[0-9][A-Z0-9]?)\s?([0-9][ABD-HJLNP-UW-Z]{2})$/;
@@ -151,7 +150,7 @@ async function geocode(
     return hit.found ? c.json(hit.value satisfies GeocodeResponse) : notFound(c);
   }
 
-  const spend = await consumeSubjects(c.env, 'geocode', 'day', { ip: clientIp(c) }, GEO_LIMITS);
+  const spend = await consumeSubjects(c.env, 'geocode', { ip: clientIp(c) }, undefined);
   if (!spend.allowed) {
     log(429, false);
     return tooManyRequests(c, spend.retryAfter);

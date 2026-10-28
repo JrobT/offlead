@@ -14,19 +14,22 @@ import {
   EVENTS_WRITES_PER_EVENT,
   KILL_SWITCHES,
   LIMITS,
+  LOOPS_WORST_ROWS,
   PARK_SCORES_MIN_ROWS,
   REPORT_WRITES,
+  ROUTE_HOME_WORST_ROWS,
   WRITES_PER_UNIT,
   dailyWriteBudget,
   dataR2Budget,
   featureOn,
   globalCap,
   graphHopperBudget,
+  ipShare,
   limitSubjectIp,
   orsBudget,
-  type SpendEnv,
 } from '../src/limits';
 import { allowRequest } from '../src/ratelimit';
+import { poolSize } from '../src/select';
 import { loopBySeed } from './fixtures';
 import {
   GH_URL,
@@ -127,8 +130,19 @@ async function lifetimeWrites(run: (db: D1Database) => Promise<Response>, expect
   return m.written + ((await counterRows()) - before);
 }
 
+/** Today's global counter of a scope (0 before its first charge). */
+const globalCount = async (scope: string) =>
+  (
+    await rows<{ count: number }>(
+      `SELECT count FROM limit_counters WHERE key GLOB '${scope}:[0-9]*' AND key NOT GLOB '*:*:*'`,
+    )
+  )[0]?.count ?? 0;
+
+/** A launch day (review M1): a few hundred walkers, each loading loops about 10 times. */
+const LAUNCH_LOADS = 250 * 10;
+
 /** testEnv with the spend variables (kill switches, caps) that only limits.ts reads. */
-const spendEnv = (over: Partial<SpendEnv>) => testEnv(over as Partial<Env>);
+const spendEnv = (over: Partial<Env>) => testEnv(over);
 const reportsEnv = (db: D1Database) => testEnv({ DB: db });
 
 describe('the daily D1 write plan', () => {
@@ -143,23 +157,46 @@ describe('the daily D1 write plan', () => {
     expect(budget.events! + budget.reports!).toBeLessThan(D1_FREE_WRITES_PER_DAY / 4);
   });
 
+  it('one address can use about a tenth of the GraphHopper budget at most, through its loops and route-home shares (M1)', () => {
+    // No counter of its own: an address's loads are capped by its loops share, and each load
+    // makes at most 3 calls of 12 loops (8 asked for, oversampled at short targets).
+    const loads = Math.floor(ipShare(testEnv(), 'loops') / LOOPS_WORST_ROWS);
+    const walksHome = Math.floor(ipShare(testEnv(), 'route-home') / ROUTE_HOME_WORST_ROWS);
+    const perLoad = LOOPS_CALLS_PER_REQUEST * poolSize(8, 1000);
+    expect(perLoad).toBe(36);
+    expect(loads * perLoad + walksHome).toBeLessThanOrEqual(0.1 * LIMITS.graphHopperDailyBudget);
+    // ORS has its own per-address share.
+    expect(LIMITS.orsDailyIpShare / LIMITS.orsDailyBudget).toBeLessThanOrEqual(0.06);
+  });
+
   it('Worker variables can only lower a cap, never raise it past the audited default', () => {
-    const big: SpendEnv = {
+    const big: Env = {
       ...testEnv(),
-      LOOPS_DAILY_BUDGET: '999999',
+      LOOPS_DAILY_ROWS: '999999',
       EVENTS_DAILY_WRITES: '999999',
       ORS_DAILY_BUDGET: '5000',
       DATA_R2_DAILY_BUDGET: '300000',
       GRAPHHOPPER_DAILY_BUDGET: '1000000',
     };
-    expect(globalCap(big, 'loops')!.limit).toBe(LIMITS.loopsDailyBudget);
-    expect(globalCap(big, 'events')!.limit).toBe(LIMITS.eventsDailyWrites);
+    expect(globalCap(big, 'loops').limit).toBe(LIMITS.loopsDailyRows);
+    expect(globalCap(big, 'events').limit).toBe(LIMITS.eventsDailyWrites);
     expect(orsBudget(big)).toBe(LIMITS.orsDailyBudget);
     expect(dataR2Budget(big)).toBe(LIMITS.dataR2DailyBudget);
     expect(graphHopperBudget(big)).toBe(LIMITS.graphHopperDailyBudget);
-    expect(globalCap({ ...testEnv(), LOOPS_DAILY_BUDGET: '10' }, 'loops')!.limit).toBe(10);
-    const lowered = dailyWriteBudget({ ...testEnv(), LOOPS_DAILY_BUDGET: '10' });
-    expect(lowered.loops).toBe(10 * WRITES_PER_UNIT.loops);
+    expect(globalCap({ ...testEnv(), LOOPS_DAILY_ROWS: '10' }, 'loops').limit).toBe(10);
+    const lowered = dailyWriteBudget({ ...testEnv(), LOOPS_DAILY_ROWS: '10' });
+    expect(lowered.loops).toBe(10);
+  });
+
+  it('a typo in a cap variable keeps the default and says so, instead of a cap of 1 (S7)', () => {
+    for (const typo of ['1,000', '1e4', '1.5k', ' 12x', '-5']) {
+      expect(globalCap({ ...testEnv(), LOOPS_DAILY_ROWS: typo }, 'loops').limit).toBe(
+        LIMITS.loopsDailyRows,
+      );
+    }
+    expect(h.logs.join('\n')).toContain('"cause":"bad_cap_setting","name":"LOOPS_DAILY_ROWS"');
+    expect(globalCap({ ...testEnv(), LOOPS_DAILY_ROWS: ' 900 ' }, 'loops').limit).toBe(900);
+    expect(globalCap({ ...testEnv(), LOOPS_DAILY_ROWS: '0' }, 'loops').limit).toBe(0);
   });
 
   it('keeps the R2 reads of a month under the 10M free Class B operations', () => {
@@ -209,9 +246,44 @@ describe('rows written per request, measured (fresh address and install hash eac
       return last!;
     }, 200);
     expect(h.callsOf('graphhopper').length).toBeGreaterThan(0);
-    // The load's counters plus one GraphHopper reservation per call.
-    expect(writes).toBeLessThanOrEqual(
-      WRITES_PER_UNIT.loops + LOOPS_CALLS_PER_REQUEST * WRITES_PER_UNIT.graphhopper,
+    // Its counters, request id and GraphHopper reservations are within the worst case...
+    expect(writes).toBeLessThanOrEqual(LOOPS_WORST_ROWS);
+  });
+
+  it('the loops cap is charged the rows a load really writes (review M1)', async () => {
+    const s = fresh();
+    const headers = { 'cf-connecting-ip': s.ip };
+    const load = (db: D1Database | undefined, install: string, lat: number) =>
+      postJson(
+        '/loops',
+        {
+          start: { lat, lng: LONDON.lng },
+          targetMeters: 3000,
+          installHash: install,
+          requestId: crypto.randomUUID(),
+        },
+        ghEnv(db ? { DB: db } : {}),
+        { headers },
+      );
+    expect((await load(undefined, s.hash, LONDON.lat)).status).toBe(200); // today's rows exist
+    const measure = async (install: string, lat: number) => {
+      const before = await globalCount('loops');
+      const writes = await lifetimeWrites((db) => load(db, install, lat), 200);
+      const charged = (await globalCount('loops')) - before;
+      // Never less than it wrote (the counter is honest), never more than the worst case.
+      expect(charged).toBeGreaterThanOrEqual(writes);
+      expect(charged).toBeLessThanOrEqual(LOOPS_WORST_ROWS);
+      return charged;
+    };
+    // A returning walker in the same hour, and in a new hour (a new install counter row).
+    const sameHour = await measure(s.hash, LONDON.lat + 0.01);
+    const newHour = await measure(fresh().hash, LONDON.lat + 0.02);
+    expect(sameHour).toBeLessThan(newHour);
+    expect(newHour).toBeLessThan(LOOPS_WORST_ROWS);
+    // So the rows cap serves a launch day of real loads, and park scores last as long (S4).
+    expect(LIMITS.loopsDailyRows / newHour).toBeGreaterThanOrEqual(LAUNCH_LOADS);
+    expect(LIMITS.parkScoresDailyRows / PARK_SCORES_MIN_ROWS).toBeGreaterThanOrEqual(
+      LIMITS.loopsDailyRows / newHour,
     );
   });
 
@@ -225,8 +297,13 @@ describe('rows written per request, measured (fresh address and install hash eac
         { headers: { 'cf-connecting-ip': ip } },
       );
     expect((await call(fresh().ip)).status).toBe(200); // today's global rows
+    const before = await globalCount('route-home');
     const writes = await lifetimeWrites((db) => call(fresh().ip, db), 200);
-    expect(writes).toBeLessThanOrEqual(WRITES_PER_UNIT['route-home'] + WRITES_PER_UNIT.ors);
+    expect(writes).toBeLessThanOrEqual(ROUTE_HOME_WORST_ROWS + WRITES_PER_UNIT.ors);
+    // Charged in rows (review M1); the ORS reservation is under the ORS budget instead.
+    const charged = (await globalCount('route-home')) - before;
+    expect(charged).toBeGreaterThanOrEqual(writes - WRITES_PER_UNIT.ors);
+    expect(charged).toBeLessThanOrEqual(ROUTE_HOME_WORST_ROWS);
   });
 
   it('a report: at most REPORT_WRITES rows, which is what it is charged', async () => {
@@ -243,6 +320,24 @@ describe('rows written per request, measured (fresh address and install hash eac
     // +1: the report row is purged after 90 days.
     expect(writes + 1).toBeLessThanOrEqual(REPORT_WRITES);
     expect(writes + 1).toBeGreaterThan(REPORT_WRITES - 3); // the charge is not far above the cost
+    // A park the pipeline moved: its totals row moves with the next report (S6), within the charge.
+    await workerEnv.DB.prepare('UPDATE parks SET lat = lat + 0.001 WHERE park_id = ?')
+      .bind(PARK2)
+      .run();
+    const t = fresh();
+    const moved = await lifetimeWrites(
+      (db) =>
+        postJson(
+          '/reports',
+          { parkId: PARK2, answer: 'yes', installHash: t.hash },
+          reportsEnv(db),
+          {
+            headers: { 'cf-connecting-ip': t.ip },
+          },
+        ),
+      201,
+    );
+    expect(moved + 1).toBeLessThanOrEqual(REPORT_WRITES);
   });
 
   it('events with made-up labels: at most what they are charged, per call and per event', async () => {
@@ -252,6 +347,7 @@ describe('rows written per request, measured (fresh address and install hash eac
         name: i % 2 ? 'loops_shown' : 'share_sent',
         dim: `zz${i}`,
       }));
+      const before = await globalCount('events');
       const writes = await lifetimeWrites(
         (db) =>
           postJson('/events', { installHash: s.hash, events }, testEnv({ DB: db }), {
@@ -260,7 +356,26 @@ describe('rows written per request, measured (fresh address and install hash eac
         202,
       );
       expect(writes).toBeLessThanOrEqual(EVENTS_WRITES_PER_CALL + n * EVENTS_WRITES_PER_EVENT);
+      // Charged what it wrote, not its worst case.
+      expect((await globalCount('events')) - before).toBeGreaterThanOrEqual(writes);
     }
+  });
+
+  it('a returning install’s events are charged far less than their worst case', async () => {
+    const s = fresh();
+    const send = (db?: D1Database) =>
+      postJson(
+        '/events',
+        { installHash: s.hash, events: [{ name: 'app_open' }, { name: 'walk_started' }] },
+        testEnv(db ? { DB: db } : {}),
+        { headers: { 'cf-connecting-ip': s.ip } },
+      );
+    expect((await send()).status).toBe(202);
+    const before = await globalCount('events');
+    const writes = await lifetimeWrites((db) => send(db), 202);
+    const charged = (await globalCount('events')) - before;
+    expect(charged).toBeGreaterThanOrEqual(writes);
+    expect(charged).toBeLessThan((EVENTS_WRITES_PER_CALL + 2 * EVENTS_WRITES_PER_EVENT) / 2);
   });
 
   it('a park-scores call', async () => {
@@ -326,18 +441,22 @@ describe('global daily caps: an attacker with fresh addresses and install hashes
   });
 
   it('events: stop at the write budget; loops keep working', async () => {
-    const budget = EVENTS_WRITES_PER_CALL + 50 * EVENTS_WRITES_PER_EVENT;
-    const e = spendEnv({ EVENTS_DAILY_WRITES: String(2 * budget) });
-    const events = Array.from({ length: 50 }, () => ({ name: 'app_open' }));
+    const e = spendEnv({ EVENTS_DAILY_WRITES: '100' });
     const statuses: number[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 20; i++) {
       const s = fresh();
-      const res = await postJson('/events', { installHash: s.hash, events }, e, {
-        headers: { 'cf-connecting-ip': s.ip },
-      });
+      const res = await postJson(
+        '/events',
+        { installHash: s.hash, events: [{ name: 'share_sent', dim: `zz${i}` }] },
+        e,
+        { headers: { 'cf-connecting-ip': s.ip } },
+      );
       statuses.push(res.status);
     }
-    expect(statuses).toEqual([202, 202, 429, 429]);
+    expect(statuses[0]).toBe(202);
+    expect(statuses.at(-1)).toBe(429);
+    // Charged in rows written after each call, gated on room for the worst case before it.
+    expect(await globalCount('events')).toBeLessThanOrEqual(100);
     expect(
       (
         await postJson(
@@ -349,8 +468,10 @@ describe('global daily caps: an attacker with fresh addresses and install hashes
     ).toBe(200);
   });
 
-  it('loops: stop at the daily load cap, before any upstream call', async () => {
-    const e = spendEnv({ LOOPS_DAILY_BUDGET: '2' });
+  it('loops: stop at the daily rows cap, before any upstream call', async () => {
+    // A fresh load without a request id writes 10 rows and needs room for 20 (its worst case):
+    // the third finds 20 used, and 20 more would pass 39.
+    const e = spendEnv({ LOOPS_DAILY_ROWS: String(2 * LOOPS_WORST_ROWS - 1) });
     for (let i = 0; i < 2; i++) {
       const s = fresh();
       const res = await postJson(
@@ -377,12 +498,12 @@ describe('global daily caps: an attacker with fresh addresses and install hashes
 
   it('park-scores: charges the rows its query read, and stops when the day’s rows are spent', async () => {
     const e = spendEnv({ PARK_SCORES_DAILY_ROWS: String(2 * PARK_SCORES_MIN_ROWS) });
-    expect((await get('/park-scores?bbox=-0.2,51.4,-0.1,51.5', e)).status).toBe(200);
-    const [row] = await rows<{ count: number }>(
-      "SELECT count FROM limit_counters WHERE key LIKE 'park-scores:%'",
-    );
-    expect(row!.count).toBeGreaterThanOrEqual(PARK_SCORES_MIN_ROWS);
-    expect((await get('/park-scores?bbox=-0.2,51.4,-0.1,51.5', e)).status).toBe(200);
+    // Each address gets one call here: its share is never smaller than one call.
+    const ip = (n: number) => ({ 'cf-connecting-ip': `198.51.100.${n}` });
+    expect((await get('/park-scores?bbox=-0.2,51.4,-0.1,51.5', e, ip(1))).status).toBe(200);
+    expect(await globalCount('park-scores')).toBeGreaterThanOrEqual(PARK_SCORES_MIN_ROWS);
+    expect((await get('/park-scores?bbox=-0.2,51.4,-0.1,51.5', e, ip(1))).status).toBe(429);
+    expect((await get('/park-scores?bbox=-0.2,51.4,-0.1,51.5', e, ip(2))).status).toBe(200);
     const refused = await get('/park-scores?bbox=-0.2,51.4,-0.1,51.5', e, {
       'cf-connecting-ip': '198.51.100.200',
     });
@@ -391,11 +512,13 @@ describe('global daily caps: an attacker with fresh addresses and install hashes
 
   it('geocode: cache hits are free; misses stop at the daily cap without calling postcodes.io', async () => {
     const e = spendEnv({ GEOCODE_DAILY_BUDGET: '2' });
-    expect((await get('/geocode?q=SW4 0AA', e)).status).toBe(404);
-    expect((await get('/geocode?q=SW4 0AA', e)).status).toBe(404); // cached: not counted
-    expect((await get('/geocode?q=SW4 0AB', e)).status).toBe(404);
+    const ip = (n: number) => ({ 'cf-connecting-ip': `198.51.100.${n}` });
+    expect((await get('/geocode?q=SW4 0AA', e, ip(1))).status).toBe(404);
+    expect((await get('/geocode?q=SW4 0AA', e, ip(1))).status).toBe(404); // cached: not counted
+    expect((await get('/geocode?q=SW4 0AB', e, ip(1))).status).toBe(429); // its share is 1
+    expect((await get('/geocode?q=SW4 0AB', e, ip(2))).status).toBe(404);
     h.calls.length = 0;
-    expect((await get('/geocode?q=SW4 0AD', e)).status).toBe(429);
+    expect((await get('/geocode?q=SW4 0AD', e, ip(3))).status).toBe(429);
     expect(h.callsOf('postcodes')).toHaveLength(0);
   });
 

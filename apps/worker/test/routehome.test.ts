@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
 import { ApiErrorSchema, RouteHomeResponseSchema } from '@offlead/core';
 import { breakerFor } from '../src/breaker';
-import { LIMITS } from '../src/limits';
+import { ROUTE_HOME_WORST_ROWS, ipShare } from '../src/limits';
 import { haversineMeters } from '../src/routehome';
 import {
   emptyRoute,
@@ -288,11 +288,12 @@ describe('POST /route-home rate limits', () => {
     expect(statuses[20]).toBe(429);
   });
 
-  it('429s after 60 requests an hour from one IP (D1), as ORS is metered', async () => {
-    expect(LIMITS.routeHomePerHourIp).toBe(60);
+  it('429s once one IP has used its daily share of the route-home cap (D1, review M1)', async () => {
+    const calls = Math.floor(ipShare(testEnv(), 'route-home') / ROUTE_HOME_WORST_ROWS);
+    expect(calls).toBe(25);
     h.mock(orsRoute());
-    for (let i = 0; i < 60; i++) {
-      // Budget raised so only the hourly limit can stop this.
+    for (let i = 0; i < calls; i++) {
+      // Budget raised so only the address's share can stop this.
       expect(
         (await post(body, testEnv({ ORS_DAILY_BUDGET: '1000' }))).status,
         `request ${i + 1}`,
@@ -386,7 +387,7 @@ describe('POST /route-home: Great Britain only, and the ORS limits', () => {
     expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
   });
 
-  it('answers 429 once an address has used its daily ORS share, and 503 when the counters are down', async () => {
+  it('answers 429 once an address has used its daily ORS share, and still routes when the counters are down', async () => {
     h.mock(orsRoute());
     const e = testEnv({ ORS_DAILY_IP_SHARE: '2' });
     const headers = { 'cf-connecting-ip': '203.0.113.9' };
@@ -401,7 +402,7 @@ describe('POST /route-home: Great Britain only, and the ORS limits', () => {
     h.mock({ ...ghRoute(), ...orsRoute() });
     expect((await post(body, ghEnv({ ORS_DAILY_IP_SHARE: '0' }), { headers })).status).toBe(200);
 
-    // The budget fails closed: no ORS call when D1 is down.
+    // The budget fails open (M2): ORS cannot bill, so a D1 outage must not stop the way home.
     const broken = {
       prepare: () => {
         throw new Error('D1 down');
@@ -410,8 +411,8 @@ describe('POST /route-home: Great Britain only, and the ORS limits', () => {
     h.calls.length = 0;
     h.mock(orsRoute());
     const down = await post(body, testEnv({ DB: broken }));
-    expect(down.status).toBe(503);
-    expect(h.callsOf('ors')).toHaveLength(0);
+    expect(down.status).toBe(200);
+    expect(h.callsOf('ors')).toHaveLength(1);
   });
 
   it('gives GraphHopper about 3 s of an 8 s deadline, and ORS the rest', async () => {

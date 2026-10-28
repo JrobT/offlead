@@ -20,6 +20,29 @@ Read-only review of what was merged today without a code review.
 
 **Counts:** 2 must-fix, 7 should-fix, 10 nits.
 
+## Status (branch `fix/worker-review`, 2026-10-28)
+
+Fixed on `fix/worker-review`, not merged or deployed. Migration 0007 is
+written and tested locally only; it needs the founder's approval before it
+is applied to the real D1.
+
+| Finding            | Status                                                                                                                                                                                                                                                                                             | Commit               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| M1                 | **Fixed.** A 5% daily share per address of every global cap (`IP_DAILY_SHARE`); loops, route-home and events charged the rows they write; caps resized (89,600 rows planned); cron logs cap use and flags 50%; single-address case in `spend.md`. Optional request id in the install row: not done | `ddf163f`            |
+| M2                 | **Fixed.** ORS and GraphHopper budgets fail open on D1 errors or no `LIMITS_SECRET` (20 and 240 calls a minute per isolate); `GRAPHHOPPER_METERED=true` fails closed; R2 stays closed; parks-load ceiling in the runbook. Loader upsert (`pipeline/`): handed to the parks-loader builder          | `9951142`            |
+| S1                 | **Fixed**                                                                                                                                                                                                                                                                                          | `bd1fcc0`            |
+| S2                 | **Fixed** (docs): runbook day-1 check for `/loops` and `/data`; spend.md note. The check itself needs production                                                                                                                                                                                   | `58a3b58`            |
+| S3                 | **Fixed** in `privacy.md` and Worker comments. The `/privacy` page (`apps/web/src/legal/content.ts`) is left to the `apps/web` owner                                                                                                                                                               | `58a3b58`            |
+| S4                 | **Fixed, differently:** `PARK_SCORES_MIN_ROWS` 1,000 → 400 (3,000 calls a day, as many as the loops cap serves); the global is charged once, after the query. The per-IP counter stays, because it is the M1 share: 5 rows a call at worst, not 1                                                  | `ddf163f`            |
+| S5                 | **Fixed:** migration 0007 drops `parks_position`; comment in `reports.ts`                                                                                                                                                                                                                          | `58a3b58`            |
+| S6                 | **Fixed:** position update in the report batch; 0007 backfill                                                                                                                                                                                                                                      | `58a3b58`            |
+| S7                 | **Fixed:** digits only, `bad_cap_setting` logged; `retentionDays` too                                                                                                                                                                                                                              | `ddf163f`            |
+| N1, N2             | **Fixed**                                                                                                                                                                                                                                                                                          | `9951142`, `ddf163f` |
+| N3                 | **Partly:** `SpendEnv` folded into `Env`; scopes typed `CappedScope`. Splitting `limits.ts`: deferred                                                                                                                                                                                              | `9951142`, `ddf163f` |
+| N4                 | **Fixed**                                                                                                                                                                                                                                                                                          | `bd1fcc0`            |
+| N10                | **Fixed:** `pruneExpired` returns the count or -1, in the cron log                                                                                                                                                                                                                                 | `ddf163f`            |
+| N5, N6, N7, N8, N9 | **Deferred** (not trivial, or in files these fixes don't touch)                                                                                                                                                                                                                                    |                      |
+
 ## Must-fix
 
 ### M1. One address, or about 100 walkers, can stop loops for everyone until 00:00 UTC
@@ -50,6 +73,7 @@ Read-only review of what was merged today without a code review.
     - `/events`: about 5,180 units a day per IP against 15,000, so 3
       addresses.
     - `/data`: 300 a day per IP against 3,000, so 10 addresses.
+- **Status:** fixed (`ddf163f`). See the Status table.
 - **Fix:** the founder decides the product side, but the code should not allow
   this.
   1. Give `loops` and `route-home` a per-IP daily share of the global cap,
@@ -73,6 +97,7 @@ Read-only review of what was merged today without a code review.
 
 ### M2. Router budgets fail closed on any D1 error, so a D1 write outage stops all routing, although neither router can bill
 
+- **Status:** fixed (`9951142`); the loader upsert is handed to the parks-loader builder.
 - **Where:** `apps/worker/src/limits.ts:204-207`, `:472-475` and `:480`
   (`reserveOrsCalls`), `:504-513` (`reserveGraphHopperCalls`); used in
   `loops.ts:265-271` and `routehome.ts:100-106`.
@@ -116,6 +141,7 @@ Read-only review of what was merged today without a code review.
 
 ### S1. A loop pushed out of the window by a cut detour gets the wrong shortfall message
 
+- **Status:** fixed (`bd1fcc0`).
 - **Where:** `packages/core/src/scoring.ts:514-520` (`trimmedOutOfWindow`),
   and the detail text at `:566`.
 - **What's wrong:** C8 cuts detours as well as spurs, but the function still
@@ -133,6 +159,7 @@ Read-only review of what was merged today without a code review.
 
 ### S2. Production is on `*.workers.dev`, where the Cache API may do nothing
 
+- **Status:** fixed in the runbook (`58a3b58`); the check runs on production.
 - **Where:** `apps/worker/src/cache.ts:40-56` (loop candidates),
   `geocode.ts:50-81` (postcodes), `data.ts:80-98` and `:208-268` (dog-data
   ranges and meta); `docs/runbook.md:202`.
@@ -154,6 +181,7 @@ Read-only review of what was merged today without a code review.
 
 ### S3. The privacy claims ignore D1 Time Travel
 
+- **Status:** fixed in `privacy.md` (`58a3b58`); `/privacy` page left to `apps/web`.
 - **Where:** `apps/worker/src/reports.ts:33-38`,
   `migrations/0005_report_guards.sql:1-9`, `retention.ts:27-39`,
   `docs/audits/privacy.md:111-112` and `:191`, and `/privacy`.
@@ -177,6 +205,7 @@ Read-only review of what was merged today without a code review.
 
 ### S4. Park scores run out before loops do
 
+- **Status:** fixed differently (`ddf163f`): minimum 400, per-IP counter kept as the M1 share.
 - **Where:** `apps/worker/src/limits.ts:71` (`parkScoresDailyRows: 1_200_000`),
   `:87` (`PARK_SCORES_MIN_ROWS = 1_000`); `reports.ts:216`.
 - **What's wrong:** the client makes one `/park-scores` call per load
@@ -195,6 +224,7 @@ Read-only review of what was merged today without a code review.
 
 ### S5. `parks_position` is dead weight since 0006 (needs migration 0007)
 
+- **Status:** fixed by migration 0007 (`58a3b58`).
 - **Where:** `migrations/0004_parks.sql:17-18`; the only query on `parks` is
   `reports.ts:79` (by primary key).
 - **What's wrong:** after 0006, `GET /park-scores` reads only `park_scores`.
@@ -208,6 +238,7 @@ Read-only review of what was merged today without a code review.
 
 ### S6. `park_scores.lat/lng` are written once and never fixed
 
+- **Status:** fixed (`58a3b58`).
 - **Where:** `apps/worker/src/reports.ts:112-122`;
   `migrations/0006_park_scores_position.sql:16-18`.
 - **What's wrong:** the `ON CONFLICT … DO UPDATE` changes only the counts. A
@@ -230,6 +261,7 @@ Read-only review of what was merged today without a code review.
 
 ### S7. A typo in a cap variable can lock a feature for the day
 
+- **Status:** fixed (`ddf163f`).
 - **Where:** `apps/worker/src/limits.ts:237-240` (`capSetting`).
 - **What's wrong:** `Number.parseInt` accepts a prefix. `"1,500"`, `"1e4"`
   and `"1.5k"` all parse to `1`, and the lower-only rule then keeps that.

@@ -551,6 +551,18 @@ describe('trimming small closed detours before measuring (C8)', () => {
     expect(trimCandidate(lobe).candidate).toBe(lobe);
   });
 
+  it('counts a loop that cutting a detour alone took out of the window (review S1)', () => {
+    // 2,420 m as sent is in the window for 2,600 m; 2,240 m without the 180 m sub-loop is not.
+    const [s] = scoreCandidates([withDetour(45, 2420)], { targetMeters: 2600, green: park });
+    expect(s!.spurs).toHaveLength(0);
+    expect(s!.detours).toHaveLength(1);
+    expect(s!.score.inWindow).toBe(false);
+    const result = pickBest([s!]);
+    expect(result.counts.trimmedOutOfWindow).toBe(1);
+    expect(result.dropped[0]!.detail).toContain('(2420 m before cutting spurs and detours)');
+    expect(result.shortfall).toMatchObject({ reason: 'shortened_by_trim', inWindow: 0 });
+  });
+
   it('scoreCandidates measures the loop without the sub-loop and says what it cut', () => {
     const detour = withDetour(45, 2420);
     const [s] = scoreCandidates([detour], { targetMeters: 2240, green: park });
@@ -656,7 +668,7 @@ describe('trimming spurs before measuring', () => {
     const result = pickBest([s!]);
     expect(result.counts.trimmedOutOfWindow).toBe(1);
     expect(result.dropped[0]).toMatchObject({ reason: 'out_of_window' });
-    expect(result.dropped[0]!.detail).toContain('(2950 m before cutting spurs)');
+    expect(result.dropped[0]!.detail).toContain('(2950 m before cutting spurs and detours)');
     // Nothing else fitted, so that's the reason rather than none_in_window.
     expect(result.shortfall).toMatchObject({ reason: 'shortened_by_trim', inWindow: 0 });
     // With a good loop in the window, the trim is still blamed if it hid most.

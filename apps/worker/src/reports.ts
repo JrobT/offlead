@@ -35,7 +35,9 @@ function isUniqueViolation(err: unknown): boolean {
  * `report_guards` for the rest of the UTC day only: the daily cron deletes
  * every earlier day's guards (src/retention.ts). The report itself is park,
  * answer and day, with nothing to link it to a person, and is deleted after
- * the retention period.
+ * the retention period. Deleted rows stay in D1 Time Travel (point-in-time
+ * recovery, restorable only by the account owner) for D1_TIME_TRAVEL_DAYS
+ * more, 7 on the Free plan (review S3).
  */
 export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Response> {
   const startedAt = Date.now();
@@ -66,9 +68,8 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
   const limit = await consumeSubjects(
     c.env,
     'reports',
-    'day',
     { ip, installHash },
-    { ip: LIMITS.reportsPerDay, install: LIMITS.reportsPerDay },
+    { limit: LIMITS.reportsPerDay, window: 'day' },
   );
   if (!limit.allowed) {
     log(429);
@@ -96,7 +97,7 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
   try {
     // One transaction: a second report today trips a unique key on the guard
     // (install or IP), and then neither the report nor the totals change.
-    const [, , , scoreRow] = await db.batch([
+    const [, , , , scoreRow] = await db.batch([
       db
         .prepare(
           `INSERT INTO report_guards (day, park_id, install_hmac, ip_hmac) VALUES (?1, ?2, ?3, ?4)`,
@@ -107,8 +108,10 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
           `INSERT INTO offlead_reports (park_id, answer, created_at, day) VALUES (?1, ?2, ?3, ?4)`,
         )
         .bind(parkId, answer, dayStart, day),
-      // The park's position is copied once, with its first report, so that
-      // GET /park-scores reads park_scores alone (migration 0006).
+      // The park's position is copied with its first report, so that
+      // GET /park-scores reads park_scores alone (migration 0006). The upsert
+      // leaves it alone, so the totals' position index is not rewritten by
+      // every report; the next statement fixes it only when it changed.
       db
         .prepare(
           `INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at, lat, lng)
@@ -120,6 +123,14 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
              updated_at = excluded.updated_at`,
         )
         .bind(parkId, yes, no, unsure, dayStart, known.lat, known.lng),
+      // A row 0006 left without a position (the park was not loaded yet), or a
+      // park the weekly pipeline moved (review S6). Writes nothing otherwise.
+      db
+        .prepare(
+          `UPDATE park_scores SET lat = ?2, lng = ?3
+           WHERE park_id = ?1 AND (lat IS NULL OR lng IS NULL OR lat <> ?2 OR lng <> ?3)`,
+        )
+        .bind(parkId, known.lat, known.lng),
       db.prepare('SELECT "yes", "no", unsure FROM park_scores WHERE park_id = ?1').bind(parkId),
     ]);
     const row = scoreRow?.results[0] as { yes: number; no: number; unsure: number } | undefined;
@@ -144,8 +155,6 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
     throw err;
   }
 }
-
-const PS_LIMITS = { ip: LIMITS.parkScoresPerDayIp, install: LIMITS.parkScoresPerDayIp };
 
 /** Widest bbox we answer for, per axis, in degrees (about 110 km north-south). */
 export const MAX_BBOX_SPAN_DEGREES = 1;
@@ -172,6 +181,9 @@ const BboxSchema = z
  * The query behind GET /park-scores; exported so a test can ask SQLite for its
  * plan. Driven from park_scores and its (lat, lng) index (migration 0006): it
  * reads only parks that have reports, never the whole `parks` latitude band.
+ * `parks` is now read only by its primary key (POST /reports), so its
+ * `parks_position` index served nothing and migration 0007 drops it (review
+ * S5): a parks load writes 2 rows a park instead of 3.
  */
 export const PARK_SCORES_SQL = `SELECT park_id, "yes", "no", unsure
   FROM park_scores
@@ -213,7 +225,8 @@ export async function handleParkScores(c: Context<{ Bindings: Env }>): Promise<R
     log(500);
     return internalError(c);
   }
-  const spend = await consumeSubjects(c.env, 'park-scores', 'day', { ip: clientIp(c) }, PS_LIMITS);
+  // This address's daily share of the rows-read budget; the call is charged what it read, below.
+  const spend = await consumeSubjects(c.env, 'park-scores', { ip: clientIp(c) }, undefined);
   if (!spend.allowed) {
     log(429);
     return tooManyRequests(c, spend.retryAfter);

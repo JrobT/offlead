@@ -228,9 +228,15 @@ describe('GET /data/:file', () => {
       expect(other.status).toBe(206);
     });
 
-    it('fails closed when the counters are unavailable', async () => {
+    it('fails closed when the counters are unavailable (R2 can bill, unlike the routers)', async () => {
       const res = await read('bytes=0-99', dataEnv({ DB: undefined }));
       expect(res.status).toBe(503);
+      const broken = {
+        prepare: () => {
+          throw new Error('D1 down');
+        },
+      } as unknown as D1Database;
+      expect((await read('bytes=0-99', dataEnv({ DB: broken }))).status).toBe(503);
       expect(r2.calls).toEqual([]);
     });
 

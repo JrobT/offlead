@@ -70,7 +70,8 @@ These Worker variables can be set the same way as `DATA_SERVING`:
 
 - `DATA_R2_DAILY_BUDGET`: R2 reads a day for all callers. The default is
   3000, and it fails closed.
-- `DATA_R2_DAILY_IP_SHARE`: R2 reads a day per IP. The default is 300.
+- `DATA_R2_DAILY_IP_SHARE`: R2 reads a day per IP. The default is 150
+  (5% of the budget).
 
 These variables can only **lower** a limit. The Worker ignores a value
 above the default, because each R2 read can write up to 5 D1 rows and the
@@ -127,25 +128,90 @@ under a distributed attack, D1 stays under its free 100k rows written a day.
 Details: [`docs/audits/spend.md`](audits/spend.md), "Every endpoint under
 abuse".
 
-| Variable                   | Default | Counts                                |
-| -------------------------- | ------- | ------------------------------------- |
-| `LOOPS_DAILY_BUDGET`       | 1500    | Loop loads (a load is up to 3 calls)  |
-| `ROUTE_HOME_DAILY_BUDGET`  | 600     | Way-home requests                     |
-| `ORS_DAILY_BUDGET`         | 1800    | openrouteservice calls (fails closed) |
-| `ORS_DAILY_IP_SHARE`       | 100     | openrouteservice calls per IP         |
-| `GRAPHHOPPER_DAILY_BUDGET` | 30000   | GraphHopper calls (fails closed)      |
-| `REPORTS_DAILY_WRITES`     | 7600    | D1 rows for reports (400 reports)     |
-| `EVENTS_DAILY_WRITES`      | 15000   | D1 rows for usage counters            |
-| `PARK_SCORES_DAILY_ROWS`   | 1200000 | D1 rows read for walkers' scores      |
-| `GEOCODE_DAILY_BUDGET`     | 600     | Postcode lookups that miss the cache  |
-| `DATA_R2_DAILY_BUDGET`     | 3000    | R2 reads for dog data (fails closed)  |
+| Variable                   | Default | Counts                                                      |
+| -------------------------- | ------- | ----------------------------------------------------------- |
+| `LOOPS_DAILY_ROWS`         | 30000   | D1 rows written by loop loads (about 2,700 real loads)      |
+| `ROUTE_HOME_DAILY_ROWS`    | 3000    | D1 rows written by way-home requests (about 1,000)          |
+| `ORS_DAILY_BUDGET`         | 1800    | openrouteservice calls (fails open)                         |
+| `ORS_DAILY_IP_SHARE`       | 100     | openrouteservice calls per IP                               |
+| `GRAPHHOPPER_DAILY_BUDGET` | 30000   | GraphHopper calls (fails open unless `GRAPHHOPPER_METERED`) |
+| `REPORTS_DAILY_WRITES`     | 7600    | D1 rows for reports (400 reports)                           |
+| `EVENTS_DAILY_WRITES`      | 7000    | D1 rows written by usage counters                           |
+| `PARK_SCORES_DAILY_ROWS`   | 1200000 | D1 rows read for walkers' scores (3,000 calls)              |
+| `GEOCODE_DAILY_BUDGET`     | 600     | Postcode lookups that miss the cache                        |
+| `DATA_R2_DAILY_BUDGET`     | 3000    | R2 reads for dog data (fails closed)                        |
 
+- **One address gets 5% of each cap a day** (review M1, 2026-10-28), so it
+  takes 20 addresses to spend a cap. Past its share an address gets `429`
+  until 00:00 UTC; everyone else carries on.
+- **Only digits count.** A value such as `1,000`, `1e4` or `1.5k` is ignored
+  (the default stays) and logged as `"cause":"bad_cap_setting"` with the
+  variable's name. Check `wrangler tail` after changing one.
+- **The cron logs yesterday's use of every cap** at 03:23 UTC
+  (`"route":"cron cap-usage"`), and a `"cause":"cap_over_half"` line for
+  each cap at 50% or more. Logs aren't kept, so read them with
+  `wrangler tail` (it shows the next run). A cap that keeps passing half is
+  the sign to raise it (a code change and the spend audit) or to look for
+  an attacker.
+- `LOOPS_DAILY_BUDGET` and `ROUTE_HOME_DAILY_BUDGET` (they counted loads and
+  calls) are gone: if either is still set in the dashboard, delete it.
 - **Lower them, never raise them.** The Worker ignores a value above the
   default. Raising a cap is a code change in `apps/worker/src/limits.ts`
   and an update of the spend audit; `test/spend.test.ts` fails if the total
   passes 90k rows a day.
 - **Once the GraphHopper host is chosen:** if it is metered, set
-  `GRAPHHOPPER_DAILY_BUDGET` to the monthly free requests divided by 31.
+  `GRAPHHOPPER_DAILY_BUDGET` to the monthly free requests divided by 31,
+  **and** `GRAPHHOPPER_METERED` to `true`. Then the GraphHopper budget fails
+  closed when D1 can't be read. Leave `GRAPHHOPPER_METERED` unset for a
+  fixed-price host (Oracle Always Free, a VPS).
+
+## When D1 can't be written (out of writes, or an incident)
+
+D1's free plan allows 100k rows written a day. Past it, every write fails
+until 00:00 UTC; nothing is billed. Check Workers & Pages → D1 → `offlead`
+→ **Metrics**, and `wrangler tail` for `"cause":"limits_unavailable"`.
+
+What still works (review M2, 2026-10-28):
+
+- **Loops and the way home keep working.** The openrouteservice and
+  GraphHopper budgets fail open: each Worker isolate then allows up to 20
+  ORS and 240 GraphHopper calls a minute. Neither can bill (the ORS key has
+  no payment method; GraphHopper is fixed-price or not chosen). If
+  `GRAPHHOPPER_METERED` is `true`, GraphHopper stops and loops use ORS.
+- **Dog data stops** (`503`): its R2 read budget fails closed, because R2
+  can bill.
+- **Reports and usage counters fail** (`500`); the app keeps them for later.
+- The per-address and per-install limits fail open.
+
+Nothing to do but wait for 00:00 UTC, unless the cause is a load you are
+running (below), which you should stop.
+
+### Loading parks (or any bulk D1 write)
+
+The Worker's daily caps are sized to use at most **90,000** of D1's 100k
+rows written a day, so a bulk load gets **at most 10,000 rows a day** on a
+day of full traffic. Each park costs 2 rows written (the row and its primary
+key), new or replaced by `INSERT OR REPLACE`, once migration 0007 has
+dropped `parks_position` (3 before; measured in
+`apps/worker/test/migrations.test.ts`). Apply 0007 before the load.
+
+- Load at most **4,000 parks a day** (about 8,000 rows) while the app is
+  live, or
+- on a load day, lower the caps first with the Worker variables (for
+  example `EVENTS_DAILY_WRITES=0` frees 7,000 rows, `REPORTS_DAILY_WRITES=0`
+  7,600), and set them back afterwards. A cap set to `0` turns that
+  endpoint away with `429` all day.
+- If D1 runs out anyway, routing keeps working (above); reports, events and
+  dog data come back at 00:00 UTC.
+- **After the last chunk,** run 0007's backfill once more, so walkers'
+  reports on parks that weren't loaded when 0006 ran show again (approval
+  first; it writes only rows that change):
+
+  ```sh
+  npx wrangler d1 execute offlead --env production --remote --command "UPDATE park_scores SET lat = (SELECT p.lat FROM parks p WHERE p.park_id = park_scores.park_id), lng = (SELECT p.lng FROM parks p WHERE p.park_id = park_scores.park_id) WHERE (lat IS NULL OR lng IS NULL) AND EXISTS (SELECT 1 FROM parks p WHERE p.park_id = park_scores.park_id)"
+  ```
+
+  Each such park also heals with its next report.
 
 ## Abuse test (local only)
 
@@ -154,9 +220,11 @@ node apps/worker/scripts/abuse.ts            # http://127.0.0.1:8793
 node apps/worker/scripts/abuse.ts --url http://127.0.0.1:8795
 ```
 
-It starts its own `wrangler dev --local` on that port, with stub upstreams
-and lowered caps, attacks every endpoint, prints a table, stops the Worker,
-and exits 0 when every limit held. It refuses any URL that isn't
+It starts its own `wrangler dev --local` on that port, with stub upstreams,
+attacks every endpoint (bursts, one address against its share of each cap,
+a distributed attacker with lowered caps, the router budgets unreadable, and
+every kill switch off), prints a table, stops the Worker, and exits 0 when
+every limit held. It refuses any URL that isn't
 `http://localhost`, `127.0.0.1` or `[::1]`, and never touches the
 Cloudflare account. Stop any other server on that port first.
 
@@ -216,13 +284,42 @@ manifest>`, then `parks:load` as in step 2.
 4. If a run fails, re-run the same command: it resumes. Exit 2 means
    today's budget is used up; try again after 00:30 UTC.
 
+## Day 1: does the cache work on `*.workers.dev`? (review S2)
+
+Cloudflare's "How the cache works" page says Cache API calls on
+`*.workers.dev` may have no effect. If so, every loop load is a full router
+fan-out, every postcode lookup a postcodes.io call, and every dog-data range
+an R2 read: still $0, but the daily caps run out sooner. Check once, the
+day after a deploy:
+
+1. **Loops.** Send the same request twice (a public landmark, not anyone's
+   home). The second answer should say `"cached": true`:
+
+   ```sh
+   BODY='{"start":{"lat":51.5007,"lng":-0.1246},"targetMeters":3000,"count":2,"installHash":"'$(printf 'a%.0s' {1..64})'"}'
+   for i in 1 2; do
+     curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: https://offlead.pages.dev' \
+       -d "$BODY" https://<worker-host>/loops | grep -o '"cached":[a-z]*'
+   done
+   ```
+
+2. **Dog data** (only once `DATA_SERVING` is on): the `X-Offlead-Cache`
+   check in "Turn data on" above.
+
+**If the second answer is still `"cached":false`:** the Cache API does
+nothing on this host. Tell the developer, and move the Worker to a route on
+a custom domain **before** turning `DATA_SERVING` on (pins would otherwise
+spend the 3,000 daily R2 reads in about 100 sessions).
+
 ## Deploy (free Cloudflare addresses, until a domain is bought)
 
 - **Worker:** `https://offlead-worker-production.offlead-worker.workers.dev`
   - `cd apps/worker && npx wrangler deploy --env production`
   - Secrets (already set): `ORS_API_KEY`, `LIMITS_SECRET`, `REPORTS_SECRET`.
   - D1 `offlead` (WEUR): `npx wrangler d1 migrations apply offlead --env production --remote`
-    after any new migration (approval first).
+    after any new migration (approval first). Applied: 0001 to 0006.
+    Pending: `0007_drop_parks_position.sql` (review S5, S6): apply it
+    before the parks load.
 - **Web (Pages, classic project `offlead`):** `https://offlead.pages.dev`
   - `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev npx vite build`
   - From a folder with no `wrangler.toml`:

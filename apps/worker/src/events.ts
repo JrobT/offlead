@@ -1,8 +1,16 @@
 import type { Context } from 'hono';
 import { EventsRequestSchema, type EventsRequest, type EventsResponse } from '@offlead/core';
 import type { Env } from './env';
-import { apiError, clientIp, internalError, logLine, readBody, tooManyRequests } from './guards';
-import { LIMITS, consumeSubjects, utcDay } from './limits';
+import {
+  apiError,
+  clientIp,
+  defer,
+  internalError,
+  logLine,
+  readBody,
+  tooManyRequests,
+} from './guards';
+import { LIMITS, chargeGlobal, consumeSubjects, utcDay } from './limits';
 import { allowRequest } from './ratelimit';
 
 /** Largest numeric value accepted (a latency in ms, a count): keeps the stored sum finite. */
@@ -70,7 +78,10 @@ export function installBucket(installHash: string): number {
  * POST /events {installHash, events[]}: up to 50 counters per call, written to
  * events_daily (one row per UTC day, event and dimension). The install hash is
  * used only to estimate distinct installs; it is not stored. Limits: 200
- * events a day per install hash (1,000 per IP).
+ * events a day per install hash, and each address's daily share of the events
+ * write budget (review M1). The budget is charged the rows a call really
+ * wrote (its counters and its events), after room for its worst case was
+ * checked.
  *
  * The batch is grouped by (event, dim) in the Worker and written with three
  * statements, however many groups there are: each is
@@ -100,9 +111,8 @@ export async function handleEvents(c: Context<{ Bindings: Env }>): Promise<Respo
   const limit = await consumeSubjects(
     c.env,
     'events',
-    'day',
     { ip, installHash },
-    { ip: LIMITS.eventsPerDayIp, install: LIMITS.eventsPerDayInstall },
+    { limit: LIMITS.eventsPerDayInstall, window: 'day' },
     events.length,
   );
   if (!limit.allowed) {
@@ -124,8 +134,10 @@ export async function handleEvents(c: Context<{ Bindings: Env }>): Promise<Respo
 
   const day = utcDay();
   const bucket = installBucket(installHash);
+  // The rows the counters wrote and the global counter's own; the events' rows are added below.
+  let written = limit.rows + 1;
   try {
-    await db.batch([
+    const results = await db.batch([
       db
         .prepare(
           `INSERT OR IGNORE INTO events_seen (day, event, dim, bucket)
@@ -154,7 +166,11 @@ export async function handleEvents(c: Context<{ Bindings: Env }>): Promise<Respo
         )
         .bind(day, json),
     ]);
+    // Each new events_seen row is deleted by the cron tomorrow: 1 more row then.
+    written += results.reduce((n, r) => n + (r.meta.rows_written ?? 0), 0);
+    written += results[0]?.meta.changes ?? 0;
   } catch (err) {
+    await defer(c, chargeGlobal(c.env, 'events', written));
     console.error(
       JSON.stringify({
         route: 'POST /events',
@@ -165,6 +181,7 @@ export async function handleEvents(c: Context<{ Bindings: Env }>): Promise<Respo
     log(500);
     return apiError(c, 500, { error: 'internal', message: 'Something went wrong.' });
   }
+  await defer(c, chargeGlobal(c.env, 'events', written));
   log(202, events.length);
   return c.json({ accepted: events.length } satisfies EventsResponse, 202);
 }

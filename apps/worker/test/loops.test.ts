@@ -8,7 +8,7 @@ import {
   breakerFor,
 } from '../src/breaker';
 import { candidateKey, snapStart, targetBucket } from '../src/cache';
-import { LIMITS, REQUEST_ID_TTL_SECONDS } from '../src/limits';
+import { FAIL_OPEN_PER_MINUTE, LIMITS, REQUEST_ID_TTL_SECONDS } from '../src/limits';
 import { ORS_FALLBACK_MAX_CALLS, REQUEST_DEADLINE_MS, callTimeout } from '../src/loops';
 import { orsRequestLength } from '../src/router/ors';
 import { graphHopperRequestLength } from '../src/router/graphhopper';
@@ -710,7 +710,7 @@ describe('POST /loops with GraphHopper', () => {
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('upstream_error');
   });
 
-  it('does not use the ORS daily budget for GraphHopper calls; with D1 down it serves the cache, and calls neither', async () => {
+  it('does not use the ORS daily budget for GraphHopper calls; with D1 down it still routes (M2)', async () => {
     await post(ghBody, ghEnv());
     expect(await rows('SELECT * FROM limit_counters WHERE key LIKE ?', 'ors%')).toHaveLength(0);
     expect(await rows('SELECT * FROM limit_counters WHERE key LIKE ?', 'graphhopper:%')).toEqual([
@@ -723,9 +723,15 @@ describe('POST /loops with GraphHopper', () => {
     } as unknown as D1Database;
     expect((await post(ghBody, ghEnv({ DB: broken }))).status).toBe(200); // cached
     h.calls.length = 0;
-    // Uncached: both routers' budgets fail closed, so no upstream call is made.
-    expect((await post({ ...ghBody, targetMeters: 8000 }, ghEnv({ DB: broken }))).status).toBe(503);
-    expect(h.calls).toHaveLength(0);
+    // Uncached: neither router can bill, so their budgets fail open and GraphHopper answers.
+    expect((await post({ ...ghBody, targetMeters: 8000 }, ghEnv({ DB: broken }))).status).toBe(200);
+    expect(h.callsOf('graphhopper').length).toBeGreaterThan(0);
+    // A metered GraphHopper fails closed; ORS (no payment method) still answers, so no 503.
+    h.calls.length = 0;
+    const metered = ghEnv({ DB: broken, GRAPHHOPPER_METERED: 'true' });
+    expect((await post({ ...ghBody, targetMeters: 9000 }, metered)).status).toBe(200);
+    expect(h.callsOf('graphhopper')).toHaveLength(0);
+    expect(h.callsOf('ors').length).toBeGreaterThan(0);
   });
 
   it('refuses a GRAPHHOPPER_URL that is not https (or localhost) and uses ORS', async () => {
@@ -1346,30 +1352,43 @@ describe('POST /loops global daily ORS budget and per-IP share (D1)', () => {
     });
   });
 
-  describe('fails closed', () => {
+  describe('fails open when its counter cannot be read (M2: the key has no payment method)', () => {
     const broken = {
       prepare: () => {
         throw new Error('D1 down');
       },
     } as unknown as D1Database;
 
-    it('allows no ORS call when D1 errors, though the per-subject limits fail open', async () => {
+    it('still routes when D1 errors (a D1 write outage must not stop loops for the day)', async () => {
       const res = await post(body, testEnv({ DB: broken }));
-      expect(res.status).toBe(503);
-      expect(ApiErrorSchema.parse(await res.json()).error).toBe('upstream_busy');
-      expect(h.callsOf('ors')).toHaveLength(0);
+      expect(res.status).toBe(200);
+      expect(h.callsOf('ors').length).toBeGreaterThan(0);
+      const all = h.logs.join('\n');
+      expect(all).toContain('limits_unavailable');
+      for (const needle of COORD_NEEDLES) expect(all).not.toContain(needle);
     });
 
-    it('allows no ORS call without a database', async () => {
-      expect((await post(body, testEnv({ DB: undefined }))).status).toBe(503);
-      expect(h.callsOf('ors')).toHaveLength(0);
+    it('still routes without a database', async () => {
+      expect((await post(body, testEnv({ DB: undefined }))).status).toBe(200);
+      expect(h.callsOf('ors').length).toBeGreaterThan(0);
     });
 
-    it('allows no ORS call without LIMITS_SECRET, and says why in the log', async () => {
+    it('still routes without LIMITS_SECRET, and says why in the log', async () => {
       const res = await post(body, testEnv({ LIMITS_SECRET: undefined }));
+      expect(res.status).toBe(200);
+      expect(h.logs.some((l) => l.includes('missing_limits_secret'))).toBe(true);
+    });
+
+    it('answers "busy" once the per-isolate cap is spent, without calling ORS', async () => {
+      const e = testEnv({ DB: broken });
+      for (let i = 0; i * 6 < FAIL_OPEN_PER_MINUTE.ors - 5; i++) {
+        const start = { lat: LONDON.lat + 0.02 * (i + 1), lng: LONDON.lng };
+        expect((await post({ ...body, start }, e)).status).toBe(200);
+      }
+      h.calls.length = 0;
+      const res = await post({ ...body, targetMeters: 9000 }, e);
       expect(res.status).toBe(503);
       expect(h.callsOf('ors')).toHaveLength(0);
-      expect(h.logs.some((l) => l.includes('missing_limits_secret'))).toBe(true);
     });
 
     it('still serves cached loops', async () => {

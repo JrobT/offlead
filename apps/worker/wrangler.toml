@@ -28,17 +28,21 @@ EVENTS_SERVING = "on"
 # Daily caps (UTC day). They can only LOWER the audited defaults in src/limits.ts;
 # a higher value is ignored. Together they keep D1 under its free 100k rows
 # written a day (docs/audits/spend.md, test/spend.test.ts).
-#   ORS_DAILY_BUDGET      ORS calls, all callers, default 1800 (fails closed)
+#   ORS_DAILY_BUDGET      ORS calls, all callers, default 1800 (fails open: the key cannot bill)
 #   ORS_DAILY_IP_SHARE    ORS calls per IP, default 100
-#   GRAPHHOPPER_DAILY_BUDGET  GraphHopper calls, all callers, default 30000 (fails closed)
-#   LOOPS_DAILY_BUDGET    charged POST /loops loads, all callers, default 1500
-#   ROUTE_HOME_DAILY_BUDGET  POST /route-home calls, all callers, default 600
-#   REPORTS_DAILY_WRITES  D1 rows POST /reports may write, default 6800 (400 reports)
-#   EVENTS_DAILY_WRITES   D1 rows POST /events may write, default 15000
+#   GRAPHHOPPER_DAILY_BUDGET  GraphHopper calls, all callers, default 30000 (fails open,
+#                         or closed when GRAPHHOPPER_METERED = "true": a host that bills per request)
+#   LOOPS_DAILY_ROWS      D1 rows POST /loops may write, all callers, default 30000
+#   ROUTE_HOME_DAILY_ROWS D1 rows POST /route-home may write, default 3000
+#   REPORTS_DAILY_WRITES  D1 rows POST /reports may write, default 7600 (400 reports)
+#   EVENTS_DAILY_WRITES   D1 rows POST /events may write, default 7000
 #   PARK_SCORES_DAILY_ROWS  D1 rows GET /park-scores may read, default 1200000
-#   GEOCODE_DAILY_BUDGET  GET /geocode cache misses sent to postcodes.io, default 600
+#   GEOCODE_DAILY_BUDGET  POST /geocode cache misses sent to postcodes.io, default 600
 #   DATA_R2_DAILY_BUDGET  R2 reads by GET /data, all callers, default 3000 (fails closed)
-#   DATA_R2_DAILY_IP_SHARE  R2 reads by GET /data per IP, default 300
+#   DATA_R2_DAILY_IP_SHARE  R2 reads by GET /data per IP, default 150
+# One address (IPv4, or IPv6 /64) may use 5% of each cap a day. Digits only:
+# "1,000" or "1e4" is ignored and logged as bad_cap_setting.
+#   GRAPHHOPPER_METERED   "true" if the GraphHopper host bills per request (its budget then fails closed)
 #   ORS_URL, POSTCODES_URL  upstream URL overrides, for local fakes only (https or localhost;
 #                           ignored when ENVIRONMENT = "production")
 # Secrets (set with `wrangler secret put`, locally in .dev.vars):
@@ -103,8 +107,9 @@ database_name = "offlead"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
-# Daily cleanup (src/retention.ts): deletes reports older than REPORTS_RETENTION_DAYS
-# and expired limit counters. Triggers are not inherited by environments.
+# Daily cleanup (src/retention.ts): logs yesterday's use of every daily cap, deletes
+# reports older than REPORTS_RETENTION_DAYS, past days' report guards and install
+# buckets, and expired limit counters. Triggers are not inherited by environments.
 [triggers]
 crons = ["23 3 * * *"]
 

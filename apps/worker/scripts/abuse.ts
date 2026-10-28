@@ -7,12 +7,18 @@
 // - a throwaway state directory (local D1 and R2 only; deleted at the end);
 // - stub upstreams on 127.0.0.1 (openrouteservice and postcodes.io), so no
 //   request leaves the machine and no real key is used;
-// - the global daily caps LOWERED with `--var` (the Worker only lets a
-//   variable lower a cap), so each cap is reached in seconds.
-// Then it attacks each endpoint (one address in a burst, and a "distributed"
-// attacker with a fresh address and install hash per request), restarts
-// with every kill switch off, prints what was refused, and stops the Worker
-// it started (by process group, then checks both ports are free).
+// - first the production caps, for bursts from one address (the per-minute
+//   bindings);
+// - then, on a fresh state, the global daily caps LOWERED with `--var` (the
+//   Worker only lets a variable lower a cap), so each cap is reached in
+//   seconds: one address rotating install hashes against its daily share of
+//   each cap (review M1), then a "distributed" attacker with a fresh address
+//   and install hash per request;
+// - then with no LIMITS_SECRET, so the router budgets cannot be read: loops
+//   must still be served, up to the per-isolate cap (review M2);
+// - then with every kill switch off.
+// It prints what was refused, and stops the Worker it started (by process
+// group, then checks both ports are free).
 //
 // It refuses any URL that is not http on localhost, 127.0.0.1 or [::1]. It
 // never passes --remote, never deploys, and runs Wrangler with Cloudflare
@@ -74,18 +80,30 @@ const ORIGIN = 'http://localhost:5173'; // on the dev allowlist in wrangler.toml
 
 // --- the lowered caps (the Worker ignores a value above its default) ------
 
+// Each address may use 5% of a cap, and never less than one request (src/limits.ts ipShare).
 const CAPS = {
-  LOOPS_DAILY_BUDGET: 30,
-  ROUTE_HOME_DAILY_BUDGET: 15,
-  ORS_DAILY_BUDGET: 100,
-  ORS_DAILY_IP_SHARE: 16,
-  REPORTS_DAILY_WRITES: 190, // 10 reports at 19 rows
-  EVENTS_DAILY_WRITES: 2400, // 9 calls of 50 events at 259 rows each
-  PARK_SCORES_DAILY_ROWS: 30_000, // 30 calls at the 1,000-row minimum
-  GEOCODE_DAILY_BUDGET: 10,
-  DATA_R2_DAILY_BUDGET: 30,
-  DATA_R2_DAILY_IP_SHARE: 300,
+  LOOPS_DAILY_ROWS: 2000, // share 100 rows: 5 loads at their 20-row worst case
+  ROUTE_HOME_DAILY_ROWS: 300, // share 15 rows: 2 calls at 6
+  ORS_DAILY_BUDGET: 400,
+  ORS_DAILY_IP_SHARE: 10, // 3 loads of 3 calls
+  REPORTS_DAILY_WRITES: 190, // 10 reports at 19 rows; share 1 report
+  EVENTS_DAILY_WRITES: 600, // share 30 rows: two 1-event calls (14 rows each at worst)
+  PARK_SCORES_DAILY_ROWS: 12_000, // 30 calls at the 400-row minimum; share 1 call
+  GEOCODE_DAILY_BUDGET: 10, // share 1 miss
+  DATA_R2_DAILY_BUDGET: 30, // share 2 R2 reads (one request)
 } as const;
+/** Each address's share of each cap, in the cap's units, as src/limits.ts computes it. */
+const SHARES: Record<string, number> = {
+  loops: 100,
+  'route-home': 15,
+  reports: 19,
+  events: 30,
+  'park-scores': 600,
+  geocode: 1,
+  'data-r2': 2,
+};
+/** Calls a minute one isolate may make to ORS while its budget cannot be read (FAIL_OPEN_PER_MINUTE). */
+const ORS_FAIL_OPEN_PER_MINUTE = 20;
 
 // --- stub upstreams --------------------------------------------------------
 
@@ -357,8 +375,8 @@ async function times(n: number, f: (i: number) => Promise<Outcome>): Promise<Out
 
 // --- the attack ------------------------------------------------------------
 
-async function phaseLimits(): Promise<void> {
-  // 1. Bursts from one address: the per-minute Rate Limiting bindings.
+async function phaseBursts(): Promise<void> {
+  // Bursts from one address, at the production caps: the per-minute Rate Limiting bindings.
   {
     const ip = freshIp();
     const hash = freshHash();
@@ -418,57 +436,101 @@ async function phaseLimits(): Promise<void> {
       (r) => r.ok === 600 && r.minute429 === 20,
     );
   }
+}
 
-  // 2. One address or one install over its daily share (D1).
+/**
+ * One address rotating install hashes, `n` calls, then one call from another
+ * address: refused at the address's daily share (429 until 00:00 UTC), while
+ * the other address is still served (review M1).
+ */
+async function oneAddress(
+  scenario: string,
+  n: number,
+  expectedOk: number,
+  send: (ip: string, i: number) => Promise<Outcome>,
+  served = (o: Outcome) => o.status < 400,
+): Promise<void> {
+  const ip = freshIp();
+  const o = await times(n, (i) => send(ip, i));
+  const other = await send(freshIp(), n);
+  const ok = o.filter(served).length;
+  summarise(
+    `${scenario}, 1 address rotating install hashes`,
+    o,
+    `${expectedOk} served, then 429 (its share); another address served`,
+    (r) => ok === expectedOk && r.daily429 === n - expectedOk && served(other) && staysShut(o),
+  );
+}
+
+async function phaseLimits(): Promise<void> {
+  // 1. One address over its ORS share (D1).
   {
     const ip = freshIp();
     const o = await times(8, () =>
       call('/loops', { ip, body: loopsBody({ installHash: freshHash() }) }),
     );
     summarise(
-      'POST /loops, 1 address, ORS share 16 calls (3 a load)',
+      `POST /loops, 1 address, ORS share ${CAPS.ORS_DAILY_IP_SHARE} calls (3 a load)`,
       o,
-      '5 loads, then 429 until 00:00 UTC (ORS per-IP share)',
-      (r) => r.ok === 5 && r.daily429 === 3,
-    );
-  }
-  {
-    const hash = freshHash();
-    const events = Array.from({ length: 50 }, () => ({ name: 'app_open' }));
-    const o = await times(6, () =>
-      call('/events', { ip: freshIp(), body: { installHash: hash, events } }),
-    );
-    summarise(
-      'POST /events, 1 install from 6 addresses, 50 events each',
-      o,
-      '4 calls (200 events), then 429 (per install)',
-      (r) => r.ok === 4 && r.daily429 === 2,
+      '3 loads, then 429 until 00:00 UTC (ORS share, then the loops share)',
+      (r) => r.ok === 3 && r.daily429 === 5,
     );
   }
 
+  // 2. One address against its daily share of every global cap (review M1).
+  await oneAddress('POST /loops', 8, 5, (ip) =>
+    call('/loops', { ip, body: loopsBody({ installHash: freshHash(), count: 1 }) }),
+  );
+  await oneAddress('POST /route-home', 5, 2, (ip, i) =>
+    call('/route-home', { ip, body: { from: start(100 + i), to: start(101 + i) } }),
+  );
+  await oneAddress('POST /reports', 3, 1, (ip) =>
+    call('/reports', { ip, body: { parkId: PARK_ID, answer: 'yes', installHash: freshHash() } }),
+  );
+  await oneAddress('POST /events (1 event a call)', 5, 2, (ip) =>
+    call('/events', { ip, body: { installHash: freshHash(), events: [{ name: 'app_open' }] } }),
+  );
+  await oneAddress('GET /park-scores', 3, 1, (ip, i) =>
+    call(`/park-scores?bbox=-0.2,51.4${i},-0.1,51.5${i}`, { ip }),
+  );
+  await oneAddress(
+    'POST /geocode misses',
+    3,
+    1,
+    (ip, i) => call('/geocode', { ip, body: { q: `E1 ${i}${'ABD'[i % 3]}A` } }),
+    (o) => o.status === 404,
+  );
+  await oneAddress('GET /data cache misses', 3, 1, (ip) => {
+    const from = 4096 + 1024 * rangeCounter++;
+    return call('/data/pins-gb.pmtiles', {
+      ip,
+      headers: { Range: `bytes=${from}-${from + 1023}` },
+    });
+  });
+
   // 3. A distributed attacker: a fresh address and install hash every time (global caps).
   {
-    const o = await times(30, () =>
-      call('/loops', { ip: freshIp(), body: loopsBody({ installHash: freshHash() }) }),
+    const o = await times(200, () =>
+      call('/loops', { ip: freshIp(), body: loopsBody({ installHash: freshHash(), count: 1 }) }),
     );
     summarise(
-      `POST /loops, distributed (cap ${CAPS.LOOPS_DAILY_BUDGET} loads incl. the above)`,
+      `POST /loops, distributed (cap ${CAPS.LOOPS_DAILY_ROWS} rows incl. the above)`,
       o,
-      'served until the daily load cap, then 429 every time',
+      'served until the daily rows cap, then 429 every time',
       (r) => r.ok > 0 && staysShut(o) && r.daily429 > 0,
     );
   }
   {
-    const o = await times(25, (i) =>
+    const o = await times(60, (i) =>
       call('/route-home', {
         ip: freshIp(),
         body: { from: start(i), to: start(i + 1) },
       }),
     );
     summarise(
-      `POST /route-home, distributed (ORS budget ${CAPS.ORS_DAILY_BUDGET}, cap ${CAPS.ROUTE_HOME_DAILY_BUDGET})`,
+      `POST /route-home, distributed (cap ${CAPS.ROUTE_HOME_DAILY_ROWS} rows)`,
       o,
-      'served until the ORS budget or the cap, then refused every time',
+      'served until the cap, then refused every time',
       (r) => r.ok > 0 && staysShut(o),
     );
   }
@@ -482,34 +544,33 @@ async function phaseLimits(): Promise<void> {
     summarise(
       `POST /reports, distributed (write budget ${CAPS.REPORTS_DAILY_WRITES} rows)`,
       o,
-      '10 reports (19 rows each), then 429',
-      (r) => r.ok === 10 && r.daily429 === 5,
+      '8 more reports (10 in all, 19 rows each), then 429',
+      (r) => r.ok === 8 && r.daily429 === 7,
     );
   }
   {
-    const events = Array.from({ length: 50 }, (_, i) => ({
-      name: 'loops_shown',
-      dim: `made-up-${i}`,
-    }));
-    const o = await times(10, () =>
-      call('/events', { ip: freshIp(), body: { installHash: freshHash(), events } }),
+    const o = await times(80, (i) =>
+      call('/events', {
+        ip: freshIp(),
+        body: { installHash: freshHash(), events: [{ name: 'loops_shown', dim: `made-up-${i}` }] },
+      }),
     );
     summarise(
-      `POST /events, distributed, made-up labels (write budget ${CAPS.EVENTS_DAILY_WRITES})`,
+      `POST /events, distributed, made-up labels (write budget ${CAPS.EVENTS_DAILY_WRITES} rows)`,
       o,
-      '3 more calls (the 2 per-install refusals above were charged too), then 429',
-      (r) => r.ok === 3 && r.daily429 === 7,
+      'served until the rows written fill the budget, then 429',
+      (r) => r.ok > 0 && staysShut(o) && r.daily429 > 0,
     );
   }
   {
-    const o = await times(15, () =>
+    const o = await times(35, () =>
       call('/park-scores?bbox=-0.2,51.45,-0.1,51.55', { ip: freshIp() }),
     );
     summarise(
       `GET /park-scores, distributed (row budget ${CAPS.PARK_SCORES_DAILY_ROWS})`,
       o,
-      '10 more calls (30 in all at 1,000 rows), then 429',
-      (r) => r.ok === 10 && r.daily429 === 5,
+      '28 more calls (30 in all at 400 rows), then 429',
+      (r) => r.ok === 28 && r.daily429 === 7,
     );
   }
   {
@@ -522,8 +583,8 @@ async function phaseLimits(): Promise<void> {
     summarise(
       `POST /geocode misses, distributed (cap ${CAPS.GEOCODE_DAILY_BUDGET})`,
       o,
-      '9 more misses (10 in all), then 429 without calling postcodes.io',
-      (r) => r.daily429 === 6 && staysShut(o),
+      '8 more misses (10 in all), then 429 without calling postcodes.io',
+      (r) => r.daily429 === 7 && staysShut(o),
     );
   }
   {
@@ -541,6 +602,23 @@ async function phaseLimits(): Promise<void> {
       (r) => r.ok > 0 && r.s503 > 0 && staysShut(o),
     );
   }
+}
+
+/** No LIMITS_SECRET: the ORS budget cannot be read, so it fails open, capped per isolate (M2). */
+async function phaseFailOpen(): Promise<void> {
+  // The cap is per minute: start early in a minute so the burst does not straddle two.
+  const second = new Date().getSeconds();
+  if (second > 45) await new Promise((r) => setTimeout(r, (61 - second) * 1000));
+  const before = upstream.ors;
+  const n = ORS_FAIL_OPEN_PER_MINUTE + 2;
+  const o = await times(n, () => call('/loops', { ip: freshIp(), body: loopsBody({ count: 1 }) }));
+  const calls = upstream.ors - before;
+  summarise(
+    'POST /loops, ORS budget unreadable (no LIMITS_SECRET)',
+    o,
+    `${ORS_FAIL_OPEN_PER_MINUTE} served (fail open), then 503 (per-isolate cap)`,
+    (r) => r.ok === ORS_FAIL_OPEN_PER_MINUTE && r.s503 === 2 && calls === ORS_FAIL_OPEN_PER_MINUTE,
+  );
 }
 
 async function phaseKillSwitches(): Promise<void> {
@@ -578,7 +656,7 @@ async function main(): Promise<number> {
     );
     return 2;
   }
-  const state = mkdtempSync(join(tmpdir(), 'offlead-abuse-'));
+  const states: string[] = [];
   const stub = await startStub();
   const stubBase = `http://127.0.0.1:${stub.port}`;
   const baseVars = {
@@ -589,10 +667,10 @@ async function main(): Promise<number> {
     POSTCODES_URL: `${stubBase}/postcodes`,
     DATA_SERVING: 'on',
   };
-  let dev: Dev | null = null;
-  let d1: { key: string; count: number }[] = [];
-  try {
-    console.log(`Local state: ${state}\nStub upstreams: ${stubBase}\nWorker: ${BASE}\n`);
+  /** A throwaway local D1 and R2 with the migrations, one park and a fake pins file. */
+  const freshState = (): string => {
+    const state = mkdtempSync(join(tmpdir(), 'offlead-abuse-'));
+    states.push(state);
     wrangler(['d1', 'migrations', 'apply', 'offlead', '--local', '--persist-to', state]);
     wrangler([
       'd1',
@@ -617,9 +695,54 @@ async function main(): Promise<number> {
       '--persist-to',
       state,
     ]);
+    return state;
+  };
+  const query = (state: string, sql: string) =>
+    (
+      JSON.parse(
+        wrangler([
+          'd1',
+          'execute',
+          'offlead',
+          '--local',
+          '--persist-to',
+          state,
+          '--json',
+          '--command',
+          sql,
+        ]),
+      ) as { results: { key: string; count: number }[] }[]
+    )[0]?.results ?? [];
+  let dev: Dev | null = null;
+  let d1: { key: string; count: number }[] = [];
+  let shares: { key: string; count: number }[] = [];
+  const phase2 = { ors: 0, postcodes: 0 };
+  try {
+    console.log(`Stub upstreams: ${stubBase}\nWorker: ${BASE}\n`);
+    // Bursts at the production caps.
+    dev = await startDev(freshState(), baseVars);
+    await phaseBursts();
+    await stopDev(dev);
 
+    // The daily caps, lowered, on a fresh state.
+    const state = freshState();
+    const before = { ...upstream };
     dev = await startDev(state, { ...baseVars, ...CAPS });
     await phaseLimits();
+    await stopDev(dev);
+    phase2.ors = upstream.ors - before.ors;
+    phase2.postcodes = upstream.postcodes - before.postcodes;
+    d1 = query(
+      state,
+      "SELECT key, count FROM limit_counters WHERE key NOT LIKE '%:%:%' AND key NOT LIKE '%-req:%' ORDER BY key",
+    );
+    shares = query(state, "SELECT key, count FROM limit_counters WHERE key LIKE '%-share:%'");
+
+    // The router budgets unreadable (no LIMITS_SECRET): routing fails open.
+    const noSecret: Record<string, string> = { ...baseVars };
+    delete noSecret.LIMITS_SECRET;
+    dev = await startDev(state, noSecret);
+    await phaseFailOpen();
     await stopDev(dev);
 
     dev = await startDev(state, {
@@ -632,23 +755,10 @@ async function main(): Promise<number> {
     await phaseKillSwitches();
     await stopDev(dev);
     dev = null;
-
-    const out = wrangler([
-      'd1',
-      'execute',
-      'offlead',
-      '--local',
-      '--persist-to',
-      state,
-      '--json',
-      '--command',
-      "SELECT key, count FROM limit_counters WHERE key NOT LIKE '%:%:%' AND key NOT LIKE '%-req:%' ORDER BY key",
-    ]);
-    d1 = (JSON.parse(out) as { results: { key: string; count: number }[] }[])[0]?.results ?? [];
   } finally {
     if (dev) await stopDev(dev);
     stub.server.close();
-    rmSync(state, { recursive: true, force: true });
+    for (const state of states) rmSync(state, { recursive: true, force: true });
   }
 
   console.log(
@@ -682,24 +792,30 @@ async function main(): Promise<number> {
     );
   }
   const global = (scope: string) => d1.find((r) => r.key.split(':')[0] === scope)?.count ?? 0;
+  const maxShare = (scope: string) =>
+    Math.max(0, ...shares.filter((r) => r.key.startsWith(`${scope}-share:`)).map((r) => r.count));
   const checks: [string, boolean][] = [
     [
-      `ORS upstream calls ${upstream.ors} <= ORS budget ${CAPS.ORS_DAILY_BUDGET}`,
-      upstream.ors <= CAPS.ORS_DAILY_BUDGET,
+      `ORS upstream calls ${phase2.ors} <= ORS budget ${CAPS.ORS_DAILY_BUDGET}`,
+      phase2.ors <= CAPS.ORS_DAILY_BUDGET,
     ],
-    [`ORS counter ${global('ors')} = calls made ${upstream.ors}`, global('ors') === upstream.ors],
+    [`ORS counter ${global('ors')} = calls made ${phase2.ors}`, global('ors') === phase2.ors],
     [
-      `postcodes.io calls ${upstream.postcodes} <= geocode cap ${CAPS.GEOCODE_DAILY_BUDGET}`,
-      upstream.postcodes <= CAPS.GEOCODE_DAILY_BUDGET,
-    ],
-    [
-      `loads charged ${global('loops')} <= ${CAPS.LOOPS_DAILY_BUDGET}`,
-      global('loops') <= CAPS.LOOPS_DAILY_BUDGET,
+      `postcodes.io calls ${phase2.postcodes} <= geocode cap ${CAPS.GEOCODE_DAILY_BUDGET}`,
+      phase2.postcodes <= CAPS.GEOCODE_DAILY_BUDGET,
     ],
     [
-      `route-home calls ${global('route-home')} <= ${CAPS.ROUTE_HOME_DAILY_BUDGET}`,
-      global('route-home') <= CAPS.ROUTE_HOME_DAILY_BUDGET,
+      `loops rows charged ${global('loops')} <= ${CAPS.LOOPS_DAILY_ROWS}`,
+      global('loops') <= CAPS.LOOPS_DAILY_ROWS,
     ],
+    [
+      `route-home rows charged ${global('route-home')} <= ${CAPS.ROUTE_HOME_DAILY_ROWS}`,
+      global('route-home') <= CAPS.ROUTE_HOME_DAILY_ROWS,
+    ],
+    ...Object.entries(SHARES).map(([scope, share]): [string, boolean] => [
+      `largest ${scope} share used by one address ${maxShare(scope)} <= ${share}`,
+      maxShare(scope) > 0 && maxShare(scope) <= share,
+    ]),
     [
       `report rows charged ${global('reports')} <= ${CAPS.REPORTS_DAILY_WRITES}`,
       global('reports') <= CAPS.REPORTS_DAILY_WRITES,
