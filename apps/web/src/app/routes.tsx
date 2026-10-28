@@ -1,8 +1,9 @@
 import { Route, Routes } from 'react-router';
 import { LOOPS_PATH } from '../features/loops/contract';
 import { LoopOptions } from '../features/loops/LoopOptions';
-import { WALKING_PATH } from '../features/walking/paths';
+import { SUMMARY_PATH, WALKING_PATH } from '../features/walking/paths';
 import { WalkingPlaceholder } from '../features/walking/WalkingPlaceholder';
+import { SummaryScreen } from '../features/summary/SummaryScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { StatsScreen } from '../features/stats/StatsScreen';
 import { WalkScreen } from '../features/walk/WalkScreen';
@@ -32,6 +33,7 @@ export function AppRoutes() {
       <Route path={LOOPS_PATH} element={<LoopOptions />} />
       {/* T12 replaces this */}
       <Route path={WALKING_PATH} element={<WalkingPlaceholder />} />
+      <Route path={SUMMARY_PATH} element={<SummaryScreen />} />
       {devPagesEnabled && (
         <>
           <Route path="dev" element={<DevIndex />} />

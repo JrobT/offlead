@@ -3,7 +3,7 @@
 // The Android module is a dynamic import, so the web bundle never carries it.
 import { Capacitor } from '@capacitor/core';
 import { webGeo } from './geo.web';
-import type { GeoProvider } from './types';
+import type { GeoProvider, WalkJournal } from './types';
 
 let provider: Promise<GeoProvider> | undefined;
 
@@ -14,11 +14,24 @@ export function loadGeoProvider(): Promise<GeoProvider> {
   return provider;
 }
 
+/** The platform's journal, or a no-op one on the web (no journals, nothing to read). */
+const journal: WalkJournal = {
+  list: async () => (await (await loadGeoProvider()).journal?.list()) ?? [],
+  read: async (walkId) => (await (await loadGeoProvider()).journal?.read(walkId)) ?? [],
+  clear: async (walkId) => {
+    await (await loadGeoProvider()).journal?.clear(walkId);
+  },
+};
+
 /** The platform's GeoProvider; each call resolves the implementation first. */
-export const geo: GeoProvider = {
+export const geo: Required<GeoProvider> = {
   permission: async () => (await loadGeoProvider()).permission(),
   requestPermission: async () => (await loadGeoProvider()).requestPermission(),
   currentPosition: async () => (await loadGeoProvider()).currentPosition(),
   watch: async (options, onPoint, onError) =>
     (await loadGeoProvider()).watch(options, onPoint, onError),
+  journal,
+  updateNotification: async (title, text) => {
+    await (await loadGeoProvider()).updateNotification?.(title, text);
+  },
 };

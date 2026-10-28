@@ -8,6 +8,24 @@ export interface GeoWatchOptions {
   /** Notification text while recording on Android. */
   notificationTitle?: string;
   notificationText?: string;
+  /**
+   * The walk's id. On Android the location service appends every fix to the
+   * native journal for this walk (decision 43), so recording survives a
+   * frozen or killed WebView. Ignored on the web.
+   */
+  walkId?: string;
+}
+
+/**
+ * The native write-ahead journal of a walk's fixes (Android only). The page
+ * folds a journal into the walk's Dexie draft, then clears it once that
+ * Dexie write has committed.
+ */
+export interface WalkJournal {
+  /** Walk ids that have a journal on disk. */
+  list(): Promise<string[]>;
+  read(walkId: string): Promise<TrackPoint[]>;
+  clear(walkId: string): Promise<void>;
 }
 
 export type GeoPermission = 'granted' | 'denied' | 'prompt';
@@ -22,6 +40,10 @@ export interface GeoProvider {
     onPoint: (point: TrackPoint) => void,
     onError: (error: Error) => void,
   ): Promise<() => Promise<void>>;
+  /** The native journal; undefined on the web, where Dexie is the only store. */
+  journal?: WalkJournal;
+  /** Updates the recording notification (Android); a no-op elsewhere. */
+  updateNotification?(title: string, text: string): Promise<void>;
 }
 
 export interface ShareImage {

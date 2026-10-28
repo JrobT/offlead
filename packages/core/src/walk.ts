@@ -35,6 +35,12 @@ export interface Walk {
   stepsCounted?: number;
   schemaVersion: number;
   syncState: 'local' | 'uploaded';
+  /**
+   * True while the walk is being recorded (a draft: `endedAt` is 0 and the
+   * summary fields are not filled yet). `finishWalk` removes it. Lists of
+   * past walks must skip drafts.
+   */
+  recording?: boolean;
 }
 
 export interface OffLeadScore {
