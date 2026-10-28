@@ -153,6 +153,8 @@ public class WalkRecorderPlugin extends Plugin implements WalkRecorderService.Li
         options.background = call.getBoolean("background", true);
         options.title = call.getString("title");
         options.text = call.getString("text");
+        Long startedAt = call.getLong("startedAt");
+        options.startedAt = startedAt != null ? startedAt : 0L;
         withService(() -> {
             try {
                 call.resolve(toJs(service.start(options).toJson()));
@@ -190,9 +192,10 @@ public class WalkRecorderPlugin extends Plugin implements WalkRecorderService.Li
         String title = call.getString("title");
         String text = call.getString("text");
         Long pausedMs = call.getLong("pausedMs");
+        Boolean paused = call.getBoolean("paused");
         withService(() -> {
             try {
-                service.updateNotification(title, text, pausedMs);
+                service.updateNotification(title, text, pausedMs, paused);
                 call.resolve();
             } catch (Exception e) {
                 call.reject("Couldn't update the notification: " + e.getMessage(), e);

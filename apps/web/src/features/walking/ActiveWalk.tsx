@@ -116,7 +116,12 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
       if (paused) {
         // Nothing moves while paused: plain text.
         void geo
-          .updateNotification(t.notification.title, t.notification.paused(formatElapsed(ms), d))
+          .updateNotification(
+            t.notification.title,
+            t.notification.paused(formatElapsed(ms), d),
+            undefined,
+            true,
+          )
           .catch(() => {});
         return;
       }
@@ -125,7 +130,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
       const now = Date.now();
       const pausedMs = now - startedAt - elapsedMs(startedAt, pauses, now);
       const text = t.notification.text('{time}', units === 'mi' ? '{distance_mi}' : '{distance}');
-      void geo.updateNotification(t.notification.title, text, pausedMs).catch(() => {});
+      void geo.updateNotification(t.notification.title, text, pausedMs, false).catch(() => {});
     };
     send();
     const id = setInterval(send, NOTIFICATION_EVERY_MS);

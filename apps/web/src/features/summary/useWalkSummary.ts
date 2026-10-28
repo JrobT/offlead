@@ -54,7 +54,8 @@ export function useWalkSummary(walkId: string, injectedDb?: OffleadDB) {
         let walk = await db.walks.get(walkId);
         if (walk?.recording) {
           const { finishWalk } = await import('./finishWalk');
-          walk = await finishWalk(walkId, Date.now(), db);
+          // It ended at its last fix, not when the walker came back (as in RecoveryPrompt).
+          walk = await finishWalk(walkId, Math.max(walk.track.at(-1)?.t ?? 0, walk.startedAt), db);
         }
         if (!walk) {
           if (!cancelled) setState({ status: 'missing' });

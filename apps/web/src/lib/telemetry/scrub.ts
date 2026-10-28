@@ -88,11 +88,18 @@ function looksLikeBox(a: unknown[]): boolean {
   );
 }
 
+/** A bare coordinate: a finite, non-integer number in [-180, 180] with 4 or more decimals. */
+function looksLikeDegrees(n: number): boolean {
+  if (!Number.isFinite(n) || Number.isInteger(n) || Math.abs(n) > 180) return false;
+  return /\.\d{4,}/.test(String(n)) && !/e/i.test(String(n));
+}
+
 const MAX_DEPTH = 12;
 
 /** A deep copy with sensitive keys and values scrubbed. Cycles and deep nesting become '[redacted]'. */
 export function scrubValue(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
   if (typeof value === 'string') return scrubString(value);
+  if (typeof value === 'number') return looksLikeDegrees(value) ? POSITION : value;
   if (value === null || typeof value !== 'object') return value;
   if (depth > MAX_DEPTH || seen.has(value)) return REDACTED;
   seen.add(value);

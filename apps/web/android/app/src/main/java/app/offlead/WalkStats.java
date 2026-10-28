@@ -29,6 +29,8 @@ final class WalkStats {
     private final long startedAt;
     /** Time spent paused, from the page: `{time}` counts walking time only. */
     private long pausedMs;
+    /** True while the walk is paused: fixes still count, but moving adds no distance. */
+    private boolean paused;
     private double distanceM;
     private int fixes;
     private boolean hasAnchor;
@@ -44,6 +46,10 @@ final class WalkStats {
 
     void setPausedMs(long ms) {
         pausedMs = Math.max(0, ms);
+    }
+
+    void setPaused(boolean paused) {
+        this.paused = paused;
     }
 
     long startedAt() {
@@ -69,7 +75,8 @@ final class WalkStats {
         lastT = t;
         fixes++;
         if (!(accuracy <= MAX_ACCURACY_M)) return true;
-        if (!hasAnchor) {
+        if (!hasAnchor || paused) {
+            // While paused the anchor follows the walker, so the step on resume is small.
             setAnchor(lat, lng, t, accuracy);
             return true;
         }

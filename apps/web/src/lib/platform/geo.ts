@@ -33,8 +33,8 @@ export const geo: Required<GeoProvider> = {
   watch: async (options, onPoint, onError) =>
     (await loadGeoProvider()).watch(options, onPoint, onError),
   journal,
-  updateNotification: async (title, text, pausedMs) => {
-    await (await loadGeoProvider()).updateNotification?.(title, text, pausedMs);
+  updateNotification: async (title, text, pausedMs, paused) => {
+    await (await loadGeoProvider()).updateNotification?.(title, text, pausedMs, paused);
   },
   recordingStatus: async () =>
     (await (await loadGeoProvider()).recordingStatus?.()) ?? { recording: false },

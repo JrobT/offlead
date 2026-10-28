@@ -8,6 +8,8 @@ export interface GeoWatchOptions {
   /** Notification text while recording on Android. */
   notificationTitle?: string;
   notificationText?: string;
+  /** When the walk began (epoch ms), so the notification's clock starts there (N6). */
+  startedAt?: number;
   /**
    * The walk's id. On Android the location service appends every fix to the
    * native journal for this walk (decision 43), so recording survives a
@@ -47,8 +49,14 @@ export interface GeoProvider {
    * Updates the recording notification (Android); a no-op elsewhere. The text
    * may hold `{time}`, `{distance}` and `{distance_mi}`, which the service keeps
    * current with the screen off; `pausedMs` (time paused so far) is left out of `{time}`.
+   * `paused` lets the service stop counting distance and ease GPS to balanced power (N1, N6).
    */
-  updateNotification?(title: string, text: string, pausedMs?: number): Promise<void>;
+  updateNotification?(
+    title: string,
+    text: string,
+    pausedMs?: number,
+    paused?: boolean,
+  ): Promise<void>;
   /**
    * What the native recorder is doing (Android): it outlives the page, so a walk
    * can still be recording when the app is relaunched. The web has no such
