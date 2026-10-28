@@ -72,3 +72,18 @@ export function parseFeatureLine(line: string): Feature<Geometry, Record<string,
     return null;
   }
 }
+
+/** `minLng,minLat,maxLng,maxLat` from the command line. */
+export function parseBbox(raw: string): Bbox {
+  const nums = raw.split(',').map(Number);
+  const [minLng, minLat, maxLng, maxLat] = nums;
+  if (
+    nums.length !== 4 ||
+    nums.some((n) => !Number.isFinite(n)) ||
+    minLng! >= maxLng! ||
+    minLat! >= maxLat!
+  ) {
+    throw new Error(`--bbox must be minLng,minLat,maxLng,maxLat (got "${raw}")`);
+  }
+  return [minLng!, minLat!, maxLng!, maxLat!];
+}

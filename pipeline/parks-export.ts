@@ -21,7 +21,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { insertSql, parseFeatureLine, parkRowFor, type Bbox } from './lib/parks-sql';
+import { insertSql, parseBbox, parseFeatureLine, parkRowFor, type Bbox } from './lib/parks-sql';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, 'out');
@@ -39,20 +39,6 @@ function parseArgs(argv: string[]) {
     input: get('input'),
     out: get('out'),
   };
-}
-
-function parseBbox(raw: string): Bbox {
-  const nums = raw.split(',').map(Number);
-  const [minLng, minLat, maxLng, maxLat] = nums;
-  if (
-    nums.length !== 4 ||
-    nums.some((n) => !Number.isFinite(n)) ||
-    minLng! >= maxLng! ||
-    minLat! >= maxLat!
-  ) {
-    throw new Error(`--bbox must be minLng,minLat,maxLng,maxLat (got "${raw}")`);
-  }
-  return [minLng!, minLat!, maxLng!, maxLat!];
 }
 
 async function main() {

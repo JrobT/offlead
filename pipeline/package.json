@@ -10,7 +10,9 @@
     "preview": "tsx preview-server.ts",
     "screenshot": "tsx screenshot.ts",
     "check": "tsx check.ts",
-    "parks:export": "tsx parks-export.ts"
+    "parks:export": "tsx parks-export.ts",
+    "parks:batches": "tsx parks-batches.ts",
+    "parks:load": "tsx scripts/load-parks.ts"
   },
   "dependencies": {
     "@offlead/core": "workspace:*",

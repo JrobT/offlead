@@ -290,6 +290,17 @@ are measured against the real local D1 in `apps/worker/test/spend.test.ts`.
   stay under 90k. The first to move are the data budget (if pins are moved
   off the Worker) and the loops cap.
 
+### Loading parks (operator writes, not an endpoint)
+
+- The `parks` table is filled by `pipeline/scripts/load-parks.ts`, run by
+  hand. It is not an endpoint, so it is not in the table above.
+- Each run reads the day's rows written (`wrangler d1 info`) and writes at
+  most **10k worst case**.
+- It refuses to take the day past **60k**, and it keeps 90k free for the app
+  by default.
+- GB is about 25.9k parks, 77.7k rows written in all, over about 9 days.
+  Details are in `docs/evidence/PARKS/README.md`.
+
 ### The daily request budget (Workers Free, 100k)
 
 - **A walker's day is about 120 requests**: 10 loads, 10 park-scores, 5
