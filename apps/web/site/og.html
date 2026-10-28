@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Offlead Open Graph image (source)</title>
+    <!--
+      Source for public/landing/og.png (1200 x 630). Render it with
+      `node scripts/site-og.mjs` (uses the Playwright already in this repo).
+      Always light: the image leaves the app, like the share cards.
+    -->
+    <link rel="stylesheet" href="./site.css" />
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      html,
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+      }
+      body {
+        display: grid;
+        grid-template-columns: 640px 560px;
+        align-items: center;
+      }
+      .copy {
+        padding: 0 24px 0 72px;
+      }
+      .copy .wordmark {
+        font-size: 40px;
+        min-height: 0;
+      }
+      .copy h1 {
+        font-weight: 900;
+        font-size: 76px;
+        line-height: 1.02;
+        letter-spacing: -0.015em;
+        margin-top: 28px;
+      }
+      .copy p {
+        margin-top: 24px;
+        font-size: 28px;
+        line-height: 38px;
+        color: var(--ol-text-muted);
+      }
+      .map-art {
+        width: 560px;
+        height: 630px;
+        border-radius: 0;
+        max-height: none;
+        aspect-ratio: auto;
+      }
+      .map-art .route {
+        stroke-dasharray: none;
+        stroke-dashoffset: 0;
+        animation: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="copy">
+      <span class="wordmark">offlead</span>
+      <h1>A walk that fits the time you have.</h1>
+      <p>Three dog-walk loops from your door.</p>
+    </div>
+    <div class="map-art">
+      <svg viewBox="0 0 400 470" preserveAspectRatio="xMidYMid slice">
+        <rect class="land" width="400" height="470" />
+        <path
+          class="park"
+          d="M70 120 C60 70 140 40 210 56 C290 40 350 90 346 160 C358 230 340 300 280 330 C220 360 120 356 84 300 C50 250 80 190 70 120 Z"
+        />
+        <path
+          class="wood"
+          d="M250 80 C290 70 330 100 326 140 C320 176 280 180 258 156 C236 134 230 96 250 80 Z"
+        />
+        <path
+          class="water"
+          d="M150 210 C150 188 184 178 208 190 C230 200 232 226 210 238 C186 252 150 238 150 210 Z"
+        />
+        <g>
+          <path class="road-casing" d="M-10 340 C80 330 170 372 270 352 S 380 372 420 360" />
+          <path class="road" d="M-10 340 C80 330 170 372 270 352 S 380 372 420 360" />
+          <path class="road-casing" d="M30 -10 C50 90 40 200 62 290 S 40 380 44 420" />
+          <path class="road" d="M30 -10 C50 90 40 200 62 290 S 40 380 44 420" />
+          <path class="road-casing" d="M380 -10 C372 70 392 150 372 230 S 384 330 380 420" />
+          <path class="road" d="M380 -10 C372 70 392 150 372 230 S 384 330 380 420" />
+        </g>
+        <path
+          class="route-casing"
+          d="M118 300 C92 250 108 170 160 132 C206 98 292 96 318 168 C340 230 296 290 232 304 C186 314 140 330 118 300 Z"
+        />
+        <path
+          class="route"
+          pathLength="1"
+          d="M118 300 C92 250 108 170 160 132 C206 98 292 96 318 168 C340 230 296 290 232 304 C186 314 140 330 118 300 Z"
+        />
+        <circle class="start-ring" cx="118" cy="300" r="10" />
+        <circle class="start" cx="118" cy="300" r="7.5" />
+        <g>
+          <circle class="pin" cx="190" cy="150" r="14" />
+          <g class="pin-glyph" transform="translate(182 142) scale(0.0625)">
+            <path
+              d="M174,47.75a254.19,254.19,0,0,0-41.45-38.3,8,8,0,0,0-9.18,0A254.19,254.19,0,0,0,82,47.75C54.51,79.32,40,112.6,40,144a88,88,0,0,0,176,0C216,112.6,201.49,79.32,174,47.75ZM128,216a72.08,72.08,0,0,1-72-72c0-57.23,55.47-105,72-118,16.53,13,72,60.75,72,118A72.08,72.08,0,0,1,128,216Zm55.89-62.66a57.6,57.6,0,0,1-46.56,46.55A8.75,8.75,0,0,1,136,200a8,8,0,0,1-1.32-15.89c16.57-2.79,30.63-16.85,33.44-33.45a8,8,0,0,1,15.78,2.68Z"
+            />
+          </g>
+          <circle class="pin" cx="300" cy="228" r="14" />
+          <g class="pin-glyph" transform="translate(292 220) scale(0.0625)">
+            <path
+              d="M212,80a28,28,0,1,0,28,28A28,28,0,0,0,212,80Zm0,40a12,12,0,1,1,12-12A12,12,0,0,1,212,120ZM72,108a28,28,0,1,0-28,28A28,28,0,0,0,72,108ZM44,120a12,12,0,1,1,12-12A12,12,0,0,1,44,120ZM92,88A28,28,0,1,0,64,60,28,28,0,0,0,92,88Zm0-40A12,12,0,1,1,80,60,12,12,0,0,1,92,48Zm72,40a28,28,0,1,0-28-28A28,28,0,0,0,164,88Zm0-40a12,12,0,1,1-12,12A12,12,0,0,1,164,48Zm23.12,100.86a35.3,35.3,0,0,1-16.87-21.14,44,44,0,0,0-84.5,0A35.25,35.25,0,0,1,69,148.82,40,40,0,0,0,88,224a39.48,39.48,0,0,0,15.52-3.13,64.09,64.09,0,0,1,48.87,0,40,40,0,0,0,34.73-72ZM168,208a24,24,0,0,1-9.45-1.93,80.14,80.14,0,0,0-61.19,0,24,24,0,0,1-20.71-43.26,51.22,51.22,0,0,0,24.46-30.67,28,28,0,0,1,53.78,0,51.27,51.27,0,0,0,24.53,30.71A24,24,0,0,1,168,208Z"
+            />
+          </g>
+        </g>
+      </svg>
+    </div>
+  </body>
+</html>
