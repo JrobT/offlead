@@ -24,6 +24,7 @@
 import { DEFAULT_PACE, summariseWalk, type Walk } from '@offlead/core';
 import { recordParksPassed } from '../../lib/db/parksSeen';
 import { db as defaultDb, type OffleadDB } from '../../lib/db/schema';
+import { trackWalkCompleted } from '../../lib/telemetry';
 import { measuresFromLoop } from './loopMeasures';
 
 export * from './loopMeasures';
@@ -64,6 +65,7 @@ export async function finishWalk(
     };
     delete walk.recording;
     await db.walks.put(walk);
+    trackWalkCompleted(walk.durationSec, walk.distanceM, loop?.distanceM);
     return walk;
   });
 }

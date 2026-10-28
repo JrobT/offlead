@@ -30,6 +30,7 @@ import type { OffleadDB } from '../../lib/db/schema';
 import { GeoError } from '../../lib/platform/geoError';
 import type { GeoProvider } from '../../lib/platform/types';
 import { isOpenPause, mergeFixes, newDraft, type Pause } from './draft';
+import { trackWalkStarted } from '../../lib/telemetry';
 import { isValidPoint } from './trackUtils';
 import { walkingStrings } from './walkingStrings';
 
@@ -178,6 +179,7 @@ export class WalkRecorder {
       return this.failToIdle('storage');
     }
     this.draft = draft;
+    trackWalkStarted();
     await this.begin();
   }
 

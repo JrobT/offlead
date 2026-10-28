@@ -45,6 +45,7 @@ import { strings } from '../../strings';
 import type { LoopsState, UseLoops, UseLoopsResult } from './contract';
 import { withParkScores } from './parkScores';
 import { rankLoops, type ShownLoop } from './rankLoops';
+import { trackLoopsShown } from '../../lib/telemetry';
 
 /** The Worker accepts at most this many excluded seeds (`LoopsRequestSchema`). */
 export const MAX_EXCLUDED_SEEDS = 64;
@@ -276,6 +277,7 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
     if (pick) session.shown.push({ id: loop.id, line: pick.candidate.coordinates as Line });
   }
 
+  if (loops.length > 0) trackLoopsShown(loops.length, Date.now() - now);
   if (loops.length === 0) return { status: 'none', reason: shortfall?.reason ?? 'none_in_window' };
   if (shortfall) return { status: 'partial', loops, reason: shortfall.reason };
   return { status: 'ready', loops };

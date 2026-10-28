@@ -23,6 +23,7 @@ import { decodeLoopLine } from './polyline';
 import { contains, useMapSignals } from './useMapSignals';
 import { useLoops } from './useLoopsSource';
 import { loopsStateCopy } from './useLoops';
+import { trackLoopSelected } from '../../lib/telemetry';
 
 const EMPTY: Loop[] = [];
 
@@ -191,6 +192,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
 
   function start() {
     if (!selected) return;
+    trackLoopSelected(index);
     void navigate(WALKING_PATH, { state: { loopId: selected.id, loop: selected } });
   }
 

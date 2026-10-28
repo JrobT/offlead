@@ -18,6 +18,7 @@ import { cardText, describeCard, localDateStamp } from './cardText';
 import { decodePhoto } from './decodePhoto';
 import { downloadBlob } from './downloadBlob';
 import { shareStrings } from './shareStrings';
+import { trackShareSent } from '../../lib/telemetry';
 import {
   CARD_LAYOUTS,
   type CardLayout,
@@ -198,6 +199,7 @@ export function ShareComposer({
       const { canvasToBlob } = await loadRenderer();
       const blob = await canvasToBlob(canvas);
       await onSave(blob, `offlead-walk-${localDateStamp(data.startedAt, timeZone)}.png`);
+      trackShareSent(effectiveStyle);
       setNotice({ kind: 'saved', text: t.saved });
     } catch {
       setNotice({ kind: 'error', text: t.saveFailed });
