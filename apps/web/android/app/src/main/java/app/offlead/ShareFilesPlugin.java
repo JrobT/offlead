@@ -18,10 +18,11 @@ import java.io.IOException;
 import java.io.OutputStream;
 
 /**
- * Share delivery (T18, SPEC F7): writes the card PNG to a file the system
- * share sheet ({@code @capacitor/share}) can read, and "Save image" to the
- * phone's Pictures. Files go out through the app's FileProvider
- * ({@code res/xml/file_paths.xml}: the cache dir only). The share sheet itself
+ * Share delivery (T18, SPEC F7): writes the card PNG (or a GPX export, decision
+ * 55) to a file the system share sheet ({@code @capacitor/share}) can read, and
+ * "Save image" to the phone's Pictures. Files go out through the app's
+ * FileProvider ({@code res/xml/file_paths.xml}: {@code cache/share} only, L-8),
+ * and "Delete all data" empties that folder. The share sheet itself
  * is the system's, so the app has no Instagram-specific code or Meta App ID.
  *
  * <p>Registered in {@link MainActivity}. The page side is
@@ -38,19 +39,23 @@ public class ShareFilesPlugin extends Plugin {
     /**
      * Writes {@code data} (base64) to {@code cache/share/<name>} and returns its
      * {@code file://} URI, which {@code @capacitor/share} hands to the share
-     * sheet through the app's FileProvider.
+     * sheet through the app's FileProvider. A call empties {@code cache/share}
+     * first (only the last share is kept); with {@code append: true} it adds the
+     * data to {@code <name>}, which an earlier call of the same share started, so
+     * a file too big for one bridge call (a GPX of every walk) is written in pieces.
      */
     @PluginMethod
     public void writeShareFile(PluginCall call) {
         String name = call.getString("name");
         String data = call.getString("data");
+        boolean append = Boolean.TRUE.equals(call.getBoolean("append", false));
         if (name == null || data == null || !OffleadNativePlugin.SAFE_NAME.matcher(name).matches()) {
             call.reject("A safe file name and data are required", "INVALID");
             return;
         }
         try {
-            File file = new File(freshShareDir(), name);
-            writeBase64(file, data);
+            File file = new File(append ? shareDir() : freshShareDir(), name);
+            writeBase64(file, data, append);
             JSObject result = new JSObject();
             result.put("uri", Uri.fromFile(file).toString());
             call.resolve(result);
@@ -113,10 +118,16 @@ public class ShareFilesPlugin extends Plugin {
         call.resolve(result);
     }
 
-    /** cache/share, emptied of the last share's files (only plain files, never sub-directories). */
-    private File freshShareDir() throws IOException {
+    /** cache/share, created if it isn't there. */
+    private File shareDir() throws IOException {
         File dir = new File(getContext().getCacheDir(), SHARE_DIR);
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("can't create " + SHARE_DIR);
+        return dir;
+    }
+
+    /** cache/share, emptied of the last share's files (only plain files, never sub-directories). */
+    private File freshShareDir() throws IOException {
+        File dir = shareDir();
         File[] old = dir.listFiles();
         if (old != null) {
             for (File f : old) {
@@ -127,9 +138,9 @@ public class ShareFilesPlugin extends Plugin {
         return dir;
     }
 
-    private static void writeBase64(File file, String base64) throws IOException {
+    private static void writeBase64(File file, String base64, boolean append) throws IOException {
         byte[] bytes = decode(base64);
-        try (FileOutputStream out = new FileOutputStream(file)) {
+        try (FileOutputStream out = new FileOutputStream(file, append)) {
             out.write(bytes);
         }
     }

@@ -10,6 +10,7 @@ import { RoutePreview } from '../summary/RoutePreview';
 import { WALKING_PATH, type WalkingRouteState } from '../walking/paths';
 import { DeleteWalkDialog } from './DeleteWalkDialog';
 import { distanceText, durationText, whenText } from './format';
+import { exportWalk } from './gpxExport';
 import { historyStrings } from './historyStrings';
 import { useWalkDetail } from './useWalkDetail';
 
@@ -21,6 +22,8 @@ export function WalkDetail() {
   const navigate = useNavigate();
   const { state, remove, deleteFailed } = useWalkDetail(walkId);
   const [confirming, setConfirming] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
   const toWalks = () => void navigate('/walks', { replace: true });
 
   if (state.status === 'loading') {
@@ -65,6 +68,17 @@ export function WalkDetail() {
     if (!loop) return;
     const route: WalkingRouteState = { loopId: loop.id, loop };
     void navigate(WALKING_PATH, { state: route });
+  };
+  const exportGpx = async () => {
+    setExporting(true);
+    setExportFailed(false);
+    try {
+      if ((await exportWalk(walkId)).status === 'missing') setExportFailed(true);
+    } catch {
+      setExportFailed(true);
+    } finally {
+      setExporting(false);
+    }
   };
   const confirmDelete = async () => {
     setConfirming(false);
@@ -111,11 +125,19 @@ export function WalkDetail() {
 
       <div className="flex flex-col gap-space-2">
         {loop && <Button onPress={again}>{t.again}</Button>}
+        <Button
+          variant="quiet"
+          // aria-disabled, not disabled: the focus stays on the button while the file is made.
+          aria-disabled={exporting || undefined}
+          onPress={exporting ? undefined : () => void exportGpx()}
+        >
+          {t.exportGpx}
+        </Button>
         <Button variant="quiet" onPress={() => setConfirming(true)}>
           {t.delete}
         </Button>
         <p role="status" className="min-h-6 text-body text-text-muted">
-          {deleteFailed ? t.deleteFailed : ''}
+          {deleteFailed ? t.deleteFailed : exportFailed ? t.exportFailed : ''}
         </p>
       </div>
       <DeleteWalkDialog

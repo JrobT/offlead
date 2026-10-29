@@ -381,6 +381,16 @@ never removed.
 | Updated, recording   | "Offlead was updated. Tap to reload." (a banner, shown only while a walk is recording; the app never reloads under a walker)             |
 | Screen did not load  | "That screen didn't load." "Offlead may have been updated. Reload to get the latest." with "Reload"                                      |
 
+**GPX export copy** (decision 55; auto signed off): a quiet button on the walk detail,
+below "Walk this loop again": "Export walk (GPX)". In Settings, a section "Export your
+walks" between "About Offlead" and "Your data": "Save your walks as a GPX file to keep a
+copy, or to open them in another app. The file is made on this phone." with the secondary
+button "Export all walks (GPX)" ("Making the file…" while it works). No walks: "No walks to
+export yet. Finished walks will show up here." Failure (both places): "Couldn't make the
+file. Try again." There is no success line: the browser's download bar or Android's share
+sheet is the confirmation. Files are named `offlead-walk-2026-10-29.gpx` and
+`offlead-walks-2026-10-29.gpx`.
+
 **Stale-chunk recovery copy** (needs founder sign-off): after a deploy, an open tab
 reloads itself once to pick up the new version. The two lines above only appear when
 it must not reload (a walk is recording) or the reload did not fix it. "Updated" is

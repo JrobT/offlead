@@ -73,7 +73,7 @@ export function takeDeleteDone(): boolean {
 
 /**
  * "Delete all data" (SPEC F10): clears the native walk journals (Android), the offline map tile
- * cache and other Cache Storage, the WebView's HTTP cache and the export files (Android), the
+ * cache and other Cache Storage, the WebView's HTTP cache and the export files (Android: `files/exports`, and `cache/share` where the last share card or GPX file sits), the
  * app's keys in localStorage and sessionStorage, and every Dexie table, then puts first-run
  * settings back, so the app is as it was on day one, except that usage counts stay off if the
  * walker had switched them off. The caller then reloads the app (`reloadAfterDelete`).

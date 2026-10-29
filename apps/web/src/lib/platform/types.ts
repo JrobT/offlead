@@ -74,8 +74,17 @@ export interface ShareImage {
   fileName?: string;
 }
 
+/** Any other file the app hands to the user (the GPX export, decision 55). */
+export interface ShareFile {
+  blob: Blob;
+  /** Plain `[A-Za-z0-9._-]` name, with its extension. */
+  fileName: string;
+}
+
 export interface ShareProvider {
   /** Opens the system share sheet with the card (a download where the browser has none). */
   shareSheet(image: ShareImage, title: string): Promise<void>;
   saveImage(image: ShareImage, fileName: string): Promise<void>;
+  /** Opens the system share sheet with the file (Android); a download in the browser. */
+  shareFile(file: ShareFile, title: string): Promise<void>;
 }
