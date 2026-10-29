@@ -23,8 +23,8 @@
 # Environment (all optional):
 #   DATA_DIR        data root (default ./data next to this script; /data in the image)
 #   GH_EXTRACT_URL  Geofabrik .osm.pbf URL (default: the UK; the .md5 beside it is checked)
-#   IMPORT_XMX      import heap (default 3g for an extract under 600 MB, else 8g: an estimate)
-#   AREAS_XMX       heap for the areas tool (default 2g under 600 MB, else 6g: an estimate)
+#   IMPORT_XMX      import heap (default 3g for an extract under 600 MB, else 16g; the UK import ran out of 16g with its areas, see docs/evidence/GH-WEEKLY)
+#   AREAS_XMX       heap for the areas tool (default 2g under 600 MB, else 12g: the UK finishes in 8g)
 #   MIN_FREE_GB     refuse to start with less free disk (default 20; use 2 for London)
 #   KEEP_RELEASES   releases kept, the current one included (default 2)
 #   SMOKE_POINT     "lat,lon" for the smoke test (default Trafalgar Square, in London and the UK)
@@ -97,13 +97,28 @@ if [[ $ROLLBACK == 1 ]]; then
 fi
 
 # ---- lock, scratch space, clean-up -----------------------------------------
+# A recorded pid cannot tell a live build from a killed one in a container:
+# every build there is PID 1, so after `docker stop` the next build saw "pid 1"
+# alive and refused. flock(1) is released by the kernel when the build's
+# processes end, however they end, and works across containers on one volume.
 LOCK=$DATA_DIR/.build.lock
-if ! mkdir "$LOCK" 2>/dev/null; then
-  old=$(cat "$LOCK/pid" 2>/dev/null || true)
-  if [[ -n $old ]] && kill -0 "$old" 2>/dev/null; then die "another build is running (pid $old)"; fi
-  say "removing a stale lock"; rm -rf "$LOCK"; mkdir "$LOCK"
+if command -v flock >/dev/null; then
+  exec 9>>"$DATA_DIR/.build.flock"
+  flock -n 9 || die "another build is running (it holds $DATA_DIR/.build.flock)"
+  [[ -d $LOCK ]] && say "removing an old lock directory" && rm -rf "$LOCK"
+  LOCK="" # nothing for cleanup() to remove
+else
+  # No flock (a macOS host): a directory with the pid and the host's name. A
+  # lock from another host (a container) or from a pid that is gone is stale.
+  if ! mkdir "$LOCK" 2>/dev/null; then
+    read -r old host <"$LOCK/pid" 2>/dev/null || true
+    if [[ -n ${old:-} && ${host:-} == "$(hostname)" ]] && kill -0 "$old" 2>/dev/null; then
+      die "another build is running (pid $old)"
+    fi
+    say "removing a stale lock"; rm -rf "$LOCK"; mkdir "$LOCK"
+  fi
+  echo "$$ $(hostname)" >"$LOCK/pid"
 fi
-echo $$ >"$LOCK/pid"
 
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 WORK=$DATA_DIR/work/$STAMP
@@ -118,7 +133,7 @@ cleanup() {
     [[ -f $BUILDING/import.log ]] && cp "$BUILDING/import.log" "$DATA_DIR/last-failed-import.log"
     rm -rf "$BUILDING"
   fi
-  rm -rf "$LOCK"
+  [[ -z $LOCK ]] || rm -rf "$LOCK"
   exit "$rc"
 }
 trap cleanup EXIT
@@ -140,7 +155,7 @@ curl -fsS -m 60 --retry 3 -o "$PBF.md5" "$EXTRACT_URL.md5" || die "could not fet
 curl -fsSL --retry 3 --retry-delay 10 -o "$PBF" "$EXTRACT_URL" || die "extract download failed"
 [[ $(md5_of "$PBF") == "$(cut -d' ' -f1 "$PBF.md5")" ]] || die "md5 mismatch on the extract"
 size=$(wc -c <"$PBF" | tr -d ' ')
-if (( size < 600000000 )); then def_import=3g; def_areas=2g; else def_import=8g; def_areas=6g; fi
+if (( size < 600000000 )); then def_import=3g; def_areas=2g; else def_import=16g; def_areas=12g; fi
 IMPORT_XMX=${IMPORT_XMX:-$def_import}
 AREAS_XMX=${AREAS_XMX:-$def_areas}
 say "extract $((size / 1048576)) MB; heaps: areas $AREAS_XMX, import $IMPORT_XMX"
@@ -148,6 +163,8 @@ say "extract $((size / 1048576)) MB; heaps: areas $AREAS_XMX, import $IMPORT_XMX
 # ---- 2. the four custom areas ----------------------------------------------
 # The osmium filters are those of pipeline/spikes/router-setup.sh (green,
 # roads, water, residential); the geometry is GhAreas (areas.java). Keep them in step.
+# Every export is GeoJSON lines, which the tool reads one feature at a time: the
+# UK green file read whole ran out of an 8 GB heap (docs/evidence/GH-WEEKLY).
 run_areas() {
   if [[ -f ${AREAS_CLASSES:-$HERE/areas-classes}/GhAreas.class ]]; then
     "$JAVA" -Xmx"$AREAS_XMX" -cp "$GH_JAR:${AREAS_CLASSES:-$HERE/areas-classes}" GhAreas "$@"
@@ -161,8 +178,9 @@ osmium tags-filter -O -o "$WORK/green.osm.pbf" "$PBF" \
   a/leisure=park,common,nature_reserve,recreation_ground,dog_park \
   a/landuse=grass,meadow,recreation_ground,village_green,forest \
   a/natural=grassland,scrub,heath,wood
-osmium export -O -o "$WORK/green.geojson" --geometry-types=polygon "$WORK/green.osm.pbf"
-run_areas green "$WORK/green.geojson" "$A/green.geojson"
+osmium export -O -o "$WORK/green.geojsonseq" -f geojsonseq -x print_record_separator=false \
+  --geometry-types=polygon "$WORK/green.osm.pbf"
+run_areas green "$WORK/green.geojsonseq" "$A/green.geojson"
 rm -f "$WORK/green."*
 
 say "area: busy roads"
@@ -176,14 +194,16 @@ rm -f "$WORK/roads."*
 say "area: water"
 osmium tags-filter -O -o "$WORK/water.osm.pbf" "$PBF" \
   w/waterway=river,stream,canal,brook a/natural=water a/landuse=reservoir,basin
-osmium export -O -o "$WORK/water.geojson" "$WORK/water.osm.pbf"
-run_areas water "$WORK/water.geojson" "$A/water.geojson"
+osmium export -O -o "$WORK/water.geojsonseq" -f geojsonseq -x print_record_separator=false \
+  "$WORK/water.osm.pbf"
+run_areas water "$WORK/water.geojsonseq" "$A/water.geojson"
 rm -f "$WORK/water."*
 
 say "area: residential"
 osmium tags-filter -O -o "$WORK/residential.osm.pbf" "$PBF" a/landuse=residential
-osmium export -O -o "$WORK/residential.geojson" --geometry-types=polygon "$WORK/residential.osm.pbf"
-run_areas residential "$WORK/residential.geojson" "$A/residential.geojson"
+osmium export -O -o "$WORK/residential.geojsonseq" -f geojsonseq -x print_record_separator=false \
+  --geometry-types=polygon "$WORK/residential.osm.pbf"
+run_areas residential "$WORK/residential.geojsonseq" "$A/residential.geojson"
 rm -f "$WORK/residential."*
 
 # ---- 3. import into the new directory ---------------------------------------

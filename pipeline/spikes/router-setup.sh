@@ -77,10 +77,11 @@ green() {
     a/leisure=park,common,nature_reserve,recreation_ground,dog_park \
     a/landuse=grass,meadow,recreation_ground,village_green,forest \
     a/natural=grassland,scrub,heath,wood
-  osmium export -O -o $TOOLS/work/green-$region.geojson --geometry-types=polygon \
+  osmium export -O -o $TOOLS/work/green-$region.geojsonseq -f geojsonseq \
+    -x print_record_separator=false --geometry-types=polygon \
     $TOOLS/work/green-$region.osm.pbf
   $JAVA -cp $GH_JAR $SPIKES/graphhopper/areas.java green \
-    $TOOLS/work/green-$region.geojson $TOOLS/gh/areas-$region/green.geojson
+    $TOOLS/work/green-$region.geojsonseq $TOOLS/gh/areas-$region/green.geojson
 }
 
 # Car-road centrelines (residential and up, no service roads) for the
@@ -105,19 +106,21 @@ water() {
   mkdir -p $TOOLS/work $TOOLS/gh/areas-$region
   osmium tags-filter -O -o $TOOLS/work/water-$region.osm.pbf $pbf \
     w/waterway=river,stream,canal,brook a/natural=water a/landuse=reservoir,basin
-  osmium export -O -o $TOOLS/work/water-$region.geojson $TOOLS/work/water-$region.osm.pbf
+  osmium export -O -o $TOOLS/work/water-$region.geojsonseq -f geojsonseq \
+    -x print_record_separator=false $TOOLS/work/water-$region.osm.pbf
   $JAVA -cp $GH_JAR $SPIKES/graphhopper/areas.java water \
-    $TOOLS/work/water-$region.geojson $TOOLS/gh/areas-$region/water.geojson
+    $TOOLS/work/water-$region.geojsonseq $TOOLS/gh/areas-$region/water.geojson
 }
 
 residential() {
   local region=$1 pbf=$2
   mkdir -p $TOOLS/work $TOOLS/gh/areas-$region
   osmium tags-filter -O -o $TOOLS/work/residential-$region.osm.pbf $pbf a/landuse=residential
-  osmium export -O -o $TOOLS/work/residential-$region.geojson --geometry-types=polygon \
+  osmium export -O -o $TOOLS/work/residential-$region.geojsonseq -f geojsonseq \
+    -x print_record_separator=false --geometry-types=polygon \
     $TOOLS/work/residential-$region.osm.pbf
   $JAVA -cp $GH_JAR $SPIKES/graphhopper/areas.java residential \
-    $TOOLS/work/residential-$region.geojson $TOOLS/gh/areas-$region/residential.geojson
+    $TOOLS/work/residential-$region.geojsonseq $TOOLS/gh/areas-$region/residential.geojson
 }
 
 # Timed GraphHopper import; /usr/bin/time -l reports peak RSS.
