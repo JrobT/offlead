@@ -386,7 +386,7 @@ never removed.
 **GPX export copy** (decision 55; auto signed off): a quiet button on the walk detail,
 below "Walk this loop again": "Export walk (GPX)". In Settings, a section "Export your
 walks" between "About Offlead" and "Your data": "Save your walks as a GPX file to keep a
-copy, or to open them in another app. The file is made on this phone." with the secondary
+copy, or to open them in another app. The file is made on this phone, and it shows each whole route, including where you started and finished." with the secondary
 button "Export all walks (GPX)" ("Making the file…" while it works). No walks: "No walks to
 export yet. Finished walks will show up here." Failure (both places): "Couldn't make the
 file. Try again." There is no success line: the browser's download bar or Android's share

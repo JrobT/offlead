@@ -31,7 +31,7 @@ export const settingsStrings = {
   terms: 'Terms of use',
   exportLabel: 'Export your walks',
   exportIntro:
-    'Save your walks as a GPX file to keep a copy, or to open them in another app. The file is made on this phone.',
+    'Save your walks as a GPX file to keep a copy, or to open them in another app. The file is made on this phone, and it shows each whole route, including where you started and finished.',
   exportButton: 'Export all walks (GPX)',
   exportWorking: 'Making the file…',
   exportEmpty: 'No walks to export yet. Finished walks will show up here.',

@@ -9,23 +9,23 @@ checkboxes, are in [`todo.md`](todo.md).
 **Order:** release a working app on the free addresses first. A domain,
 company set-up and automation come after release.
 
-## 1. Status (2026-10-28)
+## 1. Status (2026-10-29)
 
-The app is built (SPEC §8) and live on free Cloudflare addresses. What is
-left is the queued work below, the owner's accounts, final testing on the
-A15, and the Play release.
+The app is built (SPEC §8) and live on free Cloudflare addresses. The queue
+from 2026-10-28 is done (below). What is left is the owner's accounts, final
+testing on the A15, the ICO fee decision, and the Play release.
 
-| What    | Where                                                                                                                                                                                                                                                                                                |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web app | `https://offlead.pages.dev` (Pages project `offlead`)                                                                                                                                                                                                                                                |
-| Worker  | `https://offlead-worker-production.offlead-worker.workers.dev`                                                                                                                                                                                                                                       |
-| D1      | `offlead` (WEUR), migrations 0001–0007 applied                                                                                                                                                                                                                                                       |
-| Parks   | 25,000 of 28,845 GB parks loaded                                                                                                                                                                                                                                                                     |
-| R2      | Bucket `offlead-data`, empty; `DATA_SERVING` off. Budget alerts at $0.01, $1 and $10                                                                                                                                                                                                                 |
-| Sentry  | Project `properapps/offlead` (EU, `de.sentry.io`). DSN in the git-ignored `apps/web/.env.production.local`; the key is limited to 60 events an hour. Verified live 2026-10-28: no coordinates, IP, user or location stored (the app sends a placeholder IP; "Prevent Storing of IP Addresses" is on) |
-| Android | Signed release builds work. Upload keystore `~/.android/offlead-upload.jks`, outside the repo                                                                                                                                                                                                        |
-| Routing | openrouteservice until a GraphHopper host exists (§3)                                                                                                                                                                                                                                                |
-| Copy    | Signed off automatically (decision 59); sensible defaults are decided by the builder (decisions 51–59)                                                                                                                                                                                               |
+| What    | Where                                                                                                 |
+| ------- | ----------------------------------------------------------------------------------------------------- |
+| Web app | `https://offlead.pages.dev` (Pages project `offlead`)                                                 |
+| Worker  | `https://offlead-worker-production.offlead-worker.workers.dev`                                        |
+| D1      | `offlead` (WEUR), migrations 0001–0008 applied                                                        |
+| Parks   | All 28,845 GB parks loaded (manifest `919c63ab0a9a3b59`); 0007's backfill done                        |
+| R2      | Bucket `offlead-data`, empty; `DATA_SERVING` off. Budget alerts at $0.01, $1 and $10                  |
+| Privacy | Decision 67: the server gets only a ~500 m square and a distance bucket; no ids, no IP use, no Sentry |
+| Android | Signed release builds work. Upload keystore `~/.android/offlead-upload.jks`, outside the repo         |
+| Routing | openrouteservice until a GraphHopper host exists (§3)                                                 |
+| Copy    | Signed off automatically (decision 59)                                                                |
 
 **Read these for detail:**
 
@@ -33,7 +33,8 @@ A15, and the Play release.
   switches, daily caps, parks loading, the day-1 cache check).
 - Done work and what each found:
   [accessibility](../docs/audits/accessibility.md),
-  [privacy](../docs/audits/privacy.md),
+  [privacy](../docs/audits/privacy.md) (with the ICO fee self-assessment),
+  [DPIA](../docs/audits/dpia.md),
   [security](../docs/audits/security.md), [SEO](../docs/audits/seo.md),
   [spend](../docs/audits/spend.md); the reviews of
   [Worker and core](../docs/reviews/2026-10-28-worker-core.md) and
@@ -42,59 +43,30 @@ A15, and the Play release.
 - Lessons: [`docs/evidence/lessons.md`](../docs/evidence/lessons.md). Read
   it before starting any task.
 
-## 2. Unblocked, queued
+## 2. Done on 2026-10-29
 
-Decided, but not started until the owner says go. Decision numbers are from
-the SPEC.
+All of the queue, each on its own branch, reviewed and merged:
 
-1. **No personal data on the server** (decision 67), so the operator
-   processes no personal data and the ICO fee should not apply. Do this
-   first; it changes several items below.
-   - **Loops by area:** the app sends only its ~500 m grid square, never
-     its position; the Worker returns loops for the square (cacheable per
-     square); the app starts each loop at its point nearest the walker.
-   - **Postcode lookup** straight from the app to postcodes.io; remove the
-     Worker's `/geocode`.
-   - **"Find a way home"** on the phone, using the loop on screen; remove
-     `/route-home`.
-   - **No identifiers:** drop `installHash` from every request; counters
-     become plain daily tallies; off-lead reports carry no install hash or
-     IP guard (the app stops a second report on the same park in a day).
-   - **No IP use in our code:** remove per-address shares and guards; keep
-     the global daily caps and kill switches (abuse costs availability,
-     never money).
-   - **Sentry off** (supersedes decision 53); remove the DSN from builds.
-   - Update the privacy policy, data safety answers and audits to match.
-   - Before release, run the ICO's data protection fee self-assessment and
-     record the answer in `docs/audits/privacy.md`.
-2. **Parks:** the last 8 batches, then 0007's position backfill once more.
-   Both run after 00:00 UTC (runbook, "Loading parks" and "Load parks into
-   the production D1").
-3. **`/privacy`:** contact `jacktrute@gmail.com` (51); the plain daily
-   counters kept 13 months, with the daily cron deleting older ones (52).
-   Remove the matching `[OWNER: …]` notes in
-   `apps/web/src/legal/content.ts`.
-4. **GPX export** of one walk, and of all walks from Settings (55).
-5. **CI security hardening** (56): pin actions to SHAs, `persist-credentials:
-false`, a weekly full-history gitleaks run, `pnpm audit` at `moderate`
-   (security audit C-1 to C-4).
-6. **Strict loop-shape filter on**, road limit 50% (57):
-   `PickOptions.strictShape`.
-7. **Dexie index on `walks.recording`** (58), with a schema version bump
-   (walking review S11).
-8. **Low-priority clean-up:**
-   - the open low security findings (L-6, L-8, L-10's `_headers` check,
-     L-11; L-5 is item 6, L-9 is accepted);
-   - Worker review nits N5 and N6 (deferred because both change
-     behaviour; skip any that item 1 removes);
-   - chunked fix storage (walking review S10);
-   - walking review N6's remainder and N7.
-9. **Legal finalisation** (decisions 60–65, 67): with item 1 in place, the
-   lawful bases shrink to the phone and plain tallies; apply the 13+ UK
-   audience, the counters notice, the transfer wording and the plain
-   liability paragraph to `apps/web/src/legal/content.ts`; write
-   `docs/audits/dpia.md`; resolve the `[OWNER: …]` gaps except the
-   effective date and the GraphHopper host.
+- **No personal data on the server (67):** loops by ~500 m square and
+  distance bucket, started on the phone at the point nearest the walker;
+  postcode lookup straight to postcodes.io; way home on the phone (a loop
+  or, on a free walk, the walker's own track); no install id; no IP use;
+  events as plain daily tallies kept 13 months; per-park report cap (20 a
+  day); Sentry removed; migration 0008 drops the identifier tables. An
+  independent review found the park-scores box and dog-data reads still
+  followed the exact position; both now come from the square.
+- **Parks:** all loaded; backfill done.
+- **Legal:** privacy policy and terms for 67, 51–52 and 60–65; DPIA; Play
+  data safety answers; only the effective date and the GraphHopper host are
+  left as `[OWNER]` gaps.
+- **GPX export** (55), with the Android FileProvider narrowed (L-8).
+- **CI hardening** (56): SHA-pinned actions, no persisted credentials,
+  weekly full-history gitleaks, `pnpm audit` at moderate.
+- **Strict loop shape** on at 50% road (57). On the synthetic fixtures it
+  shows fewer loops (29 → 16); re-check with live router output.
+- **Walk data:** `recording` index (58), chunked fix storage (S10), pauses
+  replayed after a kill (N6) and timed on the fix clock (N7).
+- **Clean-up:** L-6, L-10, L-11, Worker review N5 and N6.
 
 ## 3. Blocked on the owner
 
@@ -115,7 +87,12 @@ Run on the signed release build, through the device rig where useful.
 
 - [ ] Checkpoint D: a 40-minute screen-off walk, phone in a pocket, battery
       above 60% at the start and Battery saver off.
-- [ ] Walk the 3 home loops and say which is best.
+- [ ] Walk the 3 home loops and say which is best. Loops now start at the
+      point nearest you (decision 67): check the walk out to the loop and
+      back home doesn't set off "Back this way".
+- [ ] "Find a way home" on a loop and on a free walk (both on the phone).
+- [ ] Postcode search on the phone (straight to postcodes.io).
+- [ ] GPX export of one walk and of all walks, through the share sheet.
 - [ ] TalkBack through each journey (accessibility audit, "TalkBack on the
       A15").
 - [ ] Location off: the "Open location settings" path.
@@ -131,8 +108,16 @@ Run on the signed release build, through the device rig where useful.
 Follow [`docs/play-release.md`](../docs/play-release.md).
 
 1. Before the first public release, fill the legal facts that only the
-   owner has: the effective date and the other `[OWNER: …]` gaps in
-   `content.ts`, and the owner items in `privacy.md` §8.
+   owner has: the effective date and the GraphHopper host in `content.ts`,
+   and the owner items in `privacy.md` §8.
+   - **ICO fee: the owner decides.** The self-assessment (2026-10-29,
+     `privacy.md`, last section) still says tier 1 (£52 a year, £47 by direct
+     debit) is due once the closed test starts, even with decision 67: the
+     host (Cloudflare) handles visitors' IP addresses for us, the contact
+     mailbox holds emails, and the closed test holds testers' addresses. No
+     design change removes those three.
+   - Run `npx cap sync android` before the release build (a stale
+     `capacitor.plugins.json` still lists the removed Sentry plugin).
 2. Upload to the Play **internal track**.
 3. **Closed test:** 12+ testers for 14 consecutive days.
 4. Apply for production; **staged rollout at 20%**, then 100%.
@@ -149,6 +134,10 @@ Follow [`docs/play-release.md`](../docs/play-release.md).
   Cloudflare token.
 - Dog data: publish to R2 and turn on `DATA_SERVING`, only with the owner's
   OK, after the day-1 cache check (runbook).
+- Delete the Sentry project `properapps/offlead` (it still holds a test
+  event).
+- DPIA recommendations: postcode lookup from our own outcode data instead
+  of postcodes.io; re-run the DPIA for GraphHopper, dog data and release 2.
 - UK IPO trademark search for "Offlead"; confirm openrouteservice's
   commercial terms (decision 66).
 - Any company set-up.
