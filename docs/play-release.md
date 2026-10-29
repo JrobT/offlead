@@ -1,5 +1,12 @@
 # Play release (Task 28)
 
+> **Parked (decision 68, 2026-10-29).** Release 1 is the web app. A new
+> personal Play account needs a closed test (12+ testers) and a public
+> contact email, and both bring back the ICO data protection fee. Re-run the
+> ICO self-assessment (`docs/audits/privacy.md`, last section) before using
+> this file. The contact address and closed-test steps below are kept only
+> for that day.
+
 Everything needed to put Offlead 1.0.0 on Google Play, in the order you do it.
 Parts 1 and 2 are done on this Mac. Parts 3 to 12 are for you, in Play
 Console, which needs an account that doesn't exist yet.
