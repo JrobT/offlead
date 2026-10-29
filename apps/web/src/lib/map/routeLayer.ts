@@ -8,6 +8,8 @@
 //     9 px casing, the walked part is full `route` at 5 px over it, and a position
 //     dot (12 px `route`, 2.5 px `route-casing`) marks the walker;
 //   - track: the recorded history line, `primary` at 4 px;
+//   - connector: a faint dashed `route` line (3 px, 75 %, no casing) from the walker to where
+//     a loop starts, when that is some way off (decision 67); under the route, never animated;
 //   - start / end marker: a 12 px `primary` dot inside a 2.5 px casing.
 //
 // A RouteController owns the state, and re-installs the layers when the style
@@ -29,6 +31,11 @@ export const REMAINING_OPACITY = 0.65;
 export const REMAINING_LINE_WIDTH = 3;
 export const POSITION_DIAMETER = 12;
 export const POSITION_CASING = 2.5;
+/** The walker-to-loop connector: thinner and fainter than the route, and dashed. */
+export const CONNECTOR_LINE_WIDTH = 3;
+export const CONNECTOR_OPACITY = 0.75;
+/** Dash and gap, in line widths (MapLibre's unit for `line-dasharray`). */
+export const CONNECTOR_DASH: [number, number] = [2, 1.5];
 
 export const LAYER_IDS = {
   routeSource: 'offlead-route',
@@ -40,6 +47,8 @@ export const LAYER_IDS = {
   endDot: 'offlead-route-end-dot',
   trackSource: 'offlead-track',
   trackLine: 'offlead-track-line',
+  connectorSource: 'offlead-connector',
+  connectorLine: 'offlead-connector-line',
   positionSource: 'offlead-position',
   positionCasing: 'offlead-position-casing',
   positionDot: 'offlead-position-dot',
@@ -108,6 +117,8 @@ export class RouteController {
   private pendingDraw: { animate: boolean } | null = null;
   /** Where the walker is, or null. */
   private position: Position | null = null;
+  /** A dashed line from the walker to where the route starts, or null. */
+  private connector: Line | null = null;
   /** The colour tokens, read once per install / refresh / draw, never per frame. */
   private colours: RouteTokens | null = null;
   /** Whether the walked layer currently shows anything (so it is cleared once, not every frame). */
@@ -143,6 +154,22 @@ export class RouteController {
         source: LAYER_IDS.trackSource,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': tokens.primary, 'line-width': TRACK_LINE_WIDTH },
+      });
+    }
+    if (!map.getSource(LAYER_IDS.connectorSource)) {
+      // Under the route, so the loop draws over its end.
+      map.addSource(LAYER_IDS.connectorSource, { type: 'geojson', data: emptyLine() });
+      map.addLayer({
+        id: LAYER_IDS.connectorLine,
+        type: 'line',
+        source: LAYER_IDS.connectorSource,
+        layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        paint: {
+          'line-color': tokens.route,
+          'line-width': CONNECTOR_LINE_WIDTH,
+          'line-opacity': CONNECTOR_OPACITY,
+          'line-dasharray': CONNECTOR_DASH,
+        },
       });
     }
     if (!map.getSource(LAYER_IDS.routeSource)) {
@@ -237,6 +264,7 @@ export class RouteController {
     if (this.disposed || !this.map.getLayer(LAYER_IDS.routeLine)) return;
     const tokens = this.readColours();
     this.map.setPaintProperty(LAYER_IDS.trackLine, 'line-color', tokens.primary);
+    this.map.setPaintProperty(LAYER_IDS.connectorLine, 'line-color', tokens.route);
     this.map.setPaintProperty(LAYER_IDS.endCasing, 'circle-color', tokens.routeCasing);
     this.map.setPaintProperty(LAYER_IDS.endDot, 'circle-color', tokens.primary);
     this.map.setPaintProperty(LAYER_IDS.positionCasing, 'circle-color', tokens.routeCasing);
@@ -296,9 +324,16 @@ export class RouteController {
     this.applyData();
   }
 
-  /** Bounds of the current route. */
+  /** Draws the dashed walker-to-loop connector, or removes it with null. */
+  setConnector(line: Line | null): void {
+    this.connector = line && line.length >= 2 ? line : null;
+    this.applyData();
+  }
+
+  /** Bounds of the current route, and of the connector with it: framing shows both. */
   get bounds(): Bounds | null {
-    return this.line ? lineBounds(this.line) : null;
+    if (!this.line) return null;
+    return this.connector ? lineBounds([...this.line, ...this.connector]) : lineBounds(this.line);
   }
 
   /** Length of the current route in metres (0 when there is none). */
@@ -354,6 +389,10 @@ export class RouteController {
     setData(
       map.getSource(LAYER_IDS.trackSource),
       this.track ? lineFeature(this.track) : emptyLine(),
+    );
+    setData(
+      map.getSource(LAYER_IDS.connectorSource),
+      this.connector ? lineFeature(this.connector) : emptyLine(),
     );
     const ends = this.line ? routeEnds(this.line) : null;
     setData(map.getSource(LAYER_IDS.endsSource), ends ? endFeatures(ends) : emptyPoints());

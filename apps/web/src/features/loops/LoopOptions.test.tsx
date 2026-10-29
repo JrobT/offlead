@@ -23,6 +23,8 @@ const mapSpy = vi.hoisted(() => ({
   flyToLoop: vi.fn(),
   isMoving: false,
   description: undefined as string | undefined,
+  position: null as [number, number] | null,
+  connector: null as Line | null,
   onFailure: undefined as ((retry: (() => void) | null) => void) | undefined,
 }));
 const PX = 0.001;
@@ -56,16 +58,22 @@ vi.mock('../../lib/map', async () => {
     WalkMap: ({
       route,
       description,
+      position,
+      connector,
       onFailure,
       ref,
     }: {
       route?: Line | null;
       description?: string;
+      position?: [number, number] | null;
+      connector?: Line | null;
       onFailure?: (retry: (() => void) | null) => void;
       ref?: React.Ref<{ map: unknown; flyToLoop: unknown }>;
     }) => {
       mapSpy.routes.push(route ?? null);
       mapSpy.description = description;
+      mapSpy.position = position ?? null;
+      mapSpy.connector = connector ?? null;
       mapSpy.onFailure = onFailure;
       useImperativeHandle(ref, () => ({ map: fakeMap, flyToLoop: mapSpy.flyToLoop }), []);
       return <div data-testid="walk-map" data-has-route={route ? 'true' : 'false'} />;
@@ -112,12 +120,12 @@ function Walking() {
   return <p data-testid="walking">{s.loopId}</p>;
 }
 
-function view(r: UseLoopsResult) {
+function view(r: UseLoopsResult, query = LONDON_QUERY) {
   return render(
     <MemoryRouter initialEntries={['/', LOOPS_PATH]} initialIndex={1}>
       <Routes>
         <Route path="/" element={<p>Walk</p>} />
-        <Route path={LOOPS_PATH} element={<LoopOptionsView query={LONDON_QUERY} result={r} />} />
+        <Route path={LOOPS_PATH} element={<LoopOptionsView query={query} result={r} />} />
         <Route path={WALKING_PATH} element={<Walking />} />
       </Routes>
     </MemoryRouter>,
@@ -551,5 +559,32 @@ describe('carousel and map helpers', () => {
     view(result({ status: 'ready', loops }));
     const zoom = screen.getAllByRole('group', { name: 'Map zoom' });
     expect(zoom.some((g) => g.className.includes('md:hidden'))).toBe(true);
+  });
+});
+
+describe('the walker on the map (decision 67)', () => {
+  it('puts the position dot where the walker starts, with no connector when the loop starts there', () => {
+    view(result({ status: 'ready', loops }));
+    expect(mapSpy.position).toEqual([LONDON_QUERY.start.lng, LONDON_QUERY.start.lat]);
+    expect(mapSpy.connector).toBeNull();
+    expect(screen.getByTestId('loop-options').dataset.connector).toBe('false');
+  });
+
+  it('draws a dashed connector to a loop that starts more than 150 m away, and frames both', async () => {
+    // The walker is about 220 m south of the first loop's southern edge.
+    const first = decodePolyline(loops[0]!.geometry)[0]!;
+    const [[, south]] = lineBoundsOf(loops[0]!)!;
+    const start = { lat: south - 0.002, lng: first[0] };
+    const away = loops.map((l) => ({ ...l, start }));
+    view(result({ status: 'ready', loops: away }), { ...LONDON_QUERY, start });
+    expect(mapSpy.position).toEqual([start.lng, start.lat]);
+    expect(mapSpy.connector).toEqual([[start.lng, start.lat], first]);
+    expect(screen.getByTestId('loop-options').dataset.connector).toBe('true');
+    // What is framed (and what re-centre flies to) reaches down to the walker, south of the loop.
+    await waitFor(() => expect(mapSpy.handlers.get('moveend')?.size).toBe(1));
+    act(() => endMove());
+    const box = screen.getByTestId('loop-options').getAttribute('data-route-box') ?? '';
+    const bottom = Number(box.split(',')[3]);
+    expect(bottom).toBe(Math.round((mapSpy.north - start.lat) / PX));
   });
 });

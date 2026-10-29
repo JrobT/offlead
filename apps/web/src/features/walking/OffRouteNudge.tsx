@@ -41,6 +41,11 @@ export interface OffRouteNudgeProps {
   wayHome: WayHomeState;
   onFindWayHome: () => void;
   onDismiss: () => void;
+  /**
+   * A free walk: the way home is the walker's own track, and the walking panel's "Way home"
+   * button shows and hides it, so the card only says what it is.
+   */
+  freeWalk?: boolean;
 }
 
 /**
@@ -109,6 +114,7 @@ export function OffRouteNudge({
   wayHome,
   onFindWayHome,
   onDismiss,
+  freeWalk = false,
 }: OffRouteNudgeProps) {
   // `off` stays true for the whole episode: the detector goes off -> farOff -> on.
   const off = update?.status === 'off' || update?.status === 'farOff';
@@ -137,7 +143,7 @@ export function OffRouteNudge({
   const showOffer = offerWayHome && wayHome.status === 'idle';
   const visible = off || offerWayHome || showWayHome;
 
-  const activeText = wayHome.status === 'active' ? activeLines(wayHome).join(' ') : '';
+  const activeText = wayHome.status === 'active' ? activeLines(wayHome, freeWalk).join(' ') : '';
   const spoken = useSpoken(
     wayHome.status === 'active' ? 'active' : showOffer ? 'offer' : off ? 'off' : 'none',
     activeText,
@@ -164,7 +170,11 @@ export function OffRouteNudge({
             className="flex flex-col gap-space-3 rounded-lg border border-border-subtle bg-bg p-space-4 text-text shadow-sheet"
           >
             {wayHome.status === 'active' ? (
-              <Active wayHome={wayHome} onDismiss={onDismiss} />
+              <Active
+                wayHome={wayHome}
+                onDismiss={freeWalk ? undefined : onDismiss}
+                freeWalk={freeWalk}
+              />
             ) : (
               <>
                 {off && (
@@ -243,29 +253,44 @@ function Arrow({
 
 type ActiveWayHome = Extract<WayHomeState, { status: 'active' }>;
 
-/** The card's lines: how far and how long, and a warning when part of it is a straight line. */
-function activeLines(way: ActiveWayHome): string[] {
+/**
+ * The card's lines: on a free walk, that it is their own way back; how far and how long; and a
+ * warning when part of it is a straight line.
+ */
+function activeLines(way: ActiveWayHome, freeWalk = false): string[] {
   const lines = [
+    ...(freeWalk ? [s.activeTrack] : []),
     s.activeBody(formatDistance(way.distanceMeters), formatMinutes(way.durationSeconds)),
   ];
   if (way.straightMeters > 0) lines.push(s.activeStraight(formatDistance(way.straightMeters)));
   return lines;
 }
 
-function Active({ wayHome, onDismiss }: { wayHome: ActiveWayHome; onDismiss: () => void }) {
+function Active({
+  wayHome,
+  onDismiss,
+  freeWalk,
+}: {
+  wayHome: ActiveWayHome;
+  /** "Back to the loop"; none on a free walk, whose panel button hides the way. */
+  onDismiss: (() => void) | undefined;
+  freeWalk: boolean;
+}) {
   return (
     <div className="flex flex-col gap-space-2" data-testid="way-home-card">
       <h2 className="font-display text-subtitle">{s.activeTitle}</h2>
-      {activeLines(wayHome).map((line) => (
+      {activeLines(wayHome, freeWalk).map((line) => (
         <p key={line} className="text-small text-text-muted">
           {line}
         </p>
       ))}
-      <div>
-        <Button variant="quiet" onPress={onDismiss}>
-          {s.activeAction}
-        </Button>
-      </div>
+      {onDismiss && (
+        <div>
+          <Button variant="quiet" onPress={onDismiss}>
+            {s.activeAction}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

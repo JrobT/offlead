@@ -136,6 +136,23 @@ describe('wayHome on a free walk', () => {
     expect(wayHome({ position: m(0, 100), start: START }).straightLeg).toBe(false);
   });
 
+  it('joins the track where it first passed the walker, not after the wander since', () => {
+    // Out 600 m east, a 900 m wander round to the north and back down to 300 m east.
+    const wander: Line = [
+      ...track.slice(0, 61),
+      ...Array.from({ length: 30 }, (_, i) => m(600, (i + 1) * 10)),
+      ...Array.from({ length: 30 }, (_, i) => m(600 - (i + 1) * 10, 300)),
+      ...Array.from({ length: 29 }, (_, i) => m(300, 300 - (i + 1) * 10)),
+    ];
+    const r = wayHome({ position: m(300, 10), start: START, track: wander });
+    expect(r.source).toBe('track');
+    near(r.coordinates[0]!, m(300, 10));
+    near(r.coordinates.at(-1)!, START, 3);
+    // About 310 m home, not the 1.5 km back round the wander.
+    expect(r.distanceMeters).toBeLessThan(360);
+    expect(r.coordinates.some((p) => distanceMeters(p, m(600, 300)) < 50)).toBe(false);
+  });
+
   it('a loop too short to follow falls back to the track', () => {
     const r = wayHome({ position: m(600, 300), start: START, loop: [m(0, 0)], track });
     expect(r.source).toBe('track');

@@ -366,3 +366,23 @@ export function walkedPart(loop: Line | PreparedRoute, alongM: number): Line {
   const route = loop instanceof PreparedRoute ? loop : new PreparedRoute(loop);
   return route.slice(0, alongM);
 }
+
+/** Within this much of the loop's end, the loop counts as done (m); see `loopDone`. */
+export const LOOP_DONE_WITHIN_M = 100;
+/** ...but never more than this share of a short loop. */
+const LOOP_DONE_MAX_SHARE = 0.2;
+
+/**
+ * The walker has been round the loop: progress is tracked and within `withinM` (100 m, the
+ * slack `joinSnapM` gives a join near either end, and at most 20% of the loop) of its end.
+ * Progress holds while the walker is off the loop, so once this is true it stays true, also as
+ * they leave the loop at its end to walk back to where the walk began (decision 67: a loop can
+ * start a few hundred metres from the walker). Null (a free walk) is never done.
+ */
+export function loopDone(
+  state: Pick<ProgressState, 'phase' | 'remainingM' | 'loopLengthM'> | null | undefined,
+  withinM = LOOP_DONE_WITHIN_M,
+): boolean {
+  if (!state || state.phase !== 'tracking' || !(state.loopLengthM > 0)) return false;
+  return state.remainingM <= Math.min(withinM, LOOP_DONE_MAX_SHARE * state.loopLengthM);
+}

@@ -1,7 +1,7 @@
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { Shuffle } from '@phosphor-icons/react/dist/csr/Shuffle';
-import { formatDistance, type Goal, type Loop } from '@offlead/core';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { formatDistance, type Goal, type Line, type Loop, type Position } from '@offlead/core';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { useDocumentTitle } from '../../app/Screen';
 import { useGoBack } from '../../app/back';
@@ -18,6 +18,7 @@ import { Teemo } from '../../ui/teemo/Teemo';
 import { useMediaQuery, WIDE_QUERY } from '../../ui/useMediaQuery';
 import { WALKING_PATH } from '../walking/paths';
 import { type LoopQuery, type LoopsState, type UseLoopsResult } from './contract';
+import { startsAwayM } from './LoopCard';
 import { LoopCarousel } from './LoopCarousel';
 import { MapCredits } from './MapCredits';
 import { loopStrings } from './loopStrings';
@@ -191,7 +192,16 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
   const selected = loops[index] ?? null;
   const routeLine = selected ? decodeLoopLine(selected.geometry) : null;
   const line = routeLine && routeLine.length >= 2 ? routeLine : null;
-  const loopBounds = line ? lineBounds(line) : null;
+  // Where the walker is (their start: GPS or the postcode), as the walking map's position dot.
+  // A loop starts at its point nearest them (decision 67); when that is more than 150 m away,
+  // a faint dashed line shows the walk to it, and the map frames both.
+  const { lat, lng } = query.start;
+  const walker = useMemo((): Position => [lng, lat], [lat, lng]);
+  const firstPoint = line?.[0];
+  const away = selected && line ? startsAwayM(selected, line) : null;
+  // A new array each render, like the line: the map keys it by its points.
+  const connector: Line | null = away !== null && firstPoint ? [walker, firstPoint] : null;
+  const loopBounds = line ? lineBounds(connector ? [...line, ...connector] : line) : null;
   const signals = useMapSignals(mapRef, docked ? 0 : sheetHeight, loopBounds);
   const inView = contains(signals.view, loopBounds);
   const framed = inView ? selected?.id : '';
@@ -307,6 +317,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
       data-selected-index={selected ? index : ''}
       data-framed-loop={framed ?? ''}
       data-route-box={signals.routeBox?.join(',') ?? ''}
+      data-connector={connector ? 'true' : 'false'}
       data-map-moves={signals.moves}
       data-map-last-move-ms={signals.lastMoveMs}
       data-map-moving={signals.moving ? 'true' : 'false'}
@@ -359,6 +370,8 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
           zoomControls
           onFailure={setMapRetryFrom}
           route={line}
+          position={walker}
+          connector={connector}
           pinsUrl={configuredDogData()?.pins ?? null}
           initialView={{ center: [query.start.lng, query.start.lat], zoom: 14 }}
           padding={padding}

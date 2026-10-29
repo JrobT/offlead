@@ -13,7 +13,9 @@
 //    (the way they came), or, without one, a straight hop.
 //
 // Without a loop (a free walk), the walker's own track reversed and simplified
-// (Douglas-Peucker, `simplifyM`), from where they are to where they began.
+// (Douglas-Peucker, `simplifyM`), from where they are to where they began. It
+// joins the track where it first came within `trackReachM` of the walker, so a
+// wander out and back round is not retraced.
 //
 // The connector is always drawn, even when short, so the line starts at the
 // walker's dot and the off-route detector, which follows this line once it is
@@ -103,7 +105,10 @@ export function wayHome(input: WayHomeInput, options: WayHomeOptions = {}): WayH
     }
   } else if (track.length >= 2) {
     source = 'track';
-    out.follow(simplifyLine([...track].reverse(), o.simplifyM));
+    // Back the way they came, from the first time the track passed where they are now: a walk
+    // that wandered out and round and came back near this spot is not walked all over again.
+    const back = trackFrom(track, here, o.trackReachM) ?? track;
+    out.follow(simplifyLine(back.reverse(), o.simplifyM));
     out.straight(start, o.offLoopM);
   } else {
     source = 'straight';

@@ -33,6 +33,16 @@ export const offRouteStrings = {
     `About ${distance} of it is a straight line, so pick a safe way across.`,
   activeAction: 'Back to the loop',
 
+  /**
+   * A free walk has no loop to stray from, so the way home is a quiet button on the walking
+   * panel, shown once the walker is 100 m from where they began. Auto signed off (D67 walking).
+   */
+  freeAction: 'Way home',
+  /** The same button while the way home is on the map. */
+  freeHide: 'Hide the way home',
+  /** The card's first line on a free walk: the way is their own track, reversed. */
+  activeTrack: 'It goes back the way you came.',
+
   /** `region` label for the whole nudge. */
   regionLabel: 'Off route',
 } as const;

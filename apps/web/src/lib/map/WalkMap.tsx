@@ -30,7 +30,7 @@ import {
   type CameraOptions,
 } from './helpers';
 import { lineBounds, toLine, type Bounds, type LineInput } from './lines';
-import type { Position } from '@offlead/core';
+import type { Line, Position } from '@offlead/core';
 import { prefersReducedMotion, resolveReducedMotion } from './motion';
 import { PinsController, type PinsState } from './pinsLayer';
 import { RouteController, type SetRouteOptions } from './routeLayer';
@@ -63,6 +63,8 @@ export interface WalkMapHandle {
   setPosition(position: Position | null): void;
   /** The recorded track (history), drawn in `primary`. */
   setTrack(track: LineInput | null): void;
+  /** The dashed walker-to-loop connector, or null to remove it. */
+  setConnector(line: LineInput | null): void;
   /** One zoom level in or out, for the on-screen zoom buttons (no-ops before the map exists). */
   zoomIn(options?: { duration: number }): void;
   zoomOut(options?: { duration: number }): void;
@@ -86,6 +88,11 @@ export interface WalkMapProps {
   position?: Position | null;
   /** A recorded track, for history screens. */
   track?: LineInput | null;
+  /**
+   * A faint dashed line from the walker to where the route starts (the loops map, when a loop
+   * starts some way off: decision 67). Framed with the route, so both are in view.
+   */
+  connector?: LineInput | null;
   /** Where to look until there is a route. */
   initialView?: { center: [number, number]; zoom: number };
   /**
@@ -139,6 +146,7 @@ export default function WalkMap({
   walked = null,
   position = null,
   track = null,
+  connector = null,
   initialView = DEFAULT_VIEW,
   padding = DEFAULT_PADDING,
   fallback = null,
@@ -188,6 +196,7 @@ export default function WalkMap({
     onBasemapStatus,
     extraHosts,
     pinsUrl,
+    connector,
   });
   useEffect(() => {
     live.current = {
@@ -202,6 +211,7 @@ export default function WalkMap({
       onBasemapStatus,
       extraHosts,
       pinsUrl,
+      connector,
     };
   });
   // The padding the camera was last framed with, so a change of it frames again (once).
@@ -227,6 +237,12 @@ export default function WalkMap({
       live.current.motionConfigReduced,
       prefersReducedMotion(),
     );
+
+  /** The bounds to frame for `line`: the line and, when there is one, the connector to it. */
+  function frameBounds(line: Line): Bounds | null {
+    const extra = live.current.connector ? toLine(live.current.connector) : [];
+    return lineBounds(extra.length >= 2 ? [...line, ...extra] : line);
+  }
 
   /** What to frame with: the screen's padding and the credit line, squeezed to fit the map. */
   function framing(custom?: CameraOptions['padding']) {
@@ -366,10 +382,11 @@ export default function WalkMap({
     if (start.track) controller.setTrack(toLine(start.track));
     if (start.walked !== null) controller.setWalked(start.walked);
     if (start.position) controller.setPosition(start.position);
+    if (live.current.connector) controller.setConnector(toLine(live.current.connector));
     if (start.route) {
       const line = toLine(start.route);
-      const bounds = lineBounds(line);
-      if (bounds && live.current.fit) fitLineOn(map, line, { padding: framing() });
+      const bounds = frameBounds(line);
+      if (bounds && live.current.fit) fitBoundsTo(map, bounds, { padding: framing() });
       framedWith.current = live.current.paddingKey;
       controller.setRoute(line, { animate: live.current.animateRoute });
       hadRoute.current = true;
@@ -403,11 +420,14 @@ export default function WalkMap({
       return;
     }
     const line = toLine(route);
+    // The connector comes with the route it leads to: set it first, so the controller's bounds
+    // (a later re-frame) include it.
+    controller.setConnector(live.current.connector ? toLine(live.current.connector) : null);
     if (live.current.fit) {
-      const bounds = lineBounds(line);
+      const bounds = frameBounds(line);
       const options = { padding: framing(), reducedMotion: isReduced() };
       if (bounds && hadRoute.current) flyToLoopOn(map, bounds, options);
-      else fitLineOn(map, line, options);
+      else if (bounds) fitBoundsTo(map, bounds, options);
       framedWith.current = live.current.paddingKey;
     }
     controller.setRoute(line, { animate: live.current.animateRoute });
@@ -465,6 +485,15 @@ export default function WalkMap({
     if (firstRender.current) return;
     controllerRef.current?.setTrack(track ? toLine(track) : null);
   }, [track]);
+
+  // A new route sets its connector itself (above); this keeps a connector that changes alone.
+  const connectorKey = connector ? JSON.stringify(toLine(connector)) : '';
+  useEffect(() => {
+    if (firstRender.current) return;
+    controllerRef.current?.setConnector(connector ? toLine(connector) : null);
+    // Keyed by its points: a screen may hand over a new array with the same line every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectorKey]);
 
   // The dog pins: an overlay on whichever basemap is showing. The `pmtiles://` reader loads
   // (and registers) only when there is an archive to read.
@@ -535,6 +564,9 @@ export default function WalkMap({
       },
       setTrack(next) {
         controllerRef.current?.setTrack(next ? toLine(next) : null);
+      },
+      setConnector(next) {
+        controllerRef.current?.setConnector(next ? toLine(next) : null);
       },
       zoomIn(options) {
         mapRef.current?.zoomIn(options ?? (isReduced() ? { duration: 0 } : undefined));

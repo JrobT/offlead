@@ -3,13 +3,19 @@
 // measured in the browser (e2e/j2-walking.spec.ts); jsdom has no layout.
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { makeLoops } from '../loops/fixtures';
 import type { RecorderView } from './WalkRecorder';
 import type { RecordingPlan } from './useRecorder';
 import { walkingStrings as t } from './walkingStrings';
 
-const state = vi.hoisted(() => ({ view: null as unknown, wakeLock: 'held' as string }));
+const state = vi.hoisted(() => ({
+  view: null as unknown,
+  wakeLock: 'held' as string,
+  wayHome: { status: 'idle' } as unknown,
+  find: null as unknown as Mock,
+  reset: null as unknown as Mock,
+}));
 
 vi.mock('./useRecorder', () => ({
   useRecorder: () => ({
@@ -20,6 +26,7 @@ vi.mock('./useRecorder', () => ({
       end: vi.fn(),
       dismissOffer: vi.fn(),
       startPoint: null,
+      trackLine: [],
     },
     view: state.view,
   }),
@@ -33,7 +40,7 @@ vi.mock('../loops/useMapSignals', () => ({
   useMapSignals: () => ({ moves: 0, moving: false, idle: true }),
 }));
 vi.mock('./useWayHome', () => ({
-  useWayHome: () => ({ wayHome: { status: 'idle' }, find: vi.fn(), reset: vi.fn() }),
+  useWayHome: () => ({ wayHome: state.wayHome, find: state.find, reset: state.reset }),
 }));
 vi.mock('./PowerNotice', () => ({ PowerNotice: () => null }));
 vi.mock('../../lib/platform/geo', () => ({
@@ -51,6 +58,8 @@ vi.mock('../../lib/map', () => ({
 vi.mock('../loops/MapCredits', () => ({ MapCredits: () => null }));
 
 import { ActiveWalk } from './ActiveWalk';
+import { fixtureDraft } from '../summary/fixtures';
+import { offRouteStrings } from './offRouteStrings';
 
 const [loop] = makeLoops({
   goal: { kind: 'time', minutes: 20 },
@@ -87,11 +96,11 @@ function recording(patch: Partial<RecorderView> = {}): RecorderView {
   } as RecorderView;
 }
 
-function show(patch: Partial<RecorderView> = {}) {
+function show(patch: Partial<RecorderView> = {}, recordingPlan: RecordingPlan = plan) {
   state.view = recording(patch);
   const ui = () => (
     <MemoryRouter>
-      <ActiveWalk plan={plan} onFinished={vi.fn()} onBack={vi.fn()} />
+      <ActiveWalk plan={recordingPlan} onFinished={vi.fn()} onBack={vi.fn()} />
     </MemoryRouter>
   );
   const r = render(ui());
@@ -105,6 +114,9 @@ function show(patch: Partial<RecorderView> = {}) {
 
 beforeEach(() => {
   state.wakeLock = 'held';
+  state.wayHome = { status: 'idle' };
+  state.find = vi.fn();
+  state.reset = vi.fn();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -188,5 +200,81 @@ describe('the walking screen (T26)', () => {
     expect(screen.getByTestId('walk-map').getAttribute('data-description')).toMatch(
       /^The loop is .+\. You have walked 10% of it\.$/,
     );
+  });
+});
+
+describe('decision 67: a loop that starts away, and a free walk', () => {
+  const off = {
+    status: 'off',
+    event: 'nudge',
+    distanceM: 80,
+    offForSec: 12,
+    bearingDeg: 90,
+  } as never;
+
+  it('says nothing about the loop on the walk back from it', () => {
+    const done = {
+      phase: 'tracking',
+      share: 0.98,
+      reversed: false,
+      remainingM: 40,
+      loopLengthM: 3000,
+    } as unknown as RecorderView['progress'];
+    const view = show({ offRoute: off, offerWayHome: true, progress: done });
+    expect(screen.queryByTestId('off-route-nudge')).toBeNull();
+    expect(screen.getByTestId('walking-screen').dataset.homeward).toBe('true');
+    // Still round the loop: the nudge shows as before.
+    view.again({ offRoute: off, progress: { ...done!, remainingM: 900, share: 0.7 } });
+    expect(screen.getByTestId('off-route-nudge')).toBeTruthy();
+  });
+
+  // A free walk is a resumed draft with no loop; it began at the draft's first fix.
+  const draft = fixtureDraft('free', { loopId: null });
+  const freePlan: RecordingPlan = { kind: 'resume', draft, loop: null };
+  const first = draft.track[0]!;
+  /** `metres` north of where the free walk began. */
+  const north = (metres: number): [number, number] => [first.lng, first.lat + metres / 111_320];
+
+  it('offers "Way home" on a free walk once 100 m from the start, after Pause and End walk', () => {
+    const view = show({ progress: null, position: north(50) }, freePlan);
+    expect(screen.queryByTestId('free-way-home')).toBeNull();
+    view.again({ progress: null, position: north(120) });
+    const button = screen.getByRole('button', { name: offRouteStrings.freeAction });
+    const end = screen.getByRole('button', { name: t.end });
+    expect(end.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A hysteresis: it stays at 80 m, and goes within 60 m.
+    view.again({ progress: null, position: north(80) });
+    expect(screen.getByTestId('free-way-home')).toBeTruthy();
+    view.again({ progress: null, position: north(40) });
+    expect(screen.queryByTestId('free-way-home')).toBeNull();
+  });
+
+  it('works the way out on the phone from the draft start, and the same button hides it', () => {
+    const view = show({ progress: null, position: north(300) }, freePlan);
+    screen.getByRole('button', { name: offRouteStrings.freeAction }).click();
+    expect(state.find).toHaveBeenCalledTimes(1);
+    const [input] = state.find.mock.calls[0]! as [{ start: [number, number]; loop: unknown }];
+    expect(input.start).toEqual([first.lng, first.lat]);
+    expect(input.loop).toBeNull();
+
+    state.wayHome = {
+      status: 'active',
+      coordinates: [north(300), north(0)],
+      distanceMeters: 300,
+      durationSeconds: 250,
+      straightMeters: 0,
+    };
+    view.again({ progress: null, position: north(300) });
+    const card = screen.getByTestId('way-home-card');
+    expect(card.textContent).toContain(offRouteStrings.activeTrack);
+    // No "Back to the loop" on a free walk: the panel's button hides the way.
+    expect(card.querySelector('button')).toBeNull();
+    screen.getByRole('button', { name: offRouteStrings.freeHide }).click();
+    expect(state.reset).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no "Way home" button on a loop walk', () => {
+    show({ position: north(500) });
+    expect(screen.queryByTestId('free-way-home')).toBeNull();
   });
 });
