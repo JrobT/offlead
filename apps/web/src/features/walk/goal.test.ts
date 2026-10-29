@@ -52,7 +52,6 @@ describe('last goal', () => {
       metresPerStep: 0.7,
       units: 'km',
       theme: 'system',
-      installId: 'x',
       lastGoal: { kind: 'time', minutes: -3 },
     });
     expect(await readLastGoal(db)).toBeUndefined();

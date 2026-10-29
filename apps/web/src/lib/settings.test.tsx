@@ -66,7 +66,6 @@ describe('loadSettings', () => {
   it('repairs a row with an invalid theme and keeps the rest', async () => {
     await db.settings.put({
       key: 'app',
-      installId: 'legacy',
       theme: 'purple' as never,
       units: 'mi',
       metresPerMinute: 80,

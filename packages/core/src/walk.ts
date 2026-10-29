@@ -106,5 +106,4 @@ export interface Settings {
    * false means the app never queues or sends a counter. Not an indexed field.
    */
   shareUsageCounts?: boolean;
-  installId: string;
 }

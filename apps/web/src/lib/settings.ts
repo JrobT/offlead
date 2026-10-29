@@ -10,11 +10,10 @@ import type { OffleadDB } from './db/schema';
 import { syncThemeChrome } from './platform/themeChrome';
 
 /**
- * The settings row as the app keeps it. There is no install id any more (decision 67): core's
- * `Settings` still lists `installId` until the Orchestrator drops it, so rows are typed without
- * it here and written with one cast (`toRow`). A row from before is cleaned on the first load.
+ * The settings row as the app keeps it. There is no install id any more (decision 67); a row
+ * from before is cleaned on the first load.
  */
-export type AppSettings = Omit<Settings, 'installId'>;
+export type AppSettings = Settings;
 
 export type ThemeChoice = Settings['theme'];
 export type UnitsChoice = Settings['units'];
@@ -45,9 +44,8 @@ export function defaultSettings(): AppSettings {
   };
 }
 
-/** The stored row's type in core still has `installId` (see `AppSettings`). */
 function toRow(settings: AppSettings): Settings {
-  return settings as Settings;
+  return settings;
 }
 
 /**
