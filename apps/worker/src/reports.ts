@@ -2,80 +2,54 @@ import type { Context } from 'hono';
 import { ReportRequestSchema, type ParkScoresResponse, type ReportResponse } from '@offlead/core';
 import { z } from 'zod';
 import type { Env } from './env';
+import { apiError, defer, internalError, logLine, readBody, tooManyRequests } from './guards';
 import {
-  apiError,
-  clientIp,
-  defer,
-  internalError,
-  logLine,
-  readBody,
-  tooManyRequests,
-} from './guards';
-import { hmacHex } from './hmac';
-import { LIMITS, chargeParkScoreReads, consumeSubjects, utcDay } from './limits';
-import { allowRequest } from './ratelimit';
-
-function isUniqueViolation(err: unknown): boolean {
-  return (
-    err instanceof Error && /UNIQUE constraint failed/i.test(`${err.message} ${err.cause ?? ''}`)
-  );
-}
+  LIMITS,
+  REPORT_WRITES,
+  chargeParkScoreReads,
+  chargeStatement,
+  checkCap,
+  consume,
+  gateFull,
+  globalCap,
+  globalKey,
+  utcDay,
+  windowOf,
+} from './limits';
 
 /**
- * POST /reports {parkId, answer, installHash}: one off-lead answer per park
- * per install per day, and per park per IP per day (409 otherwise), at most 20
- * a day per install hash and per IP. Only parks in the `parks` table (loaded
- * from the pipeline) are accepted (404 otherwise): clients never send a
- * position. The report and the park's running totals change in one
- * transaction. Returns the park's totals; whether they are enough to show
- * (>= 3 reports) is the client's call (F6).
+ * POST /reports {parkId, answer}: one off-lead answer for a park. Only parks
+ * in the `parks` table (loaded from the pipeline) are accepted (404
+ * otherwise): clients never send a position. The report and the park's
+ * running totals change in one transaction. Returns the park's totals;
+ * whether they are enough to show (>= 3 reports) is the client's call (F6).
  *
- * Privacy (PRIV-02): neither the install hash nor the IP address is stored.
- * The duplicate guard keeps HMAC(REPORTS_SECRET, ... + day) of each in
- * `report_guards` for the rest of the UTC day only: the daily cron deletes
- * every earlier day's guards (src/retention.ts). The report itself is park,
- * answer and day, with nothing to link it to a person, and is deleted after
- * the retention period. Deleted rows stay in D1 Time Travel (point-in-time
- * recovery, restorable only by the account owner) for D1_TIME_TRAVEL_DAYS
- * more, 7 on the Free plan (review S3).
+ * Nothing about the sender is used or kept (decision 67): no install hash, no
+ * IP address. The app sends at most one report per park per day; the Worker
+ * caps every park at LIMITS.reportsPerParkPerDay reports a UTC day from
+ * everyone (security audit L-11), so a flood can move one park's tally only
+ * that far, and all reports at the global daily write cap. The report itself
+ * is park, answer and day, and is deleted after the retention period.
  */
 export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Response> {
   const startedAt = Date.now();
-  const log = (status: number) =>
-    logLine('POST /reports', { status, latencyMs: Date.now() - startedAt });
+  const log = (status: number, refusedBy?: 'park' | 'global') =>
+    logLine('POST /reports', {
+      status,
+      ...(refusedBy ? { refusedBy } : {}),
+      latencyMs: Date.now() - startedAt,
+    });
 
   const body = await readBody(c, ReportRequestSchema);
   if ('response' in body) return body.response;
-  const { parkId, answer, installHash } = body.data;
+  const { parkId, answer } = body.data;
 
-  const ip = clientIp(c);
-  if (!(await allowRequest(c.env.API_LIMITER, ip, installHash))) {
-    log(429);
-    return tooManyRequests(c, 60);
-  }
   const db = c.env.DB;
-  const secret = c.env.REPORTS_SECRET;
-  if (!db || !secret) {
-    console.error(
-      JSON.stringify({
-        route: 'POST /reports',
-        cause: db ? 'missing_reports_secret' : 'missing_db',
-      }),
-    );
+  if (!db) {
+    console.error(JSON.stringify({ route: 'POST /reports', cause: 'missing_db' }));
     log(500);
     return internalError(c);
   }
-  const limit = await consumeSubjects(
-    c.env,
-    'reports',
-    { ip, installHash },
-    { limit: LIMITS.reportsPerDay, window: 'day' },
-  );
-  if (!limit.allowed) {
-    log(429);
-    return tooManyRequests(c, limit.retryAfter);
-  }
-
   const known = await db
     .prepare('SELECT lat, lng FROM parks WHERE park_id = ?1')
     .bind(parkId)
@@ -85,75 +59,82 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
     return apiError(c, 404, { error: 'not_found', message: 'Unknown park.' });
   }
 
-  const day = utcDay();
-  const dayStart = Date.parse(`${day}T00:00:00Z`);
-  const [installHmac, ipHmac] = await Promise.all([
-    hmacHex(secret, `install:${installHash}:${day}`),
-    hmacHex(secret, `ip:${ip ?? 'unknown'}:${day}`, 32),
-  ]);
+  // The park's count today, in one statement with a check that the global cap
+  // still has room for this report: either refusal writes nothing.
+  const day = windowOf('day');
+  const cap = globalCap(c.env, 'reports');
+  const gate = { key: globalKey('reports', day), units: REPORT_WRITES, limit: cap.limit };
+  const park = await consume(
+    db,
+    `reports-park:${day.id}:${parkId}`,
+    1,
+    LIMITS.reportsPerParkPerDay,
+    day,
+    false,
+    gate,
+  );
+  if (!park.allowed) {
+    const global = await gateFull(db, gate);
+    log(429, global ? 'global' : 'park');
+    if (!global) {
+      c.header('Retry-After', String(park.retryAfter));
+      return apiError(c, 429, {
+        error: 'rate_limited',
+        message: 'This park has had enough reports for today. Try again tomorrow.',
+      });
+    }
+    return tooManyRequests(c, park.retryAfter);
+  }
+
+  const today = utcDay();
+  const dayStart = Date.parse(`${today}T00:00:00Z`);
   const yes = answer === 'yes' ? 1 : 0;
   const no = answer === 'no' ? 1 : 0;
   const unsure = answer === 'unsure' ? 1 : 0;
-  try {
-    // One transaction: a second report today trips a unique key on the guard
-    // (install or IP), and then neither the report nor the totals change.
-    const [, , , , scoreRow] = await db.batch([
-      db
-        .prepare(
-          `INSERT INTO report_guards (day, park_id, install_hmac, ip_hmac) VALUES (?1, ?2, ?3, ?4)`,
-        )
-        .bind(day, parkId, installHmac, ipHmac),
-      db
-        .prepare(
-          `INSERT INTO offlead_reports (park_id, answer, created_at, day) VALUES (?1, ?2, ?3, ?4)`,
-        )
-        .bind(parkId, answer, dayStart, day),
-      // The park's position is copied with its first report, so that
-      // GET /park-scores reads park_scores alone (migration 0006). The upsert
-      // leaves it alone, so the totals' position index is not rewritten by
-      // every report; the next statement fixes it only when it changed.
-      db
-        .prepare(
-          `INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at, lat, lng)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-           ON CONFLICT(park_id) DO UPDATE SET
-             "yes" = "yes" + excluded."yes",
-             "no" = "no" + excluded."no",
-             unsure = unsure + excluded.unsure,
-             updated_at = excluded.updated_at`,
-        )
-        .bind(parkId, yes, no, unsure, dayStart, known.lat, known.lng),
-      // A row 0006 left without a position (the park was not loaded yet), or a
-      // park the weekly pipeline moved (review S6). Writes nothing otherwise.
-      db
-        .prepare(
-          `UPDATE park_scores SET lat = ?2, lng = ?3
-           WHERE park_id = ?1 AND (lat IS NULL OR lng IS NULL OR lat <> ?2 OR lng <> ?3)`,
-        )
-        .bind(parkId, known.lat, known.lng),
-      db.prepare('SELECT "yes", "no", unsure FROM park_scores WHERE park_id = ?1').bind(parkId),
-    ]);
-    const row = scoreRow?.results[0] as { yes: number; no: number; unsure: number } | undefined;
-    log(201);
-    return c.json(
-      {
-        parkId,
-        yes: row?.yes ?? yes,
-        no: row?.no ?? no,
-        unsure: row?.unsure ?? unsure,
-      } satisfies ReportResponse,
-      201,
-    );
-  } catch (err) {
-    if (isUniqueViolation(err)) {
-      log(409);
-      return apiError(c, 409, {
-        error: 'conflict',
-        message: 'A report for this park has already been sent today.',
-      });
-    }
-    throw err;
-  }
+  // One transaction: the report, the park's totals and the global charge (the worst case).
+  const [, , , scoreRow] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO offlead_reports (park_id, answer, created_at, day) VALUES (?1, ?2, ?3, ?4)`,
+      )
+      .bind(parkId, answer, dayStart, today),
+    // The park's position is copied with its first report, so that
+    // GET /park-scores reads park_scores alone (migration 0006). The upsert
+    // leaves it alone, so the totals' position index is not rewritten by
+    // every report; the next statement fixes it only when it changed.
+    db
+      .prepare(
+        `INSERT INTO park_scores (park_id, "yes", "no", unsure, updated_at, lat, lng)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(park_id) DO UPDATE SET
+           "yes" = "yes" + excluded."yes",
+           "no" = "no" + excluded."no",
+           unsure = unsure + excluded.unsure,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(parkId, yes, no, unsure, dayStart, known.lat, known.lng),
+    // A row 0006 left without a position (the park was not loaded yet), or a
+    // park the weekly pipeline moved (review S6). Writes nothing otherwise.
+    db
+      .prepare(
+        `UPDATE park_scores SET lat = ?2, lng = ?3
+         WHERE park_id = ?1 AND (lat IS NULL OR lng IS NULL OR lat <> ?2 OR lng <> ?3)`,
+      )
+      .bind(parkId, known.lat, known.lng),
+    db.prepare('SELECT "yes", "no", unsure FROM park_scores WHERE park_id = ?1').bind(parkId),
+    chargeStatement(db, 'reports', REPORT_WRITES),
+  ]);
+  const row = scoreRow?.results[0] as { yes: number; no: number; unsure: number } | undefined;
+  log(201);
+  return c.json(
+    {
+      parkId,
+      yes: row?.yes ?? yes,
+      no: row?.no ?? no,
+      unsure: row?.unsure ?? unsure,
+    } satisfies ReportResponse,
+    201,
+  );
 }
 
 /** Widest bbox we answer for, per axis, in degrees (about 110 km north-south). */
@@ -215,18 +196,14 @@ export async function handleParkScores(c: Context<{ Bindings: Env }>): Promise<R
     });
   }
 
-  if (!(await allowRequest(c.env.API_LIMITER, clientIp(c), undefined, 'park-scores'))) {
-    log(429);
-    return tooManyRequests(c, 60);
-  }
   const db = c.env.DB;
   if (!db) {
     console.error(JSON.stringify({ route: 'GET /park-scores', cause: 'missing_db' }));
     log(500);
     return internalError(c);
   }
-  // This address's daily share of the rows-read budget; the call is charged what it read, below.
-  const spend = await consumeSubjects(c.env, 'park-scores', { ip: clientIp(c) }, undefined);
+  // Room in the day's rows-read budget; the call is charged what it read, below.
+  const spend = await checkCap(c.env, 'park-scores');
   if (!spend.allowed) {
     log(429);
     return tooManyRequests(c, spend.retryAfter);

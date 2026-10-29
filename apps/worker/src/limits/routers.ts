@@ -1,19 +1,10 @@
 import type { Env } from '../env';
-import { hmacHex } from '../hmac';
-import { graphHopperBudget, orsBudget, orsIpShare } from './budgets';
-import {
-  consume,
-  gateFull,
-  globalKey,
-  limitSubjectIp,
-  windowOf,
-  type ConsumeResult,
-  type Gate,
-} from './counters';
+import { graphHopperBudget, orsBudget } from './budgets';
+import { consume, globalKey, windowOf, type ConsumeResult } from './counters';
 
 export interface OrsReservation extends ConsumeResult {
-  /** Which limit refused: this address's daily share, or the global budget. */
-  refusedBy?: 'ip' | 'global';
+  /** Set when the global budget refused. */
+  refusedBy?: 'global';
 }
 
 /**
@@ -37,7 +28,7 @@ export function resetFailOpenBudgets(): void {
 /**
  * The answer when a router budget's counter cannot be read: allowed while this
  * isolate has made fewer than FAIL_OPEN_PER_MINUTE calls this minute, else
- * "busy" (503). Logs the budget's name only: no address, no coordinates.
+ * "busy" (503). Logs the budget's name only: no coordinates.
  */
 function failOpen(
   budget: 'ors' | 'graphhopper',
@@ -56,40 +47,21 @@ function failOpen(
 }
 
 /**
- * Reserves `calls` ORS requests: first from this IP's daily share, then from
- * the global budget of the UTC day (the ORS quota resets then). All or
- * nothing at each step. The share's statement also checks that the global
- * budget has room, so a spent budget refuses with no D1 write.
+ * Reserves `calls` ORS requests from the global budget of the UTC day (the
+ * ORS quota resets then), all or nothing, in one statement; a refusal writes
+ * nothing. No per-address share (decision 67): one caller can spend the day's
+ * budget, which costs availability (GraphHopper still serves), never money.
  *
- * **Fails open** (review M2): with no database, no LIMITS_SECRET or a D1
- * error, calls are allowed up to FAIL_OPEN_PER_MINUTE per isolate. The key
- * has no payment method (docs/audits/spend.md), so failing closed would
- * protect no money and would stop routing for everyone until D1 is back.
+ * **Fails open** (review M2): with no database or a D1 error, calls are
+ * allowed up to FAIL_OPEN_PER_MINUTE per isolate. The key has no payment
+ * method (docs/audits/spend.md), so failing closed would protect no money and
+ * would stop routing for everyone until D1 is back.
  */
-export async function reserveOrsCalls(
-  env: Env,
-  calls: number,
-  ip: string | undefined,
-): Promise<OrsReservation> {
+export async function reserveOrsCalls(env: Env, calls: number): Promise<OrsReservation> {
   const window = windowOf('day');
-  const retryAfter = Math.max(1, window.endsAt - Math.floor(Date.now() / 1000));
-  const secret = env.LIMITS_SECRET;
-  if (!secret) {
-    console.error(JSON.stringify({ cause: 'missing_limits_secret' }));
-    return failOpen('ors', calls, retryAfter);
-  }
-  const gate: Gate = { key: globalKey('ors', window), units: calls, limit: orsBudget(env) };
-  const subject = limitSubjectIp(ip);
-  const hashed = await hmacHex(secret, `ors-ip:${window.id}:${subject}`, 32);
-  const ipKey = `ors-ip:${window.id}:${hashed}`;
-  const share = await consume(env.DB, ipKey, calls, orsIpShare(env), window, false, gate);
-  if (share.unavailable) return failOpen('ors', calls, retryAfter);
-  if (!share.allowed) {
-    return { ...share, refusedBy: (await gateFull(env.DB, gate)) ? 'global' : 'ip' };
-  }
-  const global = await consume(env.DB, gate.key, calls, gate.limit, window);
-  if (global.unavailable) return failOpen('ors', calls, retryAfter);
-  return global.allowed ? global : { ...global, refusedBy: 'global' };
+  const result = await consume(env.DB, globalKey('ors', window), calls, orsBudget(env), window);
+  if (result.unavailable) return failOpen('ors', calls, result.retryAfter);
+  return result.allowed ? result : { ...result, refusedBy: 'global' };
 }
 
 /** True when GRAPHHOPPER_METERED says the host bills per request (then its budget fails closed). */
@@ -99,9 +71,8 @@ export function graphHopperMetered(env: Env): boolean {
 
 /**
  * Reserves `calls` GraphHopper requests from the global daily budget
- * (GRAPHHOPPER_DAILY_BUDGET, default 30,000). No per-IP counter of its own:
- * one address's calls are bounded by its loops and route-home shares. One
- * statement; a refusal writes nothing.
+ * (GRAPHHOPPER_DAILY_BUDGET, default 30,000). One statement; a refusal
+ * writes nothing.
  *
  * When D1 cannot be read it **fails open** (FAIL_OPEN_PER_MINUTE per
  * isolate), because the host is fixed-price or not chosen yet and there is
@@ -122,12 +93,11 @@ export async function reserveGraphHopperCalls(env: Env, calls: number): Promise<
   return result.allowed ? result : { ...result, refusedBy: 'global' };
 }
 
-/** The upstream budget for one router: ORS (global and per IP) or GraphHopper (global). */
+/** The upstream budget for one router: ORS or GraphHopper, both global. */
 export function reserveRouterCalls(
   env: Env,
   router: 'ors' | 'graphhopper',
   calls: number,
-  ip: string | undefined,
 ): Promise<OrsReservation> {
-  return router === 'ors' ? reserveOrsCalls(env, calls, ip) : reserveGraphHopperCalls(env, calls);
+  return router === 'ors' ? reserveOrsCalls(env, calls) : reserveGraphHopperCalls(env, calls);
 }

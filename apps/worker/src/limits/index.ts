@@ -1,14 +1,15 @@
 // The Worker's persistent limits (SPEC F14), in D1, split by job (review N3):
 //   counters.ts    the counter primitive: windows, one atomic consume statement, prune
-//   budgets.ts     policy: the caps, per-address shares, charging, the write plan
+//   budgets.ts     policy: the global caps, charging, the write plan
 //   routers.ts     the ORS and GraphHopper call reservations and their fail-open guard
 //   requestId.ts   free follow-ups of a charged loops request id
 //   killSwitch.ts  the per-feature on/off middleware
-// The per-minute Rate Limiting binding lives in `ratelimit.ts`. Callers import from
-// './limits' as before; nothing here changes what any of it does.
+// Every limit is global: none counts a person, an install or an address (decision 67).
+// Callers import from './limits'.
 export {
   consume,
-  limitSubjectIp,
+  gateFull,
+  globalKey,
   pruneExpired,
   utcDay,
   windowOf,
@@ -24,7 +25,6 @@ export {
   D1_WRITE_PLAN,
   EVENTS_WRITES_PER_CALL,
   EVENTS_WRITES_PER_EVENT,
-  IP_DAILY_SHARE,
   LIMITS,
   LOOPS_FOLLOW_UP_ROWS,
   LOOPS_WORST_ROWS,
@@ -32,25 +32,21 @@ export {
   REPORT_WRITES,
   REQUEST_ID_ROWS,
   ROUTER_RESERVATION_ROWS,
-  ROUTE_HOME_WORST_ROWS,
   WRITES_PER_UNIT,
   capUsage,
   chargeGlobal,
   chargeParkScoreReads,
-  consumeSubjects,
+  chargeStatement,
+  checkCap,
   dailyWriteBudget,
   dataR2Budget,
-  dataR2IpShare,
   globalCap,
   graphHopperBudget,
-  ipShare,
   orsBudget,
-  orsIpShare,
   wholeSetting,
   type CapUsage,
   type CappedScope,
   type GlobalCap,
-  type SubjectsResult,
 } from './budgets';
 export {
   FAIL_OPEN_PER_MINUTE,
@@ -61,10 +57,5 @@ export {
   resetFailOpenBudgets,
   type OrsReservation,
 } from './routers';
-export {
-  REQUEST_ID_TTL_SECONDS,
-  claimFollowUp,
-  recordCharged,
-  type RequestSubject,
-} from './requestId';
+export { REQUEST_ID_TTL_SECONDS, claimFollowUp, recordCharged } from './requestId';
 export { KILL_SWITCHES, featureOn, killSwitch, type Feature } from './killSwitch';

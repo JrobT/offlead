@@ -17,6 +17,35 @@ waits for the first deploy (T27): see the checklist at the end.
 | Medium   | 3     | 2          | 1 (S-3, to T33b, with T24)     |
 | Low      | 11    | 5          | 6 logged with a recommendation |
 
+## Update 2026-10-29: decision 67, no personal data on the Worker
+
+The Worker no longer uses any IP address or install hash, and keeps nothing
+derived from either (D67 worker branch, commit `D67 worker: no personal data on the server`).
+
+- **Loops** are asked for by a ~500 m grid square, never a position, and
+  cached per square. **`/geocode` and `/route-home` are gone** (404): the app
+  asks postcodes.io itself and finds the way home on the phone.
+- **No per-IP or per-install limit anywhere:** `cf-connecting-ip` is never
+  read; the per-minute Rate Limiting bindings, the per-address daily shares,
+  the per-install limits and the report duplicate guard are removed.
+  Migration `0008_no_personal_data.sql` drops `report_guards`,
+  `events_seen` and `events_daily.installs_buckets`, and deletes every
+  limit counter keyed by an IP, an install hash or a request id.
+- **What protects the money now:** the global daily caps and the kill
+  switches, unchanged. Abuse can spend a cap and stop that feature for
+  everyone until 00:00 UTC (availability), never add to a bill: every
+  provider is on a plan that stops rather than bills (`docs/audits/spend.md`).
+- **What protects report integrity now:** a per-park daily cap of 20 reports
+  from everyone (L-11, fixed), the app's one report per park per day, and
+  the client showing a tally only from 3 reports. A determined attacker can
+  move one park's tally by at most 20 a day; that is the accepted cost of
+  keeping no identifier.
+
+Findings affected: S-1 is superseded (there is no per-IP limit left to
+dodge); S-3's per-IP allowance is gone, and the write budgets T33b added
+bound it; L-6, L-7 and L-11 are fixed. The text below is the T31 audit as it
+was, with status notes.
+
 ## Threat model
 
 **What we protect:**
@@ -61,7 +90,11 @@ waits for the first deploy (T27): see the checklist at the end.
 
 ## Findings
 
-### [MEDIUM] S-1 Per-IP limits could be dodged with IPv6 addresses (fixed)
+### [MEDIUM] S-1 Per-IP limits could be dodged with IPv6 addresses (fixed, then superseded)
+
+> **2026-10-29:** superseded by decision 67. The Worker has no per-IP limit
+> and never reads `cf-connecting-ip` (`clientIp` and `ipv6Prefix64` are
+> gone). Reports are bounded per park instead (L-11).
 
 - **Location:** `apps/worker/src/guards.ts` `clientIp`. It feeds every
   per-IP limit (`ratelimit.ts`, `limits.ts`) and the
@@ -145,6 +178,12 @@ waits for the first deploy (T27): see the checklist at the end.
 
 ### [MEDIUM] S-3 Shared D1 write allowance can be exhausted (handed to T33b, with T24)
 
+> **Status:** fixed by T33b's global write budgets (events 7,000 and reports
+> 7,600 rows a day) and T24's `dim` allow-list. Since decision 67 there is no
+> per-IP allowance and no `events_seen`: an event costs at most 2 rows (a new
+> tally row), and every write is inside a global budget that sums to 52,400
+> rows a day (`dailyWriteBudget`).
+
 - **Location:** `apps/worker/src/limits.ts` (T33b) and
   `apps/worker/src/events.ts` (T24). Not edited here.
 - **Description:** On the Free plan, D1 allows 100k rows written a day,
@@ -174,19 +213,19 @@ waits for the first deploy (T27): see the checklist at the end.
 
 ### Low findings
 
-| ID   | Finding                                                                                                                                                                                                    | Status / recommendation                                                                                                                                                                                                                                                                                                        |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| L-1  | Worker responses had no `nosniff`, HSTS, frame or CSP headers (the API returns JSON or bytes).                                                                                                             | **Fixed:** `hono/secure-headers` in `index.ts`, on every response including 4xx, 5xx and CORS preflights. Tested in `security.test.ts`. CSP `default-src 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer`. CORP `same-origin` only affects no-cors loads; the app's CORS fetches are unaffected.                |
-| L-2  | Release APK built without R8 (`minifyEnabled false`).                                                                                                                                                      | **Fixed:** `minifyEnabled true`, `shrinkResources true`, `proguard-android-optimize.txt`. **Before Play upload (T27), smoke-test a signed release build on the A15** (compile-only here).                                                                                                                                      |
-| L-3  | `pnpm audit`: uuid < 11.1.1 (GHSA-w5hq-g745-h8pq, moderate) via `@capacitor/cli > xcode`. Dev-only CLI; xcode never passes a buffer.                                                                       | **Fixed:** override `uuid@<11.1.1: 11.1.1` (released 2026-04-29, past the 3-day rule); `cap` still runs. `pnpm audit`: no known vulnerabilities.                                                                                                                                                                               |
-| L-4  | gitleaks over the full history: 3 hits, all fake secrets in Worker test fixtures.                                                                                                                          | **Fixed:** `.gitleaksignore` lists their fingerprints; the current lines are marked `gitleaks:allow`. Re-run: no leaks (history and working tree).                                                                                                                                                                             |
-| L-5  | The CI gitleaks job scans only the pushed commits (12 on the last `main` run), never the whole history.                                                                                                    | Recommendation C-3 below.                                                                                                                                                                                                                                                                                                      |
-| L-6  | Production `ALLOWED_ORIGINS` includes `capacitor://localhost` (iOS only; release 1 is Android) and `https://localhost` (needed by the Android WebView). Origin isn't authentication, so the risk is small. | Drop `capacitor://localhost` from `[env.production]` at T27 unless an iOS build is planned.                                                                                                                                                                                                                                    |
-| L-7  | `GET /geocode?q=<postcode>` puts the postcode in the URL. The Worker never logs it, but Workers Logs or Logpush would record the URL if turned on.                                                         | **Fixed (`422596d`, branch `task/worker-privacy-fixes`):** the app sends `POST /geocode {q}`, and the cache key is `HMAC(LIMITS_SECRET, postcode)` (PRIV-03, PRIV-12). `GET /geocode` still answers, marked `Deprecation: true`, for one release of older builds: remove it then. Keep `[observability]` off until it is gone. |
-| L-8  | The FileProvider shares `cache-path path="."`, the whole cache dir, which includes the WebView's HTTP cache. It's not exported, so only URIs the app grants are readable.                                  | T18: narrow to a `share/` subfolder (`<cache-path name="share" path="share/" />`) and write share images there.                                                                                                                                                                                                                |
-| L-9  | The Android WebView has no CSP. Capacitor injects its bridge as an inline script, so a meta CSP would block it.                                                                                            | Accepted: the app loads only bundled files from `https://localhost`, opens external links in the browser, and has mixed content and file access off. Revisit if remote content is ever loaded.                                                                                                                                 |
-| L-10 | A build without `VITE_API_BASE` falls back to `http://localhost:8787`, and then the CSP has no https Worker origin.                                                                                        | The Vite plugin now warns. T27: set `VITE_API_BASE` (https) for the Pages build, and check `_headers` in the deployed output.                                                                                                                                                                                                  |
-| L-11 | Off-lead reports have no per-park daily cap. A distributed attacker (many /64s or IPv4s) could still push one park's tally.                                                                                | Possible later step: a per-park daily cap, or hide a tally whose reports mostly came from a single day. It touches `reports.ts` (T16) and `limits.ts` (T33b), so it's not done here.                                                                                                                                           |
+| ID   | Finding                                                                                                                                                                                                    | Status / recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L-1  | Worker responses had no `nosniff`, HSTS, frame or CSP headers (the API returns JSON or bytes).                                                                                                             | **Fixed:** `hono/secure-headers` in `index.ts`, on every response including 4xx, 5xx and CORS preflights. Tested in `security.test.ts`. CSP `default-src 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer`. CORP `same-origin` only affects no-cors loads; the app's CORS fetches are unaffected.                                                                                                                                                   |
+| L-2  | Release APK built without R8 (`minifyEnabled false`).                                                                                                                                                      | **Fixed:** `minifyEnabled true`, `shrinkResources true`, `proguard-android-optimize.txt`. **Before Play upload (T27), smoke-test a signed release build on the A15** (compile-only here).                                                                                                                                                                                                                                                                         |
+| L-3  | `pnpm audit`: uuid < 11.1.1 (GHSA-w5hq-g745-h8pq, moderate) via `@capacitor/cli > xcode`. Dev-only CLI; xcode never passes a buffer.                                                                       | **Fixed:** override `uuid@<11.1.1: 11.1.1` (released 2026-04-29, past the 3-day rule); `cap` still runs. `pnpm audit`: no known vulnerabilities.                                                                                                                                                                                                                                                                                                                  |
+| L-4  | gitleaks over the full history: 3 hits, all fake secrets in Worker test fixtures.                                                                                                                          | **Fixed:** `.gitleaksignore` lists their fingerprints; the current lines are marked `gitleaks:allow`. Re-run: no leaks (history and working tree).                                                                                                                                                                                                                                                                                                                |
+| L-5  | The CI gitleaks job scans only the pushed commits (12 on the last `main` run), never the whole history.                                                                                                    | Recommendation C-3 below.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| L-6  | Production `ALLOWED_ORIGINS` includes `capacitor://localhost` (iOS only; release 1 is Android) and `https://localhost` (needed by the Android WebView). Origin isn't authentication, so the risk is small. | **Fixed (D67 worker branch, commit `D67 worker: no personal data on the server`):** `[env.production]` `ALLOWED_ORIGINS` is now `https://offlead.pages.dev,https://localhost`. Add `capacitor://localhost` back only for an iOS build.                                                                                                                                                                                                                            |
+| L-7  | `GET /geocode?q=<postcode>` puts the postcode in the URL. The Worker never logs it, but Workers Logs or Logpush would record the URL if turned on.                                                         | **Fixed (`422596d`, branch `task/worker-privacy-fixes`):** the app sends `POST /geocode {q}`, and the cache key is `HMAC(LIMITS_SECRET, postcode)` (PRIV-03, PRIV-12). `GET /geocode` still answers, marked `Deprecation: true`, for one release of older builds: remove it then. Keep `[observability]` off until it is gone. **2026-10-29: resolved by removal** (decision 67): the Worker has no `/geocode` (GET or POST); the app asks postcodes.io directly. |
+| L-8  | The FileProvider shares `cache-path path="."`, the whole cache dir, which includes the WebView's HTTP cache. It's not exported, so only URIs the app grants are readable.                                  | T18: narrow to a `share/` subfolder (`<cache-path name="share" path="share/" />`) and write share images there.                                                                                                                                                                                                                                                                                                                                                   |
+| L-9  | The Android WebView has no CSP. Capacitor injects its bridge as an inline script, so a meta CSP would block it.                                                                                            | Accepted: the app loads only bundled files from `https://localhost`, opens external links in the browser, and has mixed content and file access off. Revisit if remote content is ever loaded.                                                                                                                                                                                                                                                                    |
+| L-10 | A build without `VITE_API_BASE` falls back to `http://localhost:8787`, and then the CSP has no https Worker origin.                                                                                        | The Vite plugin now warns. T27: set `VITE_API_BASE` (https) for the Pages build, and check `_headers` in the deployed output.                                                                                                                                                                                                                                                                                                                                     |
+| L-11 | Off-lead reports have no per-park daily cap. A distributed attacker (many /64s or IPv4s) could still push one park's tally.                                                                                | **Fixed (D67 worker branch, commit `D67 worker: no personal data on the server`):** each park takes at most 20 reports a UTC day from everyone (`LIMITS.reportsPerParkPerDay`, a `reports-park:<day>:<park>` counter gated on the global reports cap in one statement); the 21st gets 429 and writes nothing. Tests: `test/reports.test.ts`, `test/spend.test.ts`.                                                                                                |
 
 **Also fixed on `task/worker-privacy-fixes` (`422596d`), not a T31 finding:**
 a wrong or rotated `GRAPHHOPPER_TOKEN` (401 or 403 from the proxy) now opens
@@ -201,8 +240,7 @@ whose isolates start with the breaker closed.
 
 - **Validation:** every body goes through Zod (`readBody`), with
   `requireJson` and `bodyLimit`.
-  - `GET` query parameters are parsed strictly: the postcode regex and
-    length, and the bbox tuple and span.
+  - `GET` query parameters are parsed strictly: the bbox tuple and span.
   - `/data/:file` uses an allow-list, one closed range of at most 2 MiB,
     and a kill switch. Every refusal happens before any R2 call.
 - **D1:** all 13 statements in `src/` are constants with `bind()`. There is
@@ -213,19 +251,18 @@ whose isolates start with the breaker closed.
   is generic.
 - **CORS:** the allowlist is reflected, with `Vary: Origin`. There are no
   credentials. Foreign Origins get 403 on every route.
-- **Secrets:** the ORS key, GraphHopper token, `REPORTS_SECRET` and
-  `LIMITS_SECRET` are Wrangler secrets, never `[vars]`. `.dev.vars` is
+- **Secrets:** the ORS key, GraphHopper token and `LIMITS_SECRET` are
+  Wrangler secrets, never `[vars]` (`REPORTS_SECRET` is no longer used
+  since decision 67). `.dev.vars` is
   git-ignored; the example file holds only local placeholders.
   - Upstream URLs must be https or localhost and can't carry credentials.
   - Overrides are off in production.
-- **`installHash`:** a weekly-salted SHA-256 of a random install id, made
-  on the client. The server treats it as untrusted.
-  - It's stored only as an HMAC under a secret that changes with each
-    window or day.
-  - It only adds a limit on top of the IP limit.
-- **`requestId`:** a UUID, keyed by HMAC with IP and installHash. It gets
-  at most 2 free follow-ups within 10 minutes, and only after a charged
-  call passed every limit. ORS calls are still reserved per call.
+- **`installHash`:** gone (decision 67). An old build may still send one;
+  Zod strips it and nothing reads or stores it.
+- **`requestId`:** a random UUID per load, stored only as
+  HMAC(`LIMITS_SECRET`, id) for 10 minutes. It gets at most 2 free
+  follow-ups, and only after a charged call passed the daily cap. ORS
+  calls are still reserved per call. It identifies a load, never a person.
 
 **Web:**
 
@@ -327,4 +364,5 @@ code, the FileProvider and the manifest.
    `X-Frame-Options: DENY` and `content-security-policy: default-src 'none'`.
 4. Smoke-test a signed, R8-minified release APK on the A15: start a walk,
    screen off, finish, share.
-5. Drop `capacitor://localhost` from production `ALLOWED_ORIGINS` (L-6).
+5. ~~Drop `capacitor://localhost` from production `ALLOWED_ORIGINS` (L-6).~~
+   Done in `wrangler.toml` (decision 67 branch); deploys with the Worker.

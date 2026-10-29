@@ -20,8 +20,9 @@ export function retentionDays(env: Env): number {
 
 /**
  * Deletes off-lead reports older than the retention period
- * (REPORTS_RETENTION_DAYS, default 90). The running totals in `park_scores`
- * are aggregates with nothing personal in them and stay.
+ * (REPORTS_RETENTION_DAYS, default 90). A report is park, answer and day,
+ * with nothing about who sent it (decision 67). The running totals in
+ * `park_scores` are aggregates and stay.
  * Returns the number of reports deleted.
  */
 export async function purgeOldReports(env: Env, now = Date.now()): Promise<number> {
@@ -33,31 +34,24 @@ export async function purgeOldReports(env: Env, now = Date.now()): Promise<numbe
   return result.meta.changes ?? 0;
 }
 
-/**
- * Deletes the duplicate-report guards of every UTC day before today (PRIV-02).
- * They hold HMACs of the install hash and IP, and are needed only while their
- * day is open; afterwards nothing in the live database links a report to
- * anyone. D1 Time Travel keeps the deleted rows restorable for
- * D1_TIME_TRAVEL_DAYS more (S3).
- * Returns the number of guard rows deleted.
- */
-export async function purgeReportGuards(env: Env, now = Date.now()): Promise<number> {
-  if (!env.DB) return 0;
-  const result = await env.DB.prepare('DELETE FROM report_guards WHERE day < ?1')
-    .bind(utcDay(now))
-    .run();
-  return result.meta.changes ?? 0;
-}
+/** Daily usage tallies (events_daily) are kept this many months, then deleted (decision 52). */
+export const COUNTER_RETENTION_MONTHS = 13;
 
 /**
- * Deletes the distinct-install buckets of every UTC day before today
- * (PRIV-11). They exist only to count a day's distinct installs while the day
- * is open; `events_daily.installs_buckets` already holds the result.
+ * The first UTC day whose tallies are kept: COUNTER_RETENTION_MONTHS before
+ * today, as SQLite counts months (`date(today, '-13 months')`).
+ */
+export const COUNTER_CUTOFF_SQL = `date(?1, '-${COUNTER_RETENTION_MONTHS} months')`;
+
+/**
+ * Deletes the daily usage tallies older than COUNTER_RETENTION_MONTHS
+ * (decision 52). They are plain counts per day, event and bucket, with no
+ * identifier (decision 67); 13 months allow a year-on-year comparison.
  * Returns the number of rows deleted.
  */
-export async function purgeEventsSeen(env: Env, now = Date.now()): Promise<number> {
+export async function purgeOldCounters(env: Env, now = Date.now()): Promise<number> {
   if (!env.DB) return 0;
-  const result = await env.DB.prepare('DELETE FROM events_seen WHERE day < ?1')
+  const result = await env.DB.prepare(`DELETE FROM events_daily WHERE day < ${COUNTER_CUTOFF_SQL}`)
     .bind(utcDay(now))
     .run();
   return result.meta.changes ?? 0;
@@ -98,17 +92,23 @@ export async function logCapUsage(env: Env, now = Date.now()): Promise<void> {
 
 /**
  * The daily cron (`[triggers] crons` in wrangler.toml): log yesterday's use
- * of the daily caps, then purge old reports, earlier days' report guards and
- * install buckets, and expired limit counters. Logs counts only (-1 for a
- * step that failed). Each step runs even if another failed; the first
- * failure is then rethrown, so the cron run shows as failed.
+ * of the daily caps, then delete what is past its retention, table by table:
+ *
+ * - `offlead_reports`: reports older than REPORTS_RETENTION_DAYS (90);
+ * - `events_daily`: usage tallies older than 13 months (decision 52);
+ * - `limit_counters`: counters a day after their window ended (request ids
+ *   after 10 minutes, daily caps and a park's report count the next day).
+ *
+ * `park_scores` (each park's running totals) and `parks` (the pipeline's
+ * park list) hold no record of any person and are kept. Logs counts only
+ * (-1 for a step that failed). Each step runs even if another failed; the
+ * first failure is then rethrown, so the cron run shows as failed.
  */
 export async function runDailyCleanup(env: Env, now = Date.now()): Promise<void> {
   await logCapUsage(env, now);
-  const [reports, guards, seen] = await Promise.allSettled([
+  const [reports, counters] = await Promise.allSettled([
     purgeOldReports(env, now),
-    purgeReportGuards(env, now),
-    purgeEventsSeen(env, now),
+    purgeOldCounters(env, now),
   ]);
   const countersPruned = await pruneExpired(env.DB);
   const count = (r: PromiseSettledResult<number>) => (r.status === 'fulfilled' ? r.value : -1);
@@ -116,11 +116,10 @@ export async function runDailyCleanup(env: Env, now = Date.now()): Promise<void>
     JSON.stringify({
       route: 'cron daily-cleanup',
       reportsDeleted: count(reports),
-      guardsDeleted: count(guards),
-      eventsSeenDeleted: count(seen),
+      tallyRowsDeleted: count(counters),
       countersPruned,
     }),
   );
-  const failed = [reports, guards, seen].find((r) => r.status === 'rejected');
+  const failed = [reports, counters].find((r) => r.status === 'rejected');
   if (failed) throw (failed as PromiseRejectedResult).reason;
 }

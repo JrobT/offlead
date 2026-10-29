@@ -5,9 +5,6 @@ declare global {
     interface Env {
       ALLOWED_ORIGINS: string;
       DB: D1Database;
-      LOOPS_LIMITER: RateLimit;
-      API_LIMITER: RateLimit;
-      DATA_LIMITER: RateLimit;
       DATA: R2Bucket;
       DATA_SERVING: string;
       TEST_MIGRATIONS: D1Migration[];

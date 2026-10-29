@@ -2,13 +2,7 @@ import { z } from 'zod';
 import type { LatLng, LoopCandidate } from '@offlead/core';
 import tuningDelta from './graphhopper-delta.json';
 import { postJson } from './http';
-import {
-  mergeWayKinds,
-  type LoopRouter,
-  type RequestOptions,
-  type RouteResult,
-  type WayKindRange,
-} from './types';
+import { mergeWayKinds, type LoopRouter, type RequestOptions, type WayKindRange } from './types';
 
 /** GraphHopper's share of one request's deadline; ORS gets what is left. */
 export const GRAPHHOPPER_TIMEOUT_MS = 3_000;
@@ -18,8 +12,6 @@ export const GRAPHHOPPER_TIMEOUT_MS = 3_000;
  * estates x 0.45. It lives on the server; the Worker only names it.
  */
 export const DEFAULT_LOOP_PROFILE = 'foot_green_tuned';
-/** GraphHopper's stock foot model: the shortest sensible way home. */
-export const DEFAULT_ROUTE_PROFILE = 'foot';
 /**
  * `round_trip.points`: N makes N - 1 waypoints, 360 / N degrees on from each
  * other. 4 gives rounder circuits than GraphHopper's default of 2 (out and
@@ -181,8 +173,6 @@ export interface GraphHopperConfig {
   token?: string | undefined;
   /** Profile for loops (default `foot_green_tuned`). */
   profile?: string | undefined;
-  /** Profile for walking home (default `foot`). */
-  routeProfile?: string | undefined;
   /**
    * Send `graphhopper-delta.json` as the request's custom model. Off by
    * default: the tuned profile already carries these rules. GraphHopper
@@ -199,7 +189,6 @@ export class GraphHopperRouter implements LoopRouter {
   private readonly endpoint: string;
   private readonly headers: Record<string, string>;
   private readonly profile: string;
-  private readonly routeProfile: string;
   private readonly sendCustomModel: boolean;
 
   constructor(config: GraphHopperConfig) {
@@ -209,7 +198,6 @@ export class GraphHopperRouter implements LoopRouter {
     const token = config.token?.trim();
     this.headers = token ? { Authorization: `Bearer ${token}` } : {};
     this.profile = config.profile || DEFAULT_LOOP_PROFILE;
-    this.routeProfile = config.routeProfile || DEFAULT_ROUTE_PROFILE;
     this.sendCustomModel = config.sendCustomModel === true;
   }
 
@@ -256,33 +244,5 @@ export class GraphHopperRouter implements LoopRouter {
       if (wayKinds.length > 0) candidate.wayKinds = wayKinds;
     }
     return candidate;
-  }
-
-  /** Plain point-to-point walking directions on the stock foot profile. */
-  async route(from: LatLng, to: LatLng, options: RequestOptions = {}): Promise<RouteResult | null> {
-    const json = await postJson(
-      'graphhopper',
-      this.endpoint,
-      this.headers,
-      {
-        profile: this.routeProfile,
-        points: [
-          [from.lng, from.lat],
-          [to.lng, to.lat],
-        ],
-        points_encoded: false,
-        instructions: false,
-        elevation: false,
-      },
-      options.timeoutMs ?? GRAPHHOPPER_TIMEOUT_MS,
-      options.signal,
-    );
-    const parsed = parsePath(json);
-    if (!parsed) return null;
-    return {
-      distanceMeters: parsed.path.distance,
-      durationSeconds: parsed.path.time / 1000,
-      coordinates: parsed.coordinates,
-    };
   }
 }

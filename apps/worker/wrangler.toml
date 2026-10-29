@@ -12,9 +12,9 @@ ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174,http://localhost:
 # which only ever use Wrangler's local R2. See docs/runbook.md.
 DATA_SERVING = "on"
 # Kill switches for the other costly features (src/limits/, docs/runbook.md).
-# On unless set to "off": "off" answers 503 before any D1 row, rate-limit
-# count or upstream call. ROUTING = POST /loops and /route-home; REPORTS =
-# POST /reports and GET /park-scores; EVENTS = POST /events.
+# On unless set to "off": "off" answers 503 before any D1 row or upstream
+# call. ROUTING = POST /loops; REPORTS = POST /reports and GET /park-scores;
+# EVENTS = POST /events.
 ROUTING_SERVING = "on"
 REPORTS_SERVING = "on"
 EVENTS_SERVING = "on"
@@ -22,69 +22,30 @@ EVENTS_SERVING = "on"
 # Optional (all unset by default):
 #   GRAPHHOPPER_URL       base URL of the self-hosted GraphHopper (https, or localhost); unset = ORS only
 #   GRAPHHOPPER_PROFILE   loop profile, default "foot_green_tuned"
-#   GRAPHHOPPER_ROUTE_PROFILE  walking-home profile, default "foot"
 #   GRAPHHOPPER_CUSTOM_MODEL   "true" sends only the delta in src/router/graphhopper-delta.json (server without the tuned profile)
 #   REPORTS_RETENTION_DAYS  reports older than this are deleted by the daily cron, default 90
-# Daily caps (UTC day). They can only LOWER the audited defaults in src/limits/;
-# a higher value is ignored. Together they keep D1 under its free 100k rows
-# written a day (docs/audits/spend.md, test/spend.test.ts).
-#   ORS_DAILY_BUDGET      ORS calls, all callers, default 1800 (fails open: the key cannot bill)
-#   ORS_DAILY_IP_SHARE    ORS calls per IP, default 100
-#   GRAPHHOPPER_DAILY_BUDGET  GraphHopper calls, all callers, default 30000 (fails open,
+# Daily caps (UTC day), all global: no limit counts a person, an install or an
+# address (decision 67), so abuse can cost availability, never money. They can
+# only LOWER the audited defaults in src/limits/; a higher value is ignored.
+# Together they keep D1 under its free 100k rows written a day
+# (docs/audits/spend.md, test/spend.test.ts).
+#   ORS_DAILY_BUDGET      ORS calls, default 1800 (fails open: the key cannot bill)
+#   GRAPHHOPPER_DAILY_BUDGET  GraphHopper calls, default 30000 (fails open,
 #                         or closed when GRAPHHOPPER_METERED = "true": a host that bills per request)
-#   LOOPS_DAILY_ROWS      D1 rows POST /loops may write, all callers, default 30000
-#   ROUTE_HOME_DAILY_ROWS D1 rows POST /route-home may write, default 3000
-#   REPORTS_DAILY_WRITES  D1 rows POST /reports may write, default 7600 (400 reports)
+#   LOOPS_DAILY_ROWS      D1 rows POST /loops may write, default 30000
+#   REPORTS_DAILY_WRITES  D1 rows POST /reports may write, default 7600 (633 reports)
 #   EVENTS_DAILY_WRITES   D1 rows POST /events may write, default 7000
 #   PARK_SCORES_DAILY_ROWS  D1 rows GET /park-scores may read, default 1200000
-#   GEOCODE_DAILY_BUDGET  POST /geocode cache misses sent to postcodes.io, default 600
-#   DATA_R2_DAILY_BUDGET  R2 reads by GET /data, all callers, default 3000 (fails closed)
-#   DATA_R2_DAILY_IP_SHARE  R2 reads by GET /data per IP, default 150
-# One address (IPv4, or IPv6 /64) may use 5% of each cap a day. Digits only:
-# "1,000" or "1e4" is ignored and logged as bad_cap_setting.
+#   DATA_R2_DAILY_BUDGET  R2 reads by GET /data, default 3000 (fails closed)
+# Digits only: "1,000" or "1e4" is ignored and logged as bad_cap_setting.
+# Each park also takes at most 20 reports a UTC day (src/limits/budgets.ts).
 #   GRAPHHOPPER_METERED   "true" if the GraphHopper host bills per request (its budget then fails closed)
-#   ORS_URL, POSTCODES_URL  upstream URL overrides, for local fakes only (https or localhost;
-#                           ignored when ENVIRONMENT = "production")
+#   ORS_URL               upstream URL override, for local fakes only (https or localhost;
+#                         ignored when ENVIRONMENT = "production")
 # Secrets (set with `wrangler secret put`, locally in .dev.vars):
 #   ORS_API_KEY           openrouteservice key (the fallback router)
 #   GRAPHHOPPER_TOKEN     optional shared secret for the GraphHopper endpoint
-#   REPORTS_SECRET        HMAC key for report install hashes and IPs (required for POST /reports)
-#   LIMITS_SECRET         HMAC key for the subjects of the D1 limit counters (required)
-
-# Per-minute rate limits (Workers Rate Limiting binding). `period` can only be
-# 10 or 60 seconds. Counts are per Cloudflare location and eventually
-# consistent. `namespace_id` must be unique within the account.
-# LOOPS_LIMITER guards POST /loops; API_LIMITER guards /geocode, /route-home,
-# /reports and /events (20 a minute per IP between them) and, under its own
-# key, GET /park-scores (another 20). The hourly and daily limits, the global
-# daily caps and the router budgets are in D1 (src/limits/).
-[[ratelimits]]
-name = "LOOPS_LIMITER"
-namespace_id = "1001"
-
-  # Counts loads and shuffles, not calls: a load's top-ups (same requestId, up to
-  # 3 calls) are free (src/limits/requestId.ts claimFollowUp), so 9 loads or shuffles a minute.
-  [ratelimits.simple]
-  limit = 9
-  period = 60
-
-[[ratelimits]]
-name = "API_LIMITER"
-namespace_id = "1003"
-
-  [ratelimits.simple]
-  limit = 20
-  period = 60
-
-# DATA_LIMITER guards GET /data. A map pan reads tens of ranges, so this only
-# stops bursts; the daily R2 read budget in D1 (src/limits/) caps the bill.
-[[ratelimits]]
-name = "DATA_LIMITER"
-namespace_id = "1005"
-
-  [ratelimits.simple]
-  limit = 600
-  period = 60
+#   LIMITS_SECRET         HMAC key for loops request ids in D1 (without it, top-ups are charged)
 
 # R2: the dog-data bucket, read only by GET /data (src/data.ts), never listed.
 # Config only. `wrangler dev` and the tests use Wrangler's LOCAL R2 simulation
@@ -108,8 +69,8 @@ database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
 # Daily cleanup (src/retention.ts): logs yesterday's use of every daily cap, deletes
-# reports older than REPORTS_RETENTION_DAYS, past days' report guards and install
-# buckets, and expired limit counters. Triggers are not inherited by environments.
+# reports older than REPORTS_RETENTION_DAYS, usage tallies older than 13 months,
+# and expired limit counters. Triggers are not inherited by environments.
 [triggers]
 crons = ["23 3 * * *"]
 
@@ -121,7 +82,9 @@ name = "offlead-worker-production"
   [env.production.vars]
   ENVIRONMENT = "production"
   # Placeholder Pages hostname: replace with the real one at T27.
-  ALLOWED_ORIGINS = "https://offlead.pages.dev,https://localhost,capacitor://localhost"
+  # https://localhost is the Android WebView. No capacitor://localhost: that is
+  # iOS only, and release 1 is Android (security audit L-6).
+  ALLOWED_ORIGINS = "https://offlead.pages.dev,https://localhost"
   # OFF until the founder approves serving dog data (billing alerts set,
   # docs/audits/spend.md signed off). Turning it on: docs/runbook.md.
   DATA_SERVING = "off"
@@ -129,30 +92,6 @@ name = "offlead-worker-production"
   ROUTING_SERVING = "on"
   REPORTS_SERVING = "on"
   EVENTS_SERVING = "on"
-
-  [[env.production.ratelimits]]
-  name = "LOOPS_LIMITER"
-  namespace_id = "1002"
-
-    [env.production.ratelimits.simple]
-    limit = 9
-    period = 60
-
-  [[env.production.ratelimits]]
-  name = "API_LIMITER"
-  namespace_id = "1004"
-
-    [env.production.ratelimits.simple]
-    limit = 20
-    period = 60
-
-  [[env.production.ratelimits]]
-  name = "DATA_LIMITER"
-  namespace_id = "1006"
-
-    [env.production.ratelimits.simple]
-    limit = 600
-    period = 60
 
   [[env.production.r2_buckets]]
   binding = "DATA"

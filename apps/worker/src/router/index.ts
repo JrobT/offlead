@@ -4,13 +4,7 @@ import { GraphHopperRouter } from './graphhopper';
 import { OrsRouter, ORS_URL } from './ors';
 import type { LoopRouter } from './types';
 
-export {
-  RouterError,
-  type LoopRouter,
-  type RequestOptions,
-  type RouterId,
-  type RouteResult,
-} from './types';
+export { RouterError, type LoopRouter, type RequestOptions, type RouterId } from './types';
 
 /**
  * The routers to try, in order: GraphHopper first when `GRAPHHOPPER_URL` is
@@ -27,7 +21,6 @@ export function createRouters(env: Env): LoopRouter[] {
           url,
           token: env.GRAPHHOPPER_TOKEN,
           profile: env.GRAPHHOPPER_PROFILE,
-          routeProfile: env.GRAPHHOPPER_ROUTE_PROFILE,
           sendCustomModel: env.GRAPHHOPPER_CUSTOM_MODEL === 'true',
         }),
       );

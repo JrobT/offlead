@@ -1,24 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { LoopsResponseSchema, RouteHomeResponseSchema } from '@offlead/core';
+import { LoopsResponseSchema } from '@offlead/core';
 import { breakerFor } from '../src/breaker';
 import { createRouters } from '../src/router';
 import { GraphHopperRouter } from '../src/router/graphhopper';
-import { graphHopperLoop, loopBySeed } from './fixtures';
-import { GH_TOKEN, GH_URL, LONDON, SECRET, ghEnv, json, postJson, useHarness } from './helpers';
+import { graphHopperLoop } from './fixtures';
+import { CELL, GH_TOKEN, GH_URL, LONDON, SECRET, ghEnv, postJson, useHarness } from './helpers';
 
 const h = useHarness();
 
-const TO = { lat: 51.470912, lng: -0.151377 };
 const loops = (payload: unknown, e = ghEnv()) => postJson('/loops', payload, e);
 // 5000 m: above the oversampling limit, so 6 loops asked = 6 GraphHopper calls.
-const loopsBody = { start: LONDON, targetMeters: 5000, count: 6, installHash: 'a'.repeat(64) };
+const loopsBody = { cell: CELL, targetMeters: 5000, count: 6 };
 
 describe('GRAPHHOPPER_TOKEN: the private endpoint', () => {
-  it('sends the token as a bearer token on loops and on walking home', async () => {
+  it('sends the token as a bearer token on loops', async () => {
     h.mock({ graphhopper: () => Response.json(graphHopperLoop(0)) });
     const router = new GraphHopperRouter({ url: GH_URL, token: GH_TOKEN });
     await router.loop(LONDON, 3000, 0);
-    await router.route(LONDON, TO);
+    await router.loop(LONDON, 3000, 1);
     const calls = h.callsOf('graphhopper');
     expect(calls).toHaveLength(2);
     for (const call of calls) expect(call.headers.get('Authorization')).toBe(`Bearer ${GH_TOKEN}`);
@@ -124,21 +123,4 @@ describe('GraphHopper down or private-endpoint refusal: ORS covers', () => {
     expect(h.callsOf('graphhopper')).toHaveLength(0);
     expect(h.callsOf('ors').length).toBeGreaterThan(0);
   });
-
-  it.each([401, 502])(
-    'POST /route-home: GraphHopper answers %i, ORS gives the way home',
-    async (status) => {
-      h.mock({
-        graphhopper: () => new Response('refused', { status }),
-        ors: () => Response.json(loopBySeed[0]),
-      });
-      const res = await postJson('/route-home', { from: LONDON, to: TO }, ghEnv());
-      expect(res.status).toBe(200);
-      expect(RouteHomeResponseSchema.parse(await json(res)).coordinates.length).toBeGreaterThan(2);
-      expect(h.callsOf('graphhopper')).toHaveLength(1);
-      expect(h.callsOf('ors')).toHaveLength(1);
-      const line = JSON.parse(h.logs.find((l) => l.includes('POST /route-home'))!);
-      expect(line).toMatchObject({ router: 'ors', fallback: true, status: 200 });
-    },
-  );
 });

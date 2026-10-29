@@ -1,24 +1,26 @@
-// T33 abuse script: hammers every Worker endpoint on a LOCAL `wrangler dev`
-// and shows the limits refusing past their caps.
+// T33 abuse script, updated for decision 67: hammers every Worker endpoint on
+// a LOCAL `wrangler dev` and shows the global limits refusing past their caps.
 //
-//   node apps/worker/scripts/abuse.ts [--url http://127.0.0.1:8793]
+//   node apps/worker/scripts/abuse.ts [--url http://127.0.0.1:8793] [--inspector-port N]
 //
-// It starts its own `wrangler dev --local` on that port, with:
+// No limit counts a caller any more (no IP, no install hash), so one plain
+// client with no address header is the attacker's worst case. It starts its
+// own `wrangler dev --local` on that port, with:
 // - a throwaway state directory (local D1 and R2 only; deleted at the end);
-// - stub upstreams on 127.0.0.1 (openrouteservice and postcodes.io), so no
-//   request leaves the machine and no real key is used;
-// - first the production caps, for bursts from one address (the per-minute
-//   bindings);
-// - then, on a fresh state, the global daily caps LOWERED with `--var` (the
-//   Worker only lets a variable lower a cap), so each cap is reached in
-//   seconds: one address rotating install hashes against its daily share of
-//   each cap (review M1), then a "distributed" attacker with a fresh address
-//   and install hash per request;
-// - then with no LIMITS_SECRET, so the router budgets cannot be read: loops
-//   must still be served, up to the per-isolate cap (review M2);
+// - a stub openrouteservice on 127.0.0.1, so no request leaves the machine
+//   and no real key is used;
+// - the global daily caps LOWERED with `--var` (the Worker only lets a
+//   variable lower a cap), so each cap is reached in seconds: loops by grid
+//   square (cached per square), the ORS budget, the loops rows cap, the
+//   per-park daily report cap (L-11) and the reports write budget, the events
+//   write budget, the park-scores rows budget and the R2 read budget; and
+//   /geocode and /route-home answer 404;
+// - then, on a fresh state, a load and its top-ups with and without
+//   LIMITS_SECRET (now used only for request ids: without it every call is
+//   charged, and loops are still served);
 // - then with every kill switch off.
-// It prints what was refused, and stops the Worker it started (by process
-// group, then checks both ports are free).
+// It prints what was refused, checks that no D1 counter is keyed by a caller,
+// and stops the Worker it started (by process group, then checks the ports).
 //
 // It refuses any URL that is not http on localhost, 127.0.0.1 or [::1]. It
 // never passes --remote, never deploys, and runs Wrangler with Cloudflare
@@ -64,7 +66,9 @@ export function localTarget(raw: string): URL {
 }
 
 if (process.argv.includes('--help')) {
-  console.log('Usage: node apps/worker/scripts/abuse.ts [--url http://127.0.0.1:8793]');
+  console.log(
+    'Usage: node apps/worker/scripts/abuse.ts [--url http://127.0.0.1:8793] [--inspector-port N]',
+  );
   process.exit(0);
 }
 
@@ -77,37 +81,27 @@ try {
 }
 const BASE = target.origin;
 const ORIGIN = 'http://localhost:5173'; // on the dev allowlist in wrangler.toml
+const INSPECTOR_PORT = argValue('--inspector-port');
 
 // --- the lowered caps (the Worker ignores a value above its default) ------
 
-// Each address may use 5% of a cap, and never less than one request (src/limits/budgets.ts ipShare).
+// Costs from src/limits/budgets.ts: a charged load writes 6 rows and needs room for
+// LOOPS_WORST_ROWS (12); a report is charged REPORT_WRITES (12) up front; a park-scores
+// call counts at least 400 rows read.
 const CAPS = {
-  LOOPS_DAILY_ROWS: 2000, // share 100 rows: 5 loads at their 20-row worst case
-  ROUTE_HOME_DAILY_ROWS: 300, // share 15 rows: 2 calls at 6
-  ORS_DAILY_BUDGET: 400,
-  ORS_DAILY_IP_SHARE: 10, // 3 loads of 3 calls
-  REPORTS_DAILY_WRITES: 190, // 10 reports at 19 rows; share 1 report
-  EVENTS_DAILY_WRITES: 600, // share 30 rows: two 1-event calls (14 rows each at worst)
-  PARK_SCORES_DAILY_ROWS: 12_000, // 30 calls at the 400-row minimum; share 1 call
-  GEOCODE_DAILY_BUDGET: 10, // share 1 miss
-  DATA_R2_DAILY_BUDGET: 30, // share 2 R2 reads (one request)
+  LOOPS_DAILY_ROWS: 120, // 19 charged loads (each needs room for 12, writes 6)
+  ORS_DAILY_BUDGET: 15, // 5 fresh loads of 3 calls
+  REPORTS_DAILY_WRITES: 300, // 25 reports at 12 rows
+  EVENTS_DAILY_WRITES: 60, // a 1-event call needs room for 4 rows
+  PARK_SCORES_DAILY_ROWS: 12_000, // 30 calls at the 400-row minimum
+  DATA_R2_DAILY_BUDGET: 30, // R2 reads
 } as const;
-/** Each address's share of each cap, in the cap's units, as src/limits/budgets.ts computes it. */
-const SHARES: Record<string, number> = {
-  loops: 100,
-  'route-home': 15,
-  reports: 19,
-  events: 30,
-  'park-scores': 600,
-  geocode: 1,
-  'data-r2': 2,
-};
-/** Calls a minute one isolate may make to ORS while its budget cannot be read (FAIL_OPEN_PER_MINUTE). */
-const ORS_FAIL_OPEN_PER_MINUTE = 20;
+/** Reports one park may take a UTC day, from everyone (LIMITS.reportsPerParkPerDay, L-11). */
+const REPORTS_PER_PARK = 20;
 
 // --- stub upstreams --------------------------------------------------------
 
-const upstream = { ors: 0, postcodes: 0, other: 0 };
+const upstream = { ors: 0, other: 0 };
 const fixtures = Array.from({ length: 14 }, (_, seed) =>
   readFileSync(join(WORKER_DIR, 'test', 'fixtures', `ors-loop-seed-${seed}.json`), 'utf8'),
 );
@@ -124,14 +118,10 @@ function startStub(): Promise<{ server: Server; port: number }> {
         try {
           seed = Number(JSON.parse(body)?.options?.round_trip?.seed ?? 0);
         } catch {
-          // route-home sends no seed
+          // no seed: the first fixture
         }
         res.writeHead(200, { 'Content-Type': 'application/geo+json' });
         res.end(fixtures[seed % fixtures.length]);
-      } else if (path.startsWith('/postcodes')) {
-        upstream.postcodes++;
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end('{"status":404,"error":"Postcode not found"}');
       } else {
         upstream.other++;
         res.writeHead(404);
@@ -189,7 +179,7 @@ interface Dev {
 }
 
 async function startDev(state: string, vars: Record<string, string | number>): Promise<Dev> {
-  const inspectorPort = await freePort();
+  const inspectorPort = INSPECTOR_PORT ? Number(INSPECTOR_PORT) : await freePort();
   const args = [
     'exec',
     'wrangler',
@@ -272,25 +262,15 @@ interface Outcome {
   retryAfter: number | null;
 }
 
-let addressCounter = 0;
-/** A made-up address (TEST-NET-2/3 and documentation IPv6), sent as cf-connecting-ip. */
-function freshIp(): string {
-  addressCounter++;
-  return addressCounter % 3 === 0
-    ? `2001:db8:${(addressCounter >> 16).toString(16)}:${(addressCounter & 0xffff).toString(16)}::1`
-    : `198.51.${Math.floor(addressCounter / 250) % 250}.${addressCounter % 250}`;
-}
-const freshHash = () => randomBytes(32).toString('hex');
-
+/**
+ * One plain client: no address header, no install hash. The Worker keys no
+ * limit on the caller (decision 67), so one client is the worst case.
+ */
 async function call(
   path: string,
-  init: { method?: string; body?: unknown; ip: string; headers?: Record<string, string> },
+  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<Outcome> {
-  const headers: Record<string, string> = {
-    Origin: ORIGIN,
-    'cf-connecting-ip': init.ip,
-    ...init.headers,
-  };
+  const headers: Record<string, string> = { Origin: ORIGIN, ...init.headers };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${BASE}${path}`, {
     method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
@@ -302,21 +282,22 @@ async function call(
   return { status: res.status, retryAfter: ra === null ? null : Number(ra) };
 }
 
-/** A start point in central London that changes with `i`, so no two loads share a cache entry. */
-const start = (i: number) => ({
-  lat: 51.45 + (i % 40) * 0.003,
-  lng: -0.2 + Math.floor(i / 40) * 0.004,
-});
-let startCounter = 0;
+/**
+ * A ~500 m grid square in central London (src: packages/core/src/grid.ts,
+ * 0.0075° of longitude by 0.0045° of latitude) that changes with `i`, so no
+ * two loads share a cache entry. The app sends only this, never a position.
+ */
+const cell = (i: number) => ({ x: -27 + (i % 15), y: 11_430 + Math.floor(i / 15) });
+let cellCounter = 0;
 const loopsBody = (extra: Record<string, unknown> = {}) => ({
-  start: start(startCounter++),
+  cell: cell(cellCounter++),
   targetMeters: 3000,
   count: 3,
   requestId: randomUUID(),
-  installHash: freshHash(),
   ...extra,
 });
-const PARK_ID = 'osm:w1'; // a made-up park, loaded into the throwaway D1 below
+/** Made-up parks, loaded into the throwaway D1 below. */
+const PARKS = ['osm:w1', 'osm:w2', 'osm:w3', 'osm:w4', 'osm:w5'];
 let rangeCounter = 0;
 
 // --- reporting -------------------------------------------------------------
@@ -325,8 +306,8 @@ interface Row {
   scenario: string;
   sent: number;
   ok: number;
-  minute429: number;
-  daily429: number;
+  s404: number;
+  s429: number;
   s503: number;
   other: number;
   firstRefusal: number | null;
@@ -345,11 +326,10 @@ function summarise(
     scenario,
     sent: outcomes.length,
     ok: outcomes.filter((o) => o.status < 400).length,
-    // A per-minute binding refusal says Retry-After: 60; a D1 cap says "until the hour or 00:00 UTC".
-    minute429: outcomes.filter((o) => o.status === 429 && o.retryAfter === 60).length,
-    daily429: outcomes.filter((o) => o.status === 429 && o.retryAfter !== 60).length,
+    s404: outcomes.filter((o) => o.status === 404).length,
+    s429: outcomes.filter((o) => o.status === 429).length,
     s503: outcomes.filter((o) => o.status === 503).length,
-    other: outcomes.filter((o) => o.status >= 400 && o.status !== 429 && o.status !== 503).length,
+    other: outcomes.filter((o) => o.status >= 400 && ![404, 429, 503].includes(o.status)).length,
     firstRefusal: (() => {
       const i = outcomes.findIndex((o) => o.status === 429 || o.status === 503);
       return i < 0 ? null : i + 1;
@@ -361,10 +341,10 @@ function summarise(
   table.push(row);
 }
 
-/** True when, after the first refusal, every later request was refused too. */
-const staysShut = (outcomes: Outcome[]) => {
-  const i = outcomes.findIndex((o) => o.status === 429 || o.status === 503);
-  return i >= 0 && outcomes.slice(i).every((o) => o.status === 429 || o.status === 503);
+/** True when, after the first `status`, every later request got it too. */
+const staysShut = (outcomes: Outcome[], status = 429) => {
+  const i = outcomes.findIndex((o) => o.status === status);
+  return i >= 0 && outcomes.slice(i).every((o) => o.status === status);
 };
 
 async function times(n: number, f: (i: number) => Promise<Outcome>): Promise<Outcome[]> {
@@ -375,284 +355,181 @@ async function times(n: number, f: (i: number) => Promise<Outcome>): Promise<Out
 
 // --- the attack ------------------------------------------------------------
 
-async function phaseBursts(): Promise<void> {
-  // Bursts from one address, at the production caps: the per-minute Rate Limiting bindings.
+async function phaseRemoved(): Promise<void> {
+  const o = [
+    await call('/geocode', { body: { q: 'SW1A 1AA' } }),
+    await call('/geocode?q=SW1A%201AA'),
+    await call('/route-home', {
+      body: { from: { lat: 51.5, lng: -0.12 }, to: { lat: 51.51, lng: -0.12 } },
+    }),
+  ];
+  summarise(
+    'Removed endpoints: POST and GET /geocode, POST /route-home',
+    o,
+    'all 404 (decision 67)',
+    (r) => r.s404 === 3,
+  );
+}
+
+async function phaseLimits(): Promise<void> {
+  // 1. Loops are cached per square: a second load of the same square calls no router.
   {
-    const ip = freshIp();
-    const hash = freshHash();
-    const o = await times(12, () =>
-      call('/loops', { ip, body: loopsBody({ installHash: hash, count: 1 }) }),
-    );
+    const before = upstream.ors;
+    const body = loopsBody();
+    const first = await call('/loops', { body });
+    const afterFirst = upstream.ors;
+    const second = await call('/loops', { body: { ...body, requestId: randomUUID() } });
+    const calls = [afterFirst - before, upstream.ors - afterFirst];
     summarise(
-      'POST /loops, 1 address, 12 loads in a minute',
-      o,
-      '9 served, then 429 (binding, 9/min)',
-      (r) => r.ok === 9 && r.minute429 === 3,
+      'POST /loops, the same square twice (two walkers)',
+      [first, second],
+      'both served; the second from the cache, no ORS call',
+      (r) => r.ok === 2 && calls[0] === 3 && calls[1] === 0,
     );
   }
+
+  // 2. One client, fresh squares: the ORS budget, then the loops rows cap.
   {
-    const ip = freshIp();
-    const o = await times(25, () => call('/geocode', { ip, body: { q: 'SW1A 1AA' } }));
-    // 404 is "no such postcode" from the stub: served, and cached after the first.
-    const served = o.filter((x) => x.status === 404).length;
+    const o = await times(30, () => call('/loops', { body: loopsBody() }));
     summarise(
-      'POST /geocode, 1 address, 25 in a minute',
+      `POST /loops, 1 client, fresh squares (ORS ${CAPS.ORS_DAILY_BUDGET} calls, ${CAPS.LOOPS_DAILY_ROWS} rows)`,
       o,
-      '20 answered, then 429 (API binding, 20/min)',
-      (r) => served === 20 && r.minute429 === 5,
+      '4 served (ORS budget), then 503 "busy", then 429 until 00:00 UTC (rows cap)',
+      (r) => r.ok === 4 && r.s503 > 0 && r.s429 > 0 && staysShut(o) && r.other === 0,
     );
   }
+
+  // 3. Reports: one park takes 20 a day from everyone (L-11); another park still takes one.
   {
-    // The deprecated GET (older app builds) keeps the same limits.
-    const ip = freshIp();
-    const o = await times(25, () => call('/geocode?q=SW1A%201AA', { ip }));
-    const served = o.filter((x) => x.status === 404).length;
+    const o = await times(REPORTS_PER_PARK + 1, () =>
+      call('/reports', { body: { parkId: PARKS[0], answer: 'yes' } }),
+    );
+    const other = await call('/reports', { body: { parkId: PARKS[1], answer: 'yes' } });
     summarise(
-      'GET /geocode (deprecated), 1 address, 25 in a minute',
+      `POST /reports, 1 client, ${REPORTS_PER_PARK + 1} on one park`,
       o,
-      '20 answered, then 429 (API binding, 20/min)',
-      (r) => served === 20 && r.minute429 === 5,
+      `${REPORTS_PER_PARK} served, then 429 (per-park daily cap); another park served`,
+      (r) => r.ok === REPORTS_PER_PARK && r.s429 === 1 && other.status === 201,
     );
   }
+  // 4. Reports: the global write budget, spread over the other parks.
   {
-    const ip = freshIp();
-    const o = await times(25, () => call('/park-scores?bbox=-0.2,51.45,-0.1,51.55', { ip }));
+    const o = await times(10, (i) =>
+      call('/reports', { body: { parkId: PARKS[1 + (i % 4)], answer: 'no' } }),
+    );
     summarise(
-      'GET /park-scores, 1 address, 25 in a minute',
+      `POST /reports, other parks (write budget ${CAPS.REPORTS_DAILY_WRITES} rows)`,
       o,
-      '20 served, then 429 (own key, 20/min)',
-      (r) => r.ok === 20 && r.minute429 === 5,
+      '4 more reports (25 in all, 12 rows each), then 429',
+      (r) => r.ok === 4 && r.s429 === 6 && staysShut(o),
     );
   }
+  // 5. Events: made-up labels, the write budget.
   {
-    const ip = freshIp();
-    const o = await times(620, () =>
-      call('/data/pins-gb.pmtiles', { ip, headers: { Range: 'bytes=0-1023' } }),
+    const o = await times(40, (i) =>
+      call('/events', { body: { events: [{ name: 'loops_shown', dim: `made-up-${i}` }] } }),
     );
     summarise(
-      'GET /data, 1 address, 620 cached ranges in a minute',
+      `POST /events, made-up labels (write budget ${CAPS.EVENTS_DAILY_WRITES} rows)`,
       o,
-      '600 served, then 429 (data binding)',
-      (r) => r.ok === 600 && r.minute429 === 20,
+      'served until the rows written fill the budget, then 429',
+      (r) => r.ok > 0 && r.s429 > 0 && staysShut(o),
+    );
+  }
+  // 6. Park scores: one client, no per-minute limit; the rows-read budget.
+  {
+    const o = await times(35, () => call('/park-scores?bbox=-0.2,51.45,-0.1,51.55'));
+    summarise(
+      `GET /park-scores, 1 client (row budget ${CAPS.PARK_SCORES_DAILY_ROWS})`,
+      o,
+      '30 served (400 rows each), then 429',
+      (r) => r.ok === 30 && r.s429 === 5,
+    );
+  }
+  // 7. Dog data: cached ranges are free; misses stop at the R2 budget (fails closed).
+  {
+    const cached = await times(50, () =>
+      call('/data/pins-gb.pmtiles', { headers: { Range: 'bytes=0-1023' } }),
+    );
+    summarise(
+      'GET /data, 1 client, 50 reads of one range',
+      cached,
+      'all served (cached after the first: 2 R2 reads)',
+      (r) => r.ok === 50,
+    );
+    const o = await times(40, () => {
+      const from = 4096 + 1024 * rangeCounter++;
+      return call('/data/pins-gb.pmtiles', {
+        headers: { Range: `bytes=${from}-${from + 1023}` },
+      });
+    });
+    summarise(
+      `GET /data cache misses (R2 budget ${CAPS.DATA_R2_DAILY_BUDGET})`,
+      o,
+      'served until 30 R2 reads, then 503 ("resting") every time',
+      (r) => r.ok === 28 && r.s503 === 12 && staysShut(o, 503),
     );
   }
 }
 
 /**
- * One address rotating install hashes, `n` calls, then one call from another
- * address: refused at the address's daily share (429 until 00:00 UTC), while
- * the other address is still served (review M1).
+ * A load and its two top-ups (one request id). With LIMITS_SECRET the
+ * top-ups are free of the cap check and cost 3 rows each (6 + 3 + 3 = 12);
+ * without it the id cannot be recorded, so each call is checked and charged
+ * as a load (2 rows: its counter and router reservation, no id row). Loops
+ * are served either way: the router budgets no longer need the secret.
  */
-async function oneAddress(
-  scenario: string,
-  n: number,
-  expectedOk: number,
-  send: (ip: string, i: number) => Promise<Outcome>,
-  served = (o: Outcome) => o.status < 400,
-): Promise<void> {
-  const ip = freshIp();
-  const o = await times(n, (i) => send(ip, i));
-  const other = await send(freshIp(), n);
-  const ok = o.filter(served).length;
-  summarise(
-    `${scenario}, 1 address rotating install hashes`,
-    o,
-    `${expectedOk} served, then 429 (its share); another address served`,
-    (r) => ok === expectedOk && r.daily429 === n - expectedOk && served(other) && staysShut(o),
+async function loadWithTopUps(): Promise<Outcome[]> {
+  const requestId = randomUUID();
+  const square = cell(200);
+  return times(3, (i) =>
+    call('/loops', {
+      body: {
+        cell: square,
+        targetMeters: 3000,
+        count: 3,
+        requestId,
+        ...(i > 0 ? { excludeSeeds: [0, 1, 2].slice(0, i) } : {}),
+      },
+    }),
   );
 }
 
-async function phaseLimits(): Promise<void> {
-  // 1. One address over its ORS share (D1).
-  {
-    const ip = freshIp();
-    const o = await times(8, () =>
-      call('/loops', { ip, body: loopsBody({ installHash: freshHash() }) }),
-    );
-    summarise(
-      `POST /loops, 1 address, ORS share ${CAPS.ORS_DAILY_IP_SHARE} calls (3 a load)`,
-      o,
-      '3 loads, then 429 until 00:00 UTC (ORS share, then the loops share)',
-      (r) => r.ok === 3 && r.daily429 === 5,
-    );
-  }
-
-  // 2. One address against its daily share of every global cap (review M1).
-  await oneAddress('POST /loops', 8, 5, (ip) =>
-    call('/loops', { ip, body: loopsBody({ installHash: freshHash(), count: 1 }) }),
-  );
-  await oneAddress('POST /route-home', 5, 2, (ip, i) =>
-    call('/route-home', { ip, body: { from: start(100 + i), to: start(101 + i) } }),
-  );
-  await oneAddress('POST /reports', 3, 1, (ip) =>
-    call('/reports', { ip, body: { parkId: PARK_ID, answer: 'yes', installHash: freshHash() } }),
-  );
-  await oneAddress('POST /events (1 event a call)', 5, 2, (ip) =>
-    call('/events', { ip, body: { installHash: freshHash(), events: [{ name: 'app_open' }] } }),
-  );
-  await oneAddress('GET /park-scores', 3, 1, (ip, i) =>
-    call(`/park-scores?bbox=-0.2,51.4${i},-0.1,51.5${i}`, { ip }),
-  );
-  await oneAddress(
-    'POST /geocode misses',
-    3,
-    1,
-    (ip, i) => call('/geocode', { ip, body: { q: `E1 ${i}${'ABD'[i % 3]}A` } }),
-    (o) => o.status === 404,
-  );
-  await oneAddress('GET /data cache misses', 3, 1, (ip) => {
-    const from = 4096 + 1024 * rangeCounter++;
-    return call('/data/pins-gb.pmtiles', {
-      ip,
-      headers: { Range: `bytes=${from}-${from + 1023}` },
-    });
-  });
-
-  // 3. A distributed attacker: a fresh address and install hash every time (global caps).
-  {
-    const o = await times(200, () =>
-      call('/loops', { ip: freshIp(), body: loopsBody({ installHash: freshHash(), count: 1 }) }),
-    );
-    summarise(
-      `POST /loops, distributed (cap ${CAPS.LOOPS_DAILY_ROWS} rows incl. the above)`,
-      o,
-      'served until the daily rows cap, then 429 every time',
-      (r) => r.ok > 0 && staysShut(o) && r.daily429 > 0,
-    );
-  }
-  {
-    const o = await times(60, (i) =>
-      call('/route-home', {
-        ip: freshIp(),
-        body: { from: start(i), to: start(i + 1) },
-      }),
-    );
-    summarise(
-      `POST /route-home, distributed (cap ${CAPS.ROUTE_HOME_DAILY_ROWS} rows)`,
-      o,
-      'served until the cap, then refused every time',
-      (r) => r.ok > 0 && staysShut(o),
-    );
-  }
-  {
-    const o = await times(15, () =>
-      call('/reports', {
-        ip: freshIp(),
-        body: { parkId: PARK_ID, answer: 'yes', installHash: freshHash() },
-      }),
-    );
-    summarise(
-      `POST /reports, distributed (write budget ${CAPS.REPORTS_DAILY_WRITES} rows)`,
-      o,
-      '8 more reports (10 in all, 19 rows each), then 429',
-      (r) => r.ok === 8 && r.daily429 === 7,
-    );
-  }
-  {
-    const o = await times(80, (i) =>
-      call('/events', {
-        ip: freshIp(),
-        body: { installHash: freshHash(), events: [{ name: 'loops_shown', dim: `made-up-${i}` }] },
-      }),
-    );
-    summarise(
-      `POST /events, distributed, made-up labels (write budget ${CAPS.EVENTS_DAILY_WRITES} rows)`,
-      o,
-      'served until the rows written fill the budget, then 429',
-      (r) => r.ok > 0 && staysShut(o) && r.daily429 > 0,
-    );
-  }
-  {
-    const o = await times(35, () =>
-      call('/park-scores?bbox=-0.2,51.45,-0.1,51.55', { ip: freshIp() }),
-    );
-    summarise(
-      `GET /park-scores, distributed (row budget ${CAPS.PARK_SCORES_DAILY_ROWS})`,
-      o,
-      '28 more calls (30 in all at 400 rows), then 429',
-      (r) => r.ok === 28 && r.daily429 === 7,
-    );
-  }
-  {
-    const o = await times(15, (i) =>
-      call('/geocode', {
-        ip: freshIp(),
-        body: { q: `W1A ${i % 10}${'ABDEFGHJLN'[Math.floor(i / 10)]}X` },
-      }),
-    );
-    summarise(
-      `POST /geocode misses, distributed (cap ${CAPS.GEOCODE_DAILY_BUDGET})`,
-      o,
-      '8 more misses (10 in all), then 429 without calling postcodes.io',
-      (r) => r.daily429 === 7 && staysShut(o),
-    );
-  }
-  {
-    const o = await times(40, () => {
-      const from = 4096 + 1024 * rangeCounter++;
-      return call('/data/pins-gb.pmtiles', {
-        ip: freshIp(),
-        headers: { Range: `bytes=${from}-${from + 1023}` },
-      });
-    });
-    summarise(
-      `GET /data cache misses, distributed (R2 budget ${CAPS.DATA_R2_DAILY_BUDGET})`,
-      o,
-      'served until 30 R2 reads, then 503 ("resting") every time',
-      (r) => r.ok > 0 && r.s503 > 0 && staysShut(o),
-    );
-  }
-}
-
-/** No LIMITS_SECRET: the ORS budget cannot be read, so it fails open, capped per isolate (M2). */
-async function phaseFailOpen(): Promise<void> {
-  // The cap is per minute: start early in a minute so the burst does not straddle two.
-  const second = new Date().getSeconds();
-  if (second > 45) await new Promise((r) => setTimeout(r, (61 - second) * 1000));
+async function phaseNoSecret(): Promise<void> {
   const before = upstream.ors;
-  const n = ORS_FAIL_OPEN_PER_MINUTE + 2;
-  const o = await times(n, () => call('/loops', { ip: freshIp(), body: loopsBody({ count: 1 }) }));
-  const calls = upstream.ors - before;
+  const o = await times(8, () => call('/loops', { body: loopsBody({ count: 1 }) }));
   summarise(
-    'POST /loops, ORS budget unreadable (no LIMITS_SECRET)',
+    'POST /loops, no LIMITS_SECRET',
     o,
-    `${ORS_FAIL_OPEN_PER_MINUTE} served (fail open), then 503 (per-isolate cap)`,
-    (r) => r.ok === ORS_FAIL_OPEN_PER_MINUTE && r.s503 === 2 && calls === ORS_FAIL_OPEN_PER_MINUTE,
+    'every load served (the router budgets need no secret)',
+    (r) => r.ok === 8 && upstream.ors - before === 8,
   );
 }
 
 async function phaseKillSwitches(): Promise<void> {
   const before = { ...upstream };
-  const ip = freshIp();
   const o: Outcome[] = [
-    await call('/loops', { ip, body: loopsBody() }),
-    await call('/route-home', { ip, body: { from: start(1), to: start(2) } }),
-    await call('/reports', {
-      ip,
-      body: { parkId: PARK_ID, answer: 'no', installHash: freshHash() },
-    }),
-    await call('/park-scores?bbox=-0.2,51.45,-0.1,51.55', { ip }),
-    await call('/events', {
-      ip,
-      body: { installHash: freshHash(), events: [{ name: 'app_open' }] },
-    }),
-    await call('/data/pins-gb.pmtiles', { ip, headers: { Range: 'bytes=0-1023' } }),
+    await call('/loops', { body: loopsBody() }),
+    await call('/reports', { body: { parkId: PARKS[0], answer: 'no' } }),
+    await call('/park-scores?bbox=-0.2,51.45,-0.1,51.55'),
+    await call('/events', { body: { events: [{ name: 'app_open' }] } }),
+    await call('/data/pins-gb.pmtiles', { headers: { Range: 'bytes=0-1023' } }),
   ];
-  const noUpstream = upstream.ors === before.ors && upstream.postcodes === before.postcodes;
+  const noUpstream = upstream.ors === before.ors && upstream.other === before.other;
   summarise(
     'Kill switches: ROUTING, REPORTS, EVENTS off, DATA_SERVING off',
     o,
     'every route 503 (Retry-After 3600), no upstream call',
-    (r) => r.s503 === 6 && o.every((x) => x.retryAfter === 3600) && noUpstream,
+    (r) => r.s503 === 5 && o.every((x) => x.retryAfter === 3600) && noUpstream,
   );
 }
 
 // --- main ------------------------------------------------------------------
 
 async function main(): Promise<number> {
-  if (listening(target.port)) {
+  if (listening(target.port) || (INSPECTOR_PORT && listening(INSPECTOR_PORT))) {
     console.error(
-      `Port ${target.port} is in use: stop that server first (this script starts its own).`,
+      `Port ${target.port} (or the inspector port) is in use: stop that server first (this script starts its own).`,
     );
     return 2;
   }
@@ -661,13 +538,11 @@ async function main(): Promise<number> {
   const stubBase = `http://127.0.0.1:${stub.port}`;
   const baseVars = {
     LIMITS_SECRET: randomBytes(16).toString('hex'),
-    REPORTS_SECRET: randomBytes(16).toString('hex'),
     ORS_API_KEY: 'stub-key-not-a-real-key',
     ORS_URL: `${stubBase}/ors/v2/directions/foot-walking/geojson`,
-    POSTCODES_URL: `${stubBase}/postcodes`,
     DATA_SERVING: 'on',
   };
-  /** A throwaway local D1 and R2 with the migrations, one park and a fake pins file. */
+  /** A throwaway local D1 and R2 with the migrations, a few parks and a fake pins file. */
   const freshState = (): string => {
     const state = mkdtempSync(join(tmpdir(), 'offlead-abuse-'));
     states.push(state);
@@ -680,7 +555,7 @@ async function main(): Promise<number> {
       '--persist-to',
       state,
       '--command',
-      `INSERT INTO parks (park_id, lat, lng) VALUES ('${PARK_ID}', 51.5, -0.15)`,
+      `INSERT INTO parks (park_id, lat, lng) VALUES ${PARKS.map((p, i) => `('${p}', ${51.5 + i / 100}, -0.15)`).join(', ')}`,
     ]);
     const pins = join(state, 'pins.bin');
     writeFileSync(pins, randomBytes(256 * 1024));
@@ -713,37 +588,44 @@ async function main(): Promise<number> {
         ]),
       ) as { results: { key: string; count: number }[] }[]
     )[0]?.results ?? [];
+  const loopsRows = (state: string) =>
+    query(state, "SELECT key, count FROM limit_counters WHERE key GLOB 'loops:[0-9]*'")[0]?.count ??
+    0;
   let dev: Dev | null = null;
-  let d1: { key: string; count: number }[] = [];
-  let shares: { key: string; count: number }[] = [];
-  const phase2 = { ors: 0, postcodes: 0 };
+  let counters: { key: string; count: number }[] = [];
+  let phase2Ors = 0;
+  const topUps = { withSecret: -1, withoutSecret: -1 };
   try {
-    console.log(`Stub upstreams: ${stubBase}\nWorker: ${BASE}\n`);
-    // Bursts at the production caps.
-    dev = await startDev(freshState(), baseVars);
-    await phaseBursts();
-    await stopDev(dev);
-
-    // The daily caps, lowered, on a fresh state.
+    console.log(`Stub upstream: ${stubBase}\nWorker: ${BASE}\n`);
+    // The daily caps, lowered.
     const state = freshState();
-    const before = { ...upstream };
+    const before = upstream.ors;
     dev = await startDev(state, { ...baseVars, ...CAPS });
+    await phaseRemoved();
     await phaseLimits();
     await stopDev(dev);
-    phase2.ors = upstream.ors - before.ors;
-    phase2.postcodes = upstream.postcodes - before.postcodes;
-    d1 = query(
-      state,
-      "SELECT key, count FROM limit_counters WHERE key NOT LIKE '%:%:%' AND key NOT LIKE '%-req:%' ORDER BY key",
-    );
-    shares = query(state, "SELECT key, count FROM limit_counters WHERE key LIKE '%-share:%'");
+    phase2Ors = upstream.ors - before;
+    counters = query(state, 'SELECT key, count FROM limit_counters ORDER BY key');
 
-    // The router budgets unreadable (no LIMITS_SECRET): routing fails open.
+    // Request ids, with and without LIMITS_SECRET, at the default caps.
+    const ids = freshState();
+    dev = await startDev(ids, baseVars);
+    const withSecret = await loadWithTopUps();
+    await stopDev(dev);
+    topUps.withSecret = loopsRows(ids);
     const noSecret: Record<string, string> = { ...baseVars };
     delete noSecret.LIMITS_SECRET;
-    dev = await startDev(state, noSecret);
-    await phaseFailOpen();
+    dev = await startDev(ids, noSecret);
+    const withoutSecret = await loadWithTopUps();
+    await phaseNoSecret();
     await stopDev(dev);
+    topUps.withoutSecret = loopsRows(ids) - topUps.withSecret;
+    summarise(
+      'POST /loops, a load and 2 top-ups (one request id), with and without LIMITS_SECRET',
+      [...withSecret, ...withoutSecret],
+      `all served; rows charged 12 with the secret (got ${topUps.withSecret})`,
+      (r) => r.ok === 6 && topUps.withSecret === 12,
+    );
 
     dev = await startDev(state, {
       ...baseVars,
@@ -766,8 +648,8 @@ async function main(): Promise<number> {
       'Scenario',
       'Sent',
       'OK',
-      '429/min',
-      '429/day',
+      '404',
+      '429',
       '503',
       'Other',
       '1st refusal',
@@ -781,8 +663,8 @@ async function main(): Promise<number> {
         r.scenario,
         r.sent,
         r.ok,
-        r.minute429,
-        r.daily429,
+        r.s404,
+        r.s429,
         r.s503,
         r.other,
         r.firstRefusal ?? '-',
@@ -791,58 +673,75 @@ async function main(): Promise<number> {
       ].join(' | '),
     );
   }
-  const global = (scope: string) => d1.find((r) => r.key.split(':')[0] === scope)?.count ?? 0;
-  const maxShare = (scope: string) =>
-    Math.max(0, ...shares.filter((r) => r.key.startsWith(`${scope}-share:`)).map((r) => r.count));
+  const global = (scope: string) =>
+    counters.find((r) => r.key.split(':')[0] === scope && /^[a-z0-9-]+:\d+$/.test(r.key))?.count ??
+    0;
+  const parkCounters = counters.filter((r) => r.key.startsWith('reports-park:'));
+  /** Every counter key the Worker may write: a global `<scope>:<day>`, a park's day, a request id. */
+  const allowedKey = (key: string) =>
+    /^[a-z0-9-]+:\d+$/.test(key) ||
+    /^reports-park:\d+:(osm|os):/.test(key) ||
+    /^loops-req:[0-9a-f]{32}$/.test(key);
   const checks: [string, boolean][] = [
     [
-      `ORS upstream calls ${phase2.ors} <= ORS budget ${CAPS.ORS_DAILY_BUDGET}`,
-      phase2.ors <= CAPS.ORS_DAILY_BUDGET,
+      `ORS upstream calls ${phase2Ors} <= ORS budget ${CAPS.ORS_DAILY_BUDGET}`,
+      phase2Ors <= CAPS.ORS_DAILY_BUDGET,
     ],
-    [`ORS counter ${global('ors')} = calls made ${phase2.ors}`, global('ors') === phase2.ors],
-    [
-      `postcodes.io calls ${phase2.postcodes} <= geocode cap ${CAPS.GEOCODE_DAILY_BUDGET}`,
-      phase2.postcodes <= CAPS.GEOCODE_DAILY_BUDGET,
-    ],
+    [`ORS counter ${global('ors')} = calls made ${phase2Ors}`, global('ors') === phase2Ors],
     [
       `loops rows charged ${global('loops')} <= ${CAPS.LOOPS_DAILY_ROWS}`,
       global('loops') <= CAPS.LOOPS_DAILY_ROWS,
     ],
     [
-      `route-home rows charged ${global('route-home')} <= ${CAPS.ROUTE_HOME_DAILY_ROWS}`,
-      global('route-home') <= CAPS.ROUTE_HOME_DAILY_ROWS,
-    ],
-    ...Object.entries(SHARES).map(([scope, share]): [string, boolean] => [
-      `largest ${scope} share used by one address ${maxShare(scope)} <= ${share}`,
-      maxShare(scope) > 0 && maxShare(scope) <= share,
-    ]),
-    [
       `report rows charged ${global('reports')} <= ${CAPS.REPORTS_DAILY_WRITES}`,
       global('reports') <= CAPS.REPORTS_DAILY_WRITES,
+    ],
+    [
+      `largest per-park report count ${Math.max(0, ...parkCounters.map((r) => r.count))} = ${REPORTS_PER_PARK}`,
+      Math.max(0, ...parkCounters.map((r) => r.count)) === REPORTS_PER_PARK,
     ],
     [
       `event rows charged ${global('events')} <= ${CAPS.EVENTS_DAILY_WRITES}`,
       global('events') <= CAPS.EVENTS_DAILY_WRITES,
     ],
     [
-      `park-score rows ${global('park-scores')} <= ${CAPS.PARK_SCORES_DAILY_ROWS} + one query`,
-      global('park-scores') <= CAPS.PARK_SCORES_DAILY_ROWS + 1000,
+      `park-score rows ${global('park-scores')} <= ${CAPS.PARK_SCORES_DAILY_ROWS}`,
+      global('park-scores') <= CAPS.PARK_SCORES_DAILY_ROWS,
     ],
     [
       `R2 reads ${global('data-r2')} <= ${CAPS.DATA_R2_DAILY_BUDGET}`,
       global('data-r2') <= CAPS.DATA_R2_DAILY_BUDGET,
     ],
+    [
+      `no counter keyed by a caller (${counters.length} keys: globals, parks' days, request ids only)`,
+      counters.length > 0 && counters.every((r) => allowedKey(r.key)),
+    ],
+    [
+      `without LIMITS_SECRET every call is charged as a load (${topUps.withoutSecret} rows = 11 calls x 2)`,
+      topUps.withoutSecret === 11 * 2,
+    ],
     ['no other upstream was called', upstream.other === 0],
   ];
-  console.log('\nGlobal counters in the local D1 after the attack:');
-  for (const r of d1) console.log(`  ${r.key.split(':')[0]}: ${r.count}`);
+  console.log('\nCounters in the local D1 after the attack (key prefixes, counts):');
+  const byPrefix = new Map<string, number>();
+  for (const r of counters) {
+    const prefix = r.key.split(':')[0]!;
+    byPrefix.set(prefix, (byPrefix.get(prefix) ?? 0) + 1);
+  }
+  for (const [prefix, n] of byPrefix) {
+    const g = global(prefix);
+    console.log(`  ${prefix}: ${n} row(s)${g ? `, today's global count ${g}` : ''}`);
+  }
   console.log('\nUpstream and budget checks:');
   for (const [label, ok] of checks) console.log(`  ${ok ? 'ok ' : 'NO '} ${label}`);
   const pass = table.every((r) => r.pass) && checks.every(([, ok]) => ok);
   console.log(
     `\n${pass ? 'PASS' : 'FAIL'}: every endpoint ${pass ? 'refused' : 'did not refuse'} past its cap.`,
   );
-  console.log(`Stopped wrangler dev; port ${target.port} free: ${!listening(target.port)}.`);
+  const inspectorFree = INSPECTOR_PORT ? !listening(INSPECTOR_PORT) : true;
+  console.log(
+    `Stopped wrangler dev; port ${target.port} free: ${!listening(target.port)}; inspector port free: ${inspectorFree}.`,
+  );
   return pass ? 0 : 1;
 }
 

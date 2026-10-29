@@ -1,7 +1,8 @@
 # Success metrics: the SQL
 
-Each query answers one row of SPEC §3 from the anonymous counters
-(`events_daily` and `events_seen`, migration `0002_events.sql`). A test
+Each query answers one row of SPEC §3 from the plain daily tallies
+(`events_daily`, migrations `0002_events.sql` and `0008_no_personal_data.sql`).
+A test
 (`apps/worker/test/metrics.test.ts`) runs every query below on seeded data, so
 they stay correct when the schema moves.
 
@@ -13,10 +14,13 @@ pnpm --filter @offlead/worker exec wrangler d1 execute offlead --local --command
 
 ## What the counters hold
 
-| Table          | One row per                       | Columns that matter                                                                                    |
-| -------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `events_daily` | UTC day, event name and dimension | `count`, `value_sum` (divide by `count` for a mean), `installs_buckets`                                |
-| `events_seen`  | UTC day, event, dimension, bucket | which of 4,096 buckets an install hash fell into; no hash, no id, nothing that can be traced to a user |
+| Table          | One row per                       | Columns that matter                                 |
+| -------------- | --------------------------------- | --------------------------------------------------- |
+| `events_daily` | UTC day, event name and dimension | `count`, `value_sum` (divide by `count` for a mean) |
+
+No identifier is sent or kept (decision 67), so the tallies count events, never
+people: nothing says how many installs or walkers there were. The daily cron
+deletes tallies older than 13 months (decision 52).
 
 What the client sends (`apps/web/src/lib/telemetry`):
 
@@ -30,58 +34,45 @@ What the client sends (`apps/web/src/lib/telemetry`):
 | `share_sent`     | card style: `graphic` or `photo`              | none                                   |
 | `offlead_report` | none                                          | none                                   |
 
-**Weeks.** The install hash is salted per week, Monday 00:00 UTC to Sunday, and
-the queries use the same Monday weeks (`date(day, '-6 days', 'weekday 1')`). An
-install is therefore countable inside one week and unlinkable across weeks.
-
-**Distinct installs.** `events_seen` is a linear-counting bitmap. With `b`
-occupied buckets out of 4,096 the estimate is `-4096 * ln(1 - b / 4096)`
-(within about 2% up to 1,000 installs).
+**Weeks.** The queries use Monday weeks, Monday 00:00 UTC to Sunday
+(`date(day, '-6 days', 'weekday 1')`).
 
 ## Founder habit
 
 _Target: the founder walks an Offlead loop on at least 5 days a week for 4 weeks
 in the first month._
 
-The counters are anonymous, so no row says "the founder". While the founder is
-the only walker (one occupied bucket that day) a day with a walk is his. After
-friends join, read his own streak in the app's Walks tab instead.
+The tallies count walks, not walkers, so no row says "the founder". While he is
+the only walker a day with a walk is his. After friends join, read his own
+streak in the app's Walks tab instead.
 
 ```sql metric=founder_habit
-SELECT w.week_start,
-       COUNT(*)                                        AS days_with_a_walk,
-       SUM(CASE WHEN w.walkers = 1 THEN 1 ELSE 0 END)  AS days_with_one_walker
-FROM (
-  SELECT day,
-         date(day, '-6 days', 'weekday 1') AS week_start,
-         COUNT(DISTINCT bucket)            AS walkers
-  FROM events_seen
-  WHERE event = 'walk_completed'
-  GROUP BY day
-) AS w
-GROUP BY w.week_start
-ORDER BY w.week_start;
+SELECT date(day, '-6 days', 'weekday 1') AS week_start,
+       COUNT(DISTINCT day)               AS days_with_a_walk,
+       SUM(count)                        AS walks
+FROM events_daily
+WHERE event = 'walk_completed' AND count > 0
+GROUP BY week_start
+ORDER BY week_start;
 ```
 
-Hit the target when `days_with_a_walk >= 5` (and `days_with_one_walker` is the
-same while he is alone) in 4 weeks.
+Hit the target when `days_with_a_walk >= 5` in 4 weeks, while he is alone.
 
-## Friends: weekly active installs
+## Friends: weekly app opens
 
-_Target: at least 3 friends active weekly within 3 months (so 4 installs
-including the founder's)._
+_Target: at least 3 friends active weekly within 3 months (so 4 people
+including the founder)._
 
-```sql metric=weekly_active_installs
-SELECT week_start,
-       buckets,
-       ROUND(-4096.0 * ln(1 - buckets / 4096.0), 1) AS est_installs
-FROM (
-  SELECT date(day, '-6 days', 'weekday 1') AS week_start,
-         COUNT(DISTINCT bucket)            AS buckets
-  FROM events_seen
-  WHERE event = 'app_open'
-  GROUP BY week_start
-)
+The server cannot count people (decision 67): ask the friends. The tallies show
+whether use is growing: app opens a week, and on how many days.
+
+```sql metric=weekly_app_opens
+SELECT date(day, '-6 days', 'weekday 1') AS week_start,
+       SUM(count)                        AS app_opens,
+       COUNT(DISTINCT day)               AS days_with_an_open
+FROM events_daily
+WHERE event = 'app_open'
+GROUP BY week_start
 ORDER BY week_start;
 ```
 

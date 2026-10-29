@@ -2,13 +2,6 @@ import type { LatLng, LoopCandidate } from '@offlead/core';
 
 export type RouterId = 'graphhopper' | 'ors';
 
-export interface RouteResult {
-  distanceMeters: number;
-  durationSeconds: number;
-  /** [lng, lat] positions. */
-  coordinates: [number, number][];
-}
-
 /**
  * A routing backend. `loop` returns `null` for an unusable (empty) result and
  * throws `RouterError` on HTTP, network or timeout failures. Neither errors nor
@@ -33,8 +26,6 @@ export interface LoopRouter {
     seed: number,
     options?: RequestOptions,
   ): Promise<LoopCandidate | null>;
-  /** Walking directions between two points. */
-  route(from: LatLng, to: LatLng, options?: RequestOptions): Promise<RouteResult | null>;
 }
 
 /** An upstream failure. `upstreamStatus` is 0 for network errors, timeouts and aborts. */

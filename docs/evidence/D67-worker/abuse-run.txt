@@ -1,0 +1,42 @@
+Stub upstream: http://127.0.0.1:55609
+Worker: http://127.0.0.1:8788
+
+Scenario | Sent | OK | 404 | 429 | 503 | Other | 1st refusal | Pass | Expected
+Removed endpoints: POST and GET /geocode, POST /route-home | 3 | 0 | 3 | 0 | 0 | 0 | - | yes | all 404 (decision 67)
+POST /loops, the same square twice (two walkers) | 2 | 2 | 0 | 0 | 0 | 0 | - | yes | both served; the second from the cache, no ORS call
+POST /loops, 1 client, fresh squares (ORS 15 calls, 120 rows) | 30 | 4 | 0 | 13 | 13 | 0 | 5 | yes | 4 served (ORS budget), then 503 "busy", then 429 until 00:00 UTC (rows cap)
+POST /reports, 1 client, 21 on one park | 21 | 20 | 0 | 1 | 0 | 0 | 21 | yes | 20 served, then 429 (per-park daily cap); another park served
+POST /reports, other parks (write budget 300 rows) | 10 | 4 | 0 | 6 | 0 | 0 | 5 | yes | 4 more reports (25 in all, 12 rows each), then 429
+POST /events, made-up labels (write budget 60 rows) | 40 | 28 | 0 | 12 | 0 | 0 | 29 | yes | served until the rows written fill the budget, then 429
+GET /park-scores, 1 client (row budget 12000) | 35 | 30 | 0 | 5 | 0 | 0 | 31 | yes | 30 served (400 rows each), then 429
+GET /data, 1 client, 50 reads of one range | 50 | 50 | 0 | 0 | 0 | 0 | - | yes | all served (cached after the first: 2 R2 reads)
+GET /data cache misses (R2 budget 30) | 40 | 28 | 0 | 0 | 12 | 0 | 29 | yes | served until 30 R2 reads, then 503 ("resting") every time
+POST /loops, no LIMITS_SECRET | 8 | 8 | 0 | 0 | 0 | 0 | - | yes | every load served (the router budgets need no secret)
+POST /loops, a load and 2 top-ups (one request id), with and without LIMITS_SECRET | 6 | 6 | 0 | 0 | 0 | 0 | - | yes | all served; rows charged 12 with the secret (got 12)
+Kill switches: ROUTING, REPORTS, EVENTS off, DATA_SERVING off | 5 | 0 | 0 | 0 | 5 | 0 | 1 | yes | every route 503 (Retry-After 3600), no upstream call
+
+Counters in the local D1 after the attack (key prefixes, counts):
+  data-r2: 1 row(s), today's global count 30
+  events: 1 row(s), today's global count 57
+  loops-req: 19 row(s)
+  loops: 1 row(s), today's global count 114
+  ors: 1 row(s), today's global count 15
+  park-scores: 1 row(s), today's global count 12000
+  reports-park: 5 row(s)
+  reports: 1 row(s), today's global count 300
+
+Upstream and budget checks:
+  ok  ORS upstream calls 15 <= ORS budget 15
+  ok  ORS counter 15 = calls made 15
+  ok  loops rows charged 114 <= 120
+  ok  report rows charged 300 <= 300
+  ok  largest per-park report count 20 = 20
+  ok  event rows charged 57 <= 60
+  ok  park-score rows 12000 <= 12000
+  ok  R2 reads 30 <= 30
+  ok  no counter keyed by a caller (30 keys: globals, parks' days, request ids only)
+  ok  without LIMITS_SECRET every call is charged as a load (22 rows = 11 calls x 2)
+  ok  no other upstream was called
+
+PASS: every endpoint refused past its cap.
+Stopped wrangler dev; port 8788 free: true; inspector port free: true.

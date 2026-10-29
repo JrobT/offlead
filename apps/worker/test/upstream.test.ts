@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UK_BBOX, inUk } from '../src/geo';
-import { hmacHex, sha256Hex } from '../src/hmac';
+import { hmacHex } from '../src/hmac';
 import { safeUpstreamUrl, upstreamOverride } from '../src/upstream';
 import { testEnv } from './helpers';
 
@@ -77,14 +77,11 @@ describe('inUk', () => {
   });
 });
 
-describe('hmacHex and sha256Hex', () => {
+describe('hmacHex', () => {
   it('match the standard test vectors', async () => {
     // RFC 4231 test case 2.
     expect(await hmacHex('Jefe', 'what do ya want for nothing?')).toBe(
       '5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843',
-    );
-    expect(await sha256Hex('abc')).toBe(
-      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     );
   });
 

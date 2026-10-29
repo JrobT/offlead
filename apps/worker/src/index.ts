@@ -5,13 +5,11 @@ import { secureHeaders } from 'hono/secure-headers';
 import { handleData } from './data';
 import type { Env } from './env';
 import { handleEvents } from './events';
-import { handleGeocode, handleGeocodePost } from './geocode';
 import { apiError, originGuard, parseOrigins, requireJson } from './guards';
 import { killSwitch } from './limits';
 import { handleLoops } from './loops';
 import { handleParkScores, handleReport } from './reports';
 import { runDailyCleanup } from './retention';
-import { handleRouteHome } from './routehome';
 
 export const app = new Hono<{ Bindings: Env }>();
 
@@ -59,15 +57,9 @@ const postGuards = (maxBytes: number) =>
 app.get('/health', (c) => c.json({ ok: true }));
 
 app.post('/loops', killSwitch('routing'), ...postGuards(2048), handleLoops);
-app.post('/route-home', killSwitch('routing'), ...postGuards(1024), handleRouteHome);
 app.post('/reports', killSwitch('reports'), ...postGuards(1024), handleReport);
 app.post('/events', killSwitch('events'), ...postGuards(16_384), handleEvents);
-// The postcode travels in the body (PRIV-03). Same validation and limits as the GET.
-app.post('/geocode', ...postGuards(256), handleGeocodePost);
-
 // GETs have no body, but a foreign Origin is still turned away.
-// GET /geocode is deprecated (the postcode is in the URL): kept one release for older builds.
-app.get('/geocode', originGuard, handleGeocode);
 app.get('/park-scores', killSwitch('reports'), originGuard, handleParkScores);
 app.get('/data/:file', originGuard, handleData);
 

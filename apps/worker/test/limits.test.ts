@@ -4,14 +4,12 @@ import type { Env } from '../src/env';
 import {
   CAPPED_SCOPES,
   FAIL_OPEN_PER_MINUTE,
-  IP_DAILY_SHARE,
   LIMITS,
+  REPORT_WRITES,
+  checkCap,
   consume,
-  consumeSubjects,
   globalCap,
-  ipShare,
   orsBudget,
-  orsIpShare,
   pruneExpired,
   reserveGraphHopperCalls,
   reserveOrsCalls,
@@ -19,7 +17,7 @@ import {
   utcDay,
   windowOf,
 } from '../src/limits';
-import { LIMITS_SECRET, ghEnv, rows, testEnv, useHarness } from './helpers';
+import { ghEnv, rows, testEnv, useHarness } from './helpers';
 
 const h = useHarness();
 const db = () => workerEnv.DB;
@@ -127,274 +125,103 @@ describe('consume', () => {
   });
 });
 
-describe('consumeSubjects', () => {
-  const subjects = (ip: string, installHash?: string) => ({ ip, installHash });
+describe('checkCap', () => {
   const env = (over: Partial<Env> = {}) => testEnv(over);
-  const day = { limit: 2, window: 'day' } as const;
-  const counts = async () =>
-    (await rows<{ key: string; count: number }>('SELECT key, count FROM limit_counters')).reduce(
-      (m, r) => ({ ...m, [r.key.split(':')[0]!]: r.count }),
-      {} as Record<string, number>,
-    );
+  const today = () => windowOf('day').id;
+  const setGlobal = (scope: string, count: number) =>
+    db()
+      .prepare('INSERT INTO limit_counters VALUES (?1, ?2, ?3)')
+      .bind(`${scope}:${today()}`, count, windowOf('day').endsAt + 86_400)
+      .run();
 
-  it('limits install hashes and IPs separately', async () => {
-    // Reports: 19 rows a report, so a 1,900-row cap gives each address 95 rows: 5 reports.
-    const e = env({ REPORTS_DAILY_WRITES: '1900' });
-    expect(ipShare(e, 'reports')).toBe(95);
-    const a = subjects('203.0.113.1', 'a'.repeat(64));
-    expect((await consumeSubjects(e, 'reports', a, day)).allowed).toBe(true);
-    expect((await consumeSubjects(e, 'reports', a, day)).allowed).toBe(true);
-    // The install limit (2) stops it, from any address.
-    expect((await consumeSubjects(e, 'reports', a, day)).allowed).toBe(false);
-    const elsewhere = subjects('203.0.113.9', 'a'.repeat(64));
-    expect((await consumeSubjects(e, 'reports', elsewhere, day)).allowed).toBe(false);
-    // Rotating install hashes from one address: its share (5) stops it. The third request
-    // above charged this address although the install counter refused it, so two more fit.
-    for (const c of ['b', 'c']) {
-      const fresh = subjects('203.0.113.1', c.repeat(64));
-      expect((await consumeSubjects(e, 'reports', fresh, day)).allowed).toBe(true);
-    }
-    expect(
-      await consumeSubjects(e, 'reports', subjects('203.0.113.1', 'd'.repeat(64)), day),
-    ).toMatchObject({ allowed: false, refusedBy: 'ip' });
-    // Another IP with a fresh install is untouched.
-    const other = subjects('203.0.113.2', 'e'.repeat(64));
-    expect((await consumeSubjects(e, 'reports', other, day)).allowed).toBe(true);
-  });
-
-  it('an install refusal still charges the IP; an IP refusal leaves the install counter alone', async () => {
-    const e = env({ REPORTS_DAILY_WRITES: '1900' });
-    const a = subjects('203.0.113.1', 'a'.repeat(64));
-    for (let i = 0; i < 2; i++) await consumeSubjects(e, 'reports', a, day);
-    const refused = await consumeSubjects(e, 'reports', a, day);
-    expect(refused).toMatchObject({ allowed: false, refusedBy: 'install' });
+  it('allows while the global cap has room for the worst case, and writes nothing', async () => {
+    const e = env({ REPORTS_DAILY_WRITES: '30' });
+    expect(globalCap(e, 'reports').units(1)).toBe(REPORT_WRITES);
+    expect(await checkCap(e, 'reports')).toMatchObject({ allowed: true });
+    expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
+    await setGlobal('reports', 18);
+    expect((await checkCap(e, 'reports')).allowed).toBe(true); // 18 + 12 = 30
+    await db().prepare('UPDATE limit_counters SET count = 19').run();
+    const refused = await checkCap(e, 'reports');
+    expect(refused.allowed).toBe(false);
     expect(refused.retryAfter).toBeGreaterThan(0);
-    // The share was charged for all three (in rows), the install counter holds at its limit.
-    expect(await counts()).toMatchObject({ 'reports-share': 57, 'reports-install': 2 });
-    // An address over its share: refused there, and a fresh install hash costs no row.
-    for (const c of ['b', 'c'])
-      await consumeSubjects(e, 'reports', subjects('203.0.113.1', c.repeat(64)), day);
-    const before = await counts();
-    const b = subjects('203.0.113.1', 'f'.repeat(64));
-    expect(await consumeSubjects(e, 'reports', b, day)).toMatchObject({
+    expect(refused.retryAfter).toBeLessThanOrEqual(86_400);
+  });
+
+  it('checks room for a whole events batch', async () => {
+    const e = env({ EVENTS_DAILY_WRITES: '31' });
+    // 1 for the call, 3 per event.
+    expect((await checkCap(e, 'events', 10)).allowed).toBe(true);
+    expect((await checkCap(e, 'events', 11)).allowed).toBe(false);
+  });
+
+  it('refuses a call larger than the cap without reading D1', async () => {
+    expect(await checkCap(env({ DB: broken, LOOPS_DAILY_ROWS: '5' }), 'loops')).toMatchObject({
       allowed: false,
-      refusedBy: 'ip',
     });
-    expect(await counts()).toEqual(before);
-  });
-
-  it('takes two round trips: the IP share, then the install counter (batched with the global one)', async () => {
-    let roundTrips = 0;
-    const real = db();
-    const counting = new Proxy(real, {
-      get(target, prop) {
-        if (prop === 'prepare') {
-          return (sql: string) => {
-            const stmt = target.prepare(sql);
-            return new Proxy(stmt, {
-              get(t, p) {
-                if (p === 'bind') {
-                  return (...args: unknown[]) => {
-                    const bound = t.bind(...args);
-                    const all = bound.all.bind(bound);
-                    bound.all = (async () => {
-                      roundTrips++;
-                      return all();
-                    }) as typeof bound.all;
-                    return bound;
-                  };
-                }
-                const v = Reflect.get(t, p) as unknown;
-                return typeof v === 'function' ? (v as () => unknown).bind(t) : v;
-              },
-            });
-          };
-        }
-        if (prop === 'batch') {
-          return (stmts: D1PreparedStatement[]) => {
-            roundTrips++;
-            return target.batch(stmts);
-          };
-        }
-        const value = Reflect.get(target, prop) as unknown;
-        return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
-      },
-    });
-    const e = testEnv({ DB: counting });
-    expect(
-      (await consumeSubjects(e, 'reports', subjects('203.0.113.1', 'a'.repeat(64)), day)).allowed,
-    ).toBe(true);
-    expect(roundTrips).toBe(2);
-  });
-
-  it('works without an install hash (IP only), and with an unknown IP', async () => {
-    const e = env({ GEOCODE_DAILY_BUDGET: '60' }); // a share of 3
-    for (let i = 0; i < 3; i++) {
-      expect((await consumeSubjects(e, 'geocode', { ip: undefined }, undefined)).allowed).toBe(
-        true,
-      );
-    }
-    expect((await consumeSubjects(e, 'geocode', { ip: undefined }, undefined)).allowed).toBe(false);
   });
 
   it('keeps scopes apart', async () => {
-    const e = env({ GEOCODE_DAILY_BUDGET: '40' }); // a share of 2
-    const a = subjects('203.0.113.1');
-    for (let i = 0; i < 2; i++) await consumeSubjects(e, 'geocode', a, undefined);
-    expect((await consumeSubjects(e, 'geocode', a, undefined)).allowed).toBe(false);
-    expect((await consumeSubjects(e, 'route-home', a, undefined)).allowed).toBe(true);
+    const e = env({ LOOPS_DAILY_ROWS: '12', PARK_SCORES_DAILY_ROWS: '400' });
+    await setGlobal('loops', 1);
+    expect((await checkCap(e, 'loops')).allowed).toBe(false);
+    expect((await checkCap(e, 'park-scores')).allowed).toBe(true);
   });
 
-  it('charges an amount, all or nothing', async () => {
-    const e = env({ EVENTS_DAILY_WRITES: '2000' }); // a share of 100 rows
-    const a = subjects('203.0.113.1', 'a'.repeat(64));
-    const install = { limit: 5, window: 'day' } as const;
-    expect((await consumeSubjects(e, 'events', a, install, 4)).allowed).toBe(true);
-    expect((await consumeSubjects(e, 'events', a, install, 2)).allowed).toBe(false);
-    expect((await consumeSubjects(e, 'events', a, install, 1)).allowed).toBe(true);
-  });
-
-  it('stores only HMACs of subjects; the share is per day, the install window may be an hour', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-10-27T12:00:00Z'));
-    const a = subjects('203.0.113.1', 'a'.repeat(64));
-    const hourly = { limit: 30, window: 'hour' } as const;
-    await consumeSubjects(env(), 'loops', a, hourly);
-    vi.setSystemTime(new Date('2026-10-27T13:00:01Z'));
-    await consumeSubjects(env(), 'loops', a, hourly);
-    await consumeSubjects(testEnv({ LIMITS_SECRET: 'a-different-secret' }), 'loops', a, hourly);
-    const keys = (await rows<{ key: string }>('SELECT key FROM limit_counters')).map((r) => r.key);
-    expect(keys).toHaveLength(5);
-    for (const key of keys) {
-      expect(key).not.toContain('203.0.113.1');
-      expect(key).not.toContain('aaaaaaaa');
-      expect(key).not.toContain(LIMITS_SECRET);
-      expect(key).toMatch(/^loops-(share|install):\d+:[a-f0-9]{32}$/);
+  it('fails open when D1 is missing or errors (logged)', async () => {
+    for (const e of [env({ DB: undefined }), env({ DB: broken })]) {
+      expect(await checkCap(e, 'events')).toMatchObject({ allowed: true, unavailable: true });
     }
-    // The address's share is one row a day per secret; the install's counter is one per hour.
-    expect(keys.filter((k) => k.startsWith('loops-share:'))).toHaveLength(2);
-    expect(keys.filter((k) => k.startsWith('loops-install:'))).toHaveLength(3);
+    expect(h.logs.join('\n')).toContain('limits_unavailable');
   });
 
-  it('skips the per-subject counters (open) and logs it when LIMITS_SECRET is missing', async () => {
-    const result = await consumeSubjects(
-      testEnv({ LIMITS_SECRET: undefined }),
-      'geocode',
-      subjects('203.0.113.1'),
-      undefined,
-    );
-    expect(result.allowed).toBe(true);
-    // Only the global counter, which needs no secret.
-    expect(Object.keys(await counts())).toEqual(['geocode']);
-    expect(h.logs.some((l) => l.includes('missing_limits_secret'))).toBe(true);
-  });
-
-  describe('one address (review M1)', () => {
-    it.each(CAPPED_SCOPES)(
-      '%s: one address rotating install hashes gets at most IP_DAILY_SHARE of the cap; others carry on',
-      async (scope) => {
-        const e = env();
-        const cap = globalCap(e, scope);
-        const install = { limit: 1_000_000, window: 'day' } as const;
-        let allowed = 0;
-        for (let i = 0; i < 10_000; i++) {
-          const s = subjects('203.0.113.7', i.toString(16).padStart(64, '0'));
-          const r = await consumeSubjects(e, scope, s, install);
-          if (!r.allowed) {
-            expect(r.refusedBy).toBe('ip');
-            break;
-          }
-          allowed++;
-        }
-        expect(allowed).toBeGreaterThan(0);
-        // What one address may spend, at each call's worst case, is a twentieth of the cap.
-        expect(allowed * cap.units(1)).toBeLessThanOrEqual(IP_DAILY_SHARE * cap.limit);
-        expect(IP_DAILY_SHARE).toBeLessThanOrEqual(0.05);
-        const other = subjects('198.51.100.7', 'f'.repeat(64));
-        expect((await consumeSubjects(e, scope, other, install)).allowed).toBe(true);
-      },
-    );
-
-    it('charges the share before the install counter, so rotating hashes costs nothing once refused', async () => {
-      const e = env({ GEOCODE_DAILY_BUDGET: '20' }); // a share of 1
-      expect(
-        (await consumeSubjects(e, 'geocode', subjects('203.0.113.7'), undefined)).allowed,
-      ).toBe(true);
-      const before = await rows('SELECT * FROM limit_counters');
-      for (const c of ['a', 'b', 'c']) {
-        const s = subjects('203.0.113.7', c.repeat(64));
-        expect((await consumeSubjects(e, 'geocode', s, undefined)).allowed).toBe(false);
-      }
-      expect(await rows('SELECT * FROM limit_counters')).toEqual(before);
-    });
-
-    it('reports the rows its counters wrote, for the caps charged in rows by the caller', async () => {
-      const a = subjects('203.0.113.1', 'a'.repeat(64));
-      const hourly = { limit: 30, window: 'hour' } as const;
-      // First call of the day: two new counter rows (3 written + 1 for the cron's delete each).
-      expect((await consumeSubjects(env(), 'loops', a, hourly)).rows).toBe(8);
-      // Then increments: 1 row each.
-      expect((await consumeSubjects(env(), 'loops', a, hourly)).rows).toBe(2);
-      // Loops leave the global counter to the caller.
-      expect(Object.keys(await counts()).sort()).toEqual(['loops-install', 'loops-share']);
-    });
+  it('every capped scope has a cap and a worst case per call that fits in it', () => {
+    for (const scope of CAPPED_SCOPES) {
+      const cap = globalCap(env(), scope);
+      expect(cap.limit, scope).toBeGreaterThan(0);
+      expect(cap.units(1), scope).toBeLessThanOrEqual(cap.limit);
+    }
   });
 });
 
-describe('the global ORS budget and per-IP share', () => {
-  it('defaults to 1,800 a day, 100 per IP, and can be set', () => {
+describe('the global ORS budget', () => {
+  it('defaults to 1,800 a day, and can be lowered', () => {
     expect(orsBudget(testEnv())).toBe(1800);
     expect(orsBudget(testEnv({ ORS_DAILY_BUDGET: '50' }))).toBe(50);
     expect(orsBudget(testEnv({ ORS_DAILY_BUDGET: '0' }))).toBe(0);
     expect(orsBudget(testEnv({ ORS_DAILY_BUDGET: 'lots' }))).toBe(LIMITS.orsDailyBudget);
     expect(orsBudget(testEnv({ ORS_DAILY_BUDGET: '-5' }))).toBe(LIMITS.orsDailyBudget);
-    expect(orsIpShare(testEnv())).toBe(100);
-    expect(orsIpShare(testEnv({ ORS_DAILY_IP_SHARE: '12' }))).toBe(12);
-    expect(orsIpShare(testEnv({ ORS_DAILY_IP_SHARE: 'x' }))).toBe(100);
   });
 
-  it('reserves calls until the budget is spent, all or nothing, naming the limit that refused', async () => {
+  it('reserves calls until the budget is spent, all or nothing, from everyone alike', async () => {
     const e = testEnv({ ORS_DAILY_BUDGET: '10' });
-    expect((await reserveOrsCalls(e, 8, '203.0.113.1')).allowed).toBe(true);
-    expect(await reserveOrsCalls(e, 3, '203.0.113.2')).toMatchObject({
-      allowed: false,
-      refusedBy: 'global',
-    });
-    expect((await reserveOrsCalls(e, 2, '203.0.113.3')).allowed).toBe(true);
-    expect((await reserveOrsCalls(e, 1, '203.0.113.4')).allowed).toBe(false);
+    expect((await reserveOrsCalls(e, 8)).allowed).toBe(true);
+    expect(await reserveOrsCalls(e, 3)).toMatchObject({ allowed: false, refusedBy: 'global' });
+    expect((await reserveOrsCalls(e, 2)).allowed).toBe(true);
+    expect((await reserveOrsCalls(e, 1)).allowed).toBe(false);
+    // One global row, no per-caller counter.
+    expect(
+      await rows<{ key: string; count: number }>('SELECT key, count FROM limit_counters'),
+    ).toEqual([{ key: `ors:${windowOf('day').id}`, count: 10 }]);
   });
 
-  it('refuses an address that has used its share, before touching the global budget', async () => {
-    const e = testEnv({ ORS_DAILY_IP_SHARE: '10' });
-    expect((await reserveOrsCalls(e, 8, '203.0.113.1')).allowed).toBe(true);
-    expect(await reserveOrsCalls(e, 3, '203.0.113.1')).toMatchObject({
-      allowed: false,
-      refusedBy: 'ip',
+  it('needs no LIMITS_SECRET', async () => {
+    expect(await reserveOrsCalls(testEnv({ LIMITS_SECRET: undefined }), 2)).toMatchObject({
+      allowed: true,
     });
-    const [budget] = await rows<{ count: number }>(
-      "SELECT count FROM limit_counters WHERE key LIKE 'ors:%'",
-    );
-    expect(budget!.count).toBe(8);
-    // Another address has its own share.
-    expect((await reserveOrsCalls(e, 3, '203.0.113.2')).allowed).toBe(true);
+    expect(
+      (await reserveOrsCalls(testEnv({ LIMITS_SECRET: undefined }), 2)).unavailable,
+    ).toBeUndefined();
   });
 
-  it('fails open (M2): no database, a D1 error or no LIMITS_SECRET still allows calls, since ORS cannot bill', async () => {
-    for (const e of [
-      testEnv({ DB: undefined }),
-      testEnv({ DB: broken }),
-      testEnv({ LIMITS_SECRET: undefined }),
-    ]) {
+  it('fails open (M2): no database or a D1 error still allows calls, since ORS cannot bill', async () => {
+    for (const e of [testEnv({ DB: undefined }), testEnv({ DB: broken })]) {
       resetFailOpenBudgets();
-      expect(await reserveOrsCalls(e, 4, '203.0.113.1')).toMatchObject({
-        allowed: true,
-        unavailable: true,
-      });
+      expect(await reserveOrsCalls(e, 4)).toMatchObject({ allowed: true, unavailable: true });
     }
     // Logged with the budget's name and the error's name only: no message, no coordinates.
     const all = h.logs.join('\n');
     expect(all).toContain('"cause":"limits_unavailable","budget":"ors","failOpen":true');
-    expect(all).toContain('missing_limits_secret');
     expect(all).not.toContain('secret 51');
     expect(all).not.toContain('51.4617');
   });
@@ -403,13 +230,10 @@ describe('the global ORS budget and per-IP share', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-28T12:00:05Z'));
     const e = testEnv({ DB: broken });
-    expect((await reserveOrsCalls(e, FAIL_OPEN_PER_MINUTE.ors, '203.0.113.1')).allowed).toBe(true);
-    expect(await reserveOrsCalls(e, 1, '203.0.113.2')).toMatchObject({
-      allowed: false,
-      refusedBy: 'global',
-    });
+    expect((await reserveOrsCalls(e, FAIL_OPEN_PER_MINUTE.ors)).allowed).toBe(true);
+    expect(await reserveOrsCalls(e, 1)).toMatchObject({ allowed: false, refusedBy: 'global' });
     vi.setSystemTime(new Date('2026-10-28T12:01:00Z'));
-    expect((await reserveOrsCalls(e, 1, '203.0.113.2')).allowed).toBe(true);
+    expect((await reserveOrsCalls(e, 1)).allowed).toBe(true);
   });
 });
 

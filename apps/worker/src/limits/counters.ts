@@ -1,5 +1,3 @@
-import { ipv6Prefix64 } from '../guards';
-
 export type WindowKind = 'hour' | 'day';
 const WINDOW_SECONDS: Record<WindowKind, number> = { hour: 3600, day: 86_400 };
 /** Counter rows are kept this long after their window ends, then pruned. */
@@ -32,17 +30,6 @@ export interface ConsumeResult {
   rows?: number;
 }
 
-/**
- * The address a limit counts against: IPv4 as it is, IPv6 as its /64
- * (`ipv6Prefix64`, T31 S-1). `clientIp` already returns that; this repeats it
- * for callers that pass a raw address, and keeps an already-cut `…::/64`.
- */
-export function limitSubjectIp(ip: string | undefined): string {
-  const raw = (ip ?? '').trim().toLowerCase();
-  if (!raw) return 'unknown';
-  return raw.endsWith('::/64') ? raw : (ipv6Prefix64(raw) ?? raw);
-}
-
 /** Reads a counter: its count (0 when absent), or null when D1 is missing or errors. */
 export async function readCounter(db: D1Database | undefined, key: string): Promise<number | null> {
   if (!db) return null;
@@ -60,8 +47,9 @@ export async function readCounter(db: D1Database | undefined, key: string): Prom
 
 /**
  * A second counter that must also have room: the scope's global counter,
- * checked inside the same statement as a per-subject counter, so a spent
- * global cap refuses with no row written and no extra round trip.
+ * checked inside the same statement as another counter (a park's daily
+ * reports), so a spent global cap refuses with no row written and no extra
+ * round trip.
  */
 export interface Gate {
   key: string;
@@ -112,8 +100,8 @@ export function logUnavailable(err: unknown): void {
  * indexes), an increment 1, a refusal 0.
  *
  * When D1 is missing or errors, the answer is `!failClosed`, marked
- * `unavailable`: counters for fairness fail open (an outage of the counters
- * cannot take the app down), and so do the router budgets (neither router can
+ * `unavailable`: the caps fail open (an outage of the counters cannot take
+ * the app down), and so do the router budgets (neither router can
  * bill; they cap calls per isolate instead). Only the R2 read budget of
  * GET /data fails closed, because R2 can bill. Only the error name is logged.
  */
