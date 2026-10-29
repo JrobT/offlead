@@ -1,0 +1,54 @@
+{
+  "before": [
+    {
+      "platform": "web",
+      "cadenceMs": 5000,
+      "fixes": 3999,
+      "saves": 661,
+      "firstBytes": 969,
+      "medianBytes": 200418,
+      "maxBytes": 400440,
+      "lastBytes": 400440,
+      "totalBytes": 132508921,
+      "finishBytes": 801270
+    },
+    {
+      "platform": "android",
+      "cadenceMs": 30000,
+      "fixes": 3999,
+      "saves": 118,
+      "firstBytes": 3873,
+      "medianBytes": 203717,
+      "maxBytes": 400241,
+      "lastBytes": 400241,
+      "totalBytes": 23829772,
+      "finishBytes": 801270
+    }
+  ],
+  "after": [
+    {
+      "platform": "web",
+      "cadenceMs": 5000,
+      "fixes": 3999,
+      "saves": 661,
+      "firstBytes": 662,
+      "medianBytes": 660,
+      "maxBytes": 765,
+      "lastBytes": 658,
+      "totalBytes": 439073,
+      "finishBytes": 400889
+    },
+    {
+      "platform": "android",
+      "cadenceMs": 30000,
+      "fixes": 3999,
+      "saves": 118,
+      "firstBytes": 3566,
+      "medianBytes": 3460,
+      "maxBytes": 3568,
+      "lastBytes": 3559,
+      "totalBytes": 406837,
+      "finishBytes": 401088
+    }
+  ]
+}

@@ -37,6 +37,41 @@ describe('finishWalk', () => {
     expect(await db.walks.get('w1')).toEqual(walk);
   });
 
+  it('reads a draft from its chunks and stores the finished walk as one row (S10)', async () => {
+    const draft = fixtureDraft('w1');
+    const half = Math.floor(draft.track.length / 2);
+    await db.walks.put({ ...draft, track: draft.track.slice(0, 10) });
+    await db.walkChunks.bulkAdd([
+      { walkId: 'w1', fixes: draft.track.slice(half) },
+      { walkId: 'w1', fixes: draft.track.slice(10, half) },
+    ]);
+    const walk = await finishWalk('w1', endOf(draft), db);
+    expect(walk.track).toEqual(draft.track);
+    expect(await db.walks.get('w1')).toEqual(walk);
+    expect(await db.walkChunks.count()).toBe(0);
+  });
+
+  it('summarises on the fix clock when the page clock is out (N7)', async () => {
+    // Fixes on their own clock; the walk's start and end 10 minutes ahead on the page's.
+    const skew = 10 * 60_000;
+    const draft = fixtureDraft('w1');
+    const t0 = draft.track[0]!.t;
+    const pause = { from: t0 + 60_000, to: t0 + 120_000 };
+    await db.walks.put({ ...draft, startedAt: draft.startedAt + skew, pauses: [pause] });
+    const walk = await finishWalk('w1', endOf(draft) + skew, db, -skew);
+    const expected = summariseWalk({
+      track: draft.track,
+      startedAt: draft.startedAt,
+      endedAt: endOf(draft),
+      pauses: [pause],
+      pace: DEFAULT_PACE,
+    });
+    expect(walk.durationSec).toBe(expected.durationSec);
+    expect(walk.distanceM).toBe(expected.distanceM);
+    // Stored as given, on the page clock.
+    expect(walk.endedAt).toBe(endOf(draft) + skew);
+  });
+
   it('is idempotent: a second call changes nothing and counts no extra visit', async () => {
     const draft = fixtureDraft('w1');
     await db.walks.put(draft);

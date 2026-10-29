@@ -206,6 +206,23 @@ public class WalkJournalTest {
     }
 
     @Test
+    public void pausedFixesAreMarkedAndReadBack() throws Exception {
+        // N6: a fix taken while the walk was paused carries "paused", so a replay after a kill
+        // can leave its movement out; others are plain points as before.
+        assertNull(WalkJournal.parsePoint(WalkJournal.line(51.46, -0.14, 1000, 5)).opt("paused"));
+        JSONObject paused = WalkJournal.parsePoint(WalkJournal.line(51.46, -0.14, 2000, 5, true));
+        assertEquals(true, paused.getBoolean("paused"));
+        File file = new File(tmp.getRoot(), "journal/w.jsonl");
+        try (WalkJournal.Writer writer = new WalkJournal.Writer(file, 60_000, () -> 0L)) {
+            writer.append(51.46, -0.14, 1000, 5, false);
+            writer.append(51.46, -0.14, 2000, 5, true);
+        }
+        JSONArray points = WalkJournal.read(file);
+        assertEquals(false, points.getJSONObject(0).has("paused"));
+        assertEquals(true, points.getJSONObject(1).getBoolean("paused"));
+    }
+
+    @Test
     public void linesUseADecimalPointAndRoundTrip() throws Exception {
         java.util.Locale saved = java.util.Locale.getDefault();
         java.util.Locale.setDefault(java.util.Locale.GERMANY); // a decimal comma

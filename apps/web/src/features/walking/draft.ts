@@ -45,9 +45,17 @@ export function pausedMs(pauses: readonly Pause[], now: number): number {
   return total;
 }
 
-/** Walking time so far: wall clock from the start, less every pause. */
-export function elapsedMs(startedAt: number, pauses: readonly Pause[], now: number): number {
-  return Math.max(0, now - startedAt - pausedMs(pauses, now));
+/**
+ * Walking time so far: wall clock from the start, less every pause. Pauses are in the fix's
+ * clock (review N7): `pauseClockOffsetMs` (the recorder's `clockOffsetMs`) puts `now` on it.
+ */
+export function elapsedMs(
+  startedAt: number,
+  pauses: readonly Pause[],
+  now: number,
+  pauseClockOffsetMs = 0,
+): number {
+  return Math.max(0, now - startedAt - pausedMs(pauses, now + pauseClockOffsetMs));
 }
 
 /**

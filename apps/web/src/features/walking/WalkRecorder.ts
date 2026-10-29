@@ -5,6 +5,8 @@
 //   journal that has no walk means the walk was deleted, not lost.
 // - Persistence stores raw fixes only (lat, lng, t, accuracy), at least every
 //   `saveEveryMs` (5 s; the SPEC asks for 10 s) and whenever the page is hidden.
+//   Each save appends only the fixes not yet stored, as one chunk row (schema
+//   v2, review S10), so a save costs the same at minute 90 as at minute 1.
 //   The live distance and line come from an in-memory `TrackFilter`; the
 //   summary re-filters the saved raw track (CORE-W2).
 // - Everything is driven by fix timestamps, never page timers, because Android
@@ -12,6 +14,11 @@
 //   below is only a backstop for when fixes stop arriving.
 // - The native journal (Android) is folded back into the track when the page
 //   comes back to the front, and at the end, deduplicated by `t`.
+// - Pause edges are times in the fix's clock, not the page's (review N7): a
+//   phone with automatic time off can be minutes out, and pauses decide which
+//   fixes count. The offset between the two clocks is learned from live fixes
+//   (`learnClock`); an edge set before any fix has arrived is moved onto the
+//   fix clock when the first one does.
 import {
   distanceMeters,
   LoopProgress,
@@ -27,10 +34,11 @@ import {
   type Walk,
 } from '@offlead/core';
 import type { OffleadDB } from '../../lib/db/schema';
+import { appendToDraft, deleteWalk, readWalk } from '../../lib/db/walks';
 import { GeoError } from '../../lib/platform/geoError';
 import type { GeoProvider } from '../../lib/platform/types';
 import { isOpenPause, mergeFixes, newDraft, type Pause } from './draft';
-import { markWalkDeleted, setDraftHint } from './draftHints';
+import { markWalkDeleted } from './draftHints';
 import { requestPersistence } from '../../lib/settings';
 import { trackWalkStarted } from '../../lib/telemetry';
 import { isValidPoint } from './trackUtils';
@@ -55,8 +63,11 @@ export interface RecorderDeps {
   now: () => number;
   /** Warms the map tiles for the loop; never awaited for recording. */
   prefetch: (loop: Loop) => Promise<void>;
-  /** Turns the draft into a finished walk (T15's `finishWalk`). */
-  finish: (walkId: string, endedAt: number) => Promise<Walk>;
+  /**
+   * Turns the draft into a finished walk (T15's `finishWalk`). `clockOffsetMs` is the fix clock
+   * minus the page clock (N7): `endedAt` is on the page's, the pauses on the fix's.
+   */
+  finish: (walkId: string, endedAt: number, clockOffsetMs: number) => Promise<Walk>;
   /** Raw fixes are saved at least this often. */
   saveEveryMs: number;
 }
@@ -80,6 +91,8 @@ export const WEAK_GPS_SEC = 15;
 const ARRIVED_M = 30;
 /** A gap this long between sessions is recorded as a pause on resume (ms). */
 const RESUME_GAP_MS = 10_000;
+/** The fix clock's offset is the highest reading over this long (ms); see `learnClock`. */
+const CLOCK_WINDOW_MS = 10_000;
 
 export type RecorderStatus = 'idle' | 'starting' | 'recording' | 'paused' | 'ending' | 'ended';
 export type RecorderFailure = 'denied' | 'unavailable' | 'storage' | 'save';
@@ -97,6 +110,11 @@ export interface RecorderView {
   lastFix: TrackPoint | null;
   /** The page's clock when the last fix arrived; `watchStartedAt` before any. */
   lastFixAt: number;
+  /**
+   * The fix clock minus the page clock (ms), learned from live fixes; 0 until one arrives.
+   * Pauses are in the fix clock: add this to the page's now before comparing (N7).
+   */
+  clockOffsetMs: number;
   /** Fix-time based: accuracy worse than 50 m for 15 s. */
   weakGps: boolean;
   /** Null without a loop (a free walk). */
@@ -146,6 +164,19 @@ export class WalkRecorder {
   private weakGps = false;
   private position: Position | null = null;
   private lastFixAt = 0;
+  /** Fix clock minus page clock, from live fixes; undefined until one arrives (N7). */
+  private clockOffset: number | undefined;
+  /** The page time of that reading, and the newest fix time seen. */
+  private clockAt = 0;
+  private lastClockT = -Infinity;
+  /** Until then (page time), edges set before the clock was known follow each new reading. */
+  private pinUntil = 0;
+  /** Pause edges set from the page clock before the offset was known. */
+  private unpinned: { pause: Pause; edge: 'open' | 'to'; at: number }[] = [];
+  /** A resume after a stop: whether the gap is a pause is decided again on the fix clock. */
+  private resumeGap: { lastT: number; at: number; pause: Pause } | null = null;
+  /** Times of the fixes already stored, so a save writes only the rest (S10). */
+  private persisted = new Set<number>();
   private publishedAt = 0;
   private publishPending = false;
   private stopWatch: (() => Promise<void>) | undefined;
@@ -196,8 +227,6 @@ export class WalkRecorder {
     // The walker left while the permission prompt was up: no walk was started.
     if (this.disposed) return;
     const draft = this.draft ?? newDraft(this.deps.now(), this.options.loop, this.options.start);
-    // The hint goes first, so a draft is never hidden behind an earlier "no draft" (S11).
-    setDraftHint(draft.id);
     try {
       // The draft goes in first: a journal with no walk means the walk was deleted.
       await this.deps.db.walks.put(draft);
@@ -234,7 +263,7 @@ export class WalkRecorder {
     this.publish();
     let draft: Walk;
     try {
-      draft = (await this.deps.db.walks.get(snapshot.id)) ?? snapshot;
+      draft = (await readWalk(this.deps.db, snapshot.id)) ?? snapshot;
     } catch (error) {
       console.warn('[walking] could not read the draft', error);
       draft = snapshot;
@@ -256,12 +285,19 @@ export class WalkRecorder {
     const now = this.deps.now();
     const open = this.pauses.find(isOpenPause);
     const lastT = this.track.at(-1)?.t ?? draft.startedAt;
-    if (open) open.to = Math.max(now, open.from + 1);
-    else if (!stillRecording && now - lastT > RESUME_GAP_MS) {
-      this.pauses.push({ from: lastT + 1, to: now });
+    // Fixes up to the last one already here (a journal replay) say nothing about the clock.
+    this.lastClockT = this.track.at(-1)?.t ?? -Infinity;
+    if (open) this.closePause(open, now);
+    else if (!stillRecording) {
+      // The page's clock against the last fix's: right unless the phone's clock is out, so
+      // the first fix decides again in its own clock (N7).
+      const pause = { from: lastT + 1, to: Math.max(now, lastT + 2) };
+      if (now - lastT > RESUME_GAP_MS) this.pauses.push(pause);
+      this.resumeGap = { lastT, at: now, pause };
     }
     if (open || !stillRecording) this.filter.breakSegment();
-    this.savedCount = draft.track.length;
+    this.persisted = new Set(draft.track.map((p) => p.t));
+    this.savedCount = this.persisted.size;
     this.dirty = true;
     this.publish();
     if (!(await this.locationAllowed())) return this.failToIdle('denied');
@@ -290,8 +326,9 @@ export class WalkRecorder {
 
   pause(): void {
     if (this.status !== 'recording') return;
-    const t = this.deps.now();
-    this.pauses.push({ from: t, to: t });
+    const pause: Pause = { from: 0, to: 0 };
+    this.openPause(pause, this.deps.now());
+    this.pauses.push(pause);
     this.filter.breakSegment();
     this.status = 'paused';
     this.dirty = true;
@@ -309,7 +346,7 @@ export class WalkRecorder {
       this.locationLost = false;
     }
     const open = this.pauses.find(isOpenPause);
-    if (open) open.to = Math.max(this.deps.now(), open.from + 1);
+    if (open) this.closePause(open, this.deps.now());
     this.filter.breakSegment();
     this.status = 'recording';
     this.dirty = true;
@@ -370,7 +407,10 @@ export class WalkRecorder {
   // -- fixes -----------------------------------------------------------------------
 
   private onFix = (raw: TrackPoint): void => {
-    if (this.disposed || this.status !== 'recording' || !isValidPoint(raw)) return;
+    if (this.disposed || !isValidPoint(raw)) return;
+    // Fixes that arrive while paused aren't kept, but they still tell the time.
+    this.learnClock(raw.t);
+    if (this.status !== 'recording') return;
     const last = this.track.at(-1);
     if (last && raw.t <= last.t) return; // repeated or out of order
     const fix: TrackPoint = { lat: raw.lat, lng: raw.lng, t: raw.t, accuracy: raw.accuracy };
@@ -447,6 +487,65 @@ export class WalkRecorder {
     this.offRoute = null;
   }
 
+  // -- the fix clock (N7) ------------------------------------------------------------------
+
+  /** A page-clock instant on the fix clock, as well as it is known. */
+  private fixTime(pageT: number): number {
+    return pageT + (this.clockOffset ?? 0);
+  }
+
+  /** Starts a pause at the page-clock instant `at` (an open pause has `to === from`). */
+  private openPause(pause: Pause, at: number): void {
+    if (this.clockOffset === undefined) this.unpinned.push({ pause, edge: 'open', at });
+    pause.from = pause.to = this.fixTime(at);
+  }
+
+  /** Ends a pause at the page-clock instant `at`. */
+  private closePause(pause: Pause, at: number): void {
+    // An edge still waiting for the clock keeps its partner in step.
+    if (this.clockOffset === undefined || this.unpinned.some((e) => e.pause === pause)) {
+      this.unpinned.push({ pause, edge: 'to', at });
+    }
+    pause.to = Math.max(this.fixTime(at), pause.from + 1);
+  }
+
+  /**
+   * Learns the offset from a live fix. A fix that arrives late (a batch with the screen off,
+   * S13, or a journal replay) reads low, never high, so the highest reading of the last
+   * CLOCK_WINDOW_MS wins; after that a new reading replaces it (the phone's clock may be
+   * changed mid-walk). Fixes no newer than one already seen tell nothing. Edges waiting for
+   * the clock are placed at the first reading and refined for CLOCK_WINDOW_MS.
+   */
+  private learnClock(fixT: number): void {
+    if (fixT <= this.lastClockT) return;
+    this.lastClockT = fixT;
+    const now = this.deps.now();
+    const offset = fixT - now;
+    const first = this.clockOffset === undefined;
+    if (!first && offset <= this.clockOffset! && now - this.clockAt < CLOCK_WINDOW_MS) return;
+    this.clockOffset = offset;
+    this.clockAt = now;
+    if (first) this.pinUntil = now + CLOCK_WINDOW_MS;
+    if (now > this.pinUntil) {
+      this.unpinned = [];
+      this.resumeGap = null;
+      return;
+    }
+    for (const { pause, edge, at } of this.unpinned) {
+      if (edge === 'open') pause.from = pause.to = at + offset;
+      else pause.to = Math.max(at + offset, pause.from + 1);
+    }
+    const gap = this.resumeGap;
+    if (gap) {
+      gap.pause.to = Math.max(gap.at + offset, gap.pause.from + 1);
+      const isGap = gap.at + offset - gap.lastT > RESUME_GAP_MS;
+      const listed = this.pauses.includes(gap.pause);
+      if (isGap && !listed) this.pauses.push(gap.pause);
+      else if (!isGap && listed) this.pauses = this.pauses.filter((p) => p !== gap.pause);
+    }
+    this.dirty = true;
+  }
+
   // -- the watcher ---------------------------------------------------------------------
 
   /** Starts watching; resolves true once the watcher runs for this (still open) screen. */
@@ -502,7 +601,7 @@ export class WalkRecorder {
   /** Deletes a new walk's draft that recorded nothing (its journal, if any, goes on launch). */
   private async dropDraft(walkId: string): Promise<void> {
     markWalkDeleted(walkId);
-    await this.deps.db.walks.delete(walkId).catch(() => {});
+    await deleteWalk(this.deps.db, walkId).catch(() => {});
   }
 
   private attach(): void {
@@ -552,19 +651,27 @@ export class WalkRecorder {
 
   // -- persistence -----------------------------------------------------------------------
 
-  /** Writes the draft with its raw fixes; saves run one at a time. */
+  /**
+   * Saves the draft: the fixes not yet stored (one chunk) and, when they changed, the pauses.
+   * Saves run one at a time.
+   */
   save(): Promise<void> {
     const run = async () => {
       const draft = this.draft;
       if (!draft || this.closed || this.finished) return;
       const track = this.track.slice();
+      const fixes = track.filter((p) => !this.persisted.has(p.t));
       const pauses = this.pauses.map((p) => ({ ...p }));
       this.dirty = false;
       this.lastSaveAt = this.deps.now();
       try {
-        await this.deps.db.walks.put({ ...draft, track, pauses });
-        this.savedCount = track.length;
-        this.savedAt = this.deps.now();
+        const result = await appendToDraft(this.deps.db, draft, { fixes, track, pauses });
+        // Finished elsewhere (another tab): nothing more is written, and nothing is counted.
+        if (result !== 'finished') {
+          for (const p of result === 'recreated' ? track : fixes) this.persisted.add(p.t);
+          this.savedCount = this.persisted.size;
+          this.savedAt = this.deps.now();
+        }
       } catch (error) {
         this.dirty = true;
         console.warn('[walking] save failed', error);
@@ -626,7 +733,7 @@ export class WalkRecorder {
     // watch is attached to before it deletes the file (geo.android.ts).
     await this.teardown();
     const open = this.pauses.find(isOpenPause);
-    if (open) open.to = Math.max(endedAt, open.from + 1);
+    if (open) this.closePause(open, endedAt);
     await this.saveChain;
     await this.reconcileJournal();
     this.filter.flush();
@@ -635,7 +742,7 @@ export class WalkRecorder {
       await this.save();
       if (this.dirty) throw new Error('The draft could not be saved');
       this.closed = true;
-      await this.deps.finish(draft.id, endedAt);
+      await this.deps.finish(draft.id, endedAt, this.clockOffset ?? 0);
       this.finished = true;
     } catch (error) {
       console.warn('[walking] could not finish the walk', error);
@@ -695,6 +802,7 @@ export class WalkRecorder {
       position: this.position,
       lastFix: last,
       lastFixAt: this.lastFixAt,
+      clockOffsetMs: this.clockOffset ?? 0,
       weakGps: this.weakGps,
       progress,
       routeLine: this.progress ? this.progress.route.line : null,

@@ -89,7 +89,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
   }
 
   // -- time, distance and the notification -----------------------------------------------------
-  const elapsed = live ? elapsedMs(view.startedAt, view.pauses, now) : 0;
+  const elapsed = live ? elapsedMs(view.startedAt, view.pauses, now, view.clockOffsetMs) : 0;
   const distanceText = formatDistance(view.distanceM, units);
   const paused = view.status === 'paused';
   const latest = useRef({
@@ -98,6 +98,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
     paused,
     startedAt: view.startedAt,
     pauses: view.pauses,
+    clockOffsetMs: view.clockOffsetMs,
   });
   useEffect(() => {
     latest.current = {
@@ -106,13 +107,21 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
       paused,
       startedAt: view.startedAt,
       pauses: view.pauses,
+      clockOffsetMs: view.clockOffsetMs,
     };
   });
   useEffect(() => {
     if (!live) return;
     const send = () => {
       if (document.hidden) return;
-      const { elapsed: ms, distanceText: d, paused, startedAt, pauses } = latest.current;
+      const {
+        elapsed: ms,
+        distanceText: d,
+        paused,
+        startedAt,
+        pauses,
+        clockOffsetMs,
+      } = latest.current;
       if (paused) {
         // Nothing moves while paused: plain text.
         void geo
@@ -128,7 +137,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
       // Templates the Android service fills in itself, so the notification stays
       // current with the screen off; `{time}` leaves out the time spent paused.
       const now = Date.now();
-      const pausedMs = now - startedAt - elapsedMs(startedAt, pauses, now);
+      const pausedMs = now - startedAt - elapsedMs(startedAt, pauses, now, clockOffsetMs);
       const text = t.notification.text('{time}', units === 'mi' ? '{distance_mi}' : '{distance}');
       void geo.updateNotification(t.notification.title, text, pausedMs, false).catch(() => {});
     };

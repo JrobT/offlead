@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Heading } from 'react-aria-components';
 import { Screen, useDocumentTitle } from '../../app/Screen';
 import { db } from '../../lib/db/schema';
+import { deleteWalk, readWalk } from '../../lib/db/walks';
 import { geo } from '../../lib/platform/geo';
 import { useSettings } from '../../lib/settings';
 import { Button } from '../../ui/Button';
@@ -53,7 +54,7 @@ export function RecoveryPrompt({
       // On Android the service may have kept recording since the prompt opened:
       // fold the journal again so the saved walk has every fix.
       await recoverJournals(db, geo.journal).catch(() => undefined);
-      const latest = (await db.walks.get(draft.id)) ?? draft;
+      const latest = (await readWalk(db, draft.id)) ?? draft;
       // The walk ended when its last fix was taken, not when the walker came back to the app.
       const endedAt = Math.max(latest.track.at(-1)?.t ?? 0, latest.startedAt);
       await finishWalk(draft.id, endedAt);
@@ -73,7 +74,7 @@ export function RecoveryPrompt({
     try {
       // A tombstone first: if the journal can't be cleared now, the next launch deletes it.
       markWalkDeleted(draft.id);
-      await db.walks.delete(draft.id);
+      await deleteWalk(db, draft.id);
       await geo.journal.clear(draft.id).catch(() => {});
       onDiscarded();
     } catch (error) {
