@@ -184,6 +184,11 @@ export class WalkRecorder {
     return this.options.start;
   }
 
+  /** The filtered track so far, oldest first (the way back on a free walk). */
+  get trackLine(): Line {
+    return this.filter.points.map((p): Position => [p.lng, p.lat]);
+  }
+
   // -- lifecycle -------------------------------------------------------------------
 
   /** Asks for location, writes the draft, then starts watching. */

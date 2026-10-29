@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../lib/platform/haptics', () => ({ haptic: vi.fn(() => Promise.resolve()) }));
 import { haptic } from '../../lib/platform/haptics';
 import { OffRouteNudge, type OffRouteNudgeProps, type WayHomeState } from './OffRouteNudge';
-import { compassWord, formatDistance, offRouteStrings as s } from './offRouteStrings';
+import {
+  compassWord,
+  formatDistance,
+  formatMinutes,
+  offRouteStrings as s,
+} from './offRouteStrings';
 
 const upd = (patch: Partial<OffRouteUpdate> = {}): OffRouteUpdate => ({
   status: 'off',
@@ -19,6 +24,19 @@ const upd = (patch: Partial<OffRouteUpdate> = {}): OffRouteUpdate => ({
 });
 
 const idle: WayHomeState = { status: 'idle' };
+const active = (
+  patch: Partial<Extract<WayHomeState, { status: 'active' }>> = {},
+): WayHomeState => ({
+  status: 'active',
+  coordinates: [
+    [0, 0],
+    [1, 1],
+  ],
+  distanceMeters: 1240,
+  durationSeconds: 1030,
+  straightMeters: 0,
+  ...patch,
+});
 let props: OffRouteNudgeProps;
 const setup = (patch: Partial<OffRouteNudgeProps> = {}) => {
   props = {
@@ -134,22 +152,15 @@ describe('OffRouteNudge', () => {
     );
   });
 
-  it('speaks looking and the way home from the same region, and keeps the cards quiet', () => {
+  it('speaks the way home from the same region, and keeps the cards quiet', () => {
     const r = setup({ update: upd({ status: 'farOff' }), offerWayHome: true });
     const live = screen.getByTestId('off-route-live');
-    again(r, { wayHome: { status: 'loading' } });
-    expect(live.textContent).toBe(s.loading);
-    again(r, {
-      update: upd({ status: 'on', distanceM: 0 }),
-      wayHome: { status: 'active', coordinates: [[0, 0]], distanceMeters: 1240 },
-    });
-    expect(live.textContent).toBe(`${s.activeTitle}. ${s.activeBody('1.2 km')}`);
+    again(r, { update: upd({ status: 'on', distanceM: 0 }), wayHome: active() });
+    expect(live.textContent).toBe(`${s.activeTitle}. ${s.activeBody('1.2 km', '17 min')}`);
     // Only the one live region: the cards no longer insert their own `role="status"`.
     expect(screen.getAllByRole('status')).toHaveLength(1);
-    again(r, { wayHome: { status: 'error' } });
-    expect(live.textContent).toBe('');
-    // A failed lookup is the card's own alert.
-    expect(screen.getByRole('alert').textContent).toBe(s.error);
+    // Nothing can fail any more: no alert, no "Try again".
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('offers a way home, and "Not now" dismisses', () => {
@@ -162,46 +173,31 @@ describe('OffRouteNudge', () => {
     expect(screen.getByRole('img', { name: /Back this way/ })).toBeTruthy();
   });
 
-  it('loading: a disabled loading button, no second request', () => {
-    setup({
-      update: upd({ status: 'farOff' }),
-      offerWayHome: true,
-      wayHome: { status: 'loading' },
-    });
-    expect(screen.getAllByText(s.loading).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: 'Find a way home from here' })).toBeNull();
-    const btn = screen.getByRole('button');
-    expect(btn.hasAttribute('disabled') || btn.getAttribute('aria-disabled') === 'true').toBe(true);
-  });
-
   it('active: says how far, keeps recording, and can be dismissed', () => {
     setup({
       update: upd({ status: 'on', distanceM: 0 }),
       offerWayHome: false,
-      wayHome: {
-        status: 'active',
-        coordinates: [
-          [0, 0],
-          [1, 1],
-        ],
-        distanceMeters: 1240,
-      },
+      wayHome: active(),
     });
     expect(screen.getByRole('heading', { name: s.activeTitle })).toBeTruthy();
     // The card shows it, and the live region says it (one `role=status` for the card).
-    expect(screen.getAllByText(/1\.2 km to the start\. We’re still recording\./)).toHaveLength(2);
+    expect(
+      screen.getAllByText(/1\.2 km to the start, about 17 min\. We’re still recording\./),
+    ).toHaveLength(2);
+    expect(screen.queryByText(/straight line/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: s.activeAction }));
     expect(props.onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it('error: plain words, retry and dismiss', () => {
-    setup({ update: upd({ status: 'farOff' }), offerWayHome: true, wayHome: { status: 'error' } });
-    expect(screen.getByRole('alert').textContent).toBe(s.error);
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(props.onFindWayHome).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
-    expect(props.onDismiss).toHaveBeenCalledTimes(1);
-    expect(s.error).not.toMatch(/!|oops|sorry|api/i);
+  it('active with a long straight leg: says so, on the card and aloud', () => {
+    setup({
+      update: upd({ status: 'on', distanceM: 0 }),
+      wayHome: active({ straightMeters: 320 }),
+    });
+    const warning = 'About 320 m of it is a straight line, so pick a safe way across.';
+    expect(screen.getByTestId('way-home-card').textContent).toContain(warning);
+    expect(screen.getByTestId('off-route-live').textContent).toContain(warning);
+    expect(warning).not.toMatch(/!|oops|sorry|api/i);
   });
 });
 
@@ -223,5 +219,9 @@ describe('copy helpers', () => {
     expect(formatDistance(87)).toBe('90 m');
     expect(formatDistance(999)).toBe('1000 m');
     expect(formatDistance(1240)).toBe('1.2 km');
+  });
+  it('rounds minutes, never below one', () => {
+    expect(formatMinutes(10)).toBe('1 min');
+    expect(formatMinutes(1030)).toBe('17 min');
   });
 });

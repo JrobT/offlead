@@ -358,9 +358,9 @@ never removed.
 | Way home             | "Find a way home from here"                                                                                                              |
 | Way home, spoken     | "You can find a way home from here." (said once when the offer appears; screen-reader only)                                              |
 | Map did not load     | "The map didn't load." with "Try again" (in the loops sheet, where it can be seen)                                                       |
-| Way home loading     | "Finding a way home…"                                                                                                                    |
-| Way home found       | "Heading home" · "1.2 km to the start. We’re still recording." with "Back to the loop"                                                   |
-| Way home failed      | "Couldn’t find a way home just now. Check your signal and try again." with "Try again" / "Not now"                                       |
+| Way home offer       | "It follows your loop back to the start. We keep recording." with "Find a way home from here" / "Not now"                                |
+| Way home found       | "Heading home" · "1.2 km to the start, about 17 min. We’re still recording." with "Back to the loop"                                     |
+| Way home, straight   | "About 320 m of it is a straight line, so pick a safe way across." (only when part of the way crosses unmapped ground)                   |
 | Off route, spoken    | "You are off the route. The arrow points back." (once per episode, with "The route is about 90 m away." on screen)                       |
 | Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                                 |
 | Save loop            | "Save loop" · after saving "Saved to favourites." · under 5 min "Save anyway?" with "Save anyway" / "Not now" · "Done" returns home      |
@@ -385,6 +385,18 @@ never removed.
 reloads itself once to pick up the new version. The two lines above only appear when
 it must not reload (a walk is recording) or the reload did not fix it. "Updated" is
 the plain word for what happened; neither line apologises or blames the walker.
+
+**Copy changes from decision 67, the way home on the phone** (auto signed off): the way home is
+worked out on the phone at once, round the loop the shorter way, so it can't be slow or fail.
+
+- **Removed:** "Finding a way home…" (loading) and "Couldn’t find a way home just now. Check your
+  signal and try again." with "Try again" (failed): neither can happen now.
+- **Way home offer:** "We keep recording while we look." became "It follows your loop back to the
+  start. We keep recording." There is no looking any more, and it says what the way will be.
+- **Way home found:** "1.2 km to the start." gained the time, "about 17 min", at the walker's pace.
+- **Way home, straight (new):** when the walker is more than 150 m from the loop (or the walk began
+  that far from it, with no track to follow), that part is a straight line; the card says so, and
+  how long it is, so nobody follows it through a fence.
 
 **Copy changes from the T26 accessibility fixes** (need founder sign-off):
 
