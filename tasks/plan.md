@@ -81,7 +81,9 @@ Accounts and settings only the owner can do.
 
 ## 4. Final testing (with the owner and the A15)
 
-Run on the signed release build, through the device rig where useful.
+Run on the signed release build. Automated run on 2026-10-29 (location
+off, postcode starts): [`docs/evidence/RELEASE-A15/`](../docs/evidence/RELEASE-A15/README.md);
+it found and fixed three bugs. What is left needs GPS or a real walk.
 
 - [ ] Checkpoint D: a 40-minute screen-off walk, phone in a pocket, battery
       above 60% at the start and Battery saver off.
@@ -89,16 +91,17 @@ Run on the signed release build, through the device rig where useful.
       point nearest you (decision 67): check the walk out to the loop and
       back home doesn't set off "Back this way".
 - [ ] "Find a way home" on a loop and on a free walk (both on the phone).
-- [ ] Postcode search on the phone (straight to postcodes.io).
+- [x] Postcode search on the phone (straight to postcodes.io).
 - [ ] GPX export of one walk and of all walks, through the share sheet.
 - [ ] TalkBack through each journey (accessibility audit, "TalkBack on the
       A15").
-- [ ] Location off: the "Open location settings" path.
+- [x] Location off: the "Open location settings" path.
 - [ ] Summary: Save, and "Save anyway?" under 5 minutes.
 - [ ] Share through the system share sheet.
-- [ ] Release APK smoke test (`scripts/release-check.sh`).
+- [x] Release APK smoke test (`scripts/release-check.sh`).
 - [ ] Battery from `batterystats` after the walk.
 - [ ] "Delete all data" clears walks, caches and exports (privacy PRIV-04).
+      The flow and its "done" line are checked; repeat with real walks.
 - [ ] Turn Samsung Auto Blocker back on afterwards.
 
 ## 5. Release

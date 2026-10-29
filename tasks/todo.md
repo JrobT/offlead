@@ -13,20 +13,20 @@ detail. Done work is in `docs/audits/` and `docs/reviews/`.
 - [ ] Walk the 3 home loops and pick one; no "Back this way" on the way to
       or from a loop that starts away from the door
 - [ ] Way home on a loop and on a free walk
-- [ ] Postcode search
+- [x] Postcode search
 - [ ] GPX export (one walk, all walks)
 - [ ] TalkBack through each journey
-- [ ] Location off
+- [x] Location off
 - [ ] Summary Save
 - [ ] Share
-- [ ] Release APK smoke test (after `npx cap sync android`)
+- [x] Release APK smoke test (after `npx cap sync android`)
 - [ ] Battery (`batterystats`)
 - [ ] "Delete all data" on the phone
 - [ ] Auto Blocker back on
 
 ## Release
 
-- [ ] Effective date in the policy
+- [x] Effective date in the policy (29 October 2026)
 - [ ] Final testing in a phone browser, then tell people
 - [ ] (Parked) Android on Play: needs a closed test and a public email, so
       the ICO fee (decision 68)
