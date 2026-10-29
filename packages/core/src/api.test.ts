@@ -37,25 +37,27 @@ describe('ParkIdSchema', () => {
   });
 
   it('is enforced on reports', () => {
-    const base = { answer: 'yes', installHash: 'a'.repeat(64) };
+    const base = { answer: 'yes' };
     expect(ReportRequestSchema.safeParse({ ...base, parkId: 'osm:w1' }).success).toBe(true);
     expect(ReportRequestSchema.safeParse({ ...base, parkId: 'anything' }).success).toBe(false);
   });
 });
 
-describe('LoopsRequestSchema installHash and excludeSeeds', () => {
-  const base = { start: { lat: 51.5, lng: -0.1 }, targetMeters: 1440 };
-  const installHash = 'a'.repeat(64);
+describe('LoopsRequestSchema cell and excludeSeeds', () => {
+  const base = { cell: { x: -14, y: 11444 }, targetMeters: 1440 };
 
-  it('requires a well-formed installHash', () => {
-    expect(LoopsRequestSchema.safeParse(base).success).toBe(false);
-    expect(LoopsRequestSchema.safeParse({ ...base, installHash: 'abc' }).success).toBe(false);
-    expect(LoopsRequestSchema.safeParse({ ...base, installHash }).success).toBe(true);
+  it('takes a grid square, never a position or an install id', () => {
+    expect(LoopsRequestSchema.safeParse(base).success).toBe(true);
+    expect(LoopsRequestSchema.safeParse({ ...base, cell: { x: 1.5, y: 2 } }).success).toBe(false);
+    const withStart = { targetMeters: 1440, start: { lat: 51.5, lng: -0.1 } };
+    expect(LoopsRequestSchema.safeParse(withStart).success).toBe(false);
+    const parsed = LoopsRequestSchema.parse({ ...base, installHash: 'a'.repeat(64) });
+    expect(parsed).not.toHaveProperty('installHash');
   });
 
   it('takes up to MAX_EXCLUDE_SEEDS seeds, and the worst case fits the Worker body limit', () => {
     const seeds = (n: number) => Array.from({ length: n }, (_, i) => 9000 + i);
-    const ok = { ...base, installHash, excludeSeeds: seeds(MAX_EXCLUDE_SEEDS) };
+    const ok = { ...base, excludeSeeds: seeds(MAX_EXCLUDE_SEEDS) };
     expect(LoopsRequestSchema.safeParse(ok).success).toBe(true);
     expect(
       LoopsRequestSchema.safeParse({ ...ok, excludeSeeds: seeds(MAX_EXCLUDE_SEEDS + 1) }).success,
@@ -66,11 +68,7 @@ describe('LoopsRequestSchema installHash and excludeSeeds', () => {
 });
 
 describe('LoopsRequestSchema requestId', () => {
-  const base = {
-    start: { lat: 51.5, lng: -0.1 },
-    targetMeters: 1440,
-    installHash: 'a'.repeat(64),
-  };
+  const base = { cell: { x: -14, y: 11444 }, targetMeters: 1440 };
 
   it('is optional, and accepts a lower-case UUID', () => {
     expect(LoopsRequestSchema.safeParse(base).success).toBe(true);

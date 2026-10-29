@@ -33,25 +33,26 @@ export type WayKind = z.infer<typeof WayKindSchema>;
  * keeps a worst-case body (256 four-digit seeds) inside the Worker's 2 KiB limit.
  */
 export const MAX_EXCLUDE_SEEDS = 256;
+/** A ~500 m grid square (`grid.ts`); the app never sends its position (decision 67). */
+export const GridCellSchema = z.object({
+  x: z.number().int().min(-24_000).max(24_000),
+  y: z.number().int().min(-20_000).max(20_000),
+});
 export const LoopsRequestSchema = z.object({
-  start: LatLngSchema,
+  /** The square the walker is in. The Worker plans loops around its centre. */
+  cell: GridCellSchema,
   targetMeters: z.number().int().min(500).max(20_000),
   /**
-   * Every seed the client has already received for this start and target
+   * Every seed the client has already received for this square and target
    * (shown or not); the Worker picks fresh ones.
    */
   excludeSeeds: z.array(z.number().int().nonnegative()).max(MAX_EXCLUDE_SEEDS).optional(),
-  /**
-   * Weekly-salted SHA-256 of the install id, used for rate limiting.
-   * Required: the app always sends it.
-   */
-  installHash: z.string().regex(/^[a-f0-9]{64}$/),
   /** Number of candidates to generate (default 8; max 8 keeps the Worker under 50 subrequests). */
   count: z.number().int().min(1).max(8).optional(),
   /**
    * One id per load or shuffle (`crypto.randomUUID()`, lower case), sent on
-   * its first call and on its top-ups. The Worker's rate limits charge the
-   * first call only: up to LOOPS_CALLS_PER_REQUEST calls with one id cost one
+   * its first call and on its top-ups. It identifies the load, never the
+   * install. The Worker's global daily caps charge the first call only: up to LOOPS_CALLS_PER_REQUEST calls with one id cost one
    * unit. Optional; without it every call is charged.
    */
   requestId: z
@@ -89,23 +90,6 @@ export const LoopsResponseSchema = z.object({
 });
 export type LoopsResponse = z.infer<typeof LoopsResponseSchema>;
 
-// GET /geocode?q=SW4%200AA -----------------------------------------------------
-export const GeocodeResponseSchema = z.object({
-  label: z.string(),
-  point: LatLngSchema,
-});
-export type GeocodeResponse = z.infer<typeof GeocodeResponseSchema>;
-
-// POST /route-home ----------------------------------------------------------
-export const RouteHomeRequestSchema = z.object({ from: LatLngSchema, to: LatLngSchema });
-export type RouteHomeRequest = z.infer<typeof RouteHomeRequestSchema>;
-export const RouteHomeResponseSchema = z.object({
-  distanceMeters: z.number().nonnegative(),
-  durationSeconds: z.number().nonnegative(),
-  coordinates: z.array(PositionSchema).min(2),
-});
-export type RouteHomeResponse = z.infer<typeof RouteHomeResponseSchema>;
-
 // POST /reports -------------------------------------------------------------
 /**
  * Park ids from the dog-data pipeline: `osm:<n|w|r><id>` (pipeline/lib/tags.ts) or `os:<OS Greenspace id>`.
@@ -118,7 +102,6 @@ export const OffLeadAnswer = z.enum(['yes', 'no', 'unsure']);
 export const ReportRequestSchema = z.object({
   parkId: ParkIdSchema,
   answer: OffLeadAnswer,
-  installHash: z.string().regex(/^[a-f0-9]{64}$/),
 });
 export type ReportRequest = z.infer<typeof ReportRequestSchema>;
 
@@ -165,8 +148,8 @@ export const EventSchema = z.object({
   /** Numeric measure, e.g. latency in ms. */
   value: z.number().nonnegative().optional(),
 });
+/** No install id or other identifier: events only add to daily tallies (decision 67). */
 export const EventsRequestSchema = z.object({
-  installHash: z.string().regex(/^[a-f0-9]{64}$/),
   events: z.array(EventSchema).min(1).max(50),
 });
 export type EventsRequest = z.infer<typeof EventsRequestSchema>;

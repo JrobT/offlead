@@ -4,6 +4,7 @@ export * from './dogData';
 export * from './geo';
 export * from './geometry';
 export * from './goal';
+export * from './grid';
 export * from './ids';
 export * from './naming';
 export * from './offLead';
