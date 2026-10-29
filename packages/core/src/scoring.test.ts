@@ -584,7 +584,8 @@ describe('trimming small closed detours before measuring (C8)', () => {
     expect(withIt!.metrics.distanceMeters).toBeCloseTo(2240, -1);
     // Untrimmed, the loop is 8% over the target and touches itself once.
     expect(detour.distanceMeters / 2240).toBeGreaterThan(1.07);
-    expect(pickBest([withIt!], 1).picks).toHaveLength(1);
+    // The fixture streets are all road, so this checks the window, not the shape bar.
+    expect(pickBest([withIt!], 1, { strictShape: false }).picks).toHaveLength(1);
   });
 
   it('a lobe longer than 200 m stays and is charged as a self-touch', () => {
@@ -657,7 +658,8 @@ describe('trimming spurs before measuring', () => {
     // Untrimmed, this loop is 10.4% over the target.
     expect(withSpur.distanceMeters / 2880).toBeGreaterThan(1.1);
     const [s] = scoreCandidates([withSpur], { targetMeters: 2880, green: park });
-    expect(pickBest([s!], 1).picks).toHaveLength(1);
+    // All road (see above), so this checks the window, not the shape bar.
+    expect(pickBest([s!], 1, { strictShape: false }).picks).toHaveLength(1);
   });
 
   it('counts loops that cutting spurs took out of the window, and names it in the shortfall', () => {
@@ -710,29 +712,33 @@ describe('quality bar with the any-direction retrace', () => {
   });
 });
 
-describe('the proposed strict shape bar (PickOptions.strictShape)', () => {
+describe('the strict shape bar (PickOptions.strictShape, on by default)', () => {
   const messy = (seed: number, total: number) =>
     scored(seed, total, { selfTouches: STRICT_MAX_SELF_TOUCHES + 1 });
   const roads = (seed: number, total: number) =>
     scored(seed, total, { roadShare: STRICT_MAX_ROAD_SHARE + 0.05 });
 
-  it('is off by default: messy and road loops are still shown', () => {
+  it('is on by default: messy and mostly-road loops are hidden without any option', () => {
     expect(STRICT_MAX_SELF_TOUCHES).toBe(2);
-    expect(STRICT_MAX_ROAD_SHARE).toBe(0.6);
+    expect(STRICT_MAX_ROAD_SHARE).toBe(0.5);
     const result = pickBest([messy(1, 0.9), roads(2, 0.8), scored(3, 0.7)]);
+    expect(result.picks.map((p) => p.candidate.seed)).toEqual([3]);
+    expect(result.counts).toMatchObject({ messyShape: 1, mostlyRoads: 1 });
+    expect(qualityBarReason(messy(1, 1))).toBe('messy_shape');
+    expect(qualityBarReason(roads(2, 1))).toBe('mostly_roads');
+  });
+
+  it('can be switched off, and then both are shown (spike comparisons only)', () => {
+    const result = pickBest([messy(1, 0.9), roads(2, 0.8), scored(3, 0.7)], 3, {
+      strictShape: false,
+    });
     expect(result.picks.map((p) => p.candidate.seed)).toEqual([1, 2, 3]);
     expect(result.counts).toMatchObject({ messyShape: 0, mostlyRoads: 0 });
-    expect(qualityBarReason(messy(1, 1))).toBeNull();
+    expect(qualityBarReason(messy(1, 1), { strictShape: false })).toBeNull();
   });
 
   it('hides more than 2 self-touches as messy_shape, and says so', () => {
-    const result = pickBest(
-      [messy(1, 0.9), scored(2, 0.8, { selfTouches: 2 }), scored(3, 0.7)],
-      3,
-      {
-        strictShape: true,
-      },
-    );
+    const result = pickBest([messy(1, 0.9), scored(2, 0.8, { selfTouches: 2 }), scored(3, 0.7)]);
     expect(result.picks.map((p) => p.candidate.seed)).toEqual([2, 3]);
     expect(result.dropped[0]).toMatchObject({
       reason: 'messy_shape',
@@ -741,38 +747,36 @@ describe('the proposed strict shape bar (PickOptions.strictShape)', () => {
     expect(result.shortfall).toMatchObject({ reason: 'messy_shape', messyShape: 1, belowBar: 0 });
   });
 
-  it('hides loops over 60% road as mostly_roads, only when way kinds are known', () => {
-    const result = pickBest(
-      [roads(1, 0.9), scored(2, 0.8, { roadShare: STRICT_MAX_ROAD_SHARE }), scored(3, 0.7)],
-      3,
-      { strictShape: true },
-    );
+  it('hides loops over 50% road as mostly_roads, keeps exactly 50%, and needs way kinds', () => {
+    const result = pickBest([
+      roads(1, 0.9),
+      scored(2, 0.8, { roadShare: STRICT_MAX_ROAD_SHARE }),
+      scored(3, 0.7),
+    ]);
     expect(result.picks.map((p) => p.candidate.seed)).toEqual([2, 3]);
-    expect(result.dropped[0]).toMatchObject({ reason: 'mostly_roads', detail: '65% on roads' });
+    expect(result.dropped[0]).toMatchObject({ reason: 'mostly_roads', detail: '55% on roads' });
     expect(result.shortfall).toMatchObject({ reason: 'mostly_roads', mostlyRoads: 1 });
     // No way kinds: never "mostly roads".
-    expect(qualityBarReason(scored(4, 1), { strictShape: true })).toBeNull();
+    expect(qualityBarReason(scored(4, 1))).toBeNull();
+    // Exactly 50% is kept; just over is not.
+    expect(qualityBarReason(scored(5, 1, { roadShare: 0.5 }))).toBeNull();
+    expect(qualityBarReason(scored(6, 1, { roadShare: 0.501 }))).toBe('mostly_roads');
   });
 
   it('keeps the approved bar first, and names whichever hid most', () => {
     // Barely green and messy: the approved reason wins.
     const both = scored(1, 0.9, { greenShare: 0.05, selfTouches: 5 });
-    expect(qualityBarReason(both, { strictShape: true })).toBe('below_quality_bar');
-    const result = pickBest([both, messy(2, 0.8), messy(3, 0.7), scored(4, 0.6)], 3, {
-      strictShape: true,
-    });
+    expect(qualityBarReason(both)).toBe('below_quality_bar');
+    const result = pickBest([both, messy(2, 0.8), messy(3, 0.7), scored(4, 0.6)]);
     expect(result.counts).toMatchObject({ belowBar: 1, messyShape: 2, mostlyRoads: 0 });
     expect(result.shortfall?.reason).toBe('messy_shape');
     // A tie goes to the approved bar.
-    const tie = pickBest([both, messy(2, 0.8), scored(3, 0.7)], 3, { strictShape: true });
+    const tie = pickBest([both, messy(2, 0.8), scored(3, 0.7)]);
     expect(tie.shortfall?.reason).toBe('below_quality_bar');
   });
 
   it('is skipped with the whole bar for spike comparisons', () => {
-    const result = pickBest([messy(1, 0.9), roads(2, 0.8)], 3, {
-      strictShape: true,
-      qualityBar: false,
-    });
+    const result = pickBest([messy(1, 0.9), roads(2, 0.8)], 3, { qualityBar: false });
     expect(result.picks).toHaveLength(2);
   });
 });

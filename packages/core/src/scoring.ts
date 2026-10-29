@@ -343,8 +343,8 @@ export function scoreCandidates(
 // Picking the best n
 
 /**
- * Why a loop wasn't picked. `messy_shape` and `mostly_roads` only happen with
- * the proposed `strictShape` bar.
+ * Why a loop wasn't picked. `messy_shape` and `mostly_roads` come from the
+ * strict shape bar (on by default; `strictShape: false` turns it off).
  */
 export type DropReason =
   | 'out_of_window'
@@ -393,11 +393,15 @@ export function minGreenShareFor(targetMeters: number): number {
   return targetMeters <= SHORT_WALK_MAX_METERS ? SHORT_WALK_MIN_GREEN_SHARE : MIN_GREEN_SHARE;
 }
 
-/** Proposed strict bar: more self-touches than this is a messy shape. */
+/** Strict bar: more self-touches than this is a messy shape. */
 export const STRICT_MAX_SELF_TOUCHES = 2;
 
-/** Proposed strict bar: more road than this (with way kinds) is mostly roads. */
-export const STRICT_MAX_ROAD_SHARE = 0.6;
+/**
+ * Strict bar: more road than this (with way kinds) is mostly roads. Decision
+ * 57: "hide loops more than 50% on roads". The test is strictly greater, so a
+ * loop at exactly 50% road is kept.
+ */
+export const STRICT_MAX_ROAD_SHARE = 0.5;
 
 export function isMostlyOutAndBack(loop: ScoredLoop): boolean {
   return loop.metrics.retraced >= MOSTLY_OUT_AND_BACK;
@@ -410,9 +414,10 @@ export interface QualityBarOptions {
    */
   minGreenShare?: number;
   /**
-   * The proposed stricter bar (default off, pending the founder): also hide
-   * loops with more than STRICT_MAX_SELF_TOUCHES self-touches, or more than
-   * STRICT_MAX_ROAD_SHARE on roads when the router sent way kinds.
+   * The strict shape bar (default on, decision 57): also hide loops with more
+   * than STRICT_MAX_SELF_TOUCHES self-touches, or more than
+   * STRICT_MAX_ROAD_SHARE on roads when the router sent way kinds. Pass
+   * `false` only to measure what the bar hides (the pipeline spikes do).
    */
   strictShape?: boolean;
 }
@@ -422,7 +427,8 @@ export interface QualityBarOptions {
  * (founder decision 42, Checkpoint A): a loop that is mostly out-and-back or
  * barely green is never shown, even if that means fewer than three loops.
  * "Considered loops, never 'walk to the park and back'." With `strictShape`,
- * messy shapes and mostly-road loops are hidden too.
+ * messy shapes and mostly-road loops are hidden too (on unless
+ * `strictShape: false`).
  */
 export function qualityBarReason(
   loop: ScoredLoop,
@@ -434,7 +440,7 @@ export function qualityBarReason(
   ) {
     return 'below_quality_bar';
   }
-  if (!options.strictShape) return null;
+  if (options.strictShape === false) return null;
   if (loop.metrics.selfTouches > STRICT_MAX_SELF_TOUCHES) return 'messy_shape';
   const road = loop.metrics.roadShare;
   if (road !== undefined && road > STRICT_MAX_ROAD_SHARE) return 'mostly_roads';
