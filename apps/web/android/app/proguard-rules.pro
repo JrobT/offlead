@@ -36,15 +36,8 @@
 -keep class app.offlead.WalkRecorderService { *; }
 -keep class app.offlead.WalkRecorderService$LocalBinder { *; }
 
-# --- Sentry (crash reports, off until a DSN is set at build time) ------------
-# The SDK ships its own rules; its Capacitor plugin loads SentryAndroid and
-# builds its options from JS maps. Keep the plugin package whole so a crash
-# report never fails to start the native side.
--keep class io.sentry.capacitor.** { *; }
--keep class io.sentry.android.core.SentryAndroidOptions { *; }
-
 # --- Readable stack traces ---------------------------------------------------
-# Keep line numbers; hide the real source file names. Play and Sentry use
+# Keep line numbers; hide the real source file names. Play uses
 # mapping.txt (bundled in the .aab) to turn a trace back into source.
 -keepattributes SourceFile, LineNumberTable
 -renamesourcefileattribute SourceFile

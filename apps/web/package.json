@@ -22,8 +22,6 @@
     "@capacitor/share": "8.0.3",
     "@offlead/core": "workspace:*",
     "@phosphor-icons/react": "2.1.10",
-    "@sentry/capacitor": "4.4.0",
-    "@sentry/react": "11.9.0",
     "canvas-confetti": "1.9.4",
     "dexie": "4.4.7",
     "maplibre-gl": "6.15.0",

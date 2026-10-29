@@ -10,7 +10,7 @@
 //   its SHA-256 hash (no 'unsafe-inline', no 'unsafe-eval');
 // - connections: our own origin, the Worker (VITE_API_BASE), OpenFreeMap
 //   (the basemap's TileJSON, vector tiles and glyphs: src/lib/map/style-*.json
-//   and prefetch.ts), and Sentry's ingest host when VITE_SENTRY_DSN is set;
+//   and prefetch.ts), and postcodes.io (the postcode lookup goes straight there, decision 67);
 // - fonts and styles: our own origin only (fonts are self-hosted), plus the
 //   hash of the one `<style>` React Aria injects;
 // - images: our own origin, plus data: and blob: (inlined assets and the
@@ -23,6 +23,9 @@
 
 /** Where the basemap's TileJSON, tiles and glyphs come from (src/lib/map/style-*.json). */
 export const MAP_ORIGINS: readonly string[] = ['https://tiles.openfreemap.org'];
+
+/** Where a postcode is looked up (src/features/walk/startPointApi.ts): straight from the app, with CORS. */
+export const POSTCODE_ORIGINS: readonly string[] = ['https://api.postcodes.io'];
 
 /**
  * Inline `<style>` elements that libraries inject at run time, by hash.
@@ -80,18 +83,14 @@ export async function scriptHash(body: string): Promise<string> {
 export interface HeaderOptions {
   /** VITE_API_BASE: the Worker the app calls. */
   apiBase?: string | undefined;
-  /** VITE_SENTRY_DSN, when error reporting is configured. */
-  sentryDsn?: string | undefined;
   /** Hashes of the inline scripts in index.html (`scriptHash`). */
   scriptHashes: readonly string[];
 }
 
 export function contentSecurityPolicy(options: HeaderOptions): string {
   const api = connectOrigin(options.apiBase ?? DEFAULT_API_BASE);
-  const sentry = connectOrigin(options.sentryDsn);
-  const connect = ["'self'", ...MAP_ORIGINS];
+  const connect = ["'self'", ...MAP_ORIGINS, ...POSTCODE_ORIGINS];
   if (api) connect.push(api);
-  if (sentry) connect.push(sentry);
   const directives: [string, ...string[]][] = [
     ['default-src', "'self'"],
     ['script-src', "'self'", ...options.scriptHashes],

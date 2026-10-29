@@ -1,0 +1,9 @@
+$ grep -rli sentry dist/        (build of this branch, vite build)
+dist/privacy/index.html
+dist/assets/LegalPage-BHOelemg.js
+
+Both are the privacy-policy prose in src/legal/content.ts ("Crash reports (Sentry)"), which the legal builder rewrites.
+No SDK, DSN, ingest host or init code: the app chunks, dist/_headers and the other pages match nothing.
+
+$ grep -rlE "sentry\.javascript|ingest\.sentry|@sentry|SENTRY_DSN" dist/
+(no output above this line = no matches)

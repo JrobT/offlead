@@ -1094,15 +1094,15 @@ const goalStates: AuditState[] = [
     title: 'Postcode, invalid answer',
     geo: 'none',
     setup: async (page) => {
-      await page.route('**/geocode?q=*', (route) =>
-        route.fulfill(json(400, { error: 'invalid_request', message: 'q must be a postcode' })),
+      await page.route('https://api.postcodes.io/postcodes/**', (route) =>
+        route.fulfill(json(404, { status: 404, error: 'Postcode not found' })),
       );
     },
     open: async (page) => {
       await goalOpen(page);
       await goalChip(page, '20 min').click();
       await page.getByRole('button', { name: T.goal.postcodeInstead }).click();
-      await page.getByRole('textbox', { name: 'Postcode' }).fill('not a postcode');
+      await page.getByRole('textbox', { name: 'Postcode' }).fill('ZZ9 9ZZ');
       await page.getByRole('button', { name: 'Find loops' }).click();
       await expect(
         page.getByText("That doesn't look like a UK postcode.", { exact: false }),
@@ -1115,7 +1115,7 @@ const goalStates: AuditState[] = [
     title: 'Postcode lookup in flight (the busy button)',
     geo: 'none',
     setup: async (page) => {
-      await page.route('**/geocode?q=*', () => new Promise(() => undefined));
+      await page.route('https://api.postcodes.io/postcodes/**', () => new Promise(() => undefined));
     },
     open: async (page) => {
       await goalOpen(page);

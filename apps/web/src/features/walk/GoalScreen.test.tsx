@@ -146,21 +146,28 @@ describe('GoalScreen', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: 'invalid_request', message: 'no' }), { status: 400 }),
+        new Response(JSON.stringify({ status: 404, error: 'Postcode not found' }), {
+          status: 404,
+        }),
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ label: 'SW4 0AA', point: { lat: 51.4, lng: -0.14 } })),
+        new Response(
+          JSON.stringify({
+            status: 200,
+            result: { postcode: 'SW1A 1AA', latitude: 51.4, longitude: -0.14 },
+          }),
+        ),
       );
     vi.stubGlobal('fetch', fetchMock);
     mount();
     fireEvent.click(screen.getByRole('radio', { name: t.minutes(60) }));
     const box = await screen.findByRole('textbox', { name: t.postcodeLabel });
-    fireEvent.change(box, { target: { value: 'nope' } });
+    fireEvent.change(box, { target: { value: 'ZZ9 9ZZ' } });
     fireEvent.click(screen.getByRole('button', { name: t.postcodeGo }));
     expect(await screen.findByText(t.postcodeInvalid)).toBeTruthy();
     expect(box.getAttribute('aria-invalid')).toBe('true');
 
-    fireEvent.change(box, { target: { value: 'SW4 0AA' } });
+    fireEvent.change(box, { target: { value: 'SW1A 1AA' } });
     fireEvent.click(screen.getByRole('button', { name: t.postcodeGo }));
     expect(await sentQuery()).toEqual({
       goal: { kind: 'time', minutes: 60 },

@@ -7,6 +7,7 @@ import styleLight from '../lib/map/style-light.json';
 import {
   DEFAULT_API_BASE,
   MAP_ORIGINS,
+  POSTCODE_ORIGINS,
   connectOrigin,
   contentSecurityPolicy,
   inlineScripts,
@@ -26,7 +27,7 @@ describe('connectOrigin', () => {
     expect(connectOrigin('https://w.example.workers.dev/v1/')).toBe(
       'https://w.example.workers.dev',
     );
-    expect(connectOrigin('https://key@o1.ingest.sentry.io/42')).toBe('https://o1.ingest.sentry.io');
+    expect(connectOrigin('https://key@api.example.test/42')).toBe('https://api.example.test');
   });
 
   it('allows plain http only to a local host', () => {
@@ -54,25 +55,23 @@ describe('contentSecurityPolicy', () => {
     expect(directive(csp, 'frame-ancestors')).toEqual(["'none'"]);
   });
 
-  it('connects to our origin, the Worker and the basemap host only', () => {
+  it('connects to our origin, the Worker, the basemap host and postcodes.io only', () => {
     const csp = contentSecurityPolicy(PROD);
     expect(directive(csp, 'connect-src')).toEqual([
       "'self'",
       ...MAP_ORIGINS,
+      ...POSTCODE_ORIGINS,
       'https://api.offlead.example',
     ]);
     expect(directive(csp, 'upgrade-insecure-requests')).toEqual([]);
     expect(csp).toContain('upgrade-insecure-requests');
   });
 
-  it('adds the Sentry ingest host only when a DSN is set', () => {
-    expect(contentSecurityPolicy(PROD)).not.toContain('sentry');
-    const csp = contentSecurityPolicy({
-      ...PROD,
-      sentryDsn: 'https://public@o123.ingest.de.sentry.io/456',
-    });
-    expect(directive(csp, 'connect-src')).toContain('https://o123.ingest.de.sentry.io');
-    expect(csp).not.toContain('public@');
+  it('lets the app reach postcodes.io directly (decision 67) and has no crash-report host', () => {
+    expect(POSTCODE_ORIGINS).toEqual(['https://api.postcodes.io']);
+    const csp = contentSecurityPolicy(PROD);
+    expect(directive(csp, 'connect-src')).toContain('https://api.postcodes.io');
+    expect(csp).not.toMatch(/sentry/i);
   });
 
   it('falls back to the app default Worker and then skips upgrade-insecure-requests', () => {
@@ -83,7 +82,7 @@ describe('contentSecurityPolicy', () => {
 
   it('ignores an unsafe API base rather than allowing it', () => {
     const csp = contentSecurityPolicy({ ...PROD, apiBase: 'http://api.offlead.example' });
-    expect(directive(csp, 'connect-src')).toEqual(["'self'", ...MAP_ORIGINS]);
+    expect(directive(csp, 'connect-src')).toEqual(["'self'", ...MAP_ORIGINS, ...POSTCODE_ORIGINS]);
   });
 
   it('covers every remote origin the basemap styles fetch from', () => {
