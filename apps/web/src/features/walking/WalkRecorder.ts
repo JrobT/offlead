@@ -95,7 +95,8 @@ const RESUME_GAP_MS = 10_000;
 const CLOCK_WINDOW_MS = 10_000;
 
 export type RecorderStatus = 'idle' | 'starting' | 'recording' | 'paused' | 'ending' | 'ended';
-export type RecorderFailure = 'denied' | 'unavailable' | 'storage' | 'save';
+/** `off`: the phone's Location switch is off, though the app may use it (Android can tell). */
+export type RecorderFailure = 'denied' | 'off' | 'unavailable' | 'storage' | 'save';
 
 export interface RecorderView {
   status: RecorderStatus;
@@ -231,6 +232,10 @@ export class WalkRecorder {
     if (!(await this.locationAllowed())) return this.failToIdle('denied');
     // The walker left while the permission prompt was up: no walk was started.
     if (this.disposed) return;
+    // Location switched off for the whole phone (release test, 29 Oct): say so, rather than
+    // "couldn't start". Only Android can tell; a browser answers true.
+    if (!(await this.locationOn())) return this.failToIdle('off');
+    if (this.disposed) return;
     const draft = this.draft ?? newDraft(this.deps.now(), this.options.loop, this.options.start);
     try {
       // The draft goes in first: a journal with no walk means the walk was deleted.
@@ -319,6 +324,19 @@ export class WalkRecorder {
     return Promise.resolve();
   }
 
+  /** The phone's Location switch (Android); true where it can't be read (browsers). */
+  private locationOn(): Promise<boolean> {
+    return this.deps.geo.locationEnabled().catch(() => true);
+  }
+
+  /** Why the watcher didn't start: refused, Location switched off, or something else. */
+  private async startFailure(error: unknown): Promise<RecorderFailure> {
+    if (error instanceof GeoError && error.code === 'denied') return 'denied';
+    if (error instanceof GeoError && error.code === 'off') return 'off';
+    // A start that failed some other way just as Location went off still says why.
+    return (await this.locationOn()) ? 'unavailable' : 'off';
+  }
+
   /** Already allowed, or asks (a browser prompts only when it is given a position to find). */
   private async locationAllowed(): Promise<boolean> {
     try {
@@ -345,7 +363,7 @@ export class WalkRecorder {
     if (this.status !== 'paused') return;
     if (this.locationLost) {
       // Still switched off, or still not allowed? Stay paused and keep saying why.
-      const locationOn = await this.deps.geo.locationEnabled().catch(() => true);
+      const locationOn = await this.locationOn();
       if (!locationOn || !(await this.locationAllowed())) return;
       if (this.status !== 'paused') return;
       this.locationLost = false;
@@ -582,9 +600,7 @@ export class WalkRecorder {
         await this.dropDraft(draft.id);
         this.draft = null;
       }
-      this.failToIdle(
-        error instanceof GeoError && error.code === 'denied' ? 'denied' : 'unavailable',
-      );
+      this.failToIdle(await this.startFailure(error));
       return false;
     }
     if (this.disposed) {

@@ -715,12 +715,20 @@ age line (13+ UK, decision 63), the transfer wording (64), the controller
 name and contact (51), every Sentry item (Sentry removed), the route-home
 option (PRIV-07), the reports wording (no guards any more), `GET /geocode`
 (removed), the counters' retention (13 months, 52), and the `[OWNER: …]`
-gaps except the effective date and the GraphHopper host. **Still the
-owner's:** pay the ICO fee (last section); the effective date; the
-GraphHopper host and its region; the share-card time (PRIV-14); delete the
+gaps except the effective date and the GraphHopper host (both closed at the
+release, below). **Still the owner's:** pay the ICO fee (last section); the
+GraphHopper host and its region, before it is switched on; the share-card time (PRIV-14); delete the
 Sentry project and its stored events; the Play forms (`play-release.md`
 §6 and §10); the DPIA's recommended changes (`dpia.md` §7). The list below
 is the 2026-10-28 state, kept as history.
+
+**Update (2026-10-29, release).** The last two `[OWNER: …]` gaps are closed,
+so the policy and terms no longer show "Draft for review": the effective
+date is 29 October 2026, and the GraphHopper line says it is not in use, that
+every route comes from openrouteservice (the Worker uses GraphHopper only
+when `GRAPHHOPPER_URL` is set), and that the policy will be updated before
+routing moves to it or any other provider. Naming its host and region
+(PRIV-08) comes with that update.
 
 - **Lawyer:**
   - lawful bases and a short legitimate interests assessment (§2.4);

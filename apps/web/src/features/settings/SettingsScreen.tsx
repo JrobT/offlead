@@ -13,10 +13,11 @@ import { MapCredits } from '../loops/MapCredits';
 import { ConfirmDialog } from '../walking/ConfirmDialog';
 import { Field } from '../walk/Field';
 import { exportAllWalks } from '../history/gpxExport';
-import { deleteAllData, reloadAfterDelete, takeDeleteDone } from './deleteAllData';
+import { deleteAllData, reloadAfterDelete } from './deleteAllData';
 import { PACE_LIMITS, parseManualPace, recalibrate } from './paceSettings';
 import { PRIVACY_PATH, TERMS_PATH } from './paths';
 import { settingsStrings as t } from './settingsStrings';
+import { useDeleteDone } from './useDeleteDone';
 
 const themeOptions = [
   { value: 'system', label: t.theme.system },
@@ -74,8 +75,8 @@ export function SettingsScreen() {
 
   const [exportState, setExportState] = useState<'idle' | 'working' | 'empty' | 'error'>('idle');
   const [confirmOpen, setConfirmOpen] = useState(false);
-  // The reload after a delete opens this screen again: say it's done (read once per mount).
-  const [deleteDone] = useState(takeDeleteDone);
+  // The reload after a delete opens this screen again: say it's done.
+  const deleteDone = useDeleteDone();
   const [deleteState, setDeleteState] = useState<'idle' | 'working' | 'done' | 'error'>(
     deleteDone ? 'done' : 'idle',
   );

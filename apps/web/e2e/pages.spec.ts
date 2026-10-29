@@ -43,11 +43,13 @@ test('the app shell is noindex, so every app route is', async ({ page }) => {
   }
 });
 
-test('the static legal pages are indexable and show the draft markers', async ({ page }) => {
+test('the static legal pages are indexable, dated, and no longer drafts', async ({ page }) => {
   for (const path of ['/privacy/', '/terms/']) {
     await page.goto(path);
     expect(await robots(page), path).toBe('index, follow');
-    await expect(page.locator('mark').first()).toContainText('[OWNER:');
+    await expect(page.locator('.meta')).toContainText('29 October 2026');
+    await expect(page.locator('mark')).toHaveCount(0);
+    await expect(page.getByText('Draft for review')).toHaveCount(0);
   }
 });
 

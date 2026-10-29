@@ -5,7 +5,16 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AppRoutes } from '../app/routes';
-import { foundersPlaceholders, legalDocuments, privacy, splitPlaceholders, terms } from './content';
+import {
+  EFFECTIVE_DATE,
+  foundersPlaceholders,
+  legalDocuments,
+  legalIsDraft,
+  privacy,
+  splitPlaceholders,
+  terms,
+} from './content';
+import { legalStrings } from './legalStrings';
 import { renderLegalArticle } from './renderHtml';
 
 afterEach(cleanup);
@@ -32,11 +41,27 @@ describe('legal content', () => {
     ]);
   });
 
-  it('leaves only the effective date and the GraphHopper host to the owner', () => {
-    const found = foundersPlaceholders();
-    expect(found).toHaveLength(2);
-    expect(found.join('\n')).toContain('effective date');
-    expect(found.join('\n')).toContain('hosting company');
+  it('leaves nothing to the owner: dated for the release, and no draft note', () => {
+    expect(foundersPlaceholders()).toEqual([]);
+    expect(EFFECTIVE_DATE).toBe('29 October 2026');
+    expect(legalIsDraft()).toBe(false);
+    for (const doc of [privacy, terms]) {
+      const html = renderLegalArticle(doc);
+      expect(html).toContain('29 October 2026');
+      expect(html).not.toContain(legalStrings.reviewNote);
+      expect(html).not.toContain('<mark>');
+    }
+  });
+
+  it('counts a placeholder in the effective date too', () => {
+    expect(foundersPlaceholders([privacy], '[OWNER: date]')).toEqual(['[OWNER: date]']);
+  });
+
+  it('says routes come from openrouteservice until the policy names another host', () => {
+    const processors = sectionText('processors');
+    expect(processors).toContain('graphhopper routing server: not in use yet');
+    expect(processors).toContain('every route comes from openrouteservice');
+    expect(processors).toContain('before routing moves to it, or to any other provider');
   });
 
   it('names the owner and gives no contact address (decision 68)', () => {
@@ -171,7 +196,10 @@ describe('static article', () => {
   it('renders every section, escapes text and highlights placeholders', () => {
     const html = renderLegalArticle(privacy);
     for (const s of privacy.sections) expect(html).toContain(`id="${s.id}-h"`);
-    expect(html).toContain('<mark>[OWNER: effective date, set on first public release]</mark>');
+    expect(html).not.toContain('<mark>');
+    // A placeholder added later is still highlighted.
+    const added = renderLegalArticle({ ...privacy, intro: 'Hosted by [OWNER: host].' });
+    expect(added).toContain('Hosted by <mark>[OWNER: host]</mark>.');
     expect(html).not.toContain('<script');
     expect(html).toContain('Information Commissioner&#39;s Office');
   });
@@ -189,7 +217,9 @@ describe('app routes', () => {
     );
     // The legal pages are lazy chunks (the shell budget, SPEC §13).
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
-    // The effective date is still the owner's to set.
-    expect(screen.getAllByText(/\[OWNER:/).length).toBeGreaterThan(0);
+    // Dated for the release, with no "Draft for review" note.
+    expect(screen.getByText(/29 October 2026/)).toBeTruthy();
+    expect(screen.queryByText(legalStrings.reviewNote)).toBeNull();
+    expect(screen.queryByText(/\[OWNER:/)).toBeNull();
   });
 });

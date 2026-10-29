@@ -5,10 +5,10 @@
  * The DPIA behind it is `docs/audits/dpia.md`; the inventory is
  * `docs/audits/privacy.md`.
  *
- * Every place that still needs a fact only the owner has is marked [OWNER: ...]:
- * the effective date (set on first public release) and the GraphHopper host.
- * `foundersPlaceholders()` lists them, and the build prints a warning while any
- * remain, so none ships by accident.
+ * A place that still needs a fact only the owner has is marked [OWNER: ...]. None
+ * is left since the release on 29 October 2026. `foundersPlaceholders()` lists any
+ * that are added; while one remains the build prints a warning and both pages show
+ * the "Draft for review" note, so none ships by accident.
  *
  * Where the policy says what the software does, change it in the same commit as
  * the code (`docs/audits/privacy.md` checks the two against each other), and
@@ -41,7 +41,8 @@ const ul = (...items: string[]): Block => ({ kind: 'ul', items });
 /** Decision 51: temporary, until the app has a domain of its own. */
 /** A personal project: Jack Trute, trading under the made-up name ProperApps (not a company). */
 export const OWNER_NAME = 'Jack Trute, trading as ProperApps';
-export const EFFECTIVE_DATE = '[OWNER: effective date, set on first public release]';
+/** The first public release (29 October 2026). Change it whenever the policy or terms change. */
+export const EFFECTIVE_DATE = '29 October 2026';
 
 const PLACEHOLDER = /\[OWNER:[^\]]*\]/g;
 
@@ -69,13 +70,21 @@ function textsOf(doc: LegalDocument): string[] {
   ];
 }
 
-/** Every `[OWNER: ...]` still in the documents (and the effective date). */
-export function foundersPlaceholders(docs: LegalDocument[] = [privacy, terms]): string[] {
-  const found = new Set<string>([EFFECTIVE_DATE]);
-  for (const doc of docs) {
-    for (const text of textsOf(doc)) for (const m of text.matchAll(PLACEHOLDER)) found.add(m[0]);
+/** Every `[OWNER: ...]` still in the documents or the effective date. */
+export function foundersPlaceholders(
+  docs: LegalDocument[] = [privacy, terms],
+  effectiveDate: string = EFFECTIVE_DATE,
+): string[] {
+  const found = new Set<string>();
+  for (const text of [effectiveDate, ...docs.flatMap(textsOf)]) {
+    for (const m of text.matchAll(PLACEHOLDER)) found.add(m[0]);
   }
   return [...found];
+}
+
+/** Whether the pages still carry the "Draft for review" note (while any placeholder remains). */
+export function legalIsDraft(): boolean {
+  return foundersPlaceholders().length > 0;
 }
 
 export const privacy: LegalDocument = {
@@ -214,7 +223,7 @@ export const privacy: LegalDocument = {
         ul(
           'Cloudflare (US company, worldwide network): hosts the website, our server and our database, with its backups. It acts for us under its data processing agreement.',
           'openrouteservice, run by HeiGIT in Germany: draws walking routes from the centre of a map square that our server sends. It receives nothing from your phone.',
-          'Our own GraphHopper routing server: receives the same map-square centres from our server. [OWNER: name the hosting company and country once chosen; until then routes come from openrouteservice only]',
+          'Our own GraphHopper routing server: not in use yet, so for now every route comes from openrouteservice. Before routing moves to it, or to any other provider, we will update this policy to say who hosts it and in which country. It would receive only the same map-square centres from our server.',
           'postcodes.io (Ideal Postcodes, UK) and OpenFreeMap (Hyperknot Software, Hungary): your phone talks to them directly, as described above, under their own terms.',
           'Google Play: if you install the Android app from Google Play, Google handles the download, updates and anything Play itself collects, under its own policy.',
         ),

@@ -206,6 +206,47 @@ describe('starting', () => {
     expect(await db.walks.count()).toBe(0);
   });
 
+  // Release test, 29 Oct: Location switched off showed "We couldn't start recording".
+  it('says Location is off, and writes no draft, when the phone’s Location switch is off', async () => {
+    const r = rig();
+    r.location.on = false;
+    await r.recorder.start();
+    expect(r.recorder.getSnapshot()).toMatchObject({ status: 'idle', failure: 'off' });
+    expect(r.watch).not.toHaveBeenCalled();
+    expect(await db.walks.count()).toBe(0);
+    expect(telemetry.walkStarted).not.toHaveBeenCalled();
+  });
+
+  it('says Location is off when the Android recorder refuses to start for it', async () => {
+    const r = rig({ watchError: new GeoError('off', 'Location is switched off.') });
+    await r.recorder.start();
+    expect(r.recorder.getSnapshot()).toMatchObject({ status: 'idle', failure: 'off' });
+    expect(await db.walks.count()).toBe(0);
+  });
+
+  it('says Location is off when a start fails just as the switch goes off', async () => {
+    const r = rig();
+    r.watch.mockImplementationOnce(async () => {
+      r.location.on = false;
+      throw new GeoError('failed', 'START_FAILED');
+    });
+    await r.recorder.start();
+    expect(r.recorder.getSnapshot()).toMatchObject({ status: 'idle', failure: 'off' });
+  });
+
+  it('starts on Try again once Location is back on', async () => {
+    const r = rig();
+    r.location.on = false;
+    await r.recorder.start();
+    expect(r.recorder.getSnapshot().failure).toBe('off');
+    await r.recorder.retry();
+    expect(r.recorder.getSnapshot().failure).toBe('off');
+    r.location.on = true;
+    await r.recorder.retry();
+    expect(r.recorder.getSnapshot()).toMatchObject({ status: 'recording', failure: null });
+    expect(telemetry.walkStarted).toHaveBeenCalledOnce();
+  });
+
   it('counts walk_started only once the watcher is running', async () => {
     const failing = rig({ watchError: new GeoError('unavailable', 'No geolocation.') });
     await failing.recorder.start();

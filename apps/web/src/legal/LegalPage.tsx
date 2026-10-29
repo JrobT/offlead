@@ -2,7 +2,14 @@ import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { Fragment } from 'react';
 import { useGoBack } from '../app/back';
 import { Screen, useDocumentTitle } from '../app/Screen';
-import { EFFECTIVE_DATE, privacy, splitPlaceholders, terms, type Block } from './content';
+import {
+  EFFECTIVE_DATE,
+  legalIsDraft,
+  privacy,
+  splitPlaceholders,
+  terms,
+  type Block,
+} from './content';
 import type { LegalDocument } from './content';
 import { legalStrings as t } from './legalStrings';
 
@@ -66,9 +73,11 @@ export function LegalPage({ doc }: { doc: LegalDocument }) {
         <p className="m-0 mt-space-2 text-small text-text-muted">
           {t.updatedLabel} <Text>{EFFECTIVE_DATE}</Text>
         </p>
-        <p className="m-0 mt-space-3 rounded-md bg-surface p-space-3 text-small text-text-muted">
-          {t.reviewNote}
-        </p>
+        {legalIsDraft() && (
+          <p className="m-0 mt-space-3 rounded-md bg-surface p-space-3 text-small text-text-muted">
+            {t.reviewNote}
+          </p>
+        )}
         <p className="m-0 mt-space-4 max-w-[65ch] text-body">
           <Text>{doc.intro}</Text>
         </p>

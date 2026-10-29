@@ -201,9 +201,9 @@ then be inspected), and with `loggingBehavior: 'production'` in
 - **A privacy policy URL that stays put.** Play needs a public page. Today
   that is `https://offlead.pages.dev/privacy/`. If you buy a domain later,
   update the URL in Play Console and the `SITE_URL` constant
-  (`apps/web/site.config.ts`). The policy still has `[OWNER: …]` placeholders
-  (the effective date, and the GraphHopper host once chosen) which must be
-  filled in before this goes public.
+  (`apps/web/site.config.ts`). The policy has no `[OWNER: …]` placeholders
+  left (dated 29 October 2026). Name the GraphHopper host in it before that
+  router is switched on.
 - **A contact email for the listing:** `jacktrute@gmail.com` (decision 51,
   until there is a domain). Play shows it on the store page, and it is the
   address in the privacy policy.
@@ -714,7 +714,7 @@ Also:
 | 3   | Trader or non-trader (EU/DSA question in the account)                                                             | Section 4.1                                           |
 | 4   | ~~Target audience~~ Done: 13 and over, UK (decision 63)                                                           | Section 10, privacy policy                            |
 | 5   | Category: Health & Fitness or Maps & Navigation                                                                   | Section 4.3                                           |
-| 6   | Privacy policy effective date and the GraphHopper host (the last `[OWNER: …]` in `content.ts`)                    | Before the first public release                       |
+| 6   | ~~Privacy policy effective date~~ Done: 29 October 2026. Name the GraphHopper host before switching it on         | Before the first public release                       |
 | 7   | ~~Sentry for the release~~ Removed by decision 67: no crash reporting (section 6)                                 | Sections 2, 6                                         |
 | 8   | Turn dog data (`DATA_SERVING`) on before the screenshots, or leave pins out                                       | Section 12                                            |
 | 9   | ~~Who builds the icon and feature graphic~~ Done (ICONS): `docs/play-assets/`. Look at them once before uploading | Section 12                                            |

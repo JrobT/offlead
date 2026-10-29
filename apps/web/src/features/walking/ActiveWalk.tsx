@@ -6,7 +6,7 @@ import { distanceMeters, formatDistance, type Position } from '@offlead/core';
 import { useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ProgressBar } from 'react-aria-components';
-import { Screen, useDocumentTitle } from '../../app/Screen';
+import { useDocumentTitle } from '../../app/Screen';
 import { geo } from '../../lib/platform/geo';
 import { configuredDogData } from '../../lib/dogData/config';
 import { WalkMap, type WalkMapHandle } from '../../lib/map';
@@ -22,6 +22,7 @@ import { nudgeVisible, OffRouteNudge } from './OffRouteNudge';
 import { shownOffRoute } from './offRouteShown';
 import { offRouteStrings } from './offRouteStrings';
 import { PowerNotice } from './PowerNotice';
+import { StartFailed } from './StartFailed';
 import { useFollowCamera } from './useFollowCamera';
 import { useNow, useRecorder, type RecordingPlan } from './useRecorder';
 import { useWakeLock } from './useWakeLock';
@@ -184,26 +185,9 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
   const weak = view.status === 'recording' && (view.weakGps || silent);
   const showNotice = !isNative && live && !noticeDismissed;
 
-  if (view.failure && view.status === 'idle') {
-    const copy =
-      view.failure === 'denied' ? t.denied : view.failure === 'storage' ? t.storage : t.unavailable;
+  if (view.failure && view.failure !== 'save' && view.status === 'idle') {
     return (
-      <main
-        data-testid="walking-failed"
-        data-failure={view.failure}
-        className="min-h-dvh bg-bg text-text"
-      >
-        <Screen insetTop className="flex flex-col gap-space-3">
-          <h1 className="m-0 font-display text-display-l font-black">{copy.title}</h1>
-          <p className="m-0 text-body">{copy.body}</p>
-          <div className="flex flex-col gap-space-2">
-            <Button onPress={() => void recorder.retry()}>{t.denied.retry}</Button>
-            <Button variant="secondary" onPress={onBack}>
-              {t.denied.back}
-            </Button>
-          </div>
-        </Screen>
-      </main>
+      <StartFailed failure={view.failure} onRetry={() => void recorder.retry()} onBack={onBack} />
     );
   }
 

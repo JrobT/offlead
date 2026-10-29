@@ -57,8 +57,9 @@ All of the queue, each on its own branch, reviewed and merged:
   followed the exact position; both now come from the square.
 - **Parks:** all loaded; backfill done.
 - **Legal:** privacy policy and terms for 67, 51–52 and 60–65; DPIA; Play
-  data safety answers; only the effective date and the GraphHopper host are
-  left as `[OWNER]` gaps.
+  data safety answers; no `[OWNER]` gaps left (dated 29 October 2026; the
+  policy says routes come from openrouteservice until it names a GraphHopper
+  host, so there is no draft note).
 - **GPX export** (55), with the Android FileProvider narrowed (L-8).
 - **CI hardening** (56): SHA-pinned actions, no persisted credentials,
   weekly full-history gitleaks, `pnpm audit` at moderate.
@@ -105,8 +106,10 @@ Run on the signed release build, through the device rig where useful.
 Release 1 is the web app at `https://offlead.pages.dev` (decision 68). It
 already runs there; releasing means:
 
-1. Fill the effective date in `content.ts` (and the GraphHopper host once
-   there is one).
+1. ~~Fill the effective date in `content.ts`~~ Done: 29 October 2026. The
+   GraphHopper line now says it is not in use and that the policy will be
+   updated before routing moves to it or any other provider; name its host
+   and country then.
    - **No ICO fee (decision 68):** no contact address and no closed test, so
      the operator holds no personal information (`privacy.md`, last
      section). Re-run the self-assessment before adding a contact, testers,

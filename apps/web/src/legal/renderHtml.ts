@@ -1,4 +1,10 @@
-import { EFFECTIVE_DATE, splitPlaceholders, type Block, type LegalDocument } from './content';
+import {
+  EFFECTIVE_DATE,
+  legalIsDraft,
+  splitPlaceholders,
+  type Block,
+  type LegalDocument,
+} from './content';
 import { legalStrings } from './legalStrings';
 
 const ESCAPES: Record<string, string> = {
@@ -45,7 +51,7 @@ export function renderLegalArticle(doc: LegalDocument): string {
     '<article class="legal">',
     `<h1>${escapeHtml(doc.title)}</h1>`,
     `<p class="meta">${escapeHtml(legalStrings.updatedLabel)} ${inline(EFFECTIVE_DATE)}</p>`,
-    `<p class="note">${escapeHtml(legalStrings.reviewNote)}</p>`,
+    ...(legalIsDraft() ? [`<p class="note">${escapeHtml(legalStrings.reviewNote)}</p>`] : []),
     `<p class="lede">${inline(doc.intro)}</p>`,
     `<nav aria-label="${escapeHtml(legalStrings.contentsLabel)}" class="toc"><h2>${escapeHtml(legalStrings.contentsLabel)}</h2><ol>${toc}</ol></nav>`,
     sections,

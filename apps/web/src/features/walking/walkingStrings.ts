@@ -47,6 +47,16 @@ export const walkingStrings = {
     retry: 'Try again',
     back: 'Back',
   },
+  /** The phone's Location switch is off at the start (release test, 29 Oct; auto signed off). */
+  locationOff: {
+    title: "Location's switched off",
+    /** Android, above the button that opens the phone's Location settings. */
+    body: 'Offlead needs it to record your walk. Turn it on, then try again.',
+    /** The web: a page can't open the phone's settings, so it says where the switch is. */
+    bodyWeb:
+      "Offlead needs it to record your walk. Switch Location on in your phone's settings, then try again.",
+    openSettings: strings.goal.openLocationSettings,
+  },
   unavailable: {
     title: "We couldn't start recording",
     body: 'Your phone would not give us a location just now. Try again in a moment.',

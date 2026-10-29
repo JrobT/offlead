@@ -60,14 +60,25 @@ export function reloadAfterDelete(
   location.replace(path);
 }
 
-/** True once, on the Settings screen the reload opened. */
-export function takeDeleteDone(): boolean {
+/**
+ * Whether this page is the reload after "Delete all data". Only reads, so it is safe in a
+ * render: React can render a screen and throw that render away (a store update that lands
+ * mid-render restarts it), so a read that also removed the flag lost it (release test, 29 Oct).
+ */
+export function deleteDonePending(): boolean {
   try {
-    const done = window.sessionStorage.getItem(DELETE_DONE_KEY) === '1';
-    window.sessionStorage.removeItem(DELETE_DONE_KEY);
-    return done;
+    return window.sessionStorage.getItem(DELETE_DONE_KEY) === '1';
   } catch {
     return false;
+  }
+}
+
+/** Forgets the flag, once the screen that says it's done has been committed. */
+export function clearDeleteDone(): void {
+  try {
+    window.sessionStorage.removeItem(DELETE_DONE_KEY);
+  } catch {
+    // Blocked storage: there was no flag to forget.
   }
 }
 

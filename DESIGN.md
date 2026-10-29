@@ -468,6 +468,16 @@ walker. When that point is more than 150 m away, the card says so under the loop
 "Starts 220 m away" (`small`, `text-muted`; metres rounded to 10, or miles in miles). Nothing
 is shown when the loop starts where you are.
 
+**Copy added for the release test, Location switched off at the start of a walk** (auto
+signed off): with the phone's Location switch off (the app may still use location), starting a
+walk said "We couldn't start recording. Your phone would not give us a location just now.",
+which sends the walker to wait for nothing. It now says "Location's switched off" (as the goal
+screen does) with "Offlead needs it to record your walk. Turn it on, then try again." and the
+buttons "Open location settings" / "Try again" / "Back" in the app (coming back from the
+settings tries again by itself). A browser can't open the phone's settings, so the web says
+"Offlead needs it to record your walk. Switch Location on in your phone's settings, then try
+again." with "Try again" / "Back".
+
 **Do:** use verbs on buttons ("Start walk", "Save image"); give numbers with
 units; say what happens next.
 **Don't:** use jargon ("geolocation", "API", "sync failed"), apologise in
