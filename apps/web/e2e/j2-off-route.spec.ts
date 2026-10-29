@@ -2,7 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { evidence } from './evidence';
 
-// J2 (off route), against /dev/off-route: the nudge states with a fake lookup.
+// J2 (off route), against /dev/off-route: the nudge states with a fixed way home (the phone works
+// it out at once, decision 67).
 // The full walking flow is wired at merge. London fixtures only.
 
 const isReduced = (t: TestInfo) => t.project.name === 'mobile-reduced-motion';
@@ -50,30 +51,31 @@ test('the nudge: arrow at the bearing, one haptic, one announcement', async ({
   await evidence(page, testInfo, 'j2-nudge');
 });
 
-test('the offer, loading, then the way home, then dismiss', async ({ page }, testInfo) => {
+test('the offer, then the way home at once, then dismiss', async ({ page }, testInfo) => {
   await open(page, 'offer');
+  await expect(nudge(page).getByText('It follows your loop back to the start.')).toBeVisible();
   await evidence(page, testInfo, 'j2-offer');
   await page.getByRole('button', { name: 'Find a way home from here' }).click();
-  await expect(page.getByText('Finding a way home…').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Heading home' })).toBeVisible();
   // The card shows it; the live region (outside the card) says it, so look inside the card.
-  await expect(nudge(page).getByText('1.2 km to the start. We’re still recording.')).toBeVisible();
+  await expect(
+    nudge(page).getByText('1.2 km to the start, about 17 min. We’re still recording.'),
+  ).toBeVisible();
   await expect(page.getByTestId('off-route-live')).toHaveText(
-    /Heading home\. 1\.2 km to the start/,
+    /Heading home\. 1\.2 km to the start, about 17 min/,
   );
   await evidence(page, testInfo, 'j2-active');
   await page.getByRole('button', { name: 'Back to the loop' }).click();
   await expect(nudge(page)).toHaveCount(0);
 });
 
-test('a failed lookup says so plainly and retry works', async ({ page }, testInfo) => {
-  await open(page, 'offer');
-  await page.getByLabel('Make the next lookup fail').check();
-  await page.getByRole('button', { name: 'Find a way home from here' }).click();
-  await expect(page.getByRole('alert')).toContainText('Couldn’t find a way home just now');
-  await evidence(page, testInfo, 'j2-error');
-  await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('heading', { name: 'Heading home' })).toBeVisible();
+test('a way home with a long straight leg says so', async ({ page }, testInfo) => {
+  await open(page, 'straight');
+  await expect(
+    nudge(page).getByText('About 320 m of it is a straight line, so pick a safe way across.'),
+  ).toBeVisible();
+  await expect(page.getByTestId('off-route-live')).toContainText('straight line');
+  await evidence(page, testInfo, 'j2-straight');
 });
 
 test('the way-home offer is announced, once, by the live region that was already there (S6)', async ({
@@ -96,7 +98,7 @@ test('reduced motion: the card appears without sliding', async ({ page }, testIn
   expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(transform);
 });
 
-for (const state of ['nudge', 'offer', 'loading', 'active', 'error']) {
+for (const state of ['nudge', 'offer', 'active', 'straight']) {
   test(`${state}: no axe violations, nothing overflows at 130% text`, async ({
     page,
   }, testInfo) => {

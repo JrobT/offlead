@@ -420,9 +420,15 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
             offerWayHome={view.offerWayHome}
             wayHome={wayHome.wayHome}
             onFindWayHome={() => {
+              // On the phone and instant (decision 67): round the loop on screen the shorter way,
+              // or back along the walker's own track; nothing is sent anywhere.
               const here = view.position;
-              const home = recorder.startPoint ?? loop?.start;
-              if (here && home) wayHome.find({ lat: here[1], lng: here[0] }, home);
+              const home = recorder.startPoint ?? loop?.start ?? view.routeLine?.[0];
+              if (!here || !home) return;
+              wayHome.find(
+                { position: here, start: home, loop: view.routeLine, track: recorder.trackLine },
+                settings ? { metresPerMinute: settings.metresPerMinute } : undefined,
+              );
             }}
             onDismiss={() => {
               recorder.dismissOffer();

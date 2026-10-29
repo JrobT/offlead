@@ -1334,43 +1334,11 @@ const walkingStates: AuditState[] = [
     },
   },
   {
-    id: 'walking-way-home-loading',
-    screen: 'Walking',
-    title: 'Walking: finding a way home (loading)',
-    reducedStart: true,
-    setup: async (page) => {
-      await walkingSetup(page);
-      await page.route('**/route-home', () => new Promise(() => undefined));
-    },
-    open: async (page) => {
-      await openWalking(page);
-      await walkAFew(page, 4);
-      await walkOffRoute(page, 110);
-      await page.getByRole('button', { name: 'Find a way home from here' }).click();
-      await expect(page.getByText('Finding a way home…').first()).toBeVisible();
-    },
-  },
-  {
     id: 'walking-way-home',
     screen: 'Walking',
-    title: 'Walking: heading home (way home active)',
+    title: 'Walking: heading home (way home active, worked out on the phone)',
     reducedStart: true,
-    setup: async (page) => {
-      await walkingSetup(page);
-      await page.route('**/route-home', (route) =>
-        route.fulfill(
-          json(200, {
-            distanceMeters: 640,
-            durationSeconds: 480,
-            coordinates: [
-              [line[0]![0], line[0]![1]],
-              [line[0]![0] + 0.002, line[0]![1] + 0.001],
-              [line[0]![0] + 0.004, line[0]![1] + 0.002],
-            ],
-          }),
-        ),
-      );
-    },
+    setup: walkingSetup,
     open: async (page) => {
       await openWalking(page);
       await walkAFew(page, 4);
@@ -1379,23 +1347,6 @@ const walkingStates: AuditState[] = [
       await expect(page.getByRole('heading', { name: 'Heading home' })).toBeVisible({
         timeout: 10_000,
       });
-    },
-  },
-  {
-    id: 'walking-way-home-error',
-    screen: 'Walking',
-    title: 'Walking: way home lookup failed (alert, retry)',
-    reducedStart: true,
-    setup: async (page) => {
-      await walkingSetup(page);
-      await page.route('**/route-home', (route) => route.fulfill(json(500, { error: 'boom' })));
-    },
-    open: async (page) => {
-      await openWalking(page);
-      await walkAFew(page, 4);
-      await walkOffRoute(page, 110);
-      await page.getByRole('button', { name: 'Find a way home from here' }).click();
-      await expect(page.getByRole('alert')).toBeVisible({ timeout: 10_000 });
     },
   },
   {

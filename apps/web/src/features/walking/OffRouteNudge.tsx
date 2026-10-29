@@ -1,7 +1,8 @@
 // The off-route nudge (SPEC §8 F5, plan T13): a calm "Back this way" arrow
 // after 10 s more than 40 m off, and after 60 s the offer "Find a way home from
-// here", which then loads, shows the way home (the map line swap is T12's) or
-// fails with a retry. T12 owns the detector and renders this with its updates.
+// here", which shows the way home at once (worked out on the phone, decision 67;
+// the map line swap is T12's). T12 owns the detector and renders this with its
+// updates.
 //
 // Calm, not alarming: no red, no shaking, one gentle haptic and one polite
 // screen-reader announcement per off-route episode (an episode ends when the
@@ -13,14 +14,24 @@ import { useEffect, useRef, useState } from 'react';
 import type { OffRouteUpdate, Position } from '@offlead/core';
 import { haptic } from '../../lib/platform/haptics';
 import { Button } from '../../ui/Button';
-import { compassWord, formatDistance, offRouteStrings as s } from './offRouteStrings';
+import {
+  compassWord,
+  formatDistance,
+  formatMinutes,
+  offRouteStrings as s,
+} from './offRouteStrings';
 
 export type WayHomeState =
   | { status: 'idle' }
-  | { status: 'loading' }
   /** The way home now replaces the remaining loop on the map. */
-  | { status: 'active'; coordinates: Position[]; distanceMeters: number }
-  | { status: 'error' };
+  | {
+      status: 'active';
+      coordinates: Position[];
+      distanceMeters: number;
+      durationSeconds: number;
+      /** Straight legs across unknown ground (far from the loop); 0 without one. */
+      straightMeters: number;
+    };
 
 export interface OffRouteNudgeProps {
   /** The detector's latest update; null before the first fix. */
@@ -45,16 +56,15 @@ function useContinuousAngle(deg: number | undefined): number {
   return acc.shown;
 }
 
-type Phase = 'none' | 'off' | 'offer' | 'loading' | 'active' | 'error';
+type Phase = 'none' | 'off' | 'offer' | 'active';
 
 /**
  * What the live region says. Each phase is spoken once as it starts, and an episode (from going
  * off route until back on it) says "you are off the route" only once: the offer that follows
  * speaks just the offer (or both, if the nudge was skipped by a gap in fixes), so nothing is
- * repeated and the way-home offer is no longer silent. A failed lookup says nothing here: its
- * card is a `role="alert"`.
+ * repeated and the way-home offer is no longer silent.
  */
-function useSpoken(phase: Phase, distanceMeters: number): string {
+function useSpoken(phase: Phase, active: string): string {
   const [state, setState] = useState({ phase: 'none' as Phase, text: '', episode: false });
   if (phase !== state.phase) {
     let text = '';
@@ -69,13 +79,8 @@ function useSpoken(phase: Phase, distanceMeters: number): string {
       case 'offer':
         text = state.episode ? s.announceOffer : `${s.announce} ${s.announceOffer}`;
         break;
-      case 'loading':
-        text = s.loading;
-        break;
       case 'active':
-        text = `${s.activeTitle}. ${s.activeBody(formatDistance(distanceMeters))}`;
-        break;
-      case 'error':
+        text = `${s.activeTitle}. ${active}`;
         break;
     }
     setState({ phase, text, episode });
@@ -132,27 +137,17 @@ export function OffRouteNudge({
   const showOffer = offerWayHome && wayHome.status === 'idle';
   const visible = off || offerWayHome || showWayHome;
 
+  const activeText = wayHome.status === 'active' ? activeLines(wayHome).join(' ') : '';
   const spoken = useSpoken(
-    wayHome.status === 'loading'
-      ? 'loading'
-      : wayHome.status === 'active'
-        ? 'active'
-        : wayHome.status === 'error'
-          ? 'error'
-          : showOffer
-            ? 'offer'
-            : off
-              ? 'off'
-              : 'none',
-    wayHome.status === 'active' ? wayHome.distanceMeters : 0,
+    wayHome.status === 'active' ? 'active' : showOffer ? 'offer' : off ? 'off' : 'none',
+    activeText,
   );
 
   return (
     <>
       {/* The one place this card speaks from. It is mounted before it has anything to say (a
           region that appears already full is often not announced), and every message of the
-          episode is written into it: off route, the offer, looking, the way home. A failed
-          lookup is the card's own `role="alert"`. */}
+          episode is written into it: off route, the offer, the way home. */}
       <div role="status" className="sr-only" data-testid="off-route-live">
         {spoken}
       </div>
@@ -169,7 +164,7 @@ export function OffRouteNudge({
             className="flex flex-col gap-space-3 rounded-lg border border-border-subtle bg-bg p-space-4 text-text shadow-sheet"
           >
             {wayHome.status === 'active' ? (
-              <Active distanceMeters={wayHome.distanceMeters} onDismiss={onDismiss} />
+              <Active wayHome={wayHome} onDismiss={onDismiss} />
             ) : (
               <>
                 {off && (
@@ -192,29 +187,6 @@ export function OffRouteNudge({
                     <div className="flex flex-wrap items-center gap-space-2">
                       <Button variant="secondary" onPress={onFindWayHome}>
                         {s.offerAction}
-                      </Button>
-                      <Button variant="quiet" onPress={onDismiss}>
-                        {s.notNow}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-                {wayHome.status === 'loading' && (
-                  <div className="flex items-center gap-space-3">
-                    <Button variant="secondary" isLoading isDisabled>
-                      {s.loading}
-                    </Button>
-                    <p className="text-small text-text-muted">{s.loading}</p>
-                  </div>
-                )}
-                {wayHome.status === 'error' && (
-                  <div className="flex flex-col gap-space-2">
-                    <p className="text-body" role="alert">
-                      {s.error}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-space-2">
-                      <Button variant="secondary" onPress={onFindWayHome}>
-                        {s.retry}
                       </Button>
                       <Button variant="quiet" onPress={onDismiss}>
                         {s.notNow}
@@ -269,11 +241,26 @@ function Arrow({
   );
 }
 
-function Active({ distanceMeters, onDismiss }: { distanceMeters: number; onDismiss: () => void }) {
+type ActiveWayHome = Extract<WayHomeState, { status: 'active' }>;
+
+/** The card's lines: how far and how long, and a warning when part of it is a straight line. */
+function activeLines(way: ActiveWayHome): string[] {
+  const lines = [
+    s.activeBody(formatDistance(way.distanceMeters), formatMinutes(way.durationSeconds)),
+  ];
+  if (way.straightMeters > 0) lines.push(s.activeStraight(formatDistance(way.straightMeters)));
+  return lines;
+}
+
+function Active({ wayHome, onDismiss }: { wayHome: ActiveWayHome; onDismiss: () => void }) {
   return (
-    <div className="flex flex-col gap-space-2">
+    <div className="flex flex-col gap-space-2" data-testid="way-home-card">
       <h2 className="font-display text-subtitle">{s.activeTitle}</h2>
-      <p className="text-small text-text-muted">{s.activeBody(formatDistance(distanceMeters))}</p>
+      {activeLines(wayHome).map((line) => (
+        <p key={line} className="text-small text-text-muted">
+          {line}
+        </p>
+      ))}
       <div>
         <Button variant="quiet" onPress={onDismiss}>
           {s.activeAction}

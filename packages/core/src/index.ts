@@ -23,4 +23,5 @@ export * from './tiles';
 export * from './trackFilter';
 export * from './units';
 export * from './variety';
+export * from './wayHome';
 export * from './walk';

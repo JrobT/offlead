@@ -1,18 +1,19 @@
 // T13's /dev/off-route page (dev only): the off-route nudge in each state, with
-// no Worker and no GPS. The full walking flow is wired at merge (T12).
+// no GPS. The full walking flow is wired at merge (T12).
 //
-//   ?state=on|nudge|offer|loading|active|error   starts in that state
-//   ?bearing=<deg>                               where the arrow points (default 135)
+//   ?state=on|nudge|offer|active|straight   starts in that state
+//   ?bearing=<deg>                          where the arrow points (default 135)
 //
-// "Find a way home from here" runs a fake lookup: loading, then active (or
-// error when "Make the next lookup fail" is on). Haptics are counted, not felt.
+// "Find a way home from here" shows a fixed way home at once, as the phone works
+// it out on the spot (decision 67). `straight` is one with a long straight leg.
+// Haptics are counted, not felt.
 import type { OffRouteUpdate } from '@offlead/core';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { OffRouteNudge, type WayHomeState } from '../features/walking/OffRouteNudge';
 import { Button } from '../ui/Button';
 
-type DevState = 'on' | 'nudge' | 'offer' | 'loading' | 'active' | 'error';
-const STATES: DevState[] = ['on', 'nudge', 'offer', 'loading', 'active', 'error'];
+type DevState = 'on' | 'nudge' | 'offer' | 'active' | 'straight';
+const STATES: DevState[] = ['on', 'nudge', 'offer', 'active', 'straight'];
 
 // A point on Clapham Common, London (a public fixture, never anyone's address).
 const NEAREST: [number, number] = [-0.1475, 51.4588];
@@ -33,7 +34,10 @@ const WAY_HOME: WayHomeState = {
   status: 'active',
   coordinates: [NEAREST, [-0.1502, 51.4638]],
   distanceMeters: 1240,
+  durationSeconds: 1030,
+  straightMeters: 0,
 };
+const WAY_HOME_STRAIGHT: WayHomeState = { ...WAY_HOME, straightMeters: 320 };
 
 export default function OffRoutePage() {
   const params = new URLSearchParams(window.location.search);
@@ -43,10 +47,8 @@ export default function OffRoutePage() {
   const bearing = Number(params.get('bearing') ?? 135);
 
   const [state, setState] = useState<DevState>(initial);
-  const [wayHomeOverride, setWayHomeOverride] = useState<WayHomeState | null>(null);
-  const [failNext, setFailNext] = useState(initial === 'error');
+  const [found, setFound] = useState(false);
   const [buzzes, setBuzzes] = useState(0);
-  const timer = useRef<number | undefined>(undefined);
 
   // Count vibrations. A layout effect, so it is in place before the nudge's own
   // effect (children's passive effects run before their parent's) buzzes.
@@ -64,40 +66,25 @@ export default function OffRoutePage() {
       if (original) Object.defineProperty(Navigator.prototype, 'vibrate', original);
     };
   }, []);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const detector = useMemo(
     () => update(state === 'on' ? 'on' : state === 'nudge' ? 'off' : 'farOff', bearing),
     [state, bearing],
   );
   const wayHome: WayHomeState =
-    wayHomeOverride ??
-    (state === 'loading'
-      ? { status: 'loading' }
-      : state === 'active'
+    state === 'straight'
+      ? WAY_HOME_STRAIGHT
+      : state === 'active' || found
         ? WAY_HOME
-        : state === 'error'
-          ? { status: 'error' }
-          : { status: 'idle' });
+        : { status: 'idle' };
 
   const choose = (next: DevState) => {
-    window.clearTimeout(timer.current);
-    setWayHomeOverride(null);
+    setFound(false);
     setState(next);
   };
 
-  const find = useCallback(() => {
-    window.clearTimeout(timer.current);
-    setWayHomeOverride({ status: 'loading' });
-    timer.current = window.setTimeout(() => {
-      setWayHomeOverride(failNext ? { status: 'error' } : WAY_HOME);
-      setFailNext(false);
-    }, 800);
-  }, [failNext]);
-
   const dismiss = () => {
-    window.clearTimeout(timer.current);
-    setWayHomeOverride(null);
+    setFound(false);
     setState('on');
   };
 
@@ -105,7 +92,7 @@ export default function OffRoutePage() {
     <main className="min-h-dvh bg-bg px-space-3 py-space-4 text-text">
       <h1 className="font-display text-title font-extrabold">Off-route nudge</h1>
       <p className="mt-space-1 text-small text-text-muted">
-        Each state, with a fake lookup. Haptics sent: <span data-testid="buzzes">{buzzes}</span>
+        Each state, with a fixed way home. Haptics sent: <span data-testid="buzzes">{buzzes}</span>
       </p>
 
       <div className="mt-space-3 flex flex-wrap gap-space-2" role="group" aria-label="State">
@@ -120,22 +107,13 @@ export default function OffRoutePage() {
           </Button>
         ))}
       </div>
-      <label className="mt-space-3 flex items-center gap-space-2 text-small">
-        <input
-          type="checkbox"
-          checked={failNext}
-          onChange={(e) => setFailNext(e.target.checked)}
-          className="size-space-3"
-        />
-        Make the next lookup fail
-      </label>
 
       <div className="mt-space-4">
         <OffRouteNudge
           update={detector}
-          offerWayHome={state === 'offer' || state === 'loading' || state === 'error'}
+          offerWayHome={state === 'offer'}
           wayHome={wayHome}
-          onFindWayHome={find}
+          onFindWayHome={() => setFound(true)}
           onDismiss={dismiss}
         />
       </div>

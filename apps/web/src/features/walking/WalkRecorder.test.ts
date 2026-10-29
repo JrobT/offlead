@@ -740,4 +740,16 @@ describe('off route and the way home', () => {
     r.recorder.followLoop();
     expect(r.recorder.getSnapshot().wayHomeLine).toBeNull();
   });
+
+  it('gives its filtered track, oldest first, for a way home along it', async () => {
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 120));
+    const track = r.recorder.trackLine;
+    expect(track.length).toBeGreaterThan(10);
+    const first = walk.fixes[0]!;
+    expect(Math.abs(track[0]![0] - first.lng)).toBeLessThan(0.0005);
+    expect(Math.abs(track[0]![1] - first.lat)).toBeLessThan(0.0005);
+  });
 });

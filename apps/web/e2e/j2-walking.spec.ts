@@ -123,6 +123,47 @@ async function emitNow(page: Page, fix: Omit<Fix, 't'>) {
   await page.evaluate((f) => window.__geo.emit({ ...f, t: Date.now() }), fix);
 }
 
+/**
+ * Joins the loop with a few fixes, then from a vertex (by default the one furthest from the
+ * loop's centre; `atShare` picks the one that far along the loop) walks straight outwards at
+ * 1.9 m/s for `seconds`, stopping `maxM` out: off the route, then (after a minute off) the
+ * way-home offer.
+ */
+async function walkAwayFromLoop(
+  page: Page,
+  seconds: number,
+  { maxM = Infinity, atShare }: { maxM?: number; atShare?: number } = {},
+) {
+  for (const fix of walk.fixes.slice(0, 4)) {
+    await page.clock.runFor(1000);
+    await emitNow(page, { lat: fix.lat, lng: fix.lng, accuracy: 5 });
+  }
+  const cx = line.reduce((sum, p) => sum + p[0], 0) / line.length;
+  const cy = line.reduce((sum, p) => sum + p[1], 0) / line.length;
+  const far =
+    atShare === undefined
+      ? line.reduce((best, p) =>
+          Math.hypot(p[0] - cx, p[1] - cy) > Math.hypot(best[0] - cx, best[1] - cy) ? p : best,
+        )
+      : line[Math.round((line.length - 1) * atShare)]!;
+  const mLat = 111_320;
+  const mLng = 111_320 * Math.cos((far[1] * Math.PI) / 180);
+  const norm = Math.hypot((far[0] - cx) * mLng, (far[1] - cy) * mLat);
+  const dx = ((far[0] - cx) * mLng) / norm;
+  const dy = ((far[1] - cy) * mLat) / norm;
+  await page.clock.runFor(1000);
+  await emitNow(page, { lat: far[1], lng: far[0], accuracy: 5 });
+  for (let s = 1; s <= seconds; s++) {
+    await page.clock.runFor(1000);
+    const out = Math.min(1.9 * s, maxM);
+    await emitNow(page, {
+      lat: far[1] + (dy * out) / mLat,
+      lng: far[0] + (dx * out) / mLng,
+      accuracy: 5,
+    });
+  }
+}
+
 /** The walk saved in IndexedDB, straight from the database (not through the app). */
 async function storedWalks(page: Page) {
   return page.evaluate(
@@ -471,33 +512,7 @@ test('at 200% text, off route, nothing covers Pause and End walk', async ({ page
   await page.setViewportSize({ width: 320, height: 568 });
   await openWalking(page);
   await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
-  // Join the loop, then walk north away from it: off the route, then (after a minute) the way-home
-  // offer.
-  for (const fix of walk.fixes.slice(0, 4)) {
-    await page.clock.runFor(1000);
-    await emitNow(page, { lat: fix.lat, lng: fix.lng, accuracy: 5 });
-  }
-  // From the vertex furthest from the loop's centre, straight outwards at 1.9 m/s.
-  const cx = line.reduce((sum, p) => sum + p[0], 0) / line.length;
-  const cy = line.reduce((sum, p) => sum + p[1], 0) / line.length;
-  const far = line.reduce((best, p) =>
-    Math.hypot(p[0] - cx, p[1] - cy) > Math.hypot(best[0] - cx, best[1] - cy) ? p : best,
-  );
-  const mLat = 111_320;
-  const mLng = 111_320 * Math.cos((far[1] * Math.PI) / 180);
-  const norm = Math.hypot((far[0] - cx) * mLng, (far[1] - cy) * mLat);
-  const dx = ((far[0] - cx) * mLng) / norm;
-  const dy = ((far[1] - cy) * mLat) / norm;
-  await page.clock.runFor(1000);
-  await emitNow(page, { lat: far[1], lng: far[0], accuracy: 5 });
-  for (let s = 1; s <= 100; s++) {
-    await page.clock.runFor(1000);
-    await emitNow(page, {
-      lat: far[1] + (dy * 1.9 * s) / mLat,
-      lng: far[0] + (dx * 1.9 * s) / mLng,
-      accuracy: 5,
-    });
-  }
+  await walkAwayFromLoop(page, 100);
   await expect(page.getByRole('button', { name: 'Find a way home from here' })).toBeAttached({
     timeout: 10_000,
   });
@@ -536,4 +551,74 @@ test('at 200% text, off route, nothing covers Pause and End walk', async ({ page
     }),
   ).toBe(true);
   await shot(page, testInfo, 'walking-200pct-off-route');
+});
+
+/**
+ * Motion starts its fades on the page's fake clock, but the browser plays them on the real one, so
+ * under `clock.install` a card can sit at opacity 0. Skips every running animation to its end
+ * before a screenshot (what a walker sees a moment later).
+ */
+async function finishAnimations(page: Page) {
+  await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+}
+
+/**
+ * Lets the map fetch its tiles (real time) and draw them (the page's fake clock) before an evidence
+ * screenshot. Only for pictures: nothing is asserted on the wait.
+ */
+async function settleMap(page: Page) {
+  for (let i = 0; i < 6; i++) {
+    await page.waitForTimeout(150);
+    await page.clock.runFor(250);
+  }
+  await finishAnimations(page);
+}
+
+// Decision 67: the way home is worked out on the phone, at once and offline, by following the loop
+// back the shorter way; nothing is sent. The line replaces the remaining loop on the map.
+test('"Find a way home" draws the way back at once, with no request', async ({
+  page,
+}, testInfo) => {
+  longReplayOnly(testInfo);
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(r.url()));
+  await openWalking(page);
+  // A third of the way round, about 100 m off the loop for a minute and a half: the offer.
+  await walkAwayFromLoop(page, 90, { maxM: 100, atShare: 0.3 });
+  const offer = page.getByRole('button', { name: 'Find a way home from here' });
+  await expect(offer).toBeVisible({ timeout: 10_000 });
+  await page.evaluate(() => document.fonts.ready);
+  await page.clock.runFor(1000);
+  await finishAnimations(page);
+  await shot(page, testInfo, 'way-home-offer-light');
+
+  // Offline on purpose: the way home needs no network.
+  const before = requests.length;
+  await page.context().setOffline(true);
+  await offer.click();
+  await expect(page.getByRole('heading', { name: 'Heading home' })).toBeVisible();
+  await expect(screen(page)).toHaveAttribute('data-way-home', 'true');
+  await expect(page.getByTestId('way-home-card')).toContainText(/to the start, about \d+ min/);
+  // 100 m off is a connector, not a long straight leg.
+  await expect(page.getByTestId('way-home-card')).not.toContainText('straight line');
+  // Nothing went to the Worker (the map may still ask the stubbed basemap for tiles).
+  expect(requests.slice(before).filter((u) => /route-home|:8787\//.test(u))).toEqual([]);
+  await page.context().setOffline(false);
+
+  // Zoom out to show the whole way back, then look at it in both themes.
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Zoom out' }).click();
+  await settleMap(page);
+  await shot(page, testInfo, 'way-home-light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.getByTestId('walk-map')).toHaveAttribute('data-theme-resolved', 'dark');
+  await settleMap(page);
+  await shot(page, testInfo, 'way-home-dark');
+  await noAxeViolations(page);
+
+  // "Back to the loop" puts the loop back.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.getByRole('button', { name: 'Back to the loop' }).click();
+  await expect(screen(page)).toHaveAttribute('data-way-home', 'false');
 });

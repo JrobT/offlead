@@ -20,18 +20,18 @@ export const offRouteStrings = {
   announceOffer: 'You can find a way home from here.',
 
   offerTitle: strings.walking.wayHome,
-  offerBody: 'We keep recording while we look.',
+  /** The way is worked out on the phone (decision 67): round the loop, not a new route. */
+  offerBody: 'It follows your loop back to the start. We keep recording.',
   offerAction: strings.walking.wayHome,
   notNow: 'Not now',
 
-  loading: 'Finding a way home…',
-
   activeTitle: 'Heading home',
-  activeBody: (distance: string) => `${distance} to the start. We’re still recording.`,
+  activeBody: (distance: string, time: string) =>
+    `${distance} to the start, about ${time}. We’re still recording.`,
+  /** When part of the way is a straight line across ground we know nothing about. */
+  activeStraight: (distance: string) =>
+    `About ${distance} of it is a straight line, so pick a safe way across.`,
   activeAction: 'Back to the loop',
-
-  error: 'Couldn’t find a way home just now. Check your signal and try again.',
-  retry: 'Try again',
 
   /** `region` label for the whole nudge. */
   regionLabel: 'Off route',
@@ -58,4 +58,9 @@ export function compassWord(bearingDeg: number): string {
 export function formatDistance(meters: number): string {
   if (meters < 1000) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
   return `${(meters / 1000).toFixed(1)} km`;
+}
+
+/** "17 min" (at least 1), for the time a way home takes. */
+export function formatMinutes(seconds: number): string {
+  return `${Math.max(1, Math.round(seconds / 60))} min`;
 }
