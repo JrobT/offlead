@@ -8,8 +8,12 @@ of decision 67 as built. The privacy policy that follows from it is
 [`privacy.md`](privacy.md).
 
 **Not legal advice.** It follows the ICO's DPIA template headings, kept
-short. Controller: Jack Trute, trading as ProperApps (sole trader, UK).
-Contact: `jacktrute@gmail.com` (decision 51).
+short. Controller: Jack Trute, trading as ProperApps (sole trader, UK). There
+is no contact address in release 1 (decision 68, which supersedes 51).
+
+**Re-run 2026-10-29 for GraphHopper on Oracle Cloud (decision 69):** see §9.
+The result is unchanged: nothing new reaches the operator, and no new risk
+falls on walkers.
 
 ---
 
@@ -40,20 +44,20 @@ later change could quietly undo.
 
 ## 2. What happens to data
 
-| Data                                                                                       | Goes from → to                                                                | Identifies anyone? (in whose hands)                                                                                                                                                                                              | Kept                                                                                       |
-| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Walks, tracks, loops, favourites, settings, GPX files                                      | Stay on the phone (Dexie / IndexedDB, app storage)                            | Yes, strongly (a track shows a home). Operator: never receives it                                                                                                                                                                | Until the user deletes it or uses "Delete all data". No cloud backup (`allowBackup=false`) |
-| Grid square (x, y), walk length bucket (`targetBucket`), seeds, a per-search random number | Phone → Worker (Cloudflare) → square centre to openrouteservice / GraphHopper | Operator: no. Cloudflare: sees it in the same request as the IP address (§4.2)                                                                                                                                                   | Loops cached per square and bucket (the cache key, up to 24 h); nothing per request        |
-| Park-scores box: the square's centre ± the bucket, snapped outwards to 0.01° (~1 km)       | Phone → Worker                                                                | Operator: no (built from the square and bucket only, the same URL for everyone in the square; no identifier). Cloudflare: with the IP                                                                                            | Not stored                                                                                 |
-| Off-lead answer: park id, yes / no / unsure                                                | Phone → Worker → D1                                                           | Operator: no (park, answer, day only; no id, no IP). Cloudflare: with the IP, for the request                                                                                                                                    | Answer 90 days, totals per park kept; D1 backups 7 more days                               |
-| Usage events: name + small band                                                            | Phone → Worker → D1 daily tallies                                             | No: added to per-day totals with no identifier                                                                                                                                                                                   | 13 months, then deleted by the daily cron (decision 52); D1 backups 7 more days            |
-| Postcode (only if the user types one)                                                      | Phone → api.postcodes.io directly                                             | Postcodes.io sees postcode + IP. Operator: never receives it                                                                                                                                                                     | Postcodes.io's own practice (not published for postcodes.io itself)                        |
-| Map tiles and fonts (z/x/y around the view)                                                | Phone → tiles.openfreemap.org directly                                        | OpenFreeMap sees IP + map area. Its policy: access logs without IPs by default, all logs deleted after 7 days                                                                                                                    | Its own practice                                                                           |
-| Dog data PMTiles ranges (when `DATA_SERVING` is on)                                        | Phone → Worker → R2 via cache                                                 | Operator: no (the code logs the file name only; for loop scoring the ranges come from the square, the bucket and the Worker's loops, never the position; the map's dog-spot layer follows the map view). Cloudflare: with the IP | Not stored per request                                                                     |
-| IP address                                                                                 | Every request, at Cloudflare                                                  | Personal data (§4.2). Our Worker code never reads it; no request logs are switched on                                                                                                                                            | Cloudflare's own terms                                                                     |
-| Share card image, GPX export                                                               | Phone → the app the user picks in the share sheet                             | The user's choice. The card trims 200 m at each end; a GPX file is the full track                                                                                                                                                | Wherever the user sends it                                                                 |
-| Emails to the contact address                                                              | User → Gmail                                                                  | Yes (name, address, message)                                                                                                                                                                                                     | Until answered and no longer needed                                                        |
-| Closed-test testers (Play)                                                                 | Testers' Google accounts → Play Console, Google Group, feedback form          | Yes (email addresses, feedback)                                                                                                                                                                                                  | Until the test ends and feedback is acted on                                               |
+| Data                                                                                       | Goes from → to                                                                                                                                      | Identifies anyone? (in whose hands)                                                                                                                                                                                              | Kept                                                                                       |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Walks, tracks, loops, favourites, settings, GPX files                                      | Stay on the phone (Dexie / IndexedDB, app storage)                                                                                                  | Yes, strongly (a track shows a home). Operator: never receives it                                                                                                                                                                | Until the user deletes it or uses "Delete all data". No cloud backup (`allowBackup=false`) |
+| Grid square (x, y), walk length bucket (`targetBucket`), seeds, a per-search random number | Phone → Worker (Cloudflare) → square centre and rounded length to our GraphHopper server (Oracle Cloud, London) or, if it is down, openrouteservice | Operator: no. Cloudflare: sees it in the same request as the IP address (§4.2)                                                                                                                                                   | Loops cached per square and bucket (the cache key, up to 24 h); nothing per request        |
+| Park-scores box: the square's centre ± the bucket, snapped outwards to 0.01° (~1 km)       | Phone → Worker                                                                                                                                      | Operator: no (built from the square and bucket only, the same URL for everyone in the square; no identifier). Cloudflare: with the IP                                                                                            | Not stored                                                                                 |
+| Off-lead answer: park id, yes / no / unsure                                                | Phone → Worker → D1                                                                                                                                 | Operator: no (park, answer, day only; no id, no IP). Cloudflare: with the IP, for the request                                                                                                                                    | Answer 90 days, totals per park kept; D1 backups 7 more days                               |
+| Usage events: name + small band                                                            | Phone → Worker → D1 daily tallies                                                                                                                   | No: added to per-day totals with no identifier                                                                                                                                                                                   | 13 months, then deleted by the daily cron (decision 52); D1 backups 7 more days            |
+| Postcode (only if the user types one)                                                      | Phone → api.postcodes.io directly                                                                                                                   | Postcodes.io sees postcode + IP. Operator: never receives it                                                                                                                                                                     | Postcodes.io's own practice (not published for postcodes.io itself)                        |
+| Map tiles and fonts (z/x/y around the view)                                                | Phone → tiles.openfreemap.org directly                                                                                                              | OpenFreeMap sees IP + map area. Its policy: access logs without IPs by default, all logs deleted after 7 days                                                                                                                    | Its own practice                                                                           |
+| Dog data PMTiles ranges (when `DATA_SERVING` is on)                                        | Phone → Worker → R2 via cache                                                                                                                       | Operator: no (the code logs the file name only; for loop scoring the ranges come from the square, the bucket and the Worker's loops, never the position; the map's dog-spot layer follows the map view). Cloudflare: with the IP | Not stored per request                                                                     |
+| IP address                                                                                 | Every request, at Cloudflare                                                                                                                        | Personal data (§4.2). Our Worker code never reads it; no request logs are switched on                                                                                                                                            | Cloudflare's own terms                                                                     |
+| Share card image, GPX export                                                               | Phone → the app the user picks in the share sheet                                                                                                   | The user's choice. The card trims 200 m at each end; a GPX file is the full track                                                                                                                                                | Wherever the user sends it                                                                 |
+| (Removed by 68.) Emails to the contact address                                             | User → Gmail                                                                                                                                        | Yes (name, address, message)                                                                                                                                                                                                     | Until answered and no longer needed                                                        |
+| (Removed by 68.) Closed-test testers (Play)                                                | Testers' Google accounts → Play Console, Google Group, feedback form                                                                                | Yes (email addresses, feedback)                                                                                                                                                                                                  | Until the test ends and feedback is acted on                                               |
 
 There is no crash reporting (Sentry is removed, decision 67 supersedes 53),
 no install id (the web app clears the old one on first load), no account and
@@ -159,7 +163,8 @@ no cloud backup, "Delete all data", and the user's own sharing choices.
   D1's 7-day backups (cannot be turned off) are disclosed.
 - **Transfers** (decision 64): Cloudflare under its DPA (UK addendum to the
   EU SCCs; UK extension to the Data Privacy Framework); HeiGIT and
-  OpenFreeMap are in the EEA (UK adequacy regulations).
+  OpenFreeMap are in the EEA (UK adequacy regulations); Oracle's server is in
+  London, so what it receives does not leave the UK (§9).
 - **Rights:** most are self-service on the phone; server data is not linked
   to anyone (Art. 11 applies), and the policy says so.
 - **Children** (13 to 17): location is used only after a tap, recording
@@ -222,16 +227,91 @@ Not made here (no code was changed). In order of value:
    Logs or Logpush. Note in the runbook that a tail session shows IP
    addresses.
 6. **Re-run this DPIA** when anything new leaves the phone (accounts,
-   sync, public walk links in release 2), when a GraphHopper host is
-   chosen, or when dog data (`DATA_SERVING`) is switched on.
+   sync, public walk links in release 2), when the GraphHopper host changes
+   (re-run for Oracle Cloud on 2026-10-29: §9; again if it moves to another
+   host), or when dog data (`DATA_SERVING`) is switched on.
 
 ---
 
 ## 8. Sign-off
 
-| Item                   | Decision                                         |
-| ---------------------- | ------------------------------------------------ |
-| Measures approved by   | Owner (decision 67, 2026-10-29)                  |
-| Residual risk          | Low; R3, R5 and R6 medium, disclosed             |
-| ICO prior consultation | Not needed                                       |
-| Review                 | At each change in §7.6, and at least once a year |
+| Item                   | Decision                                                |
+| ---------------------- | ------------------------------------------------------- |
+| Measures approved by   | Owner (decision 67, 2026-10-29)                         |
+| Residual risk          | Low; R3, R5 and R6 medium, disclosed                    |
+| ICO prior consultation | Not needed                                              |
+| Review                 | At each change in §7.6, and at least once a year        |
+| GraphHopper on Oracle  | Re-run 2026-10-29 (§9): no new risk; owner, decision 69 |
+
+---
+
+## 9. Re-run: GraphHopper on Oracle Cloud (2026-10-29, decision 69)
+
+§7.6 asked for this review when a GraphHopper host was chosen. The host is
+Oracle Cloud Infrastructure, Always Free tier, region UK London
+(`uk-london-1`): one Ampere A1 virtual machine running the repo's
+`services/graphhopper/deploy` compose (GraphHopper behind Caddy, with TLS from
+Let's Encrypt and a bearer token). Until the app has a domain its HTTPS name
+is a free `<ip>.sslip.io` hostname. Only Cloudflare's Worker looks that name
+up or calls it, so the sslip.io DNS sees lookups from Cloudflare, never from a
+walker. Before this, openrouteservice was the only router.
+
+### 9.1 What the routing server receives and keeps
+
+| Question                      | Answer                                                                                                                                                                                                                                                                                 |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What does it receive?         | From the Worker only: the centre of the ~500 m square, the rounded walk length (the distance bucket, decision 67) and a heading for each route. Never a walker's position, a postcode, an IP address or an id. Caddy does not pass the token header on                                 |
+| Who calls it?                 | Only the Worker, with the bearer token. Caddy answers `401` to `POST /route` without it, and `404` to everything but `GET /health`                                                                                                                                                     |
+| What does it keep?            | Nothing about requests. Caddy has no access log; GraphHopper's request and exception loggers are at WARN (the second would otherwise write coordinates); no request log (`services/graphhopper/config.yml`, checked by `apps/web/src/lib/privacy.test.ts` and `docs/evidence/GH-WIRE`) |
+| Which IP address does it see? | Cloudflare's, as the Worker calls it. Never a walker's: a walker's phone talks to Cloudflare only                                                                                                                                                                                      |
+| Who administers it?           | The owner alone, by SSH from the owner's Mac's address only, with a key that is not in the repository. No other user, no shared account                                                                                                                                                |
+
+### 9.2 Is it personal data?
+
+- **In the operator's hands: no new personal data.** The server holds a
+  square centre and a length, which §4.1 already judged not to relate to an
+  identifiable person, with no IP, no id, no time of day kept and no log. The
+  operator does not receive, store or use any personal data because of it, so
+  the decision 68 position (`privacy.md`, ICO section) is unchanged. SSH
+  access is the owner's own.
+- **In Oracle's hands:** Oracle hosts the machine and acts for the owner under
+  its cloud terms and data processing agreement. It never sees a walker's IP,
+  only Cloudflare's; the §4.2 question (an IP next to a square) stays at
+  Cloudflare.
+- **The sslip.io hostname** is a public DNS name that encodes the server's IP
+  address. It names a server, not a person. Only the Worker and Let's
+  Encrypt's certificate checks use it; the name also appears in public
+  certificate logs. No walker's device looks it up.
+
+### 9.3 Transfers, lawful basis, retention
+
+- **Transfers:** the server is in London, so the Worker's calls to it stay in
+  the UK. Oracle is a US company; the policy says so and says where the
+  server is. Cloudflare's own transfer position (§5) is unchanged.
+- **Lawful basis:** unchanged (§5): routing is part of providing the loops
+  the walker asks for (Art. 6(1)(b)), on data that identifies no one.
+- **Retention:** none. Nothing about a request is stored on the server. The
+  road data it serves is public OpenStreetMap data.
+
+### 9.4 Risks (extends §6)
+
+| #   | Risk                                                                  | Likelihood | Severity | Overall | Mitigation                                                                                                                                                                                                                                        | Residual |
+| --- | --------------------------------------------------------------------- | ---------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| R10 | The routing server logs requests, so squares are kept with an address | Remote     | Minimal  | Low     | No access log in Caddy; GraphHopper loggers at WARN; the only address it sees is Cloudflare's; `check-endpoint.sh` after each deploy; the logging is re-checked after a jar upgrade (`services/graphhopper/README.md`, "Privacy: what is logged") | Low      |
+| R11 | Someone else uses the server (open endpoint, stolen token, SSH)       | Remote     | Minimal  | Low     | Token on `POST /route`, held only in the VM's `.env` and the Worker secret, rotation steps in the README; ports 80 and 443 only, SSH from the owner's address only; the server holds no personal data, so the harm is wasted compute              | Low      |
+| R12 | Oracle reclaims the instance or the account is closed                 | Possible   | Minimal  | Low     | Not a privacy risk: the Worker falls back to openrouteservice, and the service is rebuilt from the repo (runbook, "GraphHopper on Oracle")                                                                                                        | Low      |
+| R13 | The fallback sends the same squares to openrouteservice more often    | Possible   | Minimal  | Low     | No change to what is sent: openrouteservice was the only router before, with the same non-identifying input, and the policy lists it                                                                                                              | Low      |
+
+**Residual risk: low and unchanged.** Nothing new for walkers, and nothing
+that moves R1 to R9. The operator holds no personal data on the routing
+server. The §7.6 recommendation is met for this host; re-run this section
+when the hostname moves to an own domain (no change to what is sent is
+expected) or the service moves to another host.
+
+### 9.5 Wording and tests
+
+The privacy policy now names Oracle Cloud Infrastructure and the London (UK)
+location, says what the server receives (the square's centre and the rounded
+walk length) and that it keeps no logs, and calls openrouteservice the
+fallback (`apps/web/src/legal/content.ts`, checked by `legal.test.tsx`). It
+still gives no contact address (decision 68).

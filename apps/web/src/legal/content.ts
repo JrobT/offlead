@@ -2,6 +2,7 @@
  * The privacy policy and terms. Not legal advice, and not reviewed by a solicitor.
  * Written for SPEC decision 67 (no personal data on the server), with decisions
  * 51, 52 and 60 to 65, from the code and the contract in `packages/core/src/api.ts`.
+ * Routing runs on our own GraphHopper server at Oracle Cloud in London (decision 69).
  * The DPIA behind it is `docs/audits/dpia.md`; the inventory is
  * `docs/audits/privacy.md`.
  *
@@ -103,6 +104,7 @@ export const privacy: LegalDocument = {
           'Your walks, routes, history, settings and exported GPX files stay on your phone or in your browser. We never see them.',
           'To find loops, the app sends only the map square you are in. The squares are a fixed grid, about 500 m across, and are the same for everyone. Your exact position never leaves the phone: everything the app asks our server for is worked out from the square, never from where you stand, and nothing sent with it identifies you or your phone.',
           'A postcode you type goes straight from your phone to postcodes.io, not to us.',
+          'Routes are drawn by our own server in London (UK), hosted by Oracle Cloud. It receives only the centre of that square and the rounded walk length, and keeps no logs.',
           '"Find a way home" is worked out on your phone.',
           'There are no accounts, no adverts, no tracking cookies, no crash reporting, and no install id or any other identifier.',
           'We count things like "a walk was started" as plain daily totals that hold nothing about you. This is on by default, and you can switch it off in Settings.',
@@ -152,7 +154,7 @@ export const privacy: LegalDocument = {
           'Nothing below carries your name, an account, an install id or any other identifier. Our server is a Cloudflare Worker; its code never reads or stores your IP address, and we have not switched on Cloudflare’s request logs.',
         ),
         ul(
-          'Finding loops, to our server: the map square you are in (one square of a fixed grid about 500 m across, never your position), the length of walk you want rounded to a fixed step that everyone shares (50 m for most walks, wider for long ones, never your exact pace), the loops you have already been shown, and a random number made for that one search so that its follow-up calls count once against our daily limits. Our server plans loops around the centre of the square and keeps them in a cache for that square, so everyone in the same square gets the same loops. Your phone then starts each loop at its point nearest you. To draw the loops, our server sends the centre of the square, and nothing else about the request, to the routing providers below.',
+          'Finding loops, to our server: the map square you are in (one square of a fixed grid about 500 m across, never your position), the length of walk you want rounded to a fixed step that everyone shares (50 m for most walks, wider for long ones, never your exact pace), the loops you have already been shown, and a random number made for that one search so that its follow-up calls count once against our daily limits. Our server plans loops around the centre of the square and keeps them in a cache for that square, so everyone in the same square gets the same loops. Your phone then starts each loop at its point nearest you. To draw the loops, our server sends the centre of the square and that rounded walk length, and nothing else about the request, to our own routing server, which Oracle Cloud hosts in London (UK) and which keeps no logs. If that server is down, it sends the same to openrouteservice instead (see "Who handles data for us").',
           "Walkers' off-lead scores, to our server: the app asks for the scores of parks in a box built from your map square: around the centre of the square, as wide as the walk is long, then widened outwards to a fixed grid of about 1 km. It is built from the square and the rounded length only, never from your position, so everyone in the same square asking for the same length of walk sends the same box. Nothing else is sent with it.",
           'Off-lead answers, to our server, only when you answer "Was off-lead OK?": the park, and your answer (yes, no or not sure). Nothing about you, your phone or your IP address is stored with it. We store the park, the answer and the day, add it to that park’s running totals, and delete the individual answer after 90 days. The totals per park, which hold nothing about anyone, are kept. Your phone, not our server, stops a second answer for the same park on the same day.',
           'Usage counts, to our server, unless you switch them off: see the next section.',
@@ -192,6 +194,7 @@ export const privacy: LegalDocument = {
           'Our server code never reads, uses or stores it. Our limits against abuse are daily totals for the whole service, not per person or per address.',
           'Cloudflare, which hosts our website and server, sees it to deliver the traffic and protect its network. It handles it under its own terms and its data processing agreement with us. We have not switched on Cloudflare’s request logs, so we keep no record of addresses.',
           'postcodes.io and OpenFreeMap see it when your phone asks them for a postcode or for map tiles (see above).',
+          'Our routing server (at Oracle) and openrouteservice never see it: they are called by our server, so what they see is the address of Cloudflare’s network, never yours.',
         ),
         p(
           'Because Cloudflare sees your IP address along with each request, in principle it could see an address next to the map square your phone asked about. We cannot: our code never receives the two together, and keeps neither.',
@@ -222,8 +225,8 @@ export const privacy: LegalDocument = {
       blocks: [
         ul(
           'Cloudflare (US company, worldwide network): hosts the website, our server and our database, with its backups. It acts for us under its data processing agreement.',
-          'openrouteservice, run by HeiGIT in Germany: draws walking routes from the centre of a map square that our server sends. It receives nothing from your phone.',
-          'Our own GraphHopper routing server: not in use yet, so for now every route comes from openrouteservice. Before routing moves to it, or to any other provider, we will update this policy to say who hosts it and in which country. It would receive only the same map-square centres from our server.',
+          'Oracle Cloud Infrastructure (Oracle is a US company; our server is in its London data centre, in the UK): hosts our own GraphHopper routing server, which draws walking routes. It receives, from our server only, the centre of a map square and the rounded walk length. It receives nothing from your phone, and the server keeps no logs of what it is asked. Oracle acts for us as the host, under its data processing terms.',
+          'openrouteservice, run by HeiGIT in Germany: draws walking routes when our own routing server is down, from the same map-square centre and rounded walk length that our server sends. It receives nothing from your phone.',
           'postcodes.io (Ideal Postcodes, UK) and OpenFreeMap (Hyperknot Software, Hungary): your phone talks to them directly, as described above, under their own terms.',
           'Google Play: if you install the Android app from Google Play, Google handles the download, updates and anything Play itself collects, under its own policy.',
         ),
@@ -238,6 +241,7 @@ export const privacy: LegalDocument = {
         ),
         ul(
           'Cloudflare: its data processing agreement includes the UK addendum to the EU standard contractual clauses, and Cloudflare is certified under the UK extension to the EU-US Data Privacy Framework (the "UK-US data bridge").',
+          'Oracle: our routing server is in its London data centre, so what it receives is not sent outside the UK.',
           'HeiGIT (Germany) and OpenFreeMap (Hungary): the UK treats the European Economic Area as having adequate protection, so no extra paperwork is needed.',
           'Google: under Google’s own terms and transfer safeguards.',
         ),
