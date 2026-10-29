@@ -18,6 +18,8 @@ test('records fixes, saves them to Dexie and exports GeoJSON', async ({
   page,
   context,
 }, testInfo) => {
+  // The backup timer below is 5 s of the page's clock: jump over it instead of waiting it out.
+  await page.clock.install();
   await page.goto('/dev/record');
   await expect(page.getByRole('heading', { name: 'Screen-off recording' })).toBeVisible();
   await expect(page.getByText('On the web, recording needs the screen on.')).toBeVisible();
@@ -29,6 +31,7 @@ test('records fixes, saves them to Dexie and exports GeoJSON', async ({
     await expect(statValue(page, 'Points')).toHaveText(String(i + 1));
   }
   // The backup timer saves within 5 s even when no new fix arrives.
+  await page.clock.fastForward(5_500);
   await expect(statSub(page, 'Points')).toHaveText(`saved ${STEPS + 1}`, { timeout: 8000 });
   await evidence(page, testInfo, 'record-spike-recording');
 

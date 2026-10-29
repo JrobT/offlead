@@ -22,9 +22,10 @@ import { stubBasemap } from './map-support';
 /** Where the page's fake clock starts. */
 const T0 = Date.UTC(2026, 9, 28, 9, 0, 0);
 
-// A 20-minute loop from the fixtures: London (Clapham), never anyone's real route.
+// A 10-minute loop from the fixtures: London (Clapham), never anyone's real route. Short on
+// purpose: every second walked is a frame drawn by a software-rendered map on CI's 2 vCPUs.
 const loop = makeLoops({
-  goal: { kind: 'time', minutes: 20 },
+  goal: { kind: 'time', minutes: 10 },
   start: LONDON_START,
   startSource: 'gps',
 })[0]!;
@@ -34,13 +35,15 @@ const LOOP_M = lineLengthMeters(line);
 const walk = syntheticWalk(line, { startT: T0 + 5_000, speedMps: 1.9, seed: 7 });
 const START_FIX: Fix = { ...walk.fixes[0]!, t: T0, accuracy: 5 };
 /**
- * The replayed stream: one fix every 6 s. Each fix redraws the map, and the
- * 2-vCPU CI runner draws it in software, so a 1 Hz walk is over a thousand
- * slow frames (even every 3 s timed out there). The recorder's accuracy at
- * 1 Hz is covered by its unit tests.
+ * The replayed stream: one fix every 10 s. Each fix redraws the map, and the
+ * 2-vCPU CI runner draws it in software, so a 1 Hz walk is hundreds of slow
+ * frames (even every 6 s was too slow there). The recorder's accuracy at 1 Hz
+ * is covered by its unit tests.
  */
-const FIX_EVERY_S = 6;
+const FIX_EVERY_S = 10;
 const fixes = walk.fixes.filter((_, i) => i % FIX_EVERY_S === 0);
+/** How long the whole loop takes at the walker's pace, in seconds. */
+const LOOP_S = Math.round(LOOP_M / 1.9);
 
 test.use({ viewport: { width: 375, height: 740 } });
 
@@ -110,11 +113,18 @@ async function playWalk(page: Page) {
   );
 }
 
-/** Moves the page's clock on in 30 s steps (each fires the due timers), until `done`. */
+/**
+ * Moves the page's clock on in 20 s jumps, until `done`. A jump (`fastForward`) fires each due
+ * timer once, so the replay hands the page every fix that came due in it; stepping through the
+ * same time with `runFor` fires every timer and frame on the way, and with a walk on the map that
+ * cost 30 ms of CPU per simulated second (5 ms idle), most of the suite's time on a laptop and
+ * five times that on CI. The recorder works on the fixes' own times, so a jump changes nothing it
+ * can see. Tests about timers (no fix for 15 s) step with `runFor` instead.
+ */
 async function runUntil(page: Page, seconds: number, done?: () => Promise<boolean>) {
-  for (let s = 0; s < seconds; s += 30) {
+  for (let s = 0; s < seconds; s += 20) {
     if (done && (await done())) return;
-    await page.clock.runFor(Math.min(30, seconds - s) * 1000);
+    await page.clock.fastForward(Math.min(20, seconds - s) * 1000);
   }
 }
 
@@ -135,7 +145,7 @@ async function walkAwayFromLoop(
   { maxM = Infinity, atShare }: { maxM?: number; atShare?: number } = {},
 ) {
   for (const fix of walk.fixes.slice(0, 4)) {
-    await page.clock.runFor(1000);
+    await page.clock.fastForward(1000);
     await emitNow(page, { lat: fix.lat, lng: fix.lng, accuracy: 5 });
   }
   const cx = line.reduce((sum, p) => sum + p[0], 0) / line.length;
@@ -151,10 +161,12 @@ async function walkAwayFromLoop(
   const norm = Math.hypot((far[0] - cx) * mLng, (far[1] - cy) * mLat);
   const dx = ((far[0] - cx) * mLng) / norm;
   const dy = ((far[1] - cy) * mLat) / norm;
-  await page.clock.runFor(1000);
+  await page.clock.fastForward(1000);
   await emitNow(page, { lat: far[1], lng: far[0], accuracy: 5 });
-  for (let s = 1; s <= seconds; s++) {
-    await page.clock.runFor(1000);
+  // A fix every 5 s (9.5 m apart): every fix redraws the map, and the minute off the loop that
+  // earns the offer is counted in seconds, not fixes.
+  for (let s = 5; s <= seconds; s += 5) {
+    await page.clock.fastForward(5000);
     const out = Math.min(1.9 * s, maxM);
     await emitNow(page, {
       lat: far[1] + (dy * out) / mLat,
@@ -221,8 +233,13 @@ async function noAxeViolations(page: Page) {
   expect(violations).toEqual([]);
 }
 
-/** A viewport screenshot (not full page: that would clear the WebGL canvas). */
+/**
+ * A viewport screenshot (not full page: that would clear the WebGL canvas). Only in an evidence run
+ * (EVIDENCE_TASK): the pictures are kept in docs/evidence/, and taking them on every CI run cost
+ * seconds of software rendering for nothing.
+ */
 async function shot(page: Page, testInfo: TestInfo, name: string) {
+  if (!process.env.EVIDENCE_TASK) return;
   await page.evaluate(
     () =>
       new Promise<void>((resolve) =>
@@ -257,8 +274,8 @@ test('records a walk round the loop, fills the line, and ends itself back at the
   await shot(page, testInfo, 'walking-start');
 
   await playWalk(page);
-  // Eight minutes in: part way round.
-  await runUntil(page, 8 * 60);
+  // Not quite half way round.
+  await runUntil(page, Math.round(LOOP_S * 0.45));
   const progress = Number(await attr(page, 'data-progress'));
   expect(progress).toBeGreaterThan(0.3);
   expect(progress).toBeLessThan(0.7);
@@ -276,7 +293,7 @@ test('records a walk round the loop, fills the line, and ends itself back at the
   await noAxeViolations(page);
 
   // On round to the start: after 50% of the loop, within 30 m of it, the walk ends by itself.
-  await runUntil(page, 10 * 60, async () => /\/walk\/summary\//.test(page.url()));
+  await runUntil(page, LOOP_S, async () => /\/walk\/summary\//.test(page.url()));
   await expect(page).toHaveURL(/\/walk\/summary\/[^/]+$/);
   const [saved] = await storedWalks(page);
   expect(saved!.recording).toBeUndefined();
@@ -289,23 +306,26 @@ test('records a walk round the loop, fills the line, and ends itself back at the
   expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
 });
 
-test('reloading mid-walk offers to resume, and resuming carries on with the same walk', async ({
+test('reloading mid-walk offers to resume, resuming carries on with the same walk, and "Save walk" finishes it as it is', async ({
   page,
 }, testInfo) => {
   longReplayOnly(testInfo);
-  test.setTimeout(180_000);
+  test.setTimeout(120_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openWalking(page);
   await playWalk(page);
-  await runUntil(page, 4 * 60);
+  await runUntil(page, 90);
   const walkId = await attr(page, 'data-walk-id');
   const inMemory = Number(await attr(page, 'data-fix-count'));
-  expect(inMemory).toBeGreaterThan(30); // 4 min at one fix per 6 s is 40;
+  const progressBefore = Number(await attr(page, 'data-progress'));
+  const distanceBefore = Number(await attr(page, 'data-distance-m'));
+  expect(inMemory).toBeGreaterThanOrEqual(8); // 90 s at one fix per 10 s is 9;
+  expect(progressBefore).toBeGreaterThan(0.1);
   await expect.poll(async () => (await storedWalks(page))[0]?.track.length ?? 0).toBeGreaterThan(0);
   const [before] = await storedWalks(page);
   expect(before!.recording).toBe(true);
-  // At most 10 s of track (about 11 fixes) is not yet in IndexedDB.
-  expect(inMemory - before!.track.length).toBeLessThanOrEqual(12);
+  // At most 10 s of track (about 2 fixes) is not yet in IndexedDB.
+  expect(inMemory - before!.track.length).toBeLessThanOrEqual(3);
 
   await page.reload();
   // The phone still knows where it is (the fake starts empty on every load).
@@ -320,26 +340,14 @@ test('reloading mid-walk offers to resume, and resuming carries on with the same
   await page.getByRole('button', { name: walkingStrings.recovery.resume }).click();
   await expect(screen(page)).toHaveAttribute('data-status', 'recording');
   await expect(screen(page)).toHaveAttribute('data-walk-id', walkId ?? '');
-  // The saved fixes were replayed: the line, progress and distance are back where they were.
+  // The saved fixes were replayed: the line, progress and distance are back where they were
+  // (less the last fix or two that had not reached IndexedDB).
   expect(Number(await attr(page, 'data-fix-count'))).toBeGreaterThanOrEqual(before!.track.length);
-  expect(Number(await attr(page, 'data-progress'))).toBeGreaterThan(0.2);
-  expect(Number(await attr(page, 'data-distance-m'))).toBeGreaterThan(LOOP_M * 0.2);
+  expect(Number(await attr(page, 'data-progress'))).toBeGreaterThan(progressBefore * 0.6);
+  expect(Number(await attr(page, 'data-distance-m'))).toBeGreaterThan(distanceBefore * 0.6);
   await shot(page, testInfo, 'walking-resumed');
-});
 
-test('"Save walk" on the recovery prompt finishes the walk as it is', async ({
-  page,
-}, testInfo) => {
-  longReplayOnly(testInfo);
-  test.setTimeout(120_000);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openWalking(page);
-  await playWalk(page);
-  await runUntil(page, 2 * 60);
-  const walkId = await attr(page, 'data-walk-id');
-  await expect
-    .poll(async () => (await storedWalks(page))[0]?.track.length ?? 0)
-    .toBeGreaterThan(12); // 2 min at one fix per 6 s is 20;
+  // Reload again: the draft is still offered, and "Save walk" finishes it as it is.
   await page.reload();
   await page.getByRole('button', { name: walkingStrings.recovery.save }).click();
   await expect(page).toHaveURL(new RegExp(`/walk/summary/${walkId}$`));
@@ -450,7 +458,7 @@ test('a draft saved before schema v2 is still offered after the upgrade, and sav
   expect(saved!.track.map((p) => p.t)).toEqual(track.map((p) => p.t));
 });
 
-test('"GPS is weak here" shows after 15 s of poor accuracy, and goes with a good fix', async ({
+test('"GPS is weak here" shows after 15 s of poor accuracy and goes with a good fix, and shows after 15 s with no fixes at all', async ({
   page,
 }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -458,15 +466,15 @@ test('"GPS is weak here" shows after 15 s of poor accuracy, and goes with a good
   await pauseWithFreshFix(page);
   const here = walk.fixes[0]!;
   const poor = { lat: here.lat, lng: here.lng, accuracy: 80 };
-  for (let i = 0; i < 14; i++) {
-    await page.clock.runFor(1000);
+  // A poor fix every 4 s: the first at 4 s, so the 4th (16 s) has been poor for 12 s, not yet
+  // "weak" (15 s), and the 5th (20 s) for 16 s.
+  for (let i = 0; i < 4; i++) {
+    await page.clock.runFor(4000);
     await emitNow(page, poor);
   }
   await expect(page.getByTestId('gps-weak')).toHaveCount(0);
-  for (let i = 0; i < 3; i++) {
-    await page.clock.runFor(1000);
-    await emitNow(page, poor);
-  }
+  await page.clock.runFor(4000);
+  await emitNow(page, poor);
   await expect(page.getByTestId('gps-weak')).toHaveText(walkingStrings.gpsWeak);
   await expect(screen(page)).toHaveAttribute('data-weak-gps', 'true');
   // The screenshot waits for animation frames, which a paused clock holds back.
@@ -476,10 +484,9 @@ test('"GPS is weak here" shows after 15 s of poor accuracy, and goes with a good
   await page.clock.runFor(1000);
   await emitNow(page, { lat: here.lat, lng: here.lng, accuracy: 6 });
   await expect(page.getByTestId('gps-weak')).toHaveCount(0);
-});
 
-test('no fixes at all for 15 s also says the GPS is weak', async ({ page }) => {
-  await openWalking(page);
+  // No fixes at all for 15 s also says the GPS is weak. (Stopped again, with a fresh fix, so
+  // only this test moves time: the clock ran while the screenshot and axe waited.)
   await pauseWithFreshFix(page);
   await page.clock.runFor(14_000);
   await expect(page.getByTestId('gps-weak')).toHaveCount(0);
@@ -487,12 +494,15 @@ test('no fixes at all for 15 s also says the GPS is weak', async ({ page }) => {
   await expect(page.getByTestId('gps-weak')).toBeVisible();
 });
 
-test('pause stops the clock and the distance; resume carries on', async ({ page }, testInfo) => {
+test('pause stops the clock and the distance, resume carries on; End early asks first, keeping on walking closes it, ending saves the walk', async ({
+  page,
+}, testInfo) => {
   longReplayOnly(testInfo);
+  test.setTimeout(120_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openWalking(page);
   await playWalk(page);
-  await runUntil(page, 90);
+  await runUntil(page, 40);
   await page.getByRole('button', { name: walkingStrings.pause }).click();
   await expect(screen(page)).toHaveAttribute('data-status', 'paused');
   await expect(page.getByTestId('walk-status')).toHaveText(walkingStrings.paused);
@@ -500,7 +510,7 @@ test('pause stops the clock and the distance; resume carries on', async ({ page 
   const distance = await attr(page, 'data-distance-m');
   const count = await attr(page, 'data-fix-count');
   await shot(page, testInfo, 'walking-paused');
-  await runUntil(page, 60);
+  await runUntil(page, 30);
   expect(await text(page, 'walk-elapsed')).toBe(elapsed);
   expect(await attr(page, 'data-distance-m')).toBe(distance);
   expect(await attr(page, 'data-fix-count')).toBe(count);
@@ -509,17 +519,8 @@ test('pause stops the clock and the distance; resume carries on', async ({ page 
   await runUntil(page, 30);
   expect(await text(page, 'walk-elapsed')).not.toBe(elapsed);
   await expect.poll(async () => (await storedWalks(page))[0]?.pauses?.length ?? 0).toBe(1);
-});
 
-test('End early asks first; keeping on walking closes it, ending saves the walk', async ({
-  page,
-}, testInfo) => {
-  longReplayOnly(testInfo);
-  test.setTimeout(180_000);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openWalking(page);
-  await playWalk(page);
-  await runUntil(page, 2 * 60);
+  // End early asks first.
   await page.getByRole('button', { name: walkingStrings.end }).click();
   const dialog = page.getByTestId('confirm-dialog');
   await expect(dialog).toBeVisible();
@@ -535,7 +536,8 @@ test('End early asks first; keeping on walking closes it, ending saves the walk'
   await expect(page).toHaveURL(/\/walk\/summary\/[^/]+$/);
   const [saved] = await storedWalks(page);
   expect(saved!.recording).toBeUndefined();
-  expect(saved!.track.length).toBeGreaterThan(12);
+  expect(saved!.pauses).toHaveLength(1);
+  expect(saved!.track.length).toBeGreaterThan(5);
 });
 
 test('refused location explains what to do and can try again', async ({ page }, testInfo) => {
@@ -609,7 +611,7 @@ test('at 130% text the panel still fits and the buttons are reachable', async ({
   // The A15 runs font scale 1.3 (docs/evidence/lessons.md): the root size scales every rem.
   await page.addStyleTag({ content: 'html { font-size: 130% !important; }' });
   await playWalk(page);
-  await runUntil(page, 3 * 60);
+  await runUntil(page, 40);
   const panel = (await page.getByTestId('walk-panel').boundingBox())!;
   const viewport = page.viewportSize()!;
   // The controls are on screen and the panel leaves the map most of the screen.
@@ -691,6 +693,7 @@ async function finishAnimations(page: Page) {
  * screenshot. Only for pictures: nothing is asserted on the wait.
  */
 async function settleMap(page: Page) {
+  if (!process.env.EVIDENCE_TASK) return;
   for (let i = 0; i < 6; i++) {
     await page.waitForTimeout(150);
     await page.clock.runFor(250);
@@ -731,13 +734,17 @@ test('"Find a way home" draws the way back at once, with no request', async ({
   expect(requests.slice(before).filter((u) => /route-home|:8787\//.test(u))).toEqual([]);
   await page.context().setOffline(false);
 
-  // Zoom out to show the whole way back, then look at it in both themes.
-  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Zoom out' }).click();
-  await settleMap(page);
-  await shot(page, testInfo, 'way-home-light');
+  // The pictures of the whole way back, in both themes, are in docs/evidence (an evidence run
+  // zooms out and settles the map for them); here the dark theme is checked with axe.
+  if (process.env.EVIDENCE_TASK) {
+    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Zoom out' }).click();
+    await settleMap(page);
+    await shot(page, testInfo, 'way-home-light');
+  }
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.getByTestId('walk-map')).toHaveAttribute('data-theme-resolved', 'dark');
   await settleMap(page);
+  await finishAnimations(page);
   await shot(page, testInfo, 'way-home-dark');
   await noAxeViolations(page);
 

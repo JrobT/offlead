@@ -134,8 +134,13 @@ async function panAway(page: Page) {
   await page.mouse.up();
 }
 
-/** A viewport screenshot, for the evidence folder when EVIDENCE_TASK is set. */
+/**
+ * A viewport screenshot, for the evidence folder when EVIDENCE_TASK is set. Without it nothing is
+ * taken: the pictures are kept in docs/evidence/, and taking them on every CI run cost seconds of
+ * software rendering for nothing.
+ */
 async function shot(page: Page, testInfo: TestInfo, name: string) {
+  if (!process.env.EVIDENCE_TASK) return;
   await settled(page);
   await page.evaluate(
     () =>
@@ -157,7 +162,7 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
 // -- C1 and C2: the card fits, the loop is framed ------------------------------------
 
 for (const scale of SCALES) {
-  test(`${scale}% text: the card is whole above the buttons, and the loop is framed above the sheet`, async ({
+  test(`${scale}% text: the card is whole, the loop is framed, the credits are an "i" clear of Back, and a pan away can be undone`, async ({
     page,
   }, testInfo) => {
     test.skip(skipUnlessLight(testInfo), 'layout does not depend on the theme or on motion');
@@ -236,28 +241,14 @@ for (const scale of SCALES) {
     await settled(page);
     await expectLoopFramed(page);
     await shot(page, testInfo, `loops-${scale}-full`);
-  });
-}
 
-// -- C3 and C4: the credits, and the way back to the loop ---------------------------------
-
-for (const scale of SCALES) {
-  test(`${scale}% text: the credits are an "i" clear of Back, and a pan away can be undone`, async ({
-    page,
-  }, testInfo) => {
-    test.skip(skipUnlessLight(testInfo), 'layout does not depend on the theme or on motion');
-    await openLoops(page, scale);
+    // -- C3 and C4: the credits, and the way back to the loop (the same page, still at the full snap) --
     const back = page.getByRole('button', { name: strings.nav.back });
     const credits = page.getByTestId('credits-button');
-    const handle = page.getByTestId('sheet-handle');
 
     // C3, at the full snap (where the old credit box covered Back): the button is in the
     // top-right corner, the panel opens below it, and neither touches Back or leaves the screen.
-    await handle.focus();
-    await page.keyboard.press('ArrowUp');
-    await page.keyboard.press('ArrowUp');
     await expect(sheet(page)).toHaveAttribute('data-snap', 'full');
-    await settled(page);
     const button = await rect(credits);
     expect(button.height).toBeGreaterThanOrEqual(48);
     expect(overlaps(button, await rect(back))).toBe(false);

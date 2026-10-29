@@ -72,6 +72,9 @@ const map = (page: Page) => page.getByTestId('walk-map');
 const cards = (page: Page) => page.getByTestId('loop-card');
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
+  // Pictures only in an evidence run: they are kept in docs/evidence/, and taking one on every
+  // run costs seconds of software rendering on CI.
+  if (!process.env.EVIDENCE_TASK) return;
   await expect(screen(page)).toHaveAttribute('data-map-idle', 'true');
   await expect(screen(page)).toHaveAttribute('data-map-moving', 'false');
   await expect(page.getByTestId('sheet')).toHaveAttribute('data-settled', 'true');

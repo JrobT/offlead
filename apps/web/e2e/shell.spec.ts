@@ -54,6 +54,14 @@ const isDark = (testInfo: TestInfo) => testInfo.project.name.includes('dark');
 const scheme = (testInfo: TestInfo) => (isDark(testInfo) ? 'dark' : 'light');
 const opposite = (testInfo: TestInfo) => (isDark(testInfo) ? 'light' : 'dark');
 
+/**
+ * The desktop project repeats only what the wide layout changes: the tab bar and the screens under
+ * axe. Theme storage, history, dev pages and copy are the same on any width, and the phone project
+ * covers them.
+ */
+const phoneOnly = (testInfo: TestInfo) =>
+  test.skip(testInfo.project.name === 'desktop-light', 'The same on any width.');
+
 const tabBar = (page: Page) => page.getByRole('navigation', { name: strings.nav.label });
 const tab = (page: Page, name: string) => tabBar(page).getByRole('link', { name, exact: true });
 const bodyColour = (page: Page) =>
@@ -145,7 +153,10 @@ test.describe('tabs and navigation', () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test('tab switches replace history; Settings is a push; deep links work', async ({ page }) => {
+  test('tab switches replace history; Settings is a push; deep links work', async ({
+    page,
+  }, testInfo) => {
+    phoneOnly(testInfo);
     await page.goto('/');
     const length = () => page.evaluate(() => window.history.length);
     const idx = () => page.evaluate(() => (window.history.state as { idx?: number })?.idx ?? 0);
@@ -187,7 +198,8 @@ test.describe('tabs and navigation', () => {
     ).toBeFocused();
   });
 
-  test('unknown URLs say so and lead home', async ({ page }) => {
+  test('unknown URLs say so and lead home', async ({ page }, testInfo) => {
+    phoneOnly(testInfo);
     await page.goto('/nowhere');
     await expect(page.getByText(strings.notFound.title)).toBeVisible();
     await page.getByRole('button', { name: strings.notFound.action }).click();
@@ -313,7 +325,8 @@ test.describe('tab bar (DESIGN.md §6)', () => {
     await expect(tab(page, 'Walks')).toHaveAttribute('aria-current', 'page');
   });
 
-  test('exposes the current tab to assistive tech', async ({ page }) => {
+  test('exposes the current tab to assistive tech', async ({ page }, testInfo) => {
+    phoneOnly(testInfo);
     await page.goto('/stats');
     const nav = tabBar(page);
     await expect(nav).toBeVisible();
@@ -325,6 +338,8 @@ test.describe('tab bar (DESIGN.md §6)', () => {
 });
 
 test.describe('theme', () => {
+  test.beforeEach(() => phoneOnly(test.info()));
+
   test('follows the system by default and creates the settings row', async ({ page }, testInfo) => {
     await page.goto('/settings');
     await expect(
@@ -450,6 +465,8 @@ test.describe('theme', () => {
 });
 
 test.describe('dev pages', () => {
+  test.beforeEach(() => phoneOnly(test.info()));
+
   test('/dev lists the pages, and /dev/ui and /dev/record still load', async ({
     page,
   }, testInfo) => {
@@ -487,21 +504,26 @@ test.describe('accessibility', () => {
     ['dev-index', '/dev'],
   ];
 
-  for (const [name, url] of screens) {
-    test(`${name} has no axe violations`, async ({ page }) => {
+  // One test for every screen: each costs a page load and an axe run, and a test of its own
+  // costs a browser context on top.
+  test('every screen has no axe violations', async ({ page }) => {
+    for (const [name, url] of screens) {
       await page.goto(url);
-      await expect(page.getByRole('heading').first()).toBeVisible();
+      await expect(page.getByRole('heading').first(), name).toBeVisible();
       await ready(page);
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .analyze();
-      expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
-    });
-  }
+      expect(results.violations, `${name}: ${JSON.stringify(results.violations, null, 2)}`).toEqual(
+        [],
+      );
+    }
+  });
 
   test('every tab and Settings are axe clean in the forced opposite theme', async ({
     page,
   }, testInfo) => {
+    phoneOnly(testInfo);
     const pick = opposite(testInfo);
     await page.goto('/settings');
     await page

@@ -11,16 +11,18 @@ for (const scheme of ['light', 'dark'] as const) {
   test.describe(`${scheme} theme`, () => {
     test.use({ colorScheme: scheme });
 
-    for (const path of ['/landing/', '/privacy/', '/terms/', '/privacy', '/settings']) {
-      test(`axe is clean on ${path}`, async ({ page }) => {
+    // One test per theme, not one per page: each page costs a page load and an axe run, and
+    // a test of its own costs a browser context on top.
+    test('axe is clean on every public page', async ({ page }) => {
+      for (const path of ['/landing/', '/privacy/', '/terms/', '/privacy', '/settings']) {
         await page.goto(path);
-        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1 }), path).toBeVisible();
         const results = await new AxeBuilder({ page })
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
           .analyze();
-        expect(results.violations).toEqual([]);
-      });
-    }
+        expect(results.violations, path).toEqual([]);
+      }
+    });
   });
 }
 

@@ -87,7 +87,15 @@ test('background and tokens follow the colour scheme', async ({ page }, testInfo
   expect(parseRgb(lipColour)).toEqual(rgb(want.lip));
 });
 
-test('fonts are the self-hosted Nunito and Figtree', async ({ page }) => {
+/** The dark project is for what colour changes; the rest is the same in light. */
+const lightOnly = (testInfo: TestInfo) =>
+  test.skip(
+    testInfo.project.name === 'mobile-dark',
+    'Not about colour: the light project covers it.',
+  );
+
+test('fonts are the self-hosted Nunito and Figtree', async ({ page }, testInfo) => {
+  lightOnly(testInfo);
   const loaded = await page.evaluate(async () => {
     await document.fonts.load('900 32px "Nunito Variable"');
     await document.fonts.load('600 16px "Figtree Variable"');
@@ -98,6 +106,7 @@ test('fonts are the self-hosted Nunito and Figtree', async ({ page }) => {
 });
 
 test('primary button transition respects reduced motion', async ({ page }, testInfo) => {
+  lightOnly(testInfo);
   const primary = page.locator('button[data-variant="primary"]').first();
   const t = await primary.evaluate((el) => {
     const cs = getComputedStyle(el);
@@ -114,6 +123,7 @@ test('primary button transition respects reduced motion', async ({ page }, testI
 });
 
 test('loading dots are static under reduced motion', async ({ page }, testInfo) => {
+  lightOnly(testInfo);
   const loading = page.locator('button[data-variant="primary"][aria-disabled="true"]').first();
   const dots = loading.getByTestId('loading-dot').first();
   if (testInfo.project.name === 'mobile-reduced-motion') {
@@ -125,6 +135,7 @@ test('loading dots are static under reduced motion', async ({ page }, testInfo) 
 });
 
 test('200% text still fits the gallery', async ({ page }, testInfo) => {
+  lightOnly(testInfo);
   await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page.evaluate(
@@ -143,7 +154,8 @@ test('200% text still fits the gallery', async ({ page }, testInfo) => {
   await evidence(page, testInfo, 'dev-ui-200pct');
 });
 
-test('theme switcher forces light and dark', async ({ page }) => {
+test('theme switcher forces light and dark', async ({ page }, testInfo) => {
+  lightOnly(testInfo);
   await page.locator('label', { hasText: /^Dark$/ }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(

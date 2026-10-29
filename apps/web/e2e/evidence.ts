@@ -1,21 +1,20 @@
 import type { Page, TestInfo } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
- * Saves a named screenshot into docs/evidence/<EVIDENCE_TASK>/ when the env
- * var is set (evidence runs); otherwise it only attaches to the report.
+ * Saves a named screenshot into docs/evidence/<EVIDENCE_TASK>/ and attaches it to the report,
+ * when the env var is set (evidence runs); otherwise it does nothing.
  */
 export async function evidence(page: Page, testInfo: TestInfo, name: string) {
-  const file = `${name}--${testInfo.project.name}.png`;
   const task = process.env.EVIDENCE_TASK;
-  if (task) {
-    const dir = path.resolve(import.meta.dirname, '../../../docs/evidence', task);
-    await mkdir(dir, { recursive: true });
-    await page.screenshot({ path: path.join(dir, file), fullPage: true });
-  }
-  await testInfo.attach(file, {
-    body: await page.screenshot({ fullPage: true }),
-    contentType: 'image/png',
-  });
+  // Pictures only in an evidence run: they are kept in docs/evidence/, and a full-page capture on
+  // every run costs seconds on CI.
+  if (!task) return;
+  const file = `${name}--${testInfo.project.name}.png`;
+  const dir = path.resolve(import.meta.dirname, '../../../docs/evidence', task);
+  await mkdir(dir, { recursive: true });
+  const body = await page.screenshot({ fullPage: true });
+  await writeFile(path.join(dir, file), body);
+  await testInfo.attach(file, { body, contentType: 'image/png' });
 }

@@ -271,11 +271,14 @@ export function observedColour(
 }
 
 /**
- * Saves a viewport screenshot to docs/evidence/<EVIDENCE_TASK>/ (when set) and
- * attaches it. Not full-page: a full-page capture resizes the viewport, which
+ * Saves a viewport screenshot to docs/evidence/<EVIDENCE_TASK>/ and attaches it (only in an
+ * evidence run: without EVIDENCE_TASK it does nothing). Not full-page: a full-page capture resizes the viewport, which
  * clears the WebGL canvas before it can redraw.
  */
 export async function mapEvidence(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  // Pictures only in an evidence run: they are kept in docs/evidence/, and taking one on every
+  // run costs seconds of software rendering on CI.
+  if (!process.env.EVIDENCE_TASK) return;
   await page.waitForFunction(() => {
     const map = (
       window as unknown as { __walkMap?: { map: { loaded(): boolean; areTilesLoaded(): boolean } } }
