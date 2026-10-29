@@ -7,7 +7,6 @@ import { installStaleChunkHandler } from './app/staleChunk';
 import { purgeStaleLoopsOnStart } from './lib/db/loops';
 import { syncThemeChrome } from './lib/platform/themeChrome';
 import { initSettings, readStoredTheme } from './lib/settings';
-import { initSentry } from './lib/telemetry/sentry';
 import { setUsageCounts, startTelemetry } from './lib/telemetry';
 import './styles/global.css';
 
@@ -27,9 +26,8 @@ void initSettings().then(async (settings) => {
   if (settings.shareUsageCounts !== undefined) setUsageCounts(settings.shareUsageCounts);
   await purgeStaleLoopsOnStart();
 });
-// Anonymous counters (F15), and crash reports only when VITE_SENTRY_DSN is set.
+// Plain anonymous counters (F15). There are no crash reports (decision 67).
 startTelemetry();
-void initSentry();
 // The Android bars' icon colours follow the theme from the first frame too.
 syncThemeChrome(readStoredTheme());
 

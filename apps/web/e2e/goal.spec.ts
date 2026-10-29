@@ -7,7 +7,8 @@ import { evidence } from './evidence';
 const t = strings.goal;
 // A London start (never a personal location): Clapham Common.
 const LONDON = { latitude: 51.4618, longitude: -0.1384 };
-const POSTCODE_POINT = { lat: 51.4613, lng: -0.1402 };
+// A public landmark postcode (Buckingham Palace), never a personal one.
+const POSTCODE_POINT = { lat: 51.50101, lng: -0.141563 };
 
 const chip = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
 // The query the goal screen sent, read from the router state in history (the loops screen
@@ -28,22 +29,15 @@ async function noAxeViolations(page: Page) {
   expect(violations).toEqual([]);
 }
 
-/** POST /geocode with the postcode in the body (PRIV-03), and its CORS preflight. */
-async function routeGeocode(page: Page, status: number, body: unknown) {
-  const cors = {
-    'access-control-allow-origin': '*',
-    'access-control-allow-methods': 'POST',
-    'access-control-allow-headers': 'content-type',
-  };
-  await page.route('**/geocode', (route) =>
-    route.request().method() === 'OPTIONS'
-      ? route.fulfill({ status: 204, headers: cors })
-      : route.fulfill({
-          status,
-          contentType: 'application/json',
-          headers: cors,
-          body: JSON.stringify(body),
-        }),
+/** GET https://api.postcodes.io/postcodes/<postcode>, straight from the app (decision 67). */
+async function routePostcodes(page: Page, status: number, body: unknown) {
+  await page.route('https://api.postcodes.io/postcodes/**', (route) =>
+    route.fulfill({
+      status,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify(body),
+    }),
   );
 }
 
@@ -111,12 +105,12 @@ test.describe('goal screen', () => {
     });
 
     test('an invalid postcode shows an inline error', async ({ page }, testInfo) => {
-      await routeGeocode(page, 400, { error: 'invalid_request', message: 'q must be a postcode' });
+      await routePostcodes(page, 404, { status: 404, error: 'Postcode not found' });
       await page.goto('/');
       await chip(page, t.minutes(20)).click();
       await page.getByRole('button', { name: t.explainerPostcode }).click();
       const field = page.getByRole('textbox', { name: t.postcodeLabel });
-      await field.fill('not a postcode');
+      await field.fill('ZZ9 9ZZ');
       await page.getByRole('button', { name: t.postcodeGo }).click();
       await expect(page.getByText(t.postcodeInvalid)).toBeVisible();
       await expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -125,14 +119,43 @@ test.describe('goal screen', () => {
       await noAxeViolations(page);
     });
 
-    test('a valid postcode opens the loops screen', async ({ page }) => {
-      await routeGeocode(page, 200, { label: 'SW4 0AA', point: POSTCODE_POINT });
+    test('something that is not a postcode is refused before any request', async ({ page }) => {
+      const asked: string[] = [];
+      await page.route('https://api.postcodes.io/**', (route) => {
+        asked.push(route.request().url());
+        return route.abort();
+      });
+      await page.goto('/');
+      await chip(page, t.minutes(20)).click();
+      await page.getByRole('button', { name: t.explainerPostcode }).click();
+      await page.getByRole('textbox', { name: t.postcodeLabel }).fill('not a postcode');
+      await page.getByRole('button', { name: t.postcodeGo }).click();
+      await expect(page.getByText(t.postcodeInvalid)).toBeVisible();
+      expect(asked).toEqual([]);
+    });
+
+    test('a valid postcode opens the loops screen', async ({ page }, testInfo) => {
+      const asked: string[] = [];
+      page.on('request', (request) => {
+        if (request.url().includes('postcodes.io')) asked.push(request.url());
+      });
+      await routePostcodes(page, 200, {
+        status: 200,
+        result: {
+          postcode: 'SW1A 1AA',
+          latitude: POSTCODE_POINT.lat,
+          longitude: POSTCODE_POINT.lng,
+        },
+      });
       await page.goto('/');
       await chip(page, t.minutes(60)).click();
       await page.getByRole('button', { name: t.explainerPostcode }).click();
-      await page.getByRole('textbox', { name: t.postcodeLabel }).fill('SW4 0AA');
+      await page.getByRole('textbox', { name: t.postcodeLabel }).fill('sw1a 1aa');
+      await evidence(page, testInfo, 'goal-postcode-filled');
       await page.getByRole('button', { name: t.postcodeGo }).click();
       await expect(page).toHaveURL(new RegExp(`${LOOPS_PATH}$`));
+      // Straight to postcodes.io, in the path, and nowhere else.
+      expect(asked).toEqual(['https://api.postcodes.io/postcodes/SW1A1AA']);
       expect(await queryShown(page)).toEqual({
         goal: { kind: 'time', minutes: 60 },
         start: POSTCODE_POINT,

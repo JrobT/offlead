@@ -40,7 +40,6 @@ function securityHeaders(): Plugin {
         join(dir, '_headers'),
         pagesHeaders({
           apiBase: env.VITE_API_BASE,
-          sentryDsn: env.VITE_SENTRY_DSN,
           scriptHashes,
         }),
       );

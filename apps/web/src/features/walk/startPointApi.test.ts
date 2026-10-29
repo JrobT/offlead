@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GeoError } from '../../lib/platform/geoError';
-import { fixFailure, getFix, lookupPostcode } from './startPointApi';
+import { fixFailure, getFix, lookupPostcode, normalisePostcode } from './startPointApi';
 
 const POINT = { lat: 51.5, lng: -0.12 };
+
+/** What postcodes.io answers for a live postcode (only the fields we read, plus noise). */
+const found = (postcode: string, latitude: number | null = POINT.lat, longitude = POINT.lng) => ({
+  status: 200,
+  result: { postcode, latitude, longitude, country: 'England', outcode: postcode.split(' ')[0] },
+});
 
 function reply(status: number, body: unknown, headers: Record<string, string> = {}) {
   return vi.fn(async () => new Response(JSON.stringify(body), { status, headers }));
@@ -10,49 +16,129 @@ function reply(status: number, body: unknown, headers: Record<string, string> = 
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('lookupPostcode', () => {
-  it('returns the point and sends the postcode in a POST body, never in the URL (PRIV-03)', async () => {
-    const fetchMock = reply(200, { label: 'SW4 0AA', point: POINT });
-    vi.stubGlobal('fetch', fetchMock);
-    expect(await lookupPostcode(' SW4 0AA ')).toEqual({ ok: true, point: POINT });
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(String(url)).toMatch(/\/geocode$/);
-    expect(String(url)).not.toMatch(/SW4|0AA|\?/);
-    expect(init.method).toBe('POST');
-    expect(new Headers(init.headers).get('Content-Type')).toBe('application/json');
-    expect(JSON.parse(String(init.body))).toEqual({ q: 'SW4 0AA' });
+describe('normalisePostcode', () => {
+  it.each([
+    ['sw1a 1aa', 'SW1A 1AA'],
+    ['SW1A1AA', 'SW1A 1AA'],
+    ['  sw4   0aa ', 'SW4 0AA'],
+    ['M1 1AE', 'M1 1AE'],
+    ['EC1A 1BB', 'EC1A 1BB'],
+    ['gir0aa', 'GIR 0AA'],
+  ])('reads %j as %s', (input, expected) => {
+    expect(normalisePostcode(input)).toBe(expected);
   });
 
-  it('says empty without calling the Worker', async () => {
+  it.each([
+    '',
+    'SW1A',
+    'SW1A 1A',
+    'not a postcode',
+    'SW1A 1CC',
+    '12345',
+    'SW1A 1AA extra',
+    'A'.repeat(40),
+  ])('refuses %j (outcodes and free text are not supported)', (input) => {
+    expect(normalisePostcode(input)).toBeNull();
+  });
+});
+
+describe('lookupPostcode', () => {
+  it('asks postcodes.io with a GET, the postcode URL-encoded in the path, and returns the point and label', async () => {
+    const fetchMock = reply(200, found('SW1A 1AA'));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await lookupPostcode(' sw1a 1aa ')).toEqual({
+      ok: true,
+      point: POINT,
+      label: 'SW1A 1AA',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit | undefined];
+    expect(String(url)).toBe('https://api.postcodes.io/postcodes/SW1A1AA');
+    expect(init?.method ?? 'GET').toBe('GET');
+    expect(init?.body).toBeUndefined();
+  });
+
+  it('sends the postcode nowhere but postcodes.io', async () => {
+    const fetchMock = reply(200, found('SW1A 1AA'));
+    vi.stubGlobal('fetch', fetchMock);
+    await lookupPostcode('SW1A 1AA');
+    for (const [url] of fetchMock.mock.calls as unknown as [string][]) {
+      expect(new URL(String(url)).origin).toBe('https://api.postcodes.io');
+    }
+  });
+
+  it('says empty without calling anyone', async () => {
     const fetchMock = reply(200, {});
     vi.stubGlobal('fetch', fetchMock);
     expect(await lookupPostcode('   ')).toEqual({ ok: false, reason: 'empty' });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it.each([400, 404])('treats a %i as an invalid postcode', async (status) => {
-    vi.stubGlobal('fetch', reply(status, { error: 'invalid_request', message: 'no' }));
-    expect(await lookupPostcode('XX')).toEqual({ ok: false, reason: 'invalid' });
+  it('refuses something that is not a postcode without a request', async () => {
+    const fetchMock = reply(200, {});
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await lookupPostcode('not a postcode')).toEqual({ ok: false, reason: 'invalid' });
+    expect(await lookupPostcode('SW1A')).toEqual({ ok: false, reason: 'invalid' });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('reports a busy Worker', async () => {
+  it('treats a 404 as a postcode we do not know', async () => {
+    vi.stubGlobal('fetch', reply(404, { status: 404, error: 'Postcode not found' }));
+    expect(await lookupPostcode('SW1A 1AA')).toEqual({ ok: false, reason: 'invalid' });
+  });
+
+  it('treats a terminated postcode (no position) as unknown', async () => {
+    vi.stubGlobal('fetch', reply(200, found('SW1A 1AA', null, null as unknown as number)));
+    expect(await lookupPostcode('SW1A 1AA')).toEqual({ ok: false, reason: 'invalid' });
+  });
+
+  it('reports a busy postcodes.io on 429', async () => {
+    vi.stubGlobal('fetch', reply(429, { status: 429, error: 'Too many requests' }));
+    expect(await lookupPostcode('SW1A 1AA')).toEqual({ ok: false, reason: 'busy' });
+  });
+
+  it('reports no connection when the request fails or times out', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    expect(await lookupPostcode('SW1A 1AA')).toEqual({ ok: false, reason: 'offline' });
+  });
+
+  it('reports no connection without asking when the phone is offline', async () => {
+    const fetchMock = reply(200, found('SW1A 1AA'));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      expect(await lookupPostcode('SW1A 1AA')).toEqual({ ok: false, reason: 'offline' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it.each([500, 502, 503])(
+    'reports a %i and a malformed answer as a plain error',
+    async (status) => {
+      vi.stubGlobal('fetch', reply(status, { error: 'upstream' }));
+      expect(await lookupPostcode('SW1A 1AA')).toEqual({ ok: false, reason: 'error' });
+      vi.stubGlobal('fetch', reply(200, { nope: true }));
+      expect(await lookupPostcode('SW1A 1AA')).toEqual({ ok: false, reason: 'error' });
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('<html>', { status: 200 })),
+      );
+      expect(await lookupPostcode('SW1A 1AA')).toEqual({ ok: false, reason: 'error' });
+    },
+  );
+
+  it('passes the caller abort on, and rethrows it rather than calling it offline', async () => {
+    const controller = new AbortController();
     vi.stubGlobal(
       'fetch',
-      reply(429, { error: 'rate_limited', message: 'slow' }, { 'Retry-After': '60' }),
+      vi.fn(async (_url: string, init: RequestInit) => {
+        controller.abort();
+        throw init.signal?.reason ?? new Error('aborted');
+      }),
     );
-    expect(await lookupPostcode('SW4 0AA')).toEqual({ ok: false, reason: 'busy' });
-  });
-
-  it('reports no connection', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-    expect(await lookupPostcode('SW4 0AA')).toEqual({ ok: false, reason: 'offline' });
-  });
-
-  it('reports a server error and a malformed answer as a plain error', async () => {
-    vi.stubGlobal('fetch', reply(502, { error: 'upstream_error', message: 'x' }));
-    expect(await lookupPostcode('SW4 0AA')).toEqual({ ok: false, reason: 'error' });
-    vi.stubGlobal('fetch', reply(200, { nope: true }));
-    expect(await lookupPostcode('SW4 0AA')).toEqual({ ok: false, reason: 'error' });
+    await expect(lookupPostcode('SW1A 1AA', { signal: controller.signal })).rejects.toBeDefined();
   });
 });
 
