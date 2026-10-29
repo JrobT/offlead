@@ -792,9 +792,26 @@ Cloudflare's DPA is part of its self-serve terms.
 
 ## ICO data protection fee self-assessment (2026-10-29)
 
-**Outcome: a fee is due. Tier 1, £52 a year (£47 by direct debit).** Decision
-67 does not change this. Owner action, because it costs money: pay before
-the closed test starts, or at the latest at the first public release.
+**Release 1 position (owner's decision 68, 2026-10-29): no fee, because the
+operator uses no personal information.** The first walk-through (below)
+found three things that made question 5 "Yes". The owner removed two and
+takes the view that the third doesn't count:
+
+| Trigger                              | Now                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Testers' email addresses             | **Removed.** No closed test. (Google Play needs one before a new personal account can publish, so release 1 is not on Play.)                                                                                                                                                                              |
+| The contact mailbox                  | **Removed.** No contact address in the policy, terms, app or listing. Nothing the operator holds is linked to anyone, so there is nothing to ask about.                                                                                                                                                   |
+| Visitors' IP addresses at Cloudflare | **Owner's view: not the operator's use of personal information.** Cloudflare sees them only to deliver traffic, as every host does. Checked 2026-10-29: no Web Analytics, no Logpush, Worker logs and tail off, and the Worker's code never reads an IP. The operator never receives, stores or uses one. |
+
+With those, question 5 is answered "No", and the tool's result on that
+branch is "You don't need to pay a fee". **Residual risk, stated plainly:**
+Cloudflare's customer terms call the customer the controller of personal
+data in customer logs, and some read any website as processing visitors'
+IPs. This position relies on the operator keeping no logs and never using
+IPs. **Re-run this** before adding a contact address, testers, accounts,
+analytics, logs, or any income.
+
+The first walk-through follows, unchanged, as the record of why.
 
 **How it was done.** The ICO's online
 [data protection fee self-assessment](https://ico.org.uk/for-organisations/data-protection-fee/data-protection-fee-self-assessment/)

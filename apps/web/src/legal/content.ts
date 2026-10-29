@@ -39,7 +39,6 @@ const p = (text: string): Block => ({ kind: 'p', text });
 const ul = (...items: string[]): Block => ({ kind: 'ul', items });
 
 /** Decision 51: temporary, until the app has a domain of its own. */
-export const OWNER_EMAIL = 'jacktrute@gmail.com';
 /** A personal project: Jack Trute, trading under the made-up name ProperApps (not a company). */
 export const OWNER_NAME = 'Jack Trute, trading as ProperApps';
 export const EFFECTIVE_DATE = '[OWNER: effective date, set on first public release]';
@@ -108,11 +107,10 @@ export const privacy: LegalDocument = {
       title: 'Who is responsible',
       blocks: [
         p(
-          `Offlead is made by ${OWNER_NAME}, "we" in this policy. We are the controller for the little personal data described here.`,
+          `Offlead is made by ${OWNER_NAME}, "we" in this policy. We hold no personal data about you: what reaches our server cannot be linked to anyone, and everything about your walks stays on your phone. So there is no account, no contact address and nothing for us to look up.`,
         ),
-        p(`Contact: ${OWNER_EMAIL}.`),
         p(
-          'Offlead is for people in the UK aged 13 and over. It is not meant for younger children. If you think a child under 13 has used it and you want to ask us anything, use the contact above.',
+          'Offlead is for people in the UK aged 13 and over. It is not meant for younger children.',
         ),
       ],
     },
@@ -264,10 +262,9 @@ export const privacy: LegalDocument = {
           'Delete it: Settings, then "Delete all data". This empties the app’s database, the saved copy of the map, its saved settings and, on Android, any walk still being recorded, the app’s web cache and its exported files. Uninstalling the app, or clearing the site’s data in your browser, does the same.',
           'Stop location: switch it off in your phone or browser settings.',
           'Object to counting: switch off "Share anonymous usage counts" in Settings.',
-          'What we hold on our server (off-lead answers and totals, daily usage totals) is not linked to anyone, so we cannot find, show or delete "your" part of it. If you think we hold something about you anyway, write to us and we will look and reply within one month.',
-          "Complain: if you are unhappy, please tell us first. You can also complain to the Information Commissioner's Office at ico.org.uk.",
+          'What we hold on our server (off-lead answers and totals, daily usage totals) is not linked to anyone, so there is no "your" part of it to find, show or delete.',
+          "Complain: you can complain to the Information Commissioner's Office at ico.org.uk.",
         ),
-        p(`To use any right, or ask a question, write to ${OWNER_EMAIL}.`),
       ],
     },
     {
@@ -356,7 +353,6 @@ export const terms: LegalDocument = {
         p(
           'We may update these terms, and the date at the top shows when. Continuing to use Offlead after a change means you accept it. These terms are governed by the law of England and Wales, and its courts have jurisdiction, but if you live in Scotland or Northern Ireland you can also bring a claim in your local courts and keep the rights your local law gives you.',
         ),
-        p(`Questions: ${OWNER_EMAIL}.`),
       ],
     },
   ],

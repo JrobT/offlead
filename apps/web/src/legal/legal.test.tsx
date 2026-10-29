@@ -5,14 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AppRoutes } from '../app/routes';
-import {
-  foundersPlaceholders,
-  legalDocuments,
-  OWNER_EMAIL,
-  privacy,
-  splitPlaceholders,
-  terms,
-} from './content';
+import { foundersPlaceholders, legalDocuments, privacy, splitPlaceholders, terms } from './content';
 import { renderLegalArticle } from './renderHtml';
 
 afterEach(cleanup);
@@ -46,12 +39,11 @@ describe('legal content', () => {
     expect(found.join('\n')).toContain('hosting company');
   });
 
-  it('names the owner and the contact (decision 51)', () => {
-    expect(OWNER_EMAIL).toBe('jacktrute@gmail.com');
+  it('names the owner and gives no contact address (decision 68)', () => {
     for (const doc of [privacy, terms]) {
       const text = JSON.stringify(doc);
       expect(text).toContain('Jack Trute, trading as ProperApps');
-      expect(text).toContain('jacktrute@gmail.com');
+      expect(text).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/);
     }
   });
 

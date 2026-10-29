@@ -77,9 +77,6 @@ Accounts and settings only the owner can do.
   memory) and would end the free plan's hard stop. The image, weekly build
   and private endpoint are ready (`services/graphhopper/`); deploying waits
   on the host.
-- **Google Play developer account** and **12+ closed testers**. The account's
-  identity checks take days. The Play Console choices are in
-  `play-release.md` §13.
 
 ## 4. Final testing (with the owner and the A15)
 
@@ -105,27 +102,27 @@ Run on the signed release build, through the device rig where useful.
 
 ## 5. Release
 
-Follow [`docs/play-release.md`](../docs/play-release.md).
+Release 1 is the web app at `https://offlead.pages.dev` (decision 68). It
+already runs there; releasing means:
 
-1. Before the first public release, fill the legal facts that only the
-   owner has: the effective date and the GraphHopper host in `content.ts`,
-   and the owner items in `privacy.md` §8.
-   - **ICO fee: the owner decides.** The self-assessment (2026-10-29,
-     `privacy.md`, last section) still says tier 1 (£52 a year, £47 by direct
-     debit) is due once the closed test starts, even with decision 67: the
-     host (Cloudflare) handles visitors' IP addresses for us, the contact
-     mailbox holds emails, and the closed test holds testers' addresses. No
-     design change removes those three.
-   - Run `npx cap sync android` before the release build (a stale
-     `capacitor.plugins.json` still lists the removed Sentry plugin).
-2. Upload to the Play **internal track**.
-3. **Closed test:** 12+ testers for 14 consecutive days.
-4. Apply for production; **staged rollout at 20%**, then 100%.
+1. Fill the effective date in `content.ts` (and the GraphHopper host once
+   there is one).
+   - **No ICO fee (decision 68):** no contact address and no closed test, so
+     the operator holds no personal information (`privacy.md`, last
+     section). Re-run the self-assessment before adding a contact, testers,
+     accounts, analytics, logs or income.
+2. Final testing (§4) in a phone browser, then tell people.
+
+**Android on Google Play is parked.** A new personal Play account must run a
+closed test (12+ testers, 14 days) before it can publish, and Play shows a
+public contact email; both bring back the fee (decision 68). The signed
+Android build still works, and `docs/play-release.md` keeps the steps for
+later. The web app keeps the screen awake while recording; only the Android
+app records with the screen off.
 
 ## 6. Post-release
 
 - Buy a domain.
-- Move the contact email (decision 51) to an address on it.
 - Point Pages, the Worker and `SITE_URL` (`apps/web/site.config.ts`) at it;
   update the privacy policy URL in Play; the SEO audit's domain list.
 - Automatic deploy from GitHub (decision 56). Needs a scoped Cloudflare

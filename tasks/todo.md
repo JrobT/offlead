@@ -6,10 +6,6 @@ detail. Done work is in `docs/audits/` and `docs/reviews/`.
 ## Blocked on the owner
 
 - [ ] GraphHopper host (Oracle Always Free recommended)
-- [ ] Google Play developer account
-- [ ] 12+ closed testers
-- [ ] ICO fee: decide (the self-assessment says £52 a year from the closed
-      test; `privacy.md`, last section)
 
 ## Final testing (A15, release build)
 
@@ -30,15 +26,14 @@ detail. Done work is in `docs/audits/` and `docs/reviews/`.
 
 ## Release
 
-- [ ] Legal facts: the effective date and the GraphHopper host
-- [ ] Play internal track
-- [ ] 14-day closed test
-- [ ] Production, staged rollout at 20%
+- [ ] Effective date in the policy
+- [ ] Final testing in a phone browser, then tell people
+- [ ] (Parked) Android on Play: needs a closed test and a public email, so
+      the ICO fee (decision 68)
 
 ## Post-release
 
 - [ ] Buy a domain
-- [ ] Move the contact email to it
 - [ ] Point Pages, the Worker and `SITE_URL` at it
 - [ ] Automatic deploy from GitHub (scoped Cloudflare token)
 - [ ] Weekly parks refresh in the dog-data Action (scoped Cloudflare token)
