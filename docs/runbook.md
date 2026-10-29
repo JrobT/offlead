@@ -323,6 +323,10 @@ manifest>`, then `parks:load` as in step 2.
 
 ## Day 1: does the cache work on `*.workers.dev`? (review S2)
 
+**Checked 2026-10-29 for loops:** the same square and bucket sent twice
+answered `"cached": false`, then `"cached": true`. The cache works on
+`*.workers.dev`. Dog data is still off, so its check waits for `DATA_SERVING`.
+
 Cloudflare's "How the cache works" page says Cache API calls on
 `*.workers.dev` may have no effect. If so, every loop load is a full router
 fan-out and every dog-data range an R2 read: still $0, but the daily caps
