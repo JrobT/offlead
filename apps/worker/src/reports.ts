@@ -30,6 +30,11 @@ import {
  * everyone (security audit L-11), so a flood can move one park's tally only
  * that far, and all reports at the global daily write cap. The report itself
  * is park, answer and day, and is deleted after the retention period.
+ *
+ * A park that is full for the day answers 409 `conflict`, not 429: nothing is
+ * wrong and trying again won't help today, so the app marks the park reported
+ * and stops asking (the same as for a report it already sent). A spent global
+ * cap stays 429 with Retry-After.
  */
 export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Response> {
   const startedAt = Date.now();
@@ -75,14 +80,14 @@ export async function handleReport(c: Context<{ Bindings: Env }>): Promise<Respo
   );
   if (!park.allowed) {
     const global = await gateFull(db, gate);
-    log(429, global ? 'global' : 'park');
     if (!global) {
-      c.header('Retry-After', String(park.retryAfter));
-      return apiError(c, 429, {
-        error: 'rate_limited',
-        message: 'This park has had enough reports for today. Try again tomorrow.',
+      log(409, 'park');
+      return apiError(c, 409, {
+        error: 'conflict',
+        message: 'This park has had enough reports for today.',
       });
     }
+    log(429, 'global');
     return tooManyRequests(c, park.retryAfter);
   }
 

@@ -216,7 +216,7 @@ describe('POST /reports', () => {
   });
 
   describe(`at most ${LIMITS.reportsPerParkPerDay} reports a park a UTC day, from everyone (L-11)`, () => {
-    it('takes 20 on one park, then 429 with Retry-After and nothing written; another park still takes one', async () => {
+    it('takes 20 on one park, then 409 conflict (not a failure) and nothing written; another park still takes one', async () => {
       expect(LIMITS.reportsPerParkPerDay).toBe(20);
       for (let i = 0; i < 20; i++) {
         // A fresh address and old-build hash each time: neither matters any more.
@@ -231,13 +231,12 @@ describe('POST /reports', () => {
       const res = await post(report({ answer: 'no' }), testEnv(), {
         headers: { 'cf-connecting-ip': '192.0.2.99' },
       });
-      expect(res.status).toBe(429);
+      // 409, which the app treats as "already reported": it stops asking, with no error line.
+      expect(res.status).toBe(409);
       const body = ApiErrorSchema.parse(await res.json());
-      expect(body.error).toBe('rate_limited');
+      expect(body.error).toBe('conflict');
       expect(body.message).toMatch(/park has had enough reports for today/);
-      const retry = Number(res.headers.get('Retry-After'));
-      expect(retry).toBeGreaterThan(0);
-      expect(retry).toBeLessThanOrEqual(86_400);
+      expect(res.headers.get('Retry-After')).toBeNull();
       expect(await counts()).toEqual(before);
       expect(await totals()).toEqual([{ yes: 20, no: 0, unsure: 0 }]);
       expect(h.logs.some((l) => l.includes('"refusedBy":"park"'))).toBe(true);
@@ -249,7 +248,7 @@ describe('POST /reports', () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date('2026-10-27T23:00:00Z'));
       for (let i = 0; i < 20; i++) expect((await post(report())).status).toBe(201);
-      expect((await post(report())).status).toBe(429);
+      expect((await post(report())).status).toBe(409);
       vi.setSystemTime(new Date('2026-10-28T00:01:00Z'));
       expect((await post(report({ answer: 'no' }))).status).toBe(201);
       expect(await totals()).toEqual([{ yes: 20, no: 1, unsure: 0 }]);

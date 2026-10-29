@@ -32,3 +32,25 @@ export function cellCentre(cell: GridCell): LatLng {
 export function cellKey(cell: GridCell): string {
   return `${cell.x},${cell.y}`;
 }
+
+const MIN_BUCKET_STEP_METERS = 50;
+/** From here up the step doubles each time the target doubles. */
+const STEP_REFERENCE_METERS = 1000;
+
+/**
+ * The target length snapped to a grid whose step is 5% of the target (at
+ * least 50 m). The step is fixed per octave (50 m up to 2 km, 100 m for
+ * 2-4 km, 200 m for 4-8 km, ...) so that nearby targets share a bucket: a step
+ * that is exactly 5% of each individual target would never merge any two.
+ * The bucket is at most 2.5% from the target (5% at 500 m, the 50 m floor),
+ * well inside the client's +/-10% window. E.g. 720 -> 700, 3040 -> 3000.
+ *
+ * The Worker plans and caches loops per square and bucket; the app sends the
+ * bucket, not its own target (goal x calibrated pace, a stable fingerprint of
+ * the walker), and snapping a bucket again gives the same bucket.
+ */
+export function targetBucket(targetMeters: number): number {
+  const octaves = Math.max(0, Math.floor(Math.log2(targetMeters / STEP_REFERENCE_METERS)));
+  const step = MIN_BUCKET_STEP_METERS * 2 ** octaves;
+  return Math.round(targetMeters / step) * step;
+}

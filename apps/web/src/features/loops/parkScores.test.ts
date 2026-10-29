@@ -1,4 +1,4 @@
-import type { Loop } from '@offlead/core';
+import { bboxAround, cellCentre, cellOf, type Loop } from '@offlead/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API_BASE } from '../../lib/api/client';
 import {
@@ -6,8 +6,12 @@ import {
   fetchParkScores,
   MIN_REPORTS,
   snapBoxOutwards,
+  parkScoresBox,
   withParkScores,
 } from './parkScores';
+
+/** A synthetic square in London. */
+const CELL = cellOf({ lat: 51.5, lng: -0.1 });
 
 const loop = (parks: string[]): Loop => ({
   id: 'l1',
@@ -94,23 +98,35 @@ describe('fetchParkScores and withParkScores', () => {
     );
   });
 
+  it("asks round the square's centre, as wide as the bucket, never round the walker", async () => {
+    expect(parkScoresBox(CELL, 3000)).toEqual(bboxAround(cellCentre(CELL), 3000));
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(String(url));
+      return Response.json({ scores: [] });
+    });
+    await withParkScores([loop(['osm:w1'])], CELL, 3000);
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toMatch(/\/park-scores\?bbox=-?\d+\.\d{2},\d+\.\d{2},-?\d+\.\d{2},\d+\.\d{2}$/);
+  });
+
   it('leaves the loops alone when the Worker fails', async () => {
     vi.stubGlobal('fetch', async () => new Response('{}', { status: 500 }));
     const loops = [loop(['osm:w1'])];
-    expect(await withParkScores(loops, { lat: 51.5, lng: -0.1 }, 3000)).toBe(loops);
+    expect(await withParkScores(loops, CELL, 3000)).toBe(loops);
   });
 
   it('does not call the Worker for loops with no parks', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const loops = [loop([])];
-    expect(await withParkScores(loops, { lat: 51.5, lng: -0.1 }, 3000)).toBe(loops);
+    expect(await withParkScores(loops, CELL, 3000)).toBe(loops);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('applies the scores it gets', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ scores: [score('osm:w1', 0, 3)] }));
-    const [out] = await withParkScores([loop(['osm:w1'])], { lat: 51.5, lng: -0.1 }, 3000);
+    const [out] = await withParkScores([loop(['osm:w1'])], CELL, 3000);
     expect(out!.offLead).toMatchObject({ source: 'reports', score: 0 });
   });
 });

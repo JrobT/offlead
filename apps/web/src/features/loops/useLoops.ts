@@ -19,7 +19,12 @@
 //
 // Every call names the walker's ~500 m grid square, never their position, and
 // carries no install id (decision 67): the Worker plans round the square's centre
-// and ranking starts each loop at its point nearest the walker (rankLoops). One
+// and ranking starts each loop at its point nearest the walker (rankLoops). The
+// length sent is the Worker's distance bucket (`targetBucket`), not the walker's
+// own target (goal x calibrated pace would be a fingerprint). The other reads that
+// leave the phone (the dog-data ranges, the map tiles for scoring, the park-scores
+// box) are built from the square, the bucket and the Worker's loops only, so two
+// walkers in one square asking for one bucket ask for the same things. One
 // request id per load or shuffle: the Worker charges a load's first call to its
 // daily caps and lets its top-ups through free (at most LOOPS_CALLS_PER_REQUEST
 // calls per id). The seeds received are kept per square and target, so a
@@ -27,20 +32,25 @@
 import {
   bboxAround,
   bboxOfLines,
+  cellCentre,
   cellKey,
   cellOf,
   clearAreaContextCache,
   EMPTY_DOG_DATA,
   goalToDistance,
+  GRID_LAT_DEG,
+  GRID_LNG_DEG,
   loadAreaContext,
   LOOPS_CALLS_PER_REQUEST,
   MAX_EXCLUDE_SEEDS,
   LoopsResponseSchema,
   recentTracks,
+  targetBucket,
   TileLoadError,
   type AreaContext,
   type DogData,
   type Goal,
+  type GridCell,
   type LatLng,
   type Line,
   type LoopCandidate,
@@ -71,7 +81,7 @@ export const SHORT_LOOP_MAX_M = 45 * 72;
 export function topUpsFor(targetMeters: number): number {
   return Math.min(targetMeters <= SHORT_LOOP_MAX_M ? 2 : 1, LOOPS_CALLS_PER_REQUEST - 1);
 }
-/** Tiles warmed around the start while the Worker routes, as a share of the target. */
+/** Tiles warmed around the square's centre while the Worker routes, as a share of the bucket. */
 const WARM_RADIUS_SHARE = 0.35;
 /** Margin round the candidates when loading their area (m). */
 const AREA_MARGIN_M = 100;
@@ -81,9 +91,9 @@ type RunKind = 'fresh' | 'shuffle';
 
 /** What one square and target has given so far. */
 interface Session {
-  /** `sessionKey`: the square and the target, never the position. */
+  /** `sessionKey`: the square and the distance bucket, never the position. */
   key: string;
-  /** Every seed received for this square and target, shown or not. */
+  /** Every seed received for this square and bucket, shown or not. */
   seeds: Set<number>;
   /** Every loop shown since the last fresh load (a shuffle never repeats them). */
   shown: ShownLoop[];
@@ -107,9 +117,17 @@ function queryKey(goal: Goal, start: LatLng): string {
   return JSON.stringify({ goal, start: { lat: start.lat, lng: start.lng } });
 }
 
-/** Seeds and shown loops are kept per square and target. */
+/** Seeds and shown loops are kept per square and distance bucket: what the Worker plans for. */
 export function sessionKey(start: LatLng, targetMeters: number): string {
-  return `${cellKey(cellOf(start))}:${targetMeters}`;
+  return `${cellKey(cellOf(start))}:${targetBucket(targetMeters)}`;
+}
+
+/** The square's south-west and north-east corners, as a line for `bboxOfLines`. */
+function squareCorners(cell: GridCell): Line {
+  return [
+    [cell.x * GRID_LNG_DEG, cell.y * GRID_LAT_DEG],
+    [(cell.x + 1) * GRID_LNG_DEG, (cell.y + 1) * GRID_LAT_DEG],
+  ];
 }
 
 async function appDatabase(): Promise<OffleadDB> {
@@ -164,8 +182,9 @@ function checkAborted(signal: AbortSignal) {
 }
 
 /**
- * The body of `POST /loops`: the walker's grid square, never their position, and no install id
- * (decision 67, privacy audit PRIV-07). `requestId` names the load, not the install.
+ * The body of `POST /loops`: the walker's grid square, never their position, the distance bucket,
+ * never their own target, and no install id (decision 67, privacy audit PRIV-07). `requestId`
+ * names the load, not the install.
  */
 export function loopsRequestBody(
   start: LatLng,
@@ -174,7 +193,11 @@ export function loopsRequestBody(
   requestId: string,
 ): LoopsRequest {
   const excludeSeeds = [...exclude].sort((a, b) => a - b).slice(-MAX_EXCLUDED_SEEDS);
-  const body: LoopsRequest = { cell: cellOf(start), targetMeters, requestId };
+  const body: LoopsRequest = {
+    cell: cellOf(start),
+    targetMeters: targetBucket(targetMeters),
+    requestId,
+  };
   if (excludeSeeds.length > 0) body.excludeSeeds = excludeSeeds;
   return body;
 }
@@ -191,13 +214,21 @@ async function requestCandidates(
   return res.candidates;
 }
 
+/**
+ * The box scoring reads: the whole square (so it holds the walker, wherever they are in it) and
+ * the loops, with a margin. Built from the square, never the position.
+ */
+function scoringBox(cell: GridCell, candidates: readonly LoopCandidate[]) {
+  const lines: Line[] = [squareCorners(cell), ...candidates.map((c) => c.coordinates as Line)];
+  return bboxOfLines(lines, AREA_MARGIN_M);
+}
+
 async function loadArea(
-  start: LatLng,
+  cell: GridCell,
   candidates: readonly LoopCandidate[],
   signal: AbortSignal,
 ): Promise<AreaContext> {
-  const lines: Line[] = [[[start.lng, start.lat]], ...candidates.map((c) => c.coordinates as Line)];
-  const area = await loadAreaContext(bboxOfLines(lines, AREA_MARGIN_M), { signal });
+  const area = await loadAreaContext(scoringBox(cell, candidates), { signal });
   // Not one tile loaded: scoring would call every loop grey. Better to say so.
   if (area.tileCount > 0 && area.coverage === 0) throw new TileLoadError('no tiles loaded');
   return area;
@@ -208,14 +239,13 @@ async function loadArea(
  * archives' bounds, or when a read fails: loops still work without them).
  */
 async function loadDog(
-  start: LatLng,
+  cell: GridCell,
   candidates: readonly LoopCandidate[],
   signal: AbortSignal,
 ): Promise<DogData> {
   const urls = configuredDogData();
   if (!urls) return EMPTY_DOG_DATA;
-  const lines: Line[] = [[[start.lng, start.lat]], ...candidates.map((c) => c.coordinates as Line)];
-  return loadDogData(bboxOfLines(lines, AREA_MARGIN_M), urls, { signal });
+  return loadDogData(scoringBox(cell, candidates), urls, { signal });
 }
 
 function targetFor(goal: Goal, pace: Pace): number {
@@ -235,6 +265,10 @@ async function runQuery(
     metresPerStep: settings.metresPerStep,
   };
   const targetMeters = targetFor(goal, pace);
+  // What leaves the phone: the square and the bucket (decision 67). Scoring keeps the walker's
+  // own target and position, on the phone.
+  const cell = cellOf(start);
+  const bucket = targetBucket(targetMeters);
   const now = Date.now();
   // One id for this load's calls.
   const requestId = crypto.randomUUID();
@@ -248,13 +282,11 @@ async function runQuery(
     session.shown = [];
   }
 
-  // Warm the tiles round the start while the Worker routes; failures surface later.
-  loadAreaContext(bboxAround(start, targetMeters * WARM_RADIUS_SHARE), { signal }).catch(
-    () => undefined,
-  );
-  loadDogData(bboxAround(start, targetMeters * WARM_RADIUS_SHARE), configuredDogData(), {
-    signal,
-  }).catch(() => undefined);
+  // Warm the tiles round the square's centre (where the Worker plans) while it routes; failures
+  // surface later.
+  const warmBox = bboxAround(cellCentre(cell), bucket * WARM_RADIUS_SHARE);
+  loadAreaContext(warmBox, { signal }).catch(() => undefined);
+  loadDogData(warmBox, configuredDogData(), { signal }).catch(() => undefined);
   const history = Promise.all([
     db.walks
       .where('startedAt')
@@ -279,8 +311,8 @@ async function runQuery(
   const [walks, favourites] = await history;
   const rank = async (candidates: LoopCandidate[]) => {
     const [area, dog] = await Promise.all([
-      loadArea(start, candidates, signal),
-      loadDog(start, candidates, signal),
+      loadArea(cell, candidates, signal),
+      loadDog(cell, candidates, signal),
     ]);
     checkAborted(signal);
     return rankLoops({
@@ -319,7 +351,7 @@ async function runQuery(
 
   const { shortfall } = ranked;
   // Walkers' reports replace the estimate for parks with 3 or more (see parkScores.ts).
-  const loops = await withParkScores(ranked.loops, start, targetMeters, signal);
+  const loops = await withParkScores(ranked.loops, cell, bucket, signal);
   if (import.meta.env.DEV) {
     // Dev only: why candidates were dropped, for /dev/loops and the console.
     (globalThis as { __loopsDebug?: unknown }).__loopsDebug = {

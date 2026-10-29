@@ -344,43 +344,44 @@ never removed.
 - Teemo can be referred to ("Teemo's sniffing out loops"); he doesn't speak
   in the first person.
 
-| Moment               | Copy                                                                                                                                     |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Home greeting        | "Morning! How long have you got?"                                                                                                        |
-| Loading loops        | "Teemo's sniffing out loops near you…"                                                                                                   |
-| Loops ready          | "Three loops ready. Swipe or tap the dots to compare." (a line about what a loop passes, like a pond, only when it's true)               |
-| Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                          |
-| Weak loops hidden    | "Only one loop here is worth walking. Try 30 or 50 minutes for more."                                                                    |
-| No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                    |
-| Loop starts away     | "Starts 220 m away" (on the loop card, only when the loop's nearest point is more than 150 m from you)                                   |
-| Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.")     |
-| Start                | "Start walk"                                                                                                                             |
-| Off route            | "Back this way"                                                                                                                          |
-| Way home             | "Find a way home from here"                                                                                                              |
-| Way home, spoken     | "You can find a way home from here." (said once when the offer appears; screen-reader only)                                              |
-| Map did not load     | "The map didn't load." with "Try again" (in the loops sheet, where it can be seen)                                                       |
-| Way home offer       | "It follows your loop back to the start. We keep recording." with "Find a way home from here" / "Not now"                                |
-| Way home found       | "Heading home" · "1.2 km to the start, about 17 min. We’re still recording." with "Back to the loop"                                     |
-| Way home, straight   | "About 320 m of it is a straight line, so pick a safe way across." (only when part of the way crosses unmapped ground)                   |
-| Off route, spoken    | "You are off the route. The arrow points back." (once per episode, with "The route is about 90 m away." on screen)                       |
-| Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                                 |
-| Save loop            | "Save loop" · after saving "Saved to favourites." · under 5 min "Save anyway?" with "Save anyway" / "Not now" · "Done" returns home      |
-| Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                            |
-| Report thanks        | "Thanks, that helps the next walker."                                                                                                    |
-| Share                | "Share" · "Save image"                                                                                                                   |
-| Location refused     | "No problem. Type a postcode and we'll start from there."                                                                                |
-| Location off         | "Location's switched off. Turn it on and we'll find you, or type a postcode instead." with the button "Open location settings" (Android) |
-| No signal            | "No signal. Teemo can't sniff out loops offline. Try again when you're connected."                                                       |
-| Routing busy         | "Busy morning. Try again in a minute."                                                                                                   |
-| GPS weak             | "GPS is weak here. We'll keep recording."                                                                                                |
-| Resume a walk        | "Resume or save your walk?" with "Resume walk" / "Save walk" / "Delete this walk"                                                        |
-| End a walk early     | "End the walk early?" "You're 30% of the way round. Ending now saves the walk as it is." with "Keep walking" / "End walk"                |
-| Screen stays on      | "Keep this screen on. Your browser can't record with the screen off, so we'll keep it awake while you walk." (web only)                  |
-| Empty history        | "Your walks will live here." with the button "Find a walk"                                                                               |
-| Dog spots not mapped | "Dog spots aren't mapped here yet. Loops still work."                                                                                    |
-| Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                     |
-| Updated, recording   | "Offlead was updated. Tap to reload." (a banner, shown only while a walk is recording; the app never reloads under a walker)             |
-| Screen did not load  | "That screen didn't load." "Offlead may have been updated. Reload to get the latest." with "Reload"                                      |
+| Moment               | Copy                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Home greeting        | "Morning! How long have you got?"                                                                                                           |
+| Loading loops        | "Teemo's sniffing out loops near you…"                                                                                                      |
+| Loops ready          | "Three loops ready. Swipe or tap the dots to compare." (a line about what a loop passes, like a pond, only when it's true)                  |
+| Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                             |
+| Weak loops hidden    | "Only one loop here is worth walking. Try 30 or 50 minutes for more."                                                                       |
+| No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                       |
+| Loop starts away     | "Starts 220 m away" (on the loop card, only when the loop's nearest point is more than 150 m from you)                                      |
+| Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.")        |
+| Start                | "Start walk"                                                                                                                                |
+| Off route            | "Back this way"                                                                                                                             |
+| Way home             | "Find a way home from here"                                                                                                                 |
+| Way home, spoken     | "You can find a way home from here." (said once when the offer appears; screen-reader only)                                                 |
+| Map did not load     | "The map didn't load." with "Try again" (in the loops sheet, where it can be seen)                                                          |
+| Way home offer       | "It follows your loop back to the start. We keep recording." with "Find a way home from here" / "Not now"                                   |
+| Way home found       | "Heading home" · "1.2 km to the start, about 17 min. We’re still recording." with "Back to the loop"                                        |
+| Way home, straight   | "About 320 m of it is a straight line, so pick a safe way across." (only when part of the way crosses unmapped ground)                      |
+| Off route, spoken    | "You are off the route. The arrow points back." (once per episode, with "The route is about 90 m away." on screen)                          |
+| Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                                    |
+| Save loop            | "Save loop" · after saving "Saved to favourites." · under 5 min "Save anyway?" with "Save anyway" / "Not now" · "Done" returns home         |
+| Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                               |
+| Report thanks        | "Thanks, that helps the next walker."                                                                                                       |
+| Report, park full    | "Plenty of walkers have answered for this park today. Thanks all the same." (replaces the question; the park isn't asked about again today) |
+| Share                | "Share" · "Save image"                                                                                                                      |
+| Location refused     | "No problem. Type a postcode and we'll start from there."                                                                                   |
+| Location off         | "Location's switched off. Turn it on and we'll find you, or type a postcode instead." with the button "Open location settings" (Android)    |
+| No signal            | "No signal. Teemo can't sniff out loops offline. Try again when you're connected."                                                          |
+| Routing busy         | "Busy morning. Try again in a minute."                                                                                                      |
+| GPS weak             | "GPS is weak here. We'll keep recording."                                                                                                   |
+| Resume a walk        | "Resume or save your walk?" with "Resume walk" / "Save walk" / "Delete this walk"                                                           |
+| End a walk early     | "End the walk early?" "You're 30% of the way round. Ending now saves the walk as it is." with "Keep walking" / "End walk"                   |
+| Screen stays on      | "Keep this screen on. Your browser can't record with the screen off, so we'll keep it awake while you walk." (web only)                     |
+| Empty history        | "Your walks will live here." with the button "Find a walk"                                                                                  |
+| Dog spots not mapped | "Dog spots aren't mapped here yet. Loops still work."                                                                                       |
+| Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                        |
+| Updated, recording   | "Offlead was updated. Tap to reload." (a banner, shown only while a walk is recording; the app never reloads under a walker)                |
+| Screen did not load  | "That screen didn't load." "Offlead may have been updated. Reload to get the latest." with "Reload"                                         |
 
 **GPX export copy** (decision 55; auto signed off): a quiet button on the walk detail,
 below "Walk this loop again": "Export walk (GPX)". In Settings, a section "Export your
@@ -432,6 +433,13 @@ worked out on the phone at once, round the loop the shorter way, so it can't be 
   line are now also written into hidden live regions that stay on the page. The
   words are the existing ones. The phone's zoom buttons reuse "Zoom in", "Zoom
   out" and the group name "Map zoom".
+
+**Copy added for the decision 67 review, a park full for the day** (auto signed off): the
+Worker takes 20 off-lead reports a park a day from everyone. A report past that used to show
+"Couldn't send that. Try again.", which is wrong: nothing failed, and trying again can't help
+today. The Worker now answers 409 and the app counts the park as reported today, replacing the
+question with "Plenty of walkers have answered for this park today. Thanks all the same." in the
+thank-you line's style. No apology, and no "try again".
 
 **Copy added for decision 67** (auto signed off): loops are planned round the walker's
 ~500 m grid square, never their position, and each loop starts at its point nearest the

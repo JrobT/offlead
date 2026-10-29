@@ -13,7 +13,10 @@ function stubWorker(status: number) {
     posted.push({ url: String(input), body: JSON.parse(String(init?.body)) as never });
     return status === 201
       ? Response.json({ parkId: PARK, yes: 1, no: 0, unsure: 0 }, { status })
-      : Response.json({ error: 'conflict', message: 'dup' }, { status });
+      : Response.json(
+          { error: 'conflict', message: 'This park has had enough reports for today.' },
+          { status },
+        );
   });
 }
 
@@ -86,14 +89,34 @@ describe('OffLeadQuestion', () => {
     expect(posted).toHaveLength(2);
   });
 
-  it('handles a 409 silently: no error, no thanks, the question goes away', async () => {
+  it('takes a 409 (the park is full today) calmly: no error, a quiet line, never asked again today', async () => {
     stubWorker(409);
-    const { container } = render(<OffLeadQuestion parkIds={[PARK]} />);
+    render(<OffLeadQuestion parkIds={[PARK]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
-    await waitFor(() => expect(container.innerHTML).toBe(''));
+    const full = await screen.findByTestId('report-full');
+    expect(full.textContent).toBe(
+      'Plenty of walkers have answered for this park today. Thanks all the same.',
+    );
+    expect(screen.getByTestId('report-live').textContent).toBe(full.textContent);
+    expect(screen.queryByTestId('off-lead-question')).toBeNull();
     expect(screen.queryByText(/Couldn't send/)).toBeNull();
-    // The Worker said it already has one: remembered, so it isn't asked again today.
+    await waitFor(() => expect(document.activeElement).toBe(full.parentElement));
+    // Remembered, so it isn't asked again today and nothing more is sent.
     expect(reportedToday(PARK)).toBe(true);
+    cleanup();
+    const { container } = render(<OffLeadQuestion parkIds={[PARK]} />);
+    expect(container.innerHTML).toBe('');
+    expect(await sendReport(PARK, 'no')).toBe('duplicate');
+    expect(posted).toHaveLength(1);
+  });
+
+  it('sendReport says full on a 409 and failed on a 429 (a spent global cap: try again)', async () => {
+    stubWorker(409);
+    expect(await sendReport(PARK, 'yes')).toBe('full');
+    localStorage.removeItem(REPORTED_KEY);
+    stubWorker(429);
+    expect(await sendReport(PARK, 'yes')).toBe('failed');
+    expect(reportedToday(PARK)).toBe(false);
   });
 
   it('keeps the question and says so when the report could not be sent', async () => {

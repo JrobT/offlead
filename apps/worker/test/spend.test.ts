@@ -329,9 +329,8 @@ describe('global daily caps: once spent, everyone waits until 00:00 UTC', () => 
     }
     const { db, m } = meteredDb();
     const refused = await report(PARK, testEnv({ DB: db }));
-    expect(refused.status).toBe(429);
-    expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(0);
-    expect(((await refused.json()) as { message: string }).message).toMatch(/park/i);
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: string; message: string }).error).toBe('conflict');
     expect(m.written).toBe(0);
     expect((await report(PARK2)).status).toBe(201);
     const totals = await rows<{ park_id: string; yes: number }>(

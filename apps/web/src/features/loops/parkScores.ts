@@ -4,11 +4,16 @@
 // our estimate only from MIN_REPORTS answers; with fewer, the loop keeps the
 // estimate rankLoops gave it ("Estimate" badge). A loop through several parks
 // pools the counts of those that qualify.
+//
+// The box is built from the walker's ~500 m grid square and the distance
+// bucket only, never their position (decision 67): every walker in one square
+// asking for one bucket sends the same URL.
 import {
   bboxAround,
+  cellCentre,
   ParkScoresResponseSchema,
   type BBox,
-  type LatLng,
+  type GridCell,
   type Loop,
   type OffLeadScore,
 } from '@offlead/core';
@@ -31,8 +36,8 @@ export const BOX_GRID_DEGREES = 0.01;
 
 /**
  * The box grown outwards to the grid: the south-west corner rounds down, the north-east up.
- * The box is centred on the start point (often home) and travels in a URL, so it says only
- * "somewhere in this area" (privacy audit PRIV-03). It also makes repeat requests cacheable.
+ * It travels in a URL, so it says only "somewhere in this area" (privacy audit PRIV-03), and
+ * it makes repeat requests cacheable.
  */
 export function snapBoxOutwards(bbox: BBox): BBox {
   const cells = 1 / BOX_GRID_DEGREES;
@@ -84,21 +89,27 @@ export function applyParkScores(loop: Loop, scores: readonly ParkScore[]): Loop 
 }
 
 /**
+ * The box asked about: centred on the square's centre (where the Worker plans the loops), as wide
+ * as the distance bucket, so it holds every park a loop of that length from the square can pass.
+ * Nothing in it comes from the walker's position.
+ */
+export function parkScoresBox(cell: GridCell, bucketMeters: number): BBox {
+  return bboxAround(cellCentre(cell), Math.min(MAX_RADIUS_M, bucketMeters));
+}
+
+/**
  * The loops with walkers' scores applied. Reports only improve the card, so
  * any failure (offline, busy, no parks) leaves the estimates as they are.
  */
 export async function withParkScores(
   loops: Loop[],
-  start: LatLng,
-  radiusMeters: number,
+  cell: GridCell,
+  bucketMeters: number,
   signal?: AbortSignal,
 ): Promise<Loop[]> {
   if (!loops.some((l) => l.parksPassed.length > 0)) return loops;
   try {
-    const scores = await fetchParkScores(
-      bboxAround(start, Math.min(MAX_RADIUS_M, radiusMeters)),
-      signal,
-    );
+    const scores = await fetchParkScores(parkScoresBox(cell, bucketMeters), signal);
     return loops.map((l) => applyParkScores(l, scores));
   } catch {
     return loops;
