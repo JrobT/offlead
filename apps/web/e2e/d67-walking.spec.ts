@@ -33,8 +33,13 @@ const T0 = Date.UTC(2026, 9, 29, 9, 0, 0);
 
 // -- helpers -----------------------------------------------------------------------
 
-/** A viewport screenshot (a full-page one would clear the WebGL canvas), saved as evidence. */
+/**
+ * A viewport screenshot (a full-page one would clear the WebGL canvas), saved as evidence. Only in an
+ * evidence run (EVIDENCE_TASK): the pictures are kept in docs/evidence/D67-walking/, and taking them
+ * on every CI run cost seconds of software rendering for nothing.
+ */
 async function shot(page: Page, testInfo: TestInfo, name: string, clocked = false) {
+  if (!process.env.EVIDENCE_TASK) return;
   await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
   // Two frames, so the last paint has landed. On the fake clock frames come from the clock.
   if (clocked) await page.clock.runFor(100);
@@ -62,6 +67,7 @@ async function shot(page: Page, testInfo: TestInfo, name: string, clocked = fals
  * screenshot. Only for pictures: nothing is asserted on the wait.
  */
 async function settleMap(page: Page) {
+  if (!process.env.EVIDENCE_TASK) return;
   for (let i = 0; i < 6; i++) {
     await page.waitForTimeout(150);
     await page.clock.runFor(250);
@@ -253,11 +259,16 @@ async function openWalking(page: Page, loop: object, first: Fix) {
   await expect(walking(page)).toHaveAttribute('data-status', 'recording');
 }
 
-/** Moves the page's clock on in 20 s steps until `done` (or `seconds` have passed). */
+/**
+ * Moves the page's clock on in 20 s jumps until `done` (or `seconds` have passed). A jump
+ * (`fastForward`) fires each due timer once and hands the page the fixes that came due; `runFor`
+ * would fire every timer and frame on the way, at about 30 ms of CPU per simulated second with a
+ * walk on the map (see j2-walking.spec.ts).
+ */
 async function runUntil(page: Page, seconds: number, done: () => Promise<boolean>) {
   for (let s = 0; s < seconds; s += 20) {
     if (await done()) return;
-    await page.clock.runFor(20_000);
+    await page.clock.fastForward(20_000);
   }
 }
 
@@ -285,7 +296,7 @@ test.describe('walking', () => {
     };
 
     // Half way out: still finding the loop, nothing said.
-    await page.clock.runFor(70_000);
+    await page.clock.fastForward(70_000);
     await expect(walking(page)).toHaveAttribute('data-progress-phase', 'locating');
     await expect(page.getByTestId('walk-progress-text')).toHaveText(walkingStrings.progressUnknown);
     await watch('out');
@@ -298,7 +309,7 @@ test.describe('walking', () => {
     await expect(walking(page)).toHaveAttribute('data-homeward', 'true');
     // Half way home: well off the loop (the detector says so), and nothing on screen says so.
     for (let s = 0; s < 70; s += 20) {
-      await page.clock.runFor(20_000);
+      await page.clock.fastForward(20_000);
       await watch('back');
     }
     await expect(walking(page)).toHaveAttribute('data-homeward', 'true');
@@ -398,13 +409,18 @@ test.describe('walking', () => {
     await expect(freeButton(page)).toBeFocused();
     expect(requests.slice(before).filter((u) => /route-home|:8787\//.test(u))).toEqual([]);
 
-    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Zoom out' }).click();
-    await settleMap(page);
-    await shot(page, testInfo, 'free-walk-way-home-light', true);
+    if (process.env.EVIDENCE_TASK) {
+      for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Zoom out' }).click();
+      await settleMap(page);
+      await shot(page, testInfo, 'free-walk-way-home-light', true);
+    }
+    // Dark theme: axe (the pictures of both themes are in docs/evidence/D67-walking/).
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(walkMap(page)).toHaveAttribute('data-theme-resolved', 'dark');
     await settleMap(page);
     await shot(page, testInfo, 'free-walk-way-home-dark', true);
+    // Motion's fades run on the real clock, the page's is held: skip them to their end.
+    await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
     // axe waits on timers: let the clock run again.
     await page.clock.resume();
     await page.evaluate(() => document.fonts.ready);

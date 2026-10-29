@@ -21,6 +21,8 @@ import { pauseClock, stubBasemap } from './map-support';
 
 // Not imported from useLoops.fake.ts: that file reads Vite's env, which Playwright's Node lacks.
 const FAKE_SHUFFLE_MS = 350;
+/** The cool-down the fake's `shuffle-busy` reports (FAKE_BUSY_RETRY_SEC), in ms. */
+const FAKE_BUSY_RETRY_MS = 3000;
 /** Longer than the fly (600 ms) and the longest draw (2 s) put together. */
 const MOVE_AND_DRAW_MS = 3000;
 
@@ -30,6 +32,12 @@ test.use({ geolocation: LONDON, permissions: ['geolocation'] });
 
 const isReduced = (testInfo: TestInfo) => testInfo.project.name === 'mobile-reduced-motion';
 const isDesktop = (testInfo: TestInfo) => testInfo.project.name === 'desktop-light';
+/**
+ * The desktop project repeats only what the wide layout changes: the whole journey, the panel beside
+ * the map, and axe on the ready screen. The rest is the same on any width.
+ */
+const phoneOnly = (testInfo: TestInfo) =>
+  test.skip(isDesktop(testInfo), 'The same on any width: the phone project covers it.');
 
 test.beforeEach(async ({ page }, testInfo) => {
   await stubBasemap(page);
@@ -79,8 +87,13 @@ async function noAxeViolations(page: Page) {
   expect(violations).toEqual([]);
 }
 
-/** A viewport screenshot (not full page: that would clear the WebGL canvas). */
+/**
+ * A viewport screenshot (not full page: that would clear the WebGL canvas). Only in an evidence run
+ * (EVIDENCE_TASK): the pictures are kept in docs/evidence/, and taking them on every CI run cost
+ * seconds of software rendering for nothing.
+ */
 async function shot(page: Page, testInfo: TestInfo, name: string) {
+  if (!process.env.EVIDENCE_TASK) return;
   await expect(screen(page)).toHaveAttribute('data-map-idle', 'true');
   await expect(screen(page)).toHaveAttribute('data-map-moving', 'false');
   if (!isDesktop(testInfo))
@@ -142,6 +155,7 @@ test('3 taps from opening the app: chip, choose a card, Start walk', async ({ pa
 test('swiping flies the map to the loop in 600 ms and draws it (jumps and draws at once under reduced motion)', async ({
   page,
 }, testInfo) => {
+  phoneOnly(testInfo);
   // The page's own clock (see pauseClock): a slow renderer can't stretch the fly or the draw.
   await page.clock.install();
   await tapChip(page);
@@ -184,25 +198,8 @@ test('swiping flies the map to the loop in 600 ms and draws it (jumps and draws 
   await expect(screen(page)).toHaveAttribute('data-framed-loop', second ?? '');
 });
 
-test('dots, arrow keys and the buttons choose a card without a gesture', async ({ page }) => {
-  await tapChip(page);
-  await waitForLoops(page);
-  await page.getByRole('button', { name: loopStrings.showLoop(3, 3) }).click();
-  await expect(screen(page)).toHaveAttribute('data-selected-index', '2');
-  await expect(page.getByRole('button', { name: loopStrings.showLoop(3, 3) })).toHaveAttribute(
-    'aria-current',
-    'true',
-  );
-  await page.getByTestId('loop-carousel').focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(screen(page)).toHaveAttribute('data-selected-index', '1');
-  await page.keyboard.press('Home');
-  await expect(screen(page)).toHaveAttribute('data-selected-index', '0');
-  // Only the chosen loop is drawn, whichever way it was chosen.
-  await expect(map(page)).toHaveAttribute('data-route-state', 'drawn');
-});
-
-test('shuffle brings new loops and starts again from the first', async ({ page }) => {
+test('shuffle brings new loops and starts again from the first', async ({ page }, testInfo) => {
+  phoneOnly(testInfo);
   // The fake's shuffle takes FAKE_SHUFFLE_MS on the page's clock; paused, "shuffling" can be
   // seen for as long as the test likes (see pauseClock).
   await page.clock.install();
@@ -234,6 +231,9 @@ test('shuffle brings new loops and starts again from the first', async ({ page }
 test('a shuffle the Worker refuses keeps the loops, says so, and counts down before Try again', async ({
   page,
 }, testInfo) => {
+  phoneOnly(testInfo);
+  // The cool-down runs on the page's clock: jump over it rather than wait it out.
+  await page.clock.install();
   await tapChip(page, 'shuffle-busy');
   await waitForLoops(page);
   const ids = await cards(page).evaluateAll((els) =>
@@ -258,6 +258,7 @@ test('a shuffle the Worker refuses keeps the loops, says so, and counts down bef
   await noAxeViolations(page);
   await shot(page, testInfo, 'loops-busy-after-shuffle');
 
+  await page.clock.fastForward(FAKE_BUSY_RETRY_MS + 200);
   await expect(retry).toBeEnabled();
   await expect(retry).toHaveText(loopStrings.retry);
   await retry.click();
@@ -266,7 +267,8 @@ test('a shuffle the Worker refuses keeps the loops, says so, and counts down bef
   expect(await attr(page, 'data-selected-loop')).not.toBe(ids[0]);
 });
 
-test('a deep link with no goal goes back to Walk', async ({ page }) => {
+test('a deep link with no goal goes back to Walk', async ({ page }, testInfo) => {
+  phoneOnly(testInfo);
   await page.goto(LOOPS_PATH);
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { level: 1, name: strings.home.greeting })).toBeVisible();
@@ -279,6 +281,8 @@ interface StateCase {
   heading: string | RegExp;
   buttons: string[];
   cards: number;
+  /** What "Try again" does: shuffle to the loops (`none`), or recover to them (the error states). */
+  recovers?: boolean;
 }
 const CASES: StateCase[] = [
   {
@@ -310,24 +314,28 @@ const CASES: StateCase[] = [
     heading: strings.loops.noneGood,
     buttons: [loopStrings.retry, loopStrings.changeTime],
     cards: 0,
+    recovers: true,
   },
   {
     state: 'offline',
     heading: strings.errors.noSignal,
     buttons: [loopStrings.changeTime, loopStrings.retry],
     cards: 0,
+    recovers: true,
   },
   {
     state: 'busy',
     heading: strings.errors.routingBusy,
     buttons: [loopStrings.changeTime, loopStrings.retry],
     cards: 0,
+    recovers: true,
   },
   {
     state: 'error',
     heading: strings.loops.error,
     buttons: [loopStrings.changeTime, loopStrings.retry],
     cards: 0,
+    recovers: true,
   },
 ];
 
@@ -341,7 +349,10 @@ test.describe('every state', () => {
   });
 
   for (const c of CASES) {
-    test(`${c.state}: copy, actions and axe`, async ({ page }, testInfo) => {
+    test(`${c.state}: copy, actions, axe${c.recovers ? ' and Try again' : ''}`, async ({
+      page,
+    }, testInfo) => {
+      if (c.state !== 'ready') phoneOnly(testInfo);
       await tapChip(page, c.state);
       await expect(page.getByRole('heading', { level: 1, name: c.heading })).toBeVisible();
       await expect(cards(page)).toHaveCount(c.cards);
@@ -356,37 +367,48 @@ test.describe('every state', () => {
       else await expect(map(page)).toHaveAttribute('data-map-loaded', 'true');
       await noAxeViolations(page);
       await shot(page, testInfo, `loops-${c.state}`);
+
+      if (c.recovers) {
+        // Offline, busy and error recover with Try again; with no good loops it shuffles to some.
+        await page.getByRole('button', { name: loopStrings.retry }).click();
+        await expect(screen(page)).toHaveAttribute('data-loops-state', 'ready');
+        await expect(cards(page)).toHaveCount(3);
+      }
+      if (c.state === 'none') {
+        // Change time (Back) goes back to Walk.
+        await page.getByRole('button', { name: strings.nav.back }).click();
+        await expect(
+          page.getByRole('heading', { level: 1, name: strings.home.greeting }),
+        ).toBeVisible();
+      }
     });
   }
-
-  test('offline, busy and error recover with Try again', async ({ page }) => {
-    for (const state of ['offline', 'busy', 'error'] as const) {
-      await tapChip(page, state);
-      await page.getByRole('button', { name: loopStrings.retry }).click();
-      await expect(screen(page)).toHaveAttribute('data-loops-state', 'ready');
-      await expect(cards(page)).toHaveCount(3);
-      await page.goto('/');
-    }
-  });
-
-  test('no good loops: Try again shuffles, Change time goes back to Walk', async ({ page }) => {
-    await tapChip(page, 'none');
-    await page.getByRole('button', { name: loopStrings.retry }).click();
-    await expect(screen(page)).toHaveAttribute('data-loops-state', 'ready');
-    await page.getByRole('button', { name: strings.nav.back }).click();
-    await expect(
-      page.getByRole('heading', { level: 1, name: strings.home.greeting }),
-    ).toBeVisible();
-  });
 });
 
 // -- the sheet -----------------------------------------------------------------------
 
-test('on a phone the loops are on a bottom sheet you can resize; wide, a panel beside the map', async ({
+test('dots and arrow keys choose a card; on a phone the loops are on a bottom sheet you can resize; wide, a panel beside the map', async ({
   page,
 }, testInfo) => {
   await tapChip(page);
   await waitForLoops(page);
+
+  // Dots, arrow keys and the buttons choose a card without a gesture (on any width).
+  await page.getByRole('button', { name: loopStrings.showLoop(3, 3) }).click();
+  await expect(screen(page)).toHaveAttribute('data-selected-index', '2');
+  await expect(page.getByRole('button', { name: loopStrings.showLoop(3, 3) })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await page.getByTestId('loop-carousel').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(screen(page)).toHaveAttribute('data-selected-index', '1');
+  await page.keyboard.press('Home');
+  await expect(screen(page)).toHaveAttribute('data-selected-index', '0');
+  // Only the chosen loop is drawn, whichever way it was chosen.
+  await expect(map(page)).toHaveAttribute('data-route-state', 'drawn');
+  await waitForLoops(page);
+
   const sheet = page.getByTestId('sheet');
   if (isDesktop(testInfo)) {
     await expect(sheet).toHaveAttribute('data-sheet-mode', 'panel');

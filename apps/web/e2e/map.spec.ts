@@ -109,135 +109,151 @@ test.beforeEach(async ({ page }) => {
   await stubBasemap(page);
 });
 
-test('the map renders in this theme, with the route on it', async ({ page }, testInfo) => {
-  const map = await openMap(page);
-  await expect(map).toHaveAttribute('data-theme-resolved', isDark(testInfo) ? 'dark' : 'light');
-  await expect(map).toHaveAttribute('data-basemap', 'primary');
-  await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
-
-  const colours = await palette(page);
-  const snap = await snapshot(page, [vertex(0.25), vertex(0.5), vertex(0.75)]);
-  for (const [i, pixel] of snap.points.entries()) {
-    expect(near(pixel, colours.route), `route pixel ${i}: ${pixel}`).toBe(true);
-  }
-
-  // The land is the DESIGN.md `map-land`, and park green shows too.
-  expect(observedColour(snap.histogram, colours.land, 2), 'map-land is on screen').not.toBeNull();
-  expect(observedColour(snap.histogram, colours.park, 2), 'map-park is on screen').not.toBeNull();
-  // A dark theme is dark: the most common colour on the canvas is dark.
-  const [common] = Object.entries(snap.histogram).sort((a, b) => b[1] - a[1]);
-  const modal = (common?.[0] ?? '').split(',').map(Number) as RGB;
-  if (isDark(testInfo))
-    expect(
-      modal.every((c) => c < 80),
-      `modal ${modal}`,
-    ).toBe(true);
-  else
-    expect(
-      modal.every((c) => c > 180),
-      `modal ${modal}`,
-    ).toBe(true);
-
-  await mapEvidence(page, testInfo, 'map');
-});
-
-test('the route reads against park, wood, land and water: at least 3:1, by sampling pixels', async ({
+// One page load for everything that only reads the loaded map: on CI's 2 vCPUs each load of the
+// software-rendered map costs seconds of CPU, and these six checks used to load it six times. Each
+// check is a step, so a failure still names it.
+test('the map renders in this theme with the route on it, reads well, is DESIGN.md sized, shows its credits, talks only to OpenFreeMap and has no axe violations', async ({
   page,
 }, testInfo) => {
-  await openMap(page);
-  const colours = await palette(page);
-  const snap = await snapshot(page, [vertex(0.4)]);
-  const route = snap.points[0] as RGB;
-  expect(near(route, colours.route)).toBe(true);
+  const hosts = new Set<string>();
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.protocol.startsWith('http')) hosts.add(url.host);
+  });
+  const map = await openMap(page);
+  await test.step('the map renders in this theme, with the route on it', async () => {
+    await expect(map).toHaveAttribute('data-theme-resolved', isDark(testInfo) ? 'dark' : 'light');
+    await expect(map).toHaveAttribute('data-basemap', 'primary');
+    await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
 
-  // The colour each surface actually has on screen (the most common pixel near its token).
-  const surfaces = [
-    ['park', colours.park],
-    ['wood', colours.wood],
-    ['land', colours.land],
-    ['water', colours.water],
-  ] as const;
-  const hex = (c: RGB) => `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
-  const rows: string[] = [];
-  for (const [name, token] of surfaces) {
-    const seen = observedColour(snap.histogram, token, 2);
-    // Park, land and water are always in view of the fixture loop; wood may not be.
-    if (!seen) {
-      expect(name, `${name} is on screen`).toBe('wood');
-      continue;
+    const colours = await palette(page);
+    const snap = await snapshot(page, [vertex(0.25), vertex(0.5), vertex(0.75)]);
+    for (const [i, pixel] of snap.points.entries()) {
+      expect(near(pixel, colours.route), `route pixel ${i}: ${pixel}`).toBe(true);
     }
-    const ratio = contrast(route, seen);
-    rows.push(
-      `${testInfo.project.name},route over ${name},${hex(route)},${hex(seen)},${ratio.toFixed(2)}`,
-    );
-    expect(ratio, `route over ${name}`).toBeGreaterThanOrEqual(3);
-  }
-  expect(rows.length).toBeGreaterThanOrEqual(3);
 
-  const task = process.env.EVIDENCE_TASK;
-  if (task) {
-    const dir = path.resolve(import.meta.dirname, '../../../docs/evidence', task);
-    await mkdir(dir, { recursive: true });
-    await writeFile(
-      path.join(dir, `contrast--${testInfo.project.name}.csv`),
-      `${rows.join('\n')}\n`,
-    );
-  }
-});
+    // The land is the DESIGN.md `map-land`, and park green shows too.
+    expect(observedColour(snap.histogram, colours.land, 2), 'map-land is on screen').not.toBeNull();
+    expect(observedColour(snap.histogram, colours.park, 2), 'map-park is on screen').not.toBeNull();
+    // A dark theme is dark: the most common colour on the canvas is dark.
+    const [common] = Object.entries(snap.histogram).sort((a, b) => b[1] - a[1]);
+    const modal = (common?.[0] ?? '').split(',').map(Number) as RGB;
+    if (isDark(testInfo))
+      expect(
+        modal.every((c) => c < 80),
+        `modal ${modal}`,
+      ).toBe(true);
+    else
+      expect(
+        modal.every((c) => c > 180),
+        `modal ${modal}`,
+      ).toBe(true);
 
-test('the route layers are the DESIGN.md sizes', async ({ page }) => {
-  await openMap(page);
-  const colours = await palette(page);
-  const layers = await page.evaluate(() => {
-    const map = (
-      window as unknown as {
-        __walkMap: {
-          map: {
-            getPaintProperty(l: string, p: string): unknown;
-            getLayoutProperty(l: string, p: string): unknown;
-          };
-        };
+    await mapEvidence(page, testInfo, 'map');
+  });
+  await test.step('the route reads against park, wood, land and water: at least 3:1, by sampling pixels', async () => {
+    const colours = await palette(page);
+    const snap = await snapshot(page, [vertex(0.4)]);
+    const route = snap.points[0] as RGB;
+    expect(near(route, colours.route)).toBe(true);
+
+    // The colour each surface actually has on screen (the most common pixel near its token).
+    const surfaces = [
+      ['park', colours.park],
+      ['wood', colours.wood],
+      ['land', colours.land],
+      ['water', colours.water],
+    ] as const;
+    const hex = (c: RGB) => `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+    const rows: string[] = [];
+    for (const [name, token] of surfaces) {
+      const seen = observedColour(snap.histogram, token, 2);
+      // Park, land and water are always in view of the fixture loop; wood may not be.
+      if (!seen) {
+        expect(name, `${name} is on screen`).toBe('wood');
+        continue;
       }
-    ).__walkMap.map;
-    const get = (l: string, p: string) => map.getPaintProperty(l, p);
-    return {
-      casing: get('offlead-route-casing', 'line-width'),
-      line: get('offlead-route-line', 'line-width'),
-      cap: map.getLayoutProperty('offlead-route-line', 'line-cap'),
-      join: map.getLayoutProperty('offlead-route-line', 'line-join'),
-      casingCap: map.getLayoutProperty('offlead-route-casing', 'line-cap'),
-      dot: get('offlead-route-end-dot', 'circle-radius'),
-      dotColour: get('offlead-route-end-dot', 'circle-color'),
-      dotCasing: get('offlead-route-end-casing', 'circle-radius'),
-      track: get('offlead-track-line', 'line-width'),
-      trackColour: get('offlead-track-line', 'line-color'),
-    };
-  });
-  expect(layers).toMatchObject({
-    casing: 9,
-    line: 5,
-    cap: 'round',
-    join: 'round',
-    casingCap: 'round',
-    dot: 6,
-    dotCasing: 8.5,
-    track: 4,
-  });
-  expect(near(hexToRgb(String(layers.dotColour)), colours.primary, 0)).toBe(true);
-  expect(near(hexToRgb(String(layers.trackColour)), colours.primary, 0)).toBe(true);
-});
+      const ratio = contrast(route, seen);
+      rows.push(
+        `${testInfo.project.name},route over ${name},${hex(route)},${hex(seen)},${ratio.toFixed(2)}`,
+      );
+      expect(ratio, `route over ${name}`).toBeGreaterThanOrEqual(3);
+    }
+    expect(rows.length).toBeGreaterThanOrEqual(3);
 
-test('the credit line is always visible', async ({ page }) => {
-  await openMap(page);
-  const credits = page.getByTestId('map-credits');
-  await expect(credits).toBeVisible();
-  await expect(credits).toHaveText(ATTRIBUTION);
-  // Real links, not a collapsed "i" button.
-  await expect(credits.getByRole('link')).toHaveCount(3);
-  await expect(page.locator('.maplibregl-ctrl-attrib')).toHaveCount(0);
-  const box = await credits.boundingBox();
-  const viewport = page.viewportSize();
-  expect(box && viewport && box.y + box.height <= viewport.height).toBe(true);
+    const task = process.env.EVIDENCE_TASK;
+    if (task) {
+      const dir = path.resolve(import.meta.dirname, '../../../docs/evidence', task);
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        path.join(dir, `contrast--${testInfo.project.name}.csv`),
+        `${rows.join('\n')}\n`,
+      );
+    }
+  });
+  await test.step('the route layers are the DESIGN.md sizes', async () => {
+    const colours = await palette(page);
+    const layers = await page.evaluate(() => {
+      const map = (
+        window as unknown as {
+          __walkMap: {
+            map: {
+              getPaintProperty(l: string, p: string): unknown;
+              getLayoutProperty(l: string, p: string): unknown;
+            };
+          };
+        }
+      ).__walkMap.map;
+      const get = (l: string, p: string) => map.getPaintProperty(l, p);
+      return {
+        casing: get('offlead-route-casing', 'line-width'),
+        line: get('offlead-route-line', 'line-width'),
+        cap: map.getLayoutProperty('offlead-route-line', 'line-cap'),
+        join: map.getLayoutProperty('offlead-route-line', 'line-join'),
+        casingCap: map.getLayoutProperty('offlead-route-casing', 'line-cap'),
+        dot: get('offlead-route-end-dot', 'circle-radius'),
+        dotColour: get('offlead-route-end-dot', 'circle-color'),
+        dotCasing: get('offlead-route-end-casing', 'circle-radius'),
+        track: get('offlead-track-line', 'line-width'),
+        trackColour: get('offlead-track-line', 'line-color'),
+      };
+    });
+    expect(layers).toMatchObject({
+      casing: 9,
+      line: 5,
+      cap: 'round',
+      join: 'round',
+      casingCap: 'round',
+      dot: 6,
+      dotCasing: 8.5,
+      track: 4,
+    });
+    expect(near(hexToRgb(String(layers.dotColour)), colours.primary, 0)).toBe(true);
+    expect(near(hexToRgb(String(layers.trackColour)), colours.primary, 0)).toBe(true);
+  });
+  await test.step('the credit line is always visible', async () => {
+    const credits = page.getByTestId('map-credits');
+    await expect(credits).toBeVisible();
+    await expect(credits).toHaveText(ATTRIBUTION);
+    // Real links, not a collapsed "i" button.
+    await expect(credits.getByRole('link')).toHaveCount(3);
+    await expect(page.locator('.maplibregl-ctrl-attrib')).toHaveCount(0);
+    const box = await credits.boundingBox();
+    const viewport = page.viewportSize();
+    expect(box && viewport && box.y + box.height <= viewport.height).toBe(true);
+  });
+  await test.step('the map only talks to OpenFreeMap and its own origin', async () => {
+    await openMap(page);
+    const own = new URL(testInfo.project.use.baseURL ?? 'http://localhost').host;
+    expect([...hosts].filter((h) => h !== own && h !== 'tiles.openfreemap.org')).toEqual([]);
+    expect(hosts.has('tiles.openfreemap.org')).toBe(true);
+  });
+  await test.step('the page chrome has no axe violations', async () => {
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+  });
 });
 
 test('the route draws over time, or at once with reduced motion', async ({ page }, testInfo) => {
@@ -507,26 +523,6 @@ test('the canvas is one named landmark with a visible focus ring', async ({ page
   await waitForIdle(page);
   const after = await camera();
   expect(after.bearing).toBe(before.bearing);
-});
-
-test('the map only talks to OpenFreeMap and its own origin', async ({ page }, testInfo) => {
-  const hosts = new Set<string>();
-  page.on('request', (request) => {
-    const url = new URL(request.url());
-    if (url.protocol.startsWith('http')) hosts.add(url.host);
-  });
-  await openMap(page);
-  const own = new URL(testInfo.project.use.baseURL ?? 'http://localhost').host;
-  expect([...hosts].filter((h) => h !== own && h !== 'tiles.openfreemap.org')).toEqual([]);
-  expect(hosts.has('tiles.openfreemap.org')).toBe(true);
-});
-
-test('the page chrome has no axe violations', async ({ page }) => {
-  await openMap(page);
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
 });
 
 test.describe('when OpenFreeMap is down', () => {

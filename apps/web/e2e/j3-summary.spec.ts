@@ -83,12 +83,19 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
 }
 
 const reducedMotion = (testInfo: TestInfo) => testInfo.project.name === 'mobile-reduced-motion';
+/** The dark project is for what colour changes (axe, the layouts); the logic is the same in light. */
+const lightOnly = (testInfo: TestInfo) =>
+  test.skip(
+    testInfo.project.name === 'mobile-dark',
+    'Not about colour: the light project covers it.',
+  );
 
 test.describe('J3 summary', () => {
   test('counts the stats up over 600 ms and settles on the recorded values', async ({
     page,
   }, testInfo) => {
     test.skip(reducedMotion(testInfo), 'covered by the reduced-motion test');
+    lightOnly(testInfo);
     await page.clock.install();
     await seed(page, [long]);
     await openSummary(page, walkIds.long);
@@ -108,6 +115,7 @@ test.describe('J3 summary', () => {
 
   test('starts at zero and is part-way after 300 ms', async ({ page }, testInfo) => {
     test.skip(reducedMotion(testInfo), 'static values under reduced motion');
+    lightOnly(testInfo);
     await page.clock.install();
     await seed(page, [long]);
     // Freeze time before the summary opens, so the count-up has not started.
@@ -185,7 +193,8 @@ test.describe('J3 summary', () => {
     await shot(page, testInfo, 'summary-375');
   });
 
-  test('Save adds the loop to favourites; Done goes home', async ({ page }) => {
+  test('Save adds the loop to favourites; Done goes home', async ({ page }, testInfo) => {
+    lightOnly(testInfo);
     await seed(page, [long]);
     await openSummary(page, walkIds.long);
     await page.getByRole('button', { name: t.save }).click();
@@ -199,6 +208,7 @@ test.describe('J3 summary', () => {
   });
 
   test('a walk under five minutes asks "Save anyway?"', async ({ page }, testInfo) => {
+    lightOnly(testInfo);
     await seed(page, [short]);
     await openSummary(page, walkIds.short);
     await page.getByRole('button', { name: t.save }).click();
