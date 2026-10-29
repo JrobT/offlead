@@ -4,7 +4,7 @@ export const legalStrings = {
   back: 'Back',
   updatedLabel: 'Effective from',
   contentsLabel: 'On this page',
-  reviewNote: 'Draft for review. Highlighted text is still to be filled in by the founder.',
+  reviewNote: 'Draft for review. Highlighted text is still to be filled in by the owner.',
   home: 'Offlead',
   homeLabel: 'Offlead home',
   privacyLink: 'Privacy policy',

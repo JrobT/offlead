@@ -1,15 +1,18 @@
 /*
- * DRAFT FOR THE OWNER'S AND LEGAL REVIEW. This is not legal advice and has not been
- * reviewed by a solicitor. Written from SPEC section 13 and from the code as it
- * stands (Dexie schema, the Worker and its D1 migrations, the Android manifest).
+ * The privacy policy and terms. Not legal advice, and not reviewed by a solicitor.
+ * Written for SPEC decision 67 (no personal data on the server), with decisions
+ * 51, 52 and 60 to 65, from the code and the contract in `packages/core/src/api.ts`.
+ * The DPIA behind it is `docs/audits/dpia.md`; the inventory is
+ * `docs/audits/privacy.md`.
  *
- * Every place that needs a fact only the owner has is marked [OWNER: ...]
- * (legal name, address, contact email, effective date, and a few decisions).
+ * Every place that still needs a fact only the owner has is marked [OWNER: ...]:
+ * the effective date (set on first public release) and the GraphHopper host.
  * `foundersPlaceholders()` lists them, and the build prints a warning while any
  * remain, so none ships by accident.
  *
  * Where the policy says what the software does, change it in the same commit as
- * the code (docs/audits/privacy.md, T30, checks the two against each other).
+ * the code (`docs/audits/privacy.md` checks the two against each other), and
+ * change Play's Data safety answers (`docs/play-release.md` §6) to match.
  *
  * Both the in-app routes (LegalPage.tsx) and the static pages (renderHtml.ts)
  * render from this one file, so they cannot drift apart.
@@ -35,7 +38,8 @@ export interface LegalDocument {
 const p = (text: string): Block => ({ kind: 'p', text });
 const ul = (...items: string[]): Block => ({ kind: 'ul', items });
 
-export const OWNER_EMAIL = '[OWNER: contact email for privacy requests]';
+/** Decision 51: temporary, until the app has a domain of its own. */
+export const OWNER_EMAIL = 'jacktrute@gmail.com';
 /** A personal project: Jack Trute, trading under the made-up name ProperApps (not a company). */
 export const OWNER_NAME = 'Jack Trute, trading as ProperApps';
 export const EFFECTIVE_DATE = '[OWNER: effective date, set on first public release]';
@@ -79,21 +83,23 @@ export const privacy: LegalDocument = {
   slug: 'privacy',
   title: 'Privacy policy',
   description:
-    'What Offlead stores on your phone, what it sends to its server, who processes it, and how to use your UK GDPR rights.',
+    'What Offlead keeps on your phone, the little that leaves it, who receives that, and your rights under UK data protection law.',
   intro:
-    'Offlead finds dog walks that fit your time. Almost everything it knows about you stays on your device. This page says exactly what does not, and what you can do about it.',
+    'Offlead finds dog walks that fit your time. It is built so that your walks stay on your phone and nothing that leaves it says who you are. This page sets out exactly what does leave it, where it goes, and what you can do about it.',
   sections: [
     {
       id: 'summary',
       title: 'The short version',
       blocks: [
         ul(
-          'Your walks, routes and favourites are stored on your device only. We cannot see them.',
-          'To find loops, the app sends the point you start from to our server. We use it to answer and do not log it.',
-          'There are no accounts, no adverts and no tracking cookies.',
-          'We count things like "a walk was started" with an anonymous code that changes every week. It cannot be traced back to you.',
-          'You can wipe everything on your device at any time with "Delete all data" in Settings, and switch the anonymous counts off in Settings.',
-          'When our server deletes something, our database backups keep a copy for 7 more days. See "Backups of our database".',
+          'Your walks, routes, history, settings and exported GPX files stay on your phone or in your browser. We never see them.',
+          'To find loops, the app sends only the map square you are in. The squares are a fixed grid, about 500 m across, and are the same for everyone. Your exact position never leaves the phone, and nothing sent with the square identifies you or your phone.',
+          'A postcode you type goes straight from your phone to postcodes.io, not to us.',
+          '"Find a way home" is worked out on your phone.',
+          'There are no accounts, no adverts, no tracking cookies, no crash reporting, and no install id or any other identifier.',
+          'We count things like "a walk was started" as plain daily totals that hold nothing about you. This is on by default, and you can switch it off in Settings.',
+          'Our server code never reads or stores IP addresses. Cloudflare, which hosts our website and server, sees them to deliver traffic, as any web host must.',
+          '"Delete all data" in Settings wipes everything Offlead keeps on your phone.',
         ),
       ],
     },
@@ -101,99 +107,96 @@ export const privacy: LegalDocument = {
       id: 'who',
       title: 'Who is responsible',
       blocks: [
-        p(`The controller of your data is ${OWNER_NAME}, "we" in this policy.`),
+        p(
+          `Offlead is made by ${OWNER_NAME}, "we" in this policy. We are the controller for the little personal data described here.`,
+        ),
         p(`Contact: ${OWNER_EMAIL}.`),
         p(
-          'Offlead is for dog owners, and is not aimed at children. If you think a child has used it and you want data removed, use the contact above.',
+          'Offlead is for people in the UK aged 13 and over. It is not meant for younger children. If you think a child under 13 has used it and you want to ask us anything, use the contact above.',
         ),
       ],
     },
     {
       id: 'device',
-      title: 'What stays on your device',
+      title: 'What stays on your phone',
       blocks: [
-        p('These are saved in your browser or app storage and are never uploaded in this release:'),
+        p(
+          'These are kept in the app’s own storage on your phone, or in your browser if you use the website. They are never uploaded:',
+        ),
         ul(
           'Your walks: start and end time, distance, duration, and the recorded track (a list of points with time and GPS accuracy).',
-          'Loops you were shown or saved, your favourites, and which parks you have passed. A loop you were shown but did not walk or save is deleted from your device after 7 days. It includes the point you started from, which is why.',
+          'Loops you were shown or saved, your favourites, and the parks you have passed. A loop you were shown but did not walk or save is deleted from your phone after 7 days.',
+          'Which parks you have answered "Was off-lead OK?" for today, so the app does not ask again.',
+          'Your settings (units, theme, walking pace, and whether usage counts are on).',
           'On Android, a copy of the map around the loops you walk, so the map still draws with no signal. It holds up to 800 map tiles, the oldest dropped first.',
-          'Photos you pick for a share card. They are drawn into the image on your device and are not uploaded by us.',
-          'Your settings (units, theme, walking pace) and a random install code made on first use.',
+          'Photos you pick for a share card. They are drawn into the image on your phone and never uploaded by us.',
+          'GPX files you export, of one walk or all of them. They are made on your phone and handed to your phone’s share sheet. Once you save or send one somewhere, that copy is yours to keep or delete.',
         ),
         p(
-          'The install code never leaves the device as it is. Only a hashed version, mixed with the current week, is ever sent (see "Anonymous counters" below).',
-        ),
-        p(
-          'Location. The app asks for your location to find loops from where you are and to guide and record a walk. It uses it while the app is in use. On Android, recording a walk runs as a visible "Recording your walk" notification so that it keeps working with the screen off. Offlead never asks for "allow all the time" location. If you say no, you can type a postcode instead.',
+          'Location. The app asks for your location to find loops near you and to guide and record a walk, and uses it only while the app is in use. On Android, recording a walk shows a "Recording your walk" notification so that it keeps working with the screen off. Offlead never asks for "allow all the time" location. If you say no, you can type a postcode instead. You can change this at any time in your phone or browser settings.',
         ),
       ],
     },
     {
       id: 'sent',
-      title: 'What is sent to our server',
+      title: 'What leaves your phone, and where it goes',
       blocks: [
         p(
-          'Our server is a Cloudflare Worker. It receives only what it needs for each request, and its logs never contain coordinates or your install code.',
+          'Nothing below carries your name, an account, an install id or any other identifier. Our server is a Cloudflare Worker; its code never reads or stores your IP address, and we have not switched on Cloudflare’s request logs.',
         ),
         ul(
-          'Finding loops: the point you start from, rounded on your phone to about 100 m, the length you want, and a random request number. We reuse answers for nearby requests for 24 hours. We pass the rounded point to the routing providers listed below to draw the loops. We do not store it. The request number is stored only as a scrambled code (see "IP addresses and rate limiting"), so that the follow-up calls of one load count as one. It stops working after 10 minutes and is deleted in the next nightly clean-up.',
-          'Finding a way home: your current position and the point you started from, as they are. We pass them to the routing providers to draw the way back, and do not store them.',
-          'A postcode you type: the app sends it to our server inside the request, not in the web address, and we look it up through postcodes.io. We do not log it. We keep the answer for up to 30 days in a cache, filed under a scrambled form of the postcode (a keyed hash that cannot be turned back into it without our secret key), not linked to you.',
-          "Walkers' off-lead scores: to show them on loop cards, the app asks for the scores of parks in an area around your start. The area is rounded outwards to a grid of about 1 km, so it names a neighbourhood, not a street.",
-          'Dog spots and green space data: your device asks our server for map data files. These requests say which file you want, not where you are.',
-          'Off-lead reports: when you answer "Was off-lead OK?", we store the park, your answer (yes, no or not sure), and the day. Not the time, and not where you were.',
-          'Anonymous counters: see the next section.',
+          'Finding loops, to our server: the map square you are in (one square of a fixed grid about 500 m across, never your position), the length of walk you want, the loops you have already been shown, and a random number made for that one search so that its follow-up calls count once against our daily limits. Our server plans loops around the centre of the square and keeps them in a cache for that square, so everyone in the same square gets the same loops. Your phone then starts each loop at its point nearest you. To draw the loops, our server sends the centre of the square, and nothing else about the request, to the routing providers below.',
+          "Walkers' off-lead scores, to our server: the app asks for the scores of parks in a box around the area shown on the map. The box is widened outwards to a fixed grid of about 1 km, coarser than the loop squares, so it names a neighbourhood, not a street. Nothing else is sent with it.",
+          'Off-lead answers, to our server, only when you answer "Was off-lead OK?": the park, and your answer (yes, no or not sure). Nothing about you, your phone or your IP address is stored with it. We store the park, the answer and the day, add it to that park’s running totals, and delete the individual answer after 90 days. The totals per park, which hold nothing about anyone, are kept. Your phone, not our server, stops a second answer for the same park on the same day.',
+          'Usage counts, to our server, unless you switch them off: see the next section.',
+          'A postcode you type goes straight from your phone to postcodes.io, a free UK postcode service maintained by Ideal Postcodes. It sees the postcode and your phone’s IP address, under its own terms. Our server never sees the postcode.',
+          'Map tiles and map fonts come straight to your phone from OpenFreeMap, run by Hyperknot Software in Hungary. Like any map service, it sees your IP address and which part of the map you are looking at. Its privacy policy says its logs leave out IP addresses unless it is dealing with an attack, and are deleted after 7 days.',
+          'Dog spots and green-space data, when we switch them on: the app reads parts of map data files from our server. Which parts it reads follows the map on screen, much like map tiles. Our server code does not log which parts.',
+          '"Find a way home" sends nothing: it is worked out on your phone from the loop on screen.',
         ),
       ],
     },
     {
       id: 'counters',
-      title: 'Anonymous counters and reports',
+      title: 'Usage counts',
       blocks: [
         p(
-          'We count a short list of events, such as the app opening, loops being shown, a walk starting or finishing (with a rough length bucket), a share, and an off-lead report. This tells us whether Offlead works. Each event carries a code made by hashing your install code with the current week, so it changes every Monday and one week cannot be joined to the next.',
+          'To learn whether Offlead works and how to improve it, the app counts a short, fixed list of events: the app opening, loops being shown (how many, and a rough loading time), a loop being chosen, a walk starting or finishing (with a rough length band and how much of the loop was walked), a share, and an off-lead answer. Your phone keeps a small queue of these and sends them now and then.',
         ),
         ul(
-          'The counters table keeps totals per day and event. It records how many different installs there were as an approximate count, never a list of codes.',
-          'Off-lead reports: so that one person cannot vote twice on a park in a day, the server keeps a scrambled (HMAC) form of your weekly code and of your IP address, apart from your answer, for that day only, and deletes it in the nightly clean-up that follows. The answer itself is stored as the park, the answer and the day, so once that clean-up has run it cannot be linked to anyone in our live database. We delete individual reports after 90 days. The running totals per park, which hold nothing about you, stay. Backups keep deleted rows for 7 more days (see "Backups of our database").',
-          'Counters hold no coordinates, no device identifiers and no third-party analytics code.',
+          'What is sent is the event’s name and a small band such as "40-60min". No id, no place, no time of day, and nothing that tells one phone from another.',
+          'Our server only adds each event to a total for that day. It keeps no record of single events or of who sent them.',
+          'The daily totals are kept for 13 months, so we can compare a month with the same month a year before, then deleted by a daily clean-up.',
+          'They are never shared with anyone or used for advertising.',
         ),
         p(
-          'You can switch the counters off. In Settings, "Share anonymous usage counts" is on by default. When you switch it off, the app stops counting at once, throws away any counts it has not sent yet, and does not send your hashed install code for counting. This does not affect off-lead reports, which you send only when you answer.',
-        ),
-        p(
-          'Aggregate daily counters, which hold nothing about you, are kept. [OWNER: this page used to promise 13 months, but nothing deletes these counters yet. Choose a period and add the delete, or keep this wording.]',
+          'Counting is on by default. UK law allows this for statistics that improve a service, as long as we tell you and you can say no. To switch it off: Settings, then "Share anonymous usage counts", then Off. The app stops counting at once and throws away anything it has not sent. Switching it off does not change anything else in the app.',
         ),
       ],
     },
     {
       id: 'ip',
-      title: 'IP addresses and rate limiting',
+      title: 'IP addresses',
       blocks: [
         p(
-          'To stop abuse and to stay inside free usage limits, the server limits how often one install and one network address can ask for loops, reports or counters. For this it uses your IP address, but it stores only a scrambled form (an HMAC), in counters. The address itself is not written to a database.',
+          'Every request from your phone to any website or server carries your IP address, because that is how the answer finds its way back. Here is who sees it:',
         ),
         ul(
-          "Per-address counters: for each kind of request, the server counts how much of the day's allowance one address has used, so that one address cannot use it all up for everyone. The counter is filed under a scrambled form of the address and the day, and holds a number, not what you asked for.",
-          'Per-install counters work the same way, with your weekly install hash, for an hour or a day.',
-          'How long they last: a counter stops counting when its hour or day ends, and the nightly clean-up deletes it a day later, so each one exists for two days at most. Backups keep it 7 more days (see "Backups of our database").',
-          'For IPv6 addresses, the counter uses the first half of the address (a /64), which is shared by one home or phone, not the whole address.',
-          'The totals for a whole day, over all callers, hold no address.',
+          'Our server code never reads, uses or stores it. Our limits against abuse are daily totals for the whole service, not per person or per address.',
+          'Cloudflare, which hosts our website and server, sees it to deliver the traffic and protect its network. It handles it under its own terms and its data processing agreement with us. We have not switched on Cloudflare’s request logs, so we keep no record of addresses.',
+          'postcodes.io and OpenFreeMap see it when your phone asks them for a postcode or for map tiles (see above).',
         ),
         p(
-          'Cloudflare, which runs our server and website, sees IP addresses as part of delivering web traffic (see "Who processes your data").',
+          'Because Cloudflare sees your IP address along with each request, in principle it could see an address next to the map square your phone asked about. We cannot: our code never receives the two together, and keeps neither.',
         ),
       ],
     },
     {
       id: 'errors',
-      title: 'Crash reports (Sentry)',
+      title: 'Crash reports',
       blocks: [
         p(
-          'Offlead can send crash and error reports to Sentry so we can fix bugs. This is switched off until we configure it, and we will update this page the day we do. When it is on, the app removes latitude, longitude, other coordinates, the addresses of map tiles, postcodes, ids and any query part of a web address from a report before it leaves your device. It sends no screen recording, no screenshot, no IP address from the app and no user id, and it leaves out the console and the map and postcode requests that led up to the error. A report can include the error message, the type of phone and browser, and the app version.',
-        ),
-        p(
-          'On Android we have switched off Sentry\'s own native crash reporting. We cannot clean those reports before they leave your phone, so we do not use it. That means a crash in the Android part of the app is not sent to Sentry. Only errors in the app\'s own code are, cleaned as above. If you install from Google Play, Google may separately collect crash reports from people who share diagnostics (see "Who processes your data").',
+          'Offlead does not send crash or error reports to us or to any crash-reporting service. If you install from Google Play and have chosen to share diagnostics with Google, Google may collect crash reports for the app under its own policy, and shows us a summary without your identity.',
         ),
       ],
     },
@@ -202,49 +205,50 @@ export const privacy: LegalDocument = {
       title: 'Backups of our database',
       blocks: [
         p(
-          'Our database (Cloudflare D1) keeps automatic backups, so that its owner can restore it to any moment in the last 7 days. We cannot switch this off. So when this page says we delete something from the server, we mean that it is deleted from the live database, and that a copy stays in the backups until 7 days after that.',
-        ),
-        ul(
-          'It applies to everything the nightly clean-up deletes: the scrambled codes that stop duplicate reports, the scrambled counters, the install buckets used to count distinct installs, and individual reports after their 90 days.',
-          'For up to 7 days after the clean-up, a report could therefore in principle still be matched to the scrambled codes of its day, from a backup. Only the account owner can open a backup, and nothing in the app reads from one.',
-          'Backups hold only what the live database held, so they contain no coordinates, no postcodes and no unscrambled IP addresses or install codes.',
-        ),
-        p(
-          'The 7 days is the length on the Cloudflare plan we use. If it changes, we will change it here.',
+          'Our database (Cloudflare D1) holds only the off-lead answers and totals and the daily usage totals described above. It keeps automatic backups, so that it can be restored to any moment in the last 7 days, and we cannot switch this off. So when this page says we delete something, it is deleted from the live database, and the backups still hold it until 7 days after that. Only the account owner can open a backup, and nothing in the app reads from one.',
         ),
       ],
     },
     {
       id: 'processors',
-      title: 'Who processes your data',
+      title: 'Who handles data for us',
       blocks: [
-        p('These companies handle data for us or serve data to the app:'),
         ul(
-          'Cloudflare (Pages, Workers, D1, R2): hosts the website, the server and our database, with its backups. Requests to our site and server pass through Cloudflare.',
-          'openrouteservice, run by HeiGIT: draws walking routes from the start point we send. Requests come from our server.',
-          'The GraphHopper server we use for walking routes: it receives the same route requests. [OWNER: name the hosting company and country once chosen; until then routes come from openrouteservice only]',
-          'OpenFreeMap: serves the map tiles and map fonts straight to your device, so it sees your IP address and the map area you view. It does not need an account from you.',
-          'postcodes.io: turns a UK postcode into a place. We send it only the postcode you type, from our server.',
-          'Sentry: crash reports, once switched on (see above).',
-          'Google Play: if you install the Android app from Google Play, Google handles the download, updates and any data Play collects under its own policy.',
+          'Cloudflare (US company, worldwide network): hosts the website, our server and our database, with its backups. It acts for us under its data processing agreement.',
+          'openrouteservice, run by HeiGIT in Germany: draws walking routes from the centre of a map square that our server sends. It receives nothing from your phone.',
+          'Our own GraphHopper routing server: receives the same map-square centres from our server. [OWNER: name the hosting company and country once chosen; until then routes come from openrouteservice only]',
+          'postcodes.io (Ideal Postcodes, UK) and OpenFreeMap (Hyperknot Software, Hungary): your phone talks to them directly, as described above, under their own terms.',
+          'Google Play: if you install the Android app from Google Play, Google handles the download, updates and anything Play itself collects, under its own policy.',
         ),
+      ],
+    },
+    {
+      id: 'transfers',
+      title: 'Data outside the UK',
+      blocks: [
         p(
-          "Some of these are outside the UK. Where personal data is transferred, it is covered by the UK adequacy regulations, the UK addendum to standard contractual clauses, or the provider's own approved safeguards. [OWNER: confirm transfer mechanisms with each provider]",
+          'Some of these providers are outside the UK. Each one is covered by the standard UK protections for that transfer:',
+        ),
+        ul(
+          'Cloudflare: its data processing agreement includes the UK addendum to the EU standard contractual clauses, and Cloudflare is certified under the UK extension to the EU-US Data Privacy Framework (the "UK-US data bridge").',
+          'HeiGIT (Germany) and OpenFreeMap (Hungary): the UK treats the European Economic Area as having adequate protection, so no extra paperwork is needed.',
+          'Google: under Google’s own terms and transfer safeguards.',
         ),
       ],
     },
     {
       id: 'basis',
-      title: 'Why we may use your data',
+      title: 'Why the law lets us do this',
       blocks: [
-        p('Under UK GDPR we rely on:'),
+        p(
+          'Most of what leaves your phone says nothing about who you are, so data protection law does not apply to it. Where it might, for example your IP address while Cloudflare delivers a request, or the map square sent with it, we rely on these grounds under the UK GDPR:',
+        ),
         ul(
-          'Contract (Article 6(1)(b)): to find and guide your walk, which is what you asked the app to do.',
-          'Legitimate interests (Article 6(1)(f)): to keep the service safe and running (rate limiting), and to understand whether it works (anonymous counters, crash reports). We keep this to a minimum and it has little effect on you.',
-          'Consent (Article 6(1)(a)): for your device location, which you grant in your browser or phone and can withdraw there at any time.',
+          'Providing the service you ask for (Article 6(1)(b)): finding loops, showing walkers’ scores and the map.',
+          'Our legitimate interests (Article 6(1)(f)): keeping a free service running and safe, counting usage to see whether it works, and collecting off-lead answers that help other walkers. These hold nothing that identifies you and have very little effect on you, and you can switch counting off.',
         ),
         p(
-          'We use no cookies or trackers that would need a consent banner, on the app or on this website.',
+          'Storing the usage-count queue on your phone relies on the exception for statistics in the UK’s Privacy and Electronic Communications Regulations, which needs clear information (this page and the line under the switch) and a free, simple way to say no (the switch). We use no cookies, and nothing on the app or this website needs a consent banner.',
         ),
       ],
     },
@@ -253,17 +257,17 @@ export const privacy: LegalDocument = {
       title: 'Your rights',
       blocks: [
         p(
-          'You have the rights of access, rectification, erasure, restriction, portability and objection, and the right to withdraw consent, under UK GDPR. Because almost everything is on your device, most of them work like this:',
+          'Under the UK GDPR you have the rights of access, rectification, erasure, restriction, portability and objection. Because your data is on your phone, you can use most of them yourself:',
         ),
         ul(
-          'See your data: open Walks, Stats and Settings in the app. That is everything we hold about your walks.',
-          'Delete your data: Settings, then "Delete all data". This empties the database on your device, the saved copy of the map, and the app’s saved settings in the browser. On Android it also clears any walk still being recorded, the app’s web cache and any exported walk files. Uninstalling the app or clearing site data does the same.',
-          'Stop location: switch it off in your browser or phone settings at any time.',
+          'See or take your data: open Walks, Stats and Settings, or export your walks as GPX files.',
+          'Delete it: Settings, then "Delete all data". This empties the app’s database, the saved copy of the map, its saved settings and, on Android, any walk still being recorded, the app’s web cache and its exported files. Uninstalling the app, or clearing the site’s data in your browser, does the same.',
+          'Stop location: switch it off in your phone or browser settings.',
           'Object to counting: switch off "Share anonymous usage counts" in Settings.',
-          "Server-side data: we do not hold anything that identifies you, so we usually cannot find your data to show or delete it. Reports hold nothing that links them to anyone once their day's clean-up has run, and counters are keyed to a scrambled address or a code that changes weekly. Anything we delete is gone from our backups 7 days later. If you think we hold something about you, write to us and we will look and answer within one month.",
-          "Complain: if you are unhappy, tell us first. You can also complain to the Information Commissioner's Office at ico.org.uk.",
+          'What we hold on our server (off-lead answers and totals, daily usage totals) is not linked to anyone, so we cannot find, show or delete "your" part of it. If you think we hold something about you anyway, write to us and we will look and reply within one month.',
+          "Complain: if you are unhappy, please tell us first. You can also complain to the Information Commissioner's Office at ico.org.uk.",
         ),
-        p(`To use any right, or ask a question, contact ${OWNER_EMAIL}.`),
+        p(`To use any right, or ask a question, write to ${OWNER_EMAIL}.`),
       ],
     },
     {
@@ -271,7 +275,7 @@ export const privacy: LegalDocument = {
       title: 'Changes to this policy',
       blocks: [
         p(
-          'If what Offlead does with data changes, we will update this page before the change goes live and change the date at the top. Release 2 may add optional uploads of walks; that would need your agreement first.',
+          'If what Offlead does with data changes, we will update this page before the change goes live and change the date at the top. A later version may add optional accounts that back up your walks; that would always be your choice.',
         ),
       ],
     },
@@ -291,7 +295,7 @@ export const terms: LegalDocument = {
       title: 'What Offlead is',
       blocks: [
         p(
-          `Offlead is a free app and website, provided by ${OWNER_NAME}, that suggests dog-walk loops, guides you round them and records your walk. It has no accounts.`,
+          `Offlead is a free app and website, provided by ${OWNER_NAME}, that suggests dog-walk loops, guides you round them and records your walk. It is for people in the UK aged 13 and over, for personal use. It has no accounts.`,
         ),
       ],
     },
@@ -301,7 +305,7 @@ export const terms: LegalDocument = {
       blocks: [
         ul(
           'Routes are suggestions made from map data. They can be wrong, closed, flooded, unlit or on private land. Look at where you are, and follow signs and the law.',
-          '"Off-lead likely" is an estimate from park size and walkers\' reports. It is not permission. Check local signs and bylaws, keep control of your dog, and use a lead wherever a lead is required or your dog is not reliable.',
+          '"Off-lead likely" is an estimate from park size and walkers\' answers. It is not permission. Check local signs and bylaws, keep control of your dog, and use a lead wherever one is required or your dog is not reliable.',
           'Do not use your phone while crossing roads or in traffic.',
           "You are responsible for your own safety and your dog's.",
         ),
@@ -313,8 +317,8 @@ export const terms: LegalDocument = {
       blocks: [
         ul(
           'Do not try to break, overload or scrape the service, or to get round its limits.',
-          'Report an off-lead answer only for a place you have visited, and only truthfully.',
-          "The open-source map data we use belongs to its owners; the credits are in the app's map information.",
+          'Answer "Was off-lead OK?" only for a place you have visited, and only truthfully.',
+          "The open map data we use belongs to its owners; the credits are in the app's map information.",
         ),
       ],
     },
@@ -323,16 +327,25 @@ export const terms: LegalDocument = {
       title: 'What is yours',
       blocks: [
         p(
-          'Your walks, photos and share images are yours and stay on your device. When you share an image, you decide where it goes. We do not claim any rights over it. The Offlead name, design and Teemo artwork belong to us.',
+          'Your walks, photos, exports and share images are yours and stay on your phone. When you share an image or a file, you decide where it goes. We do not claim any rights over it. The Offlead name, design and Teemo artwork belong to us.',
         ),
       ],
     },
     {
       id: 'liability',
-      title: 'Our responsibility',
+      title: 'Our responsibility to you',
       blocks: [
         p(
-          'The service is provided as it is, free, and may change or stop. We take care over it but cannot promise it is always available or that routes are accurate. Nothing in these terms limits liability that cannot be limited by law, such as for death or personal injury caused by negligence, or for fraud. Subject to that, we are not liable for loss that was not reasonably foreseeable, or for loss from relying on a route or an off-lead estimate. [OWNER: legal review of this paragraph]',
+          'Offlead is free and is provided as it is. It may change or stop, and we cannot promise it will always be available or that routes and estimates are right.',
+        ),
+        p(
+          'We are responsible for loss or damage you suffer that is a foreseeable result of our breaking these terms or failing to use reasonable care and skill. We are not responsible for loss or damage that is not foreseeable. If Offlead damages a device or digital content that belongs to you because we did not use reasonable care and skill, we will either repair the damage or pay you fair compensation.',
+        ),
+        p(
+          'Nothing in these terms excludes or limits our liability for death or personal injury caused by our negligence, for fraud, or for anything else the law does not allow us to exclude or limit. Nothing in them affects your legal rights as a consumer.',
+        ),
+        p(
+          'Offlead is for personal use. We are not responsible for any loss of business, profit or opportunity.',
         ),
       ],
     },
@@ -341,7 +354,7 @@ export const terms: LegalDocument = {
       title: 'Changes and the law',
       blocks: [
         p(
-          'We may update these terms, and the date above shows when. Continuing to use Offlead means you accept the update. These terms are governed by the law of England and Wales, and its courts have jurisdiction, though if you are a consumer elsewhere in the UK you keep the rights you have under your local law.',
+          'We may update these terms, and the date at the top shows when. Continuing to use Offlead after a change means you accept it. These terms are governed by the law of England and Wales, and its courts have jurisdiction, but if you live in Scotland or Northern Ireland you can also bring a claim in your local courts and keep the rights your local law gives you.',
         ),
         p(`Questions: ${OWNER_EMAIL}.`),
       ],

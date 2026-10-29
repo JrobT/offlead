@@ -202,11 +202,11 @@ then be inspected), and with `loggingBehavior: 'production'` in
   that is `https://offlead.pages.dev/privacy/`. If you buy a domain later,
   update the URL in Play Console and the `SITE_URL` constant
   (`apps/web/site.config.ts`). The policy still has `[OWNER: …]` placeholders
-  (contact email, effective date) which must be filled in before this goes
-  public.
-- **A contact email for the listing:** `[OWNER: public contact email]`. Play
-  shows it on the store page. Use one you're happy to be public (not your
-  personal one). The same address goes in the privacy policy.
+  (the effective date, and the GraphHopper host once chosen) which must be
+  filled in before this goes public.
+- **A contact email for the listing:** `jacktrute@gmail.com` (decision 51,
+  until there is a domain). Play shows it on the store page, and it is the
+  address in the privacy policy.
 - **Identity documents** for the Play developer account (below), and a payment
   card for the one-off registration fee.
 - **12 or more testers** with Android phones and Gmail addresses (section 11).
@@ -228,7 +228,7 @@ Check each step on screen. Play changes its layout and rules often.
 3. Enter your legal name and address, accept the agreement, and pay the one-off
    registration fee (about US$25).
 4. Verify your identity (government ID) and your contact phone and email.
-   **Developer name: `ProperApps`.** Contact email: `[OWNER: public contact email]`.
+   **Developer name: `ProperApps`.** Contact email: `jacktrute@gmail.com`.
 5. Verify an Android device if asked (the A15 with the Play Store app signed
    in to the same account).
 6. If it asks whether you're a **trader** (EU rules for apps sold to consumers):
@@ -268,7 +268,7 @@ Work down Play's **Set up your app** list:
 10. **App category and contact details**: category **Health & Fitness** (the
     app records walks) or **Maps & Navigation**; either is acceptable, but
     Health & Fitness matches the Health declaration. Tags: Walking, Dogs.
-    Email: `[OWNER: public contact email]`. Website:
+    Email: `jacktrute@gmail.com`. Website:
     `https://offlead.pages.dev/landing/` (or your domain).
 11. **Store listing**: section 5, plus the graphics in section 12.
 
@@ -301,7 +301,7 @@ Work down Play's **Set up your app** list:
    testers, what feedback you collected and what you changed.
 3. Once access is granted: **Production → Create new release**, choose the
    build, and set **Staged rollout: 20%**. Watch crashes and ANRs in
-   **Android vitals** and the Sentry project (once switched on). Raise the
+   **Android vitals** (the app has no crash reporting of its own). Raise the
    rollout to 100% when it looks clean. To stop: **Halt rollout**.
 4. The SPEC says the production rollout waits for the launch audits
    (T30 to T33: privacy, security, accessibility, spend).
@@ -355,14 +355,14 @@ WHAT YOU GET
 • Light and dark mode, large text, and a screen reader that has been tested
 
 YOUR WALKS STAY YOURS
-There are no accounts, no ads and no tracking. Your walks, tracks and favourites live on your phone and are never uploaded. Offlead uses your location only when you ask it to find loops and while a walk is recording. It never asks for "all the time" location. To find loops, your start point goes to our server, which doesn't log it. You can switch off the anonymous usage counts in Settings, and "Delete all data" clears everything.
+There are no accounts, no ads and no tracking. Your walks, tracks and favourites live on your phone and are never uploaded. Offlead uses your location only when you ask it to find loops and while a walk is recording. It never asks for "all the time" location. To find loops, only the rough area you're in (a square about 500 m across) goes to our server, never your exact position, and nothing that identifies you. You can switch off the anonymous usage counts in Settings, and "Delete all data" clears everything.
 
 GOOD TO KNOW
 • Loops need a data connection. Recording, and the map of a loop you've started, work offline
 • Off-lead and park information is incomplete in places. Check the signs where you walk, and keep your dog under control
 • Offlead is free. Teemo works for biscuits
 
-Offlead is made by ProperApps. Questions or ideas: [OWNER: public contact email]
+Offlead is made by ProperApps. Questions or ideas: jacktrute@gmail.com
 ```
 
 (Check "a screen reader that has been tested" against the T26 accessibility
@@ -376,45 +376,101 @@ offline" still hold at release: the T14 evidence shows both.)
 
 ## 6. Data safety answers
 
-Source: `docs/audits/privacy.md` section 6, adjusted for **what this build
-actually does**. Play's rule: "collected" means data leaves the phone. Data
-sent only to our own server to give you the feature, and handled by our
-service providers on our behalf (Cloudflare, routing providers), is
-**collected but not "shared"**. The form must match the privacy policy page,
-which says the same.
+For the design of **SPEC decision 67** (2026-10-29): no identifier anywhere,
+loops by ~500 m grid square, postcode lookup and the way home on the phone,
+plain daily counters, no crash reporting. The privacy policy
+(`apps/web/src/legal/content.ts`) says the same; `docs/audits/dpia.md` and
+`docs/audits/privacy.md` §0 have the detail.
+
+**Play's definitions that decide the answers** (Play Console Help, "Provide
+information for Google Play's Data safety section", read 2026-10-29):
+
+- **Collected** means "transmitting data from your app off a user's device".
+  It does not matter that the data identifies no one: anything the app sends
+  off the phone is collected, including what goes straight to a third-party
+  service. Only end-to-end encrypted data that nobody but sender and
+  recipient can read is left out.
+- **Shared** means transferring collected data to a third party, except to
+  a **service provider** that "processes user data on behalf of the
+  developer and based on the developer's instructions", for legal reasons,
+  on a user-initiated action, or when the data is fully anonymised.
+- **Precise location** is "user or device physical location within an area
+  less than 3 square kilometers"; **approximate location** is an area of 3
+  km² or more.
+- **Processed ephemerally** means the data is "only stored in memory" and
+  "retained for no longer than necessary to service the specific request in
+  real-time". Ephemeral data is still declared in the form, but is not shown
+  in the store listing's Data safety section.
+
+**Is the grid square precise or approximate?** **Precise.** A square is
+0.0045° by 0.0075°: about 500 m by 460 to 530 m in Great Britain, so 0.23 to
+0.27 km², far under Play's 3 km² line. A typed postcode (sent to
+postcodes.io) and the park in an off-lead answer are smaller still. That the
+square names an area and not a point does not change Play's category.
+
+**Does "processed ephemerally" apply to loop requests?** **No.** The Worker
+uses the square to plan loops and then **keeps the loops in a cache keyed by
+that square** (Cloudflare's Cache API, up to 24 hours): the square is stored
+beyond the request, and not only in memory. That the cache is not linked to
+anyone does not matter to Play's test. The postcode sent to postcodes.io may
+be kept in that service's logs, so it is not ephemeral either. Answer **No**,
+so location shows in the listing's Data safety section, which is accurate.
 
 **Top-level questions**
 
-| Question                                           | Answer                                                                                                                                                                                                        |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Does the app collect or share required data types? | Yes (collected)                                                                                                                                                                                               |
-| Is all data encrypted in transit?                  | Yes (HTTPS to the Worker; map tiles over HTTPS)                                                                                                                                                               |
-| Can users request that their data is deleted?      | There are no accounts. In-app: Settings → **Delete all data** clears everything on the device. Server data can't be linked to a person. Check how the screen words this question for an app with no accounts. |
-| Account creation                                   | None                                                                                                                                                                                                          |
-| Independent security review                        | No                                                                                                                                                                                                            |
-| Families policy                                    | Not applicable (not for children)                                                                                                                                                                             |
+| Question                                                                      | Answer                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Does your app collect or share any of the required user data types?           | **Yes** (collected; nothing shared)                                                                                                                                                                                                                                                                                                                               |
+| Is all of the user data collected by your app encrypted in transit?           | **Yes**. HTTPS to the Worker, to `api.postcodes.io` and to `tiles.openfreemap.org`; release builds block cleartext                                                                                                                                                                                                                                                |
+| Which methods of account creation does your app support?                      | **None**: the app has no accounts                                                                                                                                                                                                                                                                                                                                 |
+| Do you provide a way for users to request that their data is deleted?         | **No**. Nothing that leaves the phone is linked to a person, so there is nothing per person to delete; off-lead answers are deleted after 90 days and daily tallies after 13 months anyway. Everything the app keeps on the phone is deleted with Settings → **Delete all data**: say so if the form offers a free-text field. Check the screen's current wording |
+| Has your app's data been independently validated against a security standard? | **No**                                                                                                                                                                                                                                                                                                                                                            |
+| Families policy                                                               | Not applicable: the target audience is 13 and over (section 10, decision 63)                                                                                                                                                                                                                                                                                      |
 
-**Data types**
+**Data types the app collects** (none is shared)
 
-| Data type                                                 | Collected?          | Shared? | Required or optional | Purposes                                             | Notes                                                                                                                                                                                                                                                       |
-| --------------------------------------------------------- | ------------------- | ------- | -------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Location: **approximate**                                 | Yes                 | No      | Required             | App functionality                                    | Start point rounded to about 100 m in a 24-hour cache of loops; a typed postcode is looked up                                                                                                                                                               |
-| Location: **precise**                                     | Yes                 | No      | Required             | App functionality                                    | Start point and "way home" position are sent to find a route. **Processed ephemerally, not stored.** The walk itself never leaves the phone                                                                                                                 |
-| App activity: **app interactions**                        | Yes                 | No      | **Optional**         | Analytics                                            | Anonymous daily counts of a fixed list of events. Off with "Share anonymous usage counts"                                                                                                                                                                   |
-| App activity: **other user-generated content**            | Yes                 | No      | **Optional**         | App functionality                                    | Off-lead answers (Yes / No / Not sure) per park, kept 90 days. Only when the user answers                                                                                                                                                                   |
-| Device or other **IDs**                                   | Yes                 | No      | Required             | Analytics, Fraud prevention, security and compliance | A weekly-changing hash of a random install id, used to count installs and rate-limit. It isn't stored                                                                                                                                                       |
-| App info and performance: **crash logs**, **diagnostics** | **No** (this build) | No      |                      |                                                      | Sentry is compiled in but **off**: it only sends reports if a DSN is set at build time, and none is. **If you turn it on, change this to Yes** (crash logs and diagnostics, App functionality and Analytics) **and update the privacy policy the same day** |
+| Data type                                      | Collected | Shared | Processed ephemerally | Required or optional | Purposes          | What it is                                                                                                                                                                                                                  |
+| ---------------------------------------------- | --------- | ------ | --------------------- | -------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Location: **Precise location**                 | Yes       | No     | No                    | Required             | App functionality | The ~500 m grid square sent to find loops (cached per square); a postcode the user types, sent to postcodes.io; the park in an off-lead answer. Never the walker's position; the walk itself never leaves the phone         |
+| Location: **Approximate location**             | Yes       | No     | No                    | Required             | App functionality | The park-scores box: the map view widened outwards to a 0.01° (~1 km) grid, usually over 3 km². Map tiles requested from OpenFreeMap also follow the map view                                                               |
+| App activity: **App interactions**             | Yes       | No     | No                    | **Optional**         | Analytics         | Plain daily tallies of a fixed list of events (app opened, loops shown, loop chosen, walk started or finished, share, off-lead answer) with a small band. No identifier. Off with Settings → "Share anonymous usage counts" |
+| App activity: **Other user-generated content** | Yes       | No     | No                    | **Optional**         | App functionality | Off-lead answers (yes, no or not sure) for a park, only when the user answers. Stored as park, answer and day; deleted after 90 days, per-park totals kept                                                                  |
+| App info and performance: **Diagnostics**      | Yes       | No     | No                    | **Optional**         | Analytics         | The loading-time band in the "loops shown" count (for example `2-5s`), added to the daily tallies. Off with the same switch                                                                                                 |
 
-**Everything else: not collected.** In particular: no name, email, address,
-phone, contacts, photos or files (the share card is drawn on the phone), no
-health or fitness data (walks stay on the device), no financial info, no
-messages, no web history, no audio or video, no calendar.
+Where a purpose list is offered, tick only the ones shown; never
+Advertising or marketing, Personalisation, Fraud prevention or Account
+management.
 
-Not shared with anyone for their own use: no ads, no data brokers, no selling.
+**Not collected (answer No):** personal info (name, email, address, phone,
+IDs, race, religion and the rest); financial info; **health and fitness**
+(walks, distance and steps stay on the phone); messages; photos and videos
+(a share card is drawn on the phone and handed to the app the user picks);
+audio; **files and docs** (a GPX export is made on the phone and goes only
+where the user sends it from the share sheet: a user-initiated transfer,
+not collection by us); calendar; contacts; web browsing; **app info and
+performance: crash logs** (no crash reporting: Sentry was removed by
+decision 67); other app performance data; **device or other IDs** (there is
+no install id; the random number sent with a loop search is new for every
+search and relates to that search, not to a device, browser or app).
+
+**Why nothing is "shared":** postcodes.io and OpenFreeMap receive data
+straight from the app, but only to do a job for the app (look up the
+postcode, serve the map) on our instructions: Play's service-provider
+exemption. Cloudflare and the routing providers act for us in the same way.
+Nobody receives data for their own use, for ads or for sale. The off-lead
+totals the app shows other walkers are fully anonymised (counts per park).
+
+**IP addresses.** Play asks that IP addresses be disclosed "based on their
+particular usage". The app's code never reads, stores or uses them, and
+infers no location from them, so they add no row; Cloudflare, postcodes.io
+and OpenFreeMap see them only to deliver traffic, which the privacy policy
+says.
 
 **Keep these in step.** If you change what the app sends, change this form,
-`apps/web/src/legal/content.ts` (the policy) and the in-app wording together,
-and re-check `docs/audits/privacy.md`.
+`apps/web/src/legal/content.ts` (the policy), `docs/audits/dpia.md` and the
+in-app wording together. Adding any identifier, crash reporting or an
+account changes several rows (Device or other IDs, Crash logs, and the
+deletion question).
 
 ---
 
@@ -483,7 +539,7 @@ needs precise rather than approximate location:
 > used only for this core function: finding loops from the user's position,
 > guiding the walk along the route and telling when the user is off it, and
 > recording the walk. The user chooses to use it ("Use my location" or "Start
-> walk"), or can type a postcode instead. Walks are saved only on the device.
+> walk"), or can type a postcode instead. Walks are saved only on the device; to find loops, only the ~500 m map square the user is in is sent, never the position.
 > The app does not request background location.
 
 Also state: the app requests `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION`
@@ -516,7 +572,7 @@ sensor isn't used).
 ## 10. Content rating answers
 
 Play Console, **App content → Content rating**. It's a questionnaire (IARC).
-Email: `[OWNER: public contact email]`. Category: pick the one for utility,
+Email: `jacktrute@gmail.com`. Category: pick the one for utility,
 productivity or reference apps (not a game, not social). Answers:
 
 | Question                                                  | Answer                                                             |
@@ -535,11 +591,13 @@ productivity or reference apps (not a game, not social). Answers:
 Expected result: the lowest rating (PEGI 3 / Everyone). Read the summary
 before accepting.
 
-**Target audience and content:** target age group **18 and over** (the safest
-choice: it keeps the app out of the Families policy, and the privacy policy
-says Offlead "is not aimed at children"). If you'd rather include teenagers,
-choose 13+ and **confirm in the form that the app doesn't appeal to children**.
-Match whatever you choose to the policy.
+**Target audience and content:** decided (SPEC decision 63): UK users **aged
+13 and over**. Tick the age groups **13–15, 16–17 and 18 and over**, and none
+under 13, which keeps the app out of the Families policy. When asked whether
+the app could unintentionally appeal to children, answer **No** (a dog-walk
+route tool with no games, characters aimed at children, or ads) and confirm
+it. The privacy policy and terms say "for people in the UK aged 13 and
+over".
 
 ---
 
@@ -649,15 +707,16 @@ Also:
 
 ## 13. Open decisions
 
-| #   | Decision                                                                                                                      | Where it matters                                      |
-| --- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| 1   | `[OWNER: public contact email]`                                                                                               | Play account, listing, content rating, privacy policy |
-| 2   | UK IPO name search for "Offlead" in software (SPEC risk)                                                                      | Before creating the listing                           |
-| 3   | Trader or non-trader (EU/DSA question in the account)                                                                         | Section 4.1                                           |
-| 4   | Target audience: 18+ (recommended) or 13+                                                                                     | Section 10, privacy policy                            |
-| 5   | Category: Health & Fitness or Maps & Navigation                                                                               | Section 4.3                                           |
-| 6   | Privacy policy effective date and contact (still `[OWNER: …]` in `content.ts`)                                                | Before the first public release                       |
-| 7   | Is Sentry switched on for the release? If yes, set `VITE_SENTRY_DSN` at build time, change the data safety row and the policy | Sections 2, 6                                         |
-| 8   | Turn dog data (`DATA_SERVING`) on before the screenshots, or leave pins out                                                   | Section 12                                            |
-| 9   | ~~Who builds the icon and feature graphic~~ Done (ICONS): `docs/play-assets/`. Look at them once before uploading             | Section 12                                            |
-| 10  | Domain: if you buy one, update the privacy policy URL in Play and `SITE_URL`                                                  | Section 3                                             |
+| #   | Decision                                                                                                          | Where it matters                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1   | ~~Public contact email~~ Done: `jacktrute@gmail.com` (decision 51), until a domain                                | Play account, listing, content rating, privacy policy |
+| 2   | UK IPO name search for "Offlead" in software (SPEC risk)                                                          | Before creating the listing                           |
+| 3   | Trader or non-trader (EU/DSA question in the account)                                                             | Section 4.1                                           |
+| 4   | ~~Target audience~~ Done: 13 and over, UK (decision 63)                                                           | Section 10, privacy policy                            |
+| 5   | Category: Health & Fitness or Maps & Navigation                                                                   | Section 4.3                                           |
+| 6   | Privacy policy effective date and the GraphHopper host (the last `[OWNER: …]` in `content.ts`)                    | Before the first public release                       |
+| 7   | ~~Sentry for the release~~ Removed by decision 67: no crash reporting (section 6)                                 | Sections 2, 6                                         |
+| 8   | Turn dog data (`DATA_SERVING`) on before the screenshots, or leave pins out                                       | Section 12                                            |
+| 9   | ~~Who builds the icon and feature graphic~~ Done (ICONS): `docs/play-assets/`. Look at them once before uploading | Section 12                                            |
+| 10  | Domain: if you buy one, update the privacy policy URL in Play and `SITE_URL`                                      | Section 3                                             |
+| 11  | Pay the ICO data protection fee (tier 1, £52; `docs/audits/privacy.md`, last section)                             | Before the closed test                                |
