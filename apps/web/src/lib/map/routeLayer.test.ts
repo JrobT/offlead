@@ -4,6 +4,9 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { easeInOut, routeDrawDuration } from './motion';
 import {
+  CONNECTOR_DASH,
+  CONNECTOR_LINE_WIDTH,
+  CONNECTOR_OPACITY,
   GRADIENT_EDGE,
   LAYER_IDS,
   progressGradient,
@@ -121,6 +124,7 @@ describe('RouteController.install', () => {
     const { layers } = setup();
     expect(layers.map((l) => l.id)).toEqual([
       LAYER_IDS.trackLine,
+      LAYER_IDS.connectorLine,
       LAYER_IDS.routeCasing,
       LAYER_IDS.routeLine,
       LAYER_IDS.routeWalked,
@@ -380,6 +384,63 @@ describe('while walking', () => {
       geometry: { type: 'Point' },
     });
     expect(layer(LAYER_IDS.positionDot).paint['circle-color']).toBe('route-colour');
+  });
+});
+
+describe('the walker-to-loop connector (decision 67)', () => {
+  const connector: Line = [
+    [-0.153, 51.457],
+    [-0.15, 51.46],
+  ];
+
+  it('is a faint dashed route line under the loop, with no casing', () => {
+    const { layer, layers } = setup();
+    const line = layer(LAYER_IDS.connectorLine);
+    expect(line.paint).toMatchObject({
+      'line-color': 'route-colour',
+      'line-width': CONNECTOR_LINE_WIDTH,
+      'line-opacity': CONNECTOR_OPACITY,
+      'line-dasharray': CONNECTOR_DASH,
+    });
+    expect(CONNECTOR_LINE_WIDTH).toBeLessThan(5);
+    expect(CONNECTOR_OPACITY).toBeLessThan(1);
+    const ids = layers.map((l) => l.id);
+    expect(ids.indexOf(LAYER_IDS.connectorLine)).toBeLessThan(ids.indexOf(LAYER_IDS.routeCasing));
+  });
+
+  it('is drawn when set, cleared with null, and kept through a style swap', () => {
+    const { sources, controller, reloadStyle, layer } = setup();
+    const data = () =>
+      sources.get(LAYER_IDS.connectorSource)?.data as { type: string; geometry?: unknown };
+    expect(data()).toMatchObject({ features: [] });
+    controller.setConnector(connector);
+    expect(data()).toMatchObject({ geometry: { type: 'LineString', coordinates: connector } });
+    reloadStyle();
+    expect(data()).toMatchObject({ geometry: { type: 'LineString' } });
+    expect(layer(LAYER_IDS.connectorLine).paint['line-color']).toBe('route-colour');
+    controller.setConnector(null);
+    expect(data()).toMatchObject({ features: [] });
+  });
+
+  it('is framed with the route', () => {
+    const { controller } = setup();
+    controller.setRoute(loop, { animate: false });
+    const loopOnly = controller.bounds!;
+    controller.setConnector(connector);
+    const both = controller.bounds!;
+    expect(both[0][0]).toBeCloseTo(-0.153);
+    expect(both[0][1]).toBeCloseTo(51.457);
+    expect(both[1]).toEqual(loopOnly[1]);
+    // No route, no bounds: the connector alone is never framed.
+    controller.setRoute(null);
+    expect(controller.bounds).toBeNull();
+  });
+
+  it('follows a theme change', () => {
+    const { layer, controller, readTokens } = setup();
+    readTokens.mockReturnValue({ ...tokens, route: 'dark-route' });
+    controller.refreshColours();
+    expect(layer(LAYER_IDS.connectorLine).paint['line-color']).toBe('dark-route');
   });
 });
 

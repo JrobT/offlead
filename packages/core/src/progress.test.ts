@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { lineLengthMeters } from './geometry';
 import type { Line, Position } from './geo';
-import { LoopProgress, walkedPart } from './progress';
+import { LoopProgress, loopDone, walkedPart } from './progress';
 import { prepareRoute } from './routeLine';
 import { at, seeded, syntheticLoop, toXY } from './syntheticWalk';
 
@@ -287,5 +287,38 @@ describe('LoopProgress: wrong way, mid-loop starts and walked distance', () => {
     for (const pos of [...stemOut].reverse())
       fired = p.update(pos, (walked += 1.4)).autoEnd || fired;
     expect(fired).toBe(true);
+  });
+
+  it('loopDone: true from the last 100 m of the loop, and still true walking home from it', () => {
+    // Decision 67: the loop starts 250 m from where the walk began.
+    const [sx, sy] = toXY(route.pointAt(0)!);
+    // South of the loop's first vertex, which is on its bottom edge.
+    const home = at(sx, sy - 250);
+    const stem = Array.from({ length: 179 }, (_, i) => at(sx, sy - 250 + i * 1.4));
+    const p = new LoopProgress(loop, { start: home });
+    let walked = 0;
+    for (const pos of stem) expect(loopDone(p.update(pos, (walked += 1.4)))).toBe(false);
+    let doneAt: number | undefined;
+    for (const [i, pos] of along(0, L).entries()) {
+      const done = loopDone(p.update(pos, (walked += 1.4)));
+      if (done && doneAt === undefined) doneAt = i * 1.4;
+      if (doneAt !== undefined) expect(done).toBe(true);
+    }
+    expect(doneAt).toBeGreaterThan(L - 105);
+    expect(doneAt).toBeLessThan(L - 95);
+    for (const pos of [...stem].reverse()) {
+      expect(loopDone(p.update(pos, (walked += 1.4)))).toBe(true);
+    }
+    expect(p.state.autoEnd).toBe(true);
+  });
+
+  it('loopDone: not before tracking, not for a free walk, and at most 20% of a short loop', () => {
+    expect(loopDone(null)).toBe(false);
+    expect(loopDone({ phase: 'choosing', remainingM: 10, loopLengthM: 1000 })).toBe(false);
+    expect(loopDone({ phase: 'tracking', remainingM: 100, loopLengthM: 1000 })).toBe(true);
+    expect(loopDone({ phase: 'tracking', remainingM: 101, loopLengthM: 1000 })).toBe(false);
+    expect(loopDone({ phase: 'tracking', remainingM: 90, loopLengthM: 400 })).toBe(false);
+    expect(loopDone({ phase: 'tracking', remainingM: 80, loopLengthM: 400 })).toBe(true);
+    expect(loopDone({ phase: 'tracking', remainingM: 0, loopLengthM: 0 })).toBe(false);
   });
 });

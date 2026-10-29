@@ -100,6 +100,12 @@ large text, icons, borders and the route line need ≥ 3:1.
   `route` at 5px; a **position dot** (12px `route` with a 2.5px `route-casing`)
   marks the walker. Progress must be readable at a glance in both themes, and
   by more than colour: the walked part is also thicker.
+- **On the loops map** (decision 67): the same **position dot** marks where the walker
+  starts (their GPS fix or postcode). When the selected loop starts more than 150 m from
+  them, a **connector** shows the walk to it: a dashed `route` line, 3px at 75% opacity,
+  dashes of 2 and gaps of 1.5 line widths, no casing, drawn under the loop from the dot to
+  the loop's start marker. The map frames the loop and the dot together. Nothing about it
+  moves, so reduced motion changes nothing; it follows the theme with the route.
 - Keep the map quiet: labels in `map-label`, no POI icons except our dog pins.
 
 ### Rules
@@ -408,6 +414,21 @@ worked out on the phone at once, round the loop the shorter way, so it can't be 
 - **Way home, straight (new):** when the walker is more than 150 m from the loop (or the walk began
   that far from it, with no track to follow), that part is a straight line; the card says so, and
   how long it is, so nobody follows it through a fence.
+
+**Walking to and from a loop that starts away, and the way home on a free walk** (D67
+walking; auto signed off):
+
+- **Walking out to the loop and back from it says nothing.** Until the walker joins the loop
+  there is no "Back this way"; once the loop is done (within its last 100 m), the walk back to
+  where they began has no nudge, haptic or way-home offer either. The walk still ends itself
+  within 30 m of where it began. A walker who leaves the loop part way round is still nudged.
+- **Way home on a free walk** (new): a free walk has no loop to stray from, so a quiet button
+  "Way home" sits under Pause and End walk once the walker is 100 m from where they began (it
+  goes again within 60 m). It shows "Heading home" with the new line "It goes back the way you
+  came." above the usual "1.4 km to the start, about 17 min. We’re still recording." The way is
+  their own track, reversed, joined where it first passed them. The button then reads "Hide the
+  way home" and hides it again; the card has no "Back to the loop". Arriving ends the walk, as
+  the way home does on a loop.
 
 **Copy changes from the T26 accessibility fixes** (need founder sign-off):
 

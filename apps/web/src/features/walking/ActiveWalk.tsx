@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Crosshair } from '@phosphor-icons/react/dist/csr/Crosshair';
 import { Warning } from '@phosphor-icons/react/dist/csr/Warning';
 import { X } from '@phosphor-icons/react/dist/csr/X';
-import { formatDistance } from '@offlead/core';
+import { distanceMeters, formatDistance, type Position } from '@offlead/core';
 import { useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ProgressBar } from 'react-aria-components';
@@ -19,6 +19,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { MapZoom } from '../../lib/map/MapZoom';
 import { MapCredits } from '../loops/MapCredits';
 import { nudgeVisible, OffRouteNudge } from './OffRouteNudge';
+import { shownOffRoute } from './offRouteShown';
+import { offRouteStrings } from './offRouteStrings';
 import { PowerNotice } from './PowerNotice';
 import { useFollowCamera } from './useFollowCamera';
 import { useNow, useRecorder, type RecordingPlan } from './useRecorder';
@@ -33,6 +35,14 @@ const t = walkingStrings;
 const NOTIFICATION_EVERY_MS = 15_000;
 /** Ending before this much of the loop is walked asks first (SPEC F5). */
 const CONFIRM_BELOW_SHARE = 0.5;
+/**
+ * On a free walk, "Way home" shows once the walker is this far from where they began (m), and
+ * goes again within `FREE_WAY_HOME_HIDE_M` (a hysteresis, so it doesn't flicker at the edge).
+ * Closer than that they can see home, and the way would end the walk at once (it auto-ends
+ * within 30 m of its end).
+ */
+const FREE_WAY_HOME_SHOW_M = 100;
+const FREE_WAY_HOME_HIDE_M = 60;
 const isNative = Capacitor.isNativePlatform();
 
 export interface ActiveWalkProps {
@@ -58,6 +68,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
   const wakeLock = useWakeLock(live);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
+  const [farFromStart, setFarFromStart] = useState(false);
   const [statsRef, statsScroll] = useScrollable<HTMLDivElement>();
   const [noticesRef, noticesScroll] = useScrollable<HTMLDivElement>();
   useDocumentTitle(loop?.autoName ?? t.title);
@@ -69,6 +80,27 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
     if (wayHomeCoordinates) recorder.followWayHome(wayHomeCoordinates);
     else recorder.followLoop();
   }, [recorder, wayHomeCoordinates]);
+
+  // -- where the walk began, and the way back to it ---------------------------------------
+  // A free walk is always a resumed draft (a new walk starts from a loop): it began at its
+  // saved start, or at its first fix.
+  const firstFix = plan.kind === 'resume' ? plan.draft.track[0] : undefined;
+  const begin = recorder.startPoint ?? loop?.start ?? firstFix ?? null;
+  const home: Position | null = begin ? [begin.lng, begin.lat] : (view.routeLine?.[0] ?? null);
+  const freeWalk = view.progress === null;
+  const fromStartM = freeWalk && home && view.position ? distanceMeters(view.position, home) : 0;
+  if (!farFromStart && fromStartM > FREE_WAY_HOME_SHOW_M) setFarFromStart(true);
+  else if (farFromStart && fromStartM < FREE_WAY_HOME_HIDE_M) setFarFromStart(false);
+
+  /** Works out the way home on the phone (decision 67) and shows it; nothing is sent anywhere. */
+  function findWayHome() {
+    const here = view.position;
+    if (!here || !home) return;
+    wayHome.find(
+      { position: here, start: home, loop: view.routeLine, track: recorder.trackLine },
+      settings ? { metresPerMinute: settings.metresPerMinute } : undefined,
+    );
+  }
 
   // -- ending ------------------------------------------------------------------------------
   const finish = useCallback(async () => {
@@ -174,11 +206,15 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
       ? t.mapDescription(formatDistance(loop.distanceM, units), percent)
       : undefined;
   const noticeText = wakeLock === 'held' ? t.screenOn.body : t.screenOn.unsupported;
+  // Nothing is said about the loop on the way out to it or back from it (decision 67).
+  const offRoute = shownOffRoute(view);
   const nudging = nudgeVisible({
-    update: view.offRoute,
-    offerWayHome: view.offerWayHome,
+    update: offRoute.update,
+    offerWayHome: offRoute.offerWayHome,
     wayHome: wayHome.wayHome,
   });
+  const showingWayHome = wayHome.wayHome.status === 'active';
+  const freeWayHome = freeWalk && live && (farFromStart || showingWayHome);
 
   // The order of the page is the order of the focus and of a screen reader: the title (the one
   // h1), the controls, then the map. The map is on top on screen (`order-1`), but a keyboard
@@ -197,6 +233,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
       data-progress-phase={view.progress?.phase ?? ''}
       data-reversed={view.progress?.reversed ? 'true' : 'false'}
       data-way-home={view.wayHomeLine ? 'true' : 'false'}
+      data-homeward={offRoute.homeward ? 'true' : 'false'}
       data-following={follow.following ? 'true' : 'false'}
       data-map-moves={signals.moves}
       data-map-moving={signals.moving ? 'true' : 'false'}
@@ -342,6 +379,20 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
               </Button>
             </div>
           )}
+
+          {/* A free walk has no loop to stray from, so nothing offers the way home: this quiet
+              button does, once the walker is some way from where they began, and hides it again.
+              It stays in place while the way is shown, so focus stays on it. */}
+          {freeWayHome && view.failure !== 'save' && (
+            <Button
+              variant="quiet"
+              data-testid="free-way-home"
+              className="shrink-0 self-center"
+              onPress={() => (showingWayHome ? wayHome.reset() : findWayHome())}
+            >
+              {showingWayHome ? offRouteStrings.freeHide : offRouteStrings.freeAction}
+            </Button>
+          )}
         </div>
       </section>
 
@@ -416,20 +467,13 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
               (the screen-on text was already spoken when it first appeared). */}
           <PowerNotice suppressed={nudging} />
           <OffRouteNudge
-            update={view.offRoute}
-            offerWayHome={view.offerWayHome}
+            update={offRoute.update}
+            offerWayHome={offRoute.offerWayHome}
             wayHome={wayHome.wayHome}
-            onFindWayHome={() => {
-              // On the phone and instant (decision 67): round the loop on screen the shorter way,
-              // or back along the walker's own track; nothing is sent anywhere.
-              const here = view.position;
-              const home = recorder.startPoint ?? loop?.start ?? view.routeLine?.[0];
-              if (!here || !home) return;
-              wayHome.find(
-                { position: here, start: home, loop: view.routeLine, track: recorder.trackLine },
-                settings ? { metresPerMinute: settings.metresPerMinute } : undefined,
-              );
-            }}
+            freeWalk={freeWalk}
+            // On the phone and instant (decision 67): round the loop on screen the shorter way,
+            // or back along the walker's own track.
+            onFindWayHome={findWayHome}
             onDismiss={() => {
               recorder.dismissOffer();
               wayHome.reset();
