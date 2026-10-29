@@ -1,10 +1,12 @@
 import type { TrackPoint } from '@offlead/core';
 import { Dexie } from 'dexie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { meterDb } from '../../lib/db/dbMeter';
 import { OffleadDB } from '../../lib/db/schema';
+import { readWalk } from '../../lib/db/walks';
 import type { WalkJournal } from '../../lib/platform/types';
 import { newDraft } from './draft';
-import { DRAFT_HINT_KEY, markWalkDeleted, setDraftHint, wasDeleted } from './draftHints';
+import { markWalkDeleted, wasDeleted } from './draftHints';
 import { findDrafts, recoverJournals } from './recovery';
 
 let n = 0;
@@ -41,8 +43,13 @@ describe('recoverJournals', () => {
     });
     const result = await recoverJournals(db, journal);
     expect(result).toEqual({ recovered: 2, cleared: 0 });
-    expect((await db.walks.get(draft.id))!.track.map((p) => p.t)).toEqual([
+    expect((await readWalk(db, draft.id))!.track.map((p) => p.t)).toEqual([
       1_000, 2_000, 3_000, 4_000,
+    ]);
+    // Only the two new fixes are written, as one chunk; the row is not rewritten (S10).
+    expect((await db.walks.get(draft.id))!.track).toHaveLength(2);
+    expect((await db.walkChunks.toArray()).map((c) => c.fixes.map((p) => p.t))).toEqual([
+      [3_000, 4_000],
     ]);
     // Clearing an unwatched journal on Android stops its recording; the recorder clears it at the end.
     expect(Object.keys(files)).toEqual([draft.id]);
@@ -61,7 +68,7 @@ describe('recoverJournals', () => {
     expect((await recoverJournals(db, fakeJournal({ [draft.id]: points }).journal)).recovered).toBe(
       0,
     );
-    expect((await db.walks.get(draft.id))!.track).toHaveLength(2);
+    expect((await readWalk(db, draft.id))!.track).toHaveLength(2);
   });
 
   it('deletes an orphan journal (no Dexie walk) of only a few fixes', async () => {
@@ -74,14 +81,12 @@ describe('recoverJournals', () => {
 
   it('rebuilds a draft from an orphan journal that holds a walk (storage was evicted) (S5)', async () => {
     const points = Array.from({ length: 30 }, (_, i) => fix(10_000 + i * 1_000));
-    // An earlier launch found no draft; the rebuilt one must still be found.
-    setDraftHint(null);
     const { journal, files } = fakeJournal({ 'lost-walk': points });
     const result = await recoverJournals(db, journal);
     expect(result).toEqual({ recovered: 30, cleared: 0 });
     // The journal stays: it may still be recording, and the prompt decides.
     expect(files['lost-walk']).toHaveLength(30);
-    const rebuilt = (await db.walks.get('lost-walk'))!;
+    const rebuilt = (await readWalk(db, 'lost-walk'))!;
     expect(rebuilt).toMatchObject({ id: 'lost-walk', recording: true, startedAt: 10_000 });
     expect(rebuilt.track).toHaveLength(30);
     expect((await findDrafts(db)).map((w) => w.id)).toEqual(['lost-walk']);
@@ -143,14 +148,14 @@ describe('recoverJournals', () => {
       db,
       fakeJournal({ [draft.id]: [fix(1_000), fix(3_000), fix(5_000)] }).journal,
     );
-    expect((await db.walks.get(draft.id))!.track.map((p) => p.t)).toEqual([1_000, 5_000]);
+    expect((await readWalk(db, draft.id))!.track.map((p) => p.t)).toEqual([1_000, 5_000]);
   });
 
   it('leaves a journal in place when its Dexie write fails', async () => {
     const draft = { ...newDraft(1_000, null), track: [fix(1_000)] };
     await db.walks.put(draft);
     const { journal, files } = fakeJournal({ [draft.id]: [fix(1_000), fix(2_000)] });
-    vi.spyOn(db.walks, 'put').mockRejectedValue(new Error('quota'));
+    vi.spyOn(db.walkChunks, 'add').mockRejectedValue(new Error('quota'));
     const result = await recoverJournals(db, journal);
     expect(result.recovered).toBe(0);
     expect(files[draft.id]).toHaveLength(2);
@@ -164,34 +169,21 @@ describe('recoverJournals', () => {
     expect(files[draft.id]).toHaveLength(1);
   });
 
-  it('reads the hinted draft without scanning every walk (S11)', async () => {
-    const a = newDraft(1_000, null);
-    await db.walks.bulkPut([a, { ...newDraft(500, null), recording: undefined }]);
-    setDraftHint(a.id);
-    const scan = vi.spyOn(db.walks, 'orderBy');
-    expect((await findDrafts(db)).map((w) => w.id)).toEqual([a.id]);
-    expect(scan).not.toHaveBeenCalled();
-  });
-
-  it('scans once when there is no hint, then remembers there is no draft (S11)', async () => {
-    const done = { ...newDraft(3_000, null), endedAt: 5_000 };
-    delete done.recording;
-    await db.walks.put(done);
-    const scan = vi.spyOn(db.walks, 'orderBy');
-    expect(await findDrafts(db)).toEqual([]);
-    expect(await findDrafts(db)).toEqual([]);
-    expect(scan).toHaveBeenCalledOnce();
-    expect(localStorage.getItem(DRAFT_HINT_KEY)).toBe('none');
-  });
-
-  it('scans again when the hinted walk is no longer a draft (S11)', async () => {
-    const a = newDraft(1_000, null);
-    const done = { ...newDraft(3_000, null), endedAt: 5_000 };
+  it('finds drafts by the index, without reading a finished walk (S11)', async () => {
+    const meter = meterDb(db);
+    const a = { ...newDraft(1_000, null), track: [fix(1_000)] };
+    const done = {
+      ...newDraft(500, null),
+      endedAt: 9_000,
+      track: Array.from({ length: 3_000 }, (_, i) => fix(i)),
+    };
     delete done.recording;
     await db.walks.bulkPut([a, done]);
-    setDraftHint(done.id);
-    expect((await findDrafts(db)).map((w) => w.id)).toEqual([a.id]);
-    expect(localStorage.getItem(DRAFT_HINT_KEY)).toBe(a.id);
+    meter.reset();
+    const drafts = await findDrafts(db);
+    expect(drafts.map((w) => w.id)).toEqual([a.id]);
+    expect(drafts[0]!.track).toHaveLength(1);
+    expect(meter.table('walks')).toMatchObject({ valuesRead: 1, cursors: 0 });
   });
 
   it('finds drafts newest first, and only drafts', async () => {

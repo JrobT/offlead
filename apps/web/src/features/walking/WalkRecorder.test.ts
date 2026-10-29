@@ -14,12 +14,14 @@ vi.mock('../../lib/telemetry', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/telemetry')>()),
   trackWalkStarted: telemetry.walkStarted,
 }));
+import { meterDb } from '../../lib/db/dbMeter';
 import { OffleadDB } from '../../lib/db/schema';
+import { readWalk } from '../../lib/db/walks';
 import { GeoError } from '../../lib/platform/geoError';
 import type { GeoPermission } from '../../lib/platform/types';
 import { finishWalk } from '../summary/finishWalk';
 import { LONDON_START, makeLoops } from '../loops/fixtures';
-import { mergeFixes } from './draft';
+import { elapsedMs, mergeFixes } from './draft';
 import { saveCadenceMs, WalkRecorder, type RecorderDeps, type RecorderGeo } from './WalkRecorder';
 
 // A London 40-minute loop from the fixtures (never anyone's real route).
@@ -78,22 +80,26 @@ function rig(
     withLoop?: boolean;
     /** Replaces the watcher's stop (it resolves at once by default). */
     stop?: () => Promise<void>;
+    /** The page's clock minus the fix's (N7): a phone with automatic time off. */
+    skewMs?: number;
   } = {},
 ): Rig {
-  const clock = { now: options.startAt ?? Date.UTC(2026, 9, 27, 7, 0, 0) };
+  const skew = options.skewMs ?? 0;
+  const clock = { now: (options.startAt ?? Date.UTC(2026, 9, 27, 7, 0, 0)) + skew };
   const journal = new Map<string, TrackPoint[]>();
   let onPoint: (fix: TrackPoint) => void = () => {};
   let stopped = false;
   const saves: number[] = [];
   const native: Rig['native'] = { recording: false };
   const location: Rig['location'] = { on: true };
-  // A second rig on the same database (a relaunch) must not wrap the first one's spy.
-  if (!vi.isMockFunction(db.walks.put)) {
-    const realPut = db.walks.put.bind(db.walks);
-    vi.spyOn(db.walks, 'put').mockImplementation(((walk: Walk) => {
-      if (walk.recording && walk.track.length) saves.push(walk.track.at(-1)!.t);
-      return realPut(walk);
-    }) as typeof db.walks.put);
+  // Saves append chunks (S10). A second rig on the same database (a relaunch) must not wrap
+  // the first one's spy.
+  if (!vi.isMockFunction(db.walkChunks.add)) {
+    const realAdd = db.walkChunks.add.bind(db.walkChunks);
+    vi.spyOn(db.walkChunks, 'add').mockImplementation(((chunk: { fixes: TrackPoint[] }) => {
+      if (chunk.fixes.length) saves.push(chunk.fixes.at(-1)!.t);
+      return realAdd(chunk as never);
+    }) as typeof db.walkChunks.add);
   }
   const watch = vi.fn(async (_options: unknown, point: (fix: TrackPoint) => void) => {
     if (options.watchError) throw options.watchError;
@@ -124,7 +130,7 @@ function rig(
     geo,
     now: () => clock.now,
     prefetch: async () => {},
-    finish: (id, endedAt) => finishWalk(id, endedAt, db),
+    finish: (id, endedAt, offset) => finishWalk(id, endedAt, db, offset),
     saveEveryMs: 5_000,
   };
   const r_settled = () => recorder.settled();
@@ -136,7 +142,7 @@ function rig(
   );
   live.push(recorder);
   const emit = (fix: TrackPoint) => {
-    clock.now = Math.max(clock.now, fix.t);
+    clock.now = Math.max(clock.now, fix.t + skew);
     onPoint(fix);
   };
   return {
@@ -273,7 +279,7 @@ describe('a simulated 40-minute walk (acceptance)', () => {
 
     // Raw fixes in Dexie, never the filter's kept points.
     await r.recorder.save();
-    const stored = (await db.walks.toCollection().first())!;
+    const stored = (await readWalk(db, view.walkId!))!;
     expect(stored.track.length).toBe(walk.fixes.length);
     expect(stored.track[10]).toEqual(walk.fixes[10]);
     expect(stored.recording).toBe(true);
@@ -308,7 +314,7 @@ describe('reloading mid-walk', () => {
     const lastT = walk.fixes[cut - 1]!.t;
 
     // The page goes away: nothing more is saved.
-    const stored = (await db.walks.toCollection().first())!;
+    const stored = (await readWalk(db, r.recorder.getSnapshot().walkId!))!;
     const savedLastT = stored.track.at(-1)!.t;
     expect(lastT - savedLastT).toBeLessThanOrEqual(10_000);
     const before = r.recorder.getSnapshot();
@@ -346,7 +352,7 @@ describe('resuming after a swipe-away (the service kept recording)', () => {
     await r.recorder.settled();
     const id = r.recorder.getSnapshot().walkId!;
     // The prompt's snapshot: the draft as it was when the app was relaunched.
-    const snapshot = (await db.walks.get(id))!;
+    const snapshot = (await readWalk(db, id))!;
     const T = snapshot.track.at(-1)!.t;
     // While the prompt was open the service went on recording: fixes from T+1 s to T+60 s.
     const later = Array.from({ length: 60 }, (_, i) => ({
@@ -365,7 +371,7 @@ describe('resuming after a swipe-away (the service kept recording)', () => {
     expect(view.pauses).toEqual(snapshot.pauses);
     // Saved like that, and folding the journal again keeps every fix.
     await r2.recorder.save();
-    const stored = (await db.walks.get(id))!;
+    const stored = (await readWalk(db, id))!;
     expect(stored.track).toHaveLength(snapshot.track.length + 60);
     expect(mergeFixes(stored.track, r2.journal.get(id)!, stored.pauses).added).toBe(0);
   });
@@ -378,7 +384,7 @@ describe('resuming after a swipe-away (the service kept recording)', () => {
     await r.recorder.save();
     await r.recorder.settled();
     const id = r.recorder.getSnapshot().walkId!;
-    const snapshot = (await db.walks.get(id))!;
+    const snapshot = (await readWalk(db, id))!;
     const T = snapshot.track.at(-1)!.t;
     // Killed 30 s later: the journal has those 30 s, then nothing until Resume at T+10 min.
     const later = Array.from({ length: 30 }, (_, i) => ({
@@ -401,7 +407,7 @@ describe('resuming after a swipe-away (the service kept recording)', () => {
     await r.recorder.save();
     await r.recorder.settled();
     const id = r.recorder.getSnapshot().walkId!;
-    const stale = (await db.walks.get(id))!;
+    const stale = (await readWalk(db, id))!;
     await r.feed(walk.fixes.slice(50, 80));
     await r.recorder.save();
     await r.recorder.settled();
@@ -563,6 +569,32 @@ describe('performance and battery (S10, S12, S13)', () => {
     expect(saveCadenceMs(false)).toBe(5_000);
   });
 
+  it('each save writes only the fixes since the last one, however long the walk (S10)', async () => {
+    const meter = meterDb(db);
+    const r = rig();
+    await r.recorder.start();
+    const walk = walkOf();
+    const perSave: number[] = [];
+    for (const fix of walk.fixes.slice(0, 1_200)) {
+      const before = meter.bytesWritten();
+      r.emit(fix);
+      await r.recorder.settled();
+      const written = meter.bytesWritten() - before;
+      if (written) perSave.push(written);
+    }
+    // About 20 minutes at a save every 5 s.
+    expect(perSave.length).toBeGreaterThan(190);
+    // A save is a handful of fixes (about 80 bytes each), at minute 20 as at minute 1.
+    expect(Math.max(...perSave)).toBeLessThan(1_500);
+    const early = perSave.slice(2, 22).reduce((a, b) => a + b, 0);
+    const late = perSave.slice(-20).reduce((a, b) => a + b, 0);
+    expect(late).toBeLessThan(early * 1.5);
+    // The draft row itself is written once, at the start.
+    expect(meter.table('walks').rowsWritten).toBe(1);
+    await r.recorder.save();
+    expect((await readWalk(db, r.recorder.getSnapshot().walkId!))!.track).toHaveLength(1_200);
+  }, 60_000);
+
   it('catches up from the journal on screen-on with only the fixes after its last one', async () => {
     const r = rig();
     await r.recorder.start();
@@ -591,6 +623,107 @@ describe('performance and battery (S10, S12, S13)', () => {
     document.dispatchEvent(new Event('visibilitychange'));
     expect(r.recorder.getSnapshot().fixCount).toBe(40);
   });
+});
+
+describe('a phone whose clock is out (N7)', () => {
+  // Pauses are in the fix's clock. These walks run with the page's clock 10 minutes ahead of
+  // the fixes' and 10 minutes behind: what a phone with automatic time off can do.
+  const SKEW = 10 * 60_000;
+
+  it.each([SKEW, -SKEW])(
+    'a pause keeps out exactly the fixes taken while paused (page clock %i ms out)',
+    async (skewMs) => {
+      const r = rig({ skewMs });
+      await r.recorder.start();
+      const walk = walkOf();
+      await r.feed(walk.fixes.slice(0, 300));
+      r.recorder.pause();
+      const atPause = r.recorder.getSnapshot();
+      const elapsedAtPause = elapsedMs(
+        atPause.startedAt,
+        atPause.pauses,
+        r.clock.now,
+        atPause.clockOffsetMs,
+      );
+      // The walker walks on while paused; the native journal keeps every fix.
+      await r.feed(walk.fixes.slice(300, 400));
+      const paused = r.recorder.getSnapshot();
+      // The walking time shown stands still while paused.
+      expect(elapsedMs(paused.startedAt, paused.pauses, r.clock.now, paused.clockOffsetMs)).toBe(
+        elapsedAtPause,
+      );
+      await r.recorder.resumeFromPause();
+      await r.feed(walk.fixes.slice(400, 600));
+      const id = r.recorder.getSnapshot().walkId!;
+      r.journal.set(id, walk.fixes.slice(0, 600));
+      const [pause] = r.recorder.getSnapshot().pauses;
+      expect(pause).toEqual({ from: walk.fixes[299]!.t, to: walk.fixes[399]!.t });
+
+      await r.recorder.end();
+      const stored = (await db.walks.get(id))!;
+      const kept = new Set(stored.track.map((p) => p.t));
+      for (const fix of [...walk.fixes.slice(0, 299), ...walk.fixes.slice(400, 600)]) {
+        expect(kept.has(fix.t)).toBe(true);
+      }
+      for (const fix of walk.fixes.slice(300, 399)) expect(kept.has(fix.t)).toBe(false);
+      // Walking time: start to end less the pause, whichever way the clock is out.
+      const pauseMs = walk.fixes[399]!.t - walk.fixes[299]!.t;
+      expect(stored.durationSec * 1000).toBeCloseTo(
+        stored.endedAt - stored.startedAt - pauseMs,
+        -3,
+      );
+    },
+  );
+
+  it('a fix that arrives late (a screen-off batch, a replay) does not drag the clock back', async () => {
+    const r = rig({ skewMs: SKEW });
+    await r.recorder.start();
+    const walk = walkOf();
+    await r.feed(walk.fixes.slice(0, 50));
+    const last = walk.fixes[49]!;
+    // 8 s later a batch arrives: a fix taken 7 s ago, then an old one replayed.
+    r.clock.now = last.t + SKEW + 8_000;
+    r.emit({ ...walk.fixes[50]!, t: last.t + 1_000 });
+    r.emit(walk.fixes[10]!);
+    r.recorder.pause();
+    expect(r.recorder.getSnapshot().pauses[0]!.from).toBe(last.t + 8_000);
+  });
+
+  it('a pause before the first fix is moved onto the fix clock when it arrives', async () => {
+    const r = rig({ skewMs: SKEW });
+    await r.recorder.start();
+    const pressedAt = r.clock.now;
+    r.recorder.pause();
+    const walk = walkOf();
+    // The first fix arrives 2 s later, page time; its own clock is 10 minutes behind.
+    r.clock.now = pressedAt + 2_000;
+    r.emit({ ...walk.fixes[0]!, t: pressedAt + 2_000 - SKEW });
+    await r.recorder.resumeFromPause();
+    expect(r.recorder.getSnapshot().pauses).toEqual([
+      { from: pressedAt - SKEW, to: pressedAt + 2_000 - SKEW },
+    ]);
+  });
+
+  it.each([SKEW, -SKEW])(
+    'the gap before a resume is a pause in the fix clock (page clock %i ms out)',
+    async (skewMs) => {
+      const r = rig({ skewMs });
+      await r.recorder.start();
+      const walk = walkOf();
+      await r.feed(walk.fixes.slice(0, 100));
+      await r.recorder.save();
+      await r.recorder.settled();
+      const id = r.recorder.getSnapshot().walkId!;
+      const stored = (await readWalk(db, id))!;
+      const lastT = stored.track.at(-1)!.t;
+      // Killed; resumed 5 minutes later (the fix clock), so the page says 5 min + skew.
+      const back = lastT + 5 * 60_000;
+      const r2 = rig({ startAt: back, skewMs });
+      await r2.recorder.resume(stored);
+      r2.emit({ ...walk.fixes[100]!, t: back + 1_000 });
+      expect(r2.recorder.getSnapshot().pauses).toEqual([{ from: lastT + 1, to: back }]);
+    },
+  );
 });
 
 describe('ending', () => {
@@ -623,7 +756,16 @@ describe('ending', () => {
     await r.feed(walk.fixes.slice(0, 100));
     const id = r.recorder.getSnapshot().walkId!;
     r.journal.set(id, walk.fixes.slice(0, 100));
-    const bad = vi.spyOn(db, 'transaction').mockRejectedValueOnce(new Error('disk full'));
+    // The finish's transaction fails (the draft's own saves still work).
+    const realTransaction = db.transaction.bind(db) as (...args: unknown[]) => unknown;
+    let failed = false;
+    const bad = vi.spyOn(db, 'transaction').mockImplementation(((...args: unknown[]) => {
+      if (!failed && Array.isArray(args[1]) && args[1].includes(db.parksSeen)) {
+        failed = true;
+        return Promise.reject(new Error('disk full'));
+      }
+      return realTransaction(...args);
+    }) as typeof db.transaction);
     await expect(r.recorder.end()).rejects.toThrow('disk full');
     expect(bad).toHaveBeenCalled();
     expect(r.recorder.getSnapshot().failure).toBe('save');
@@ -699,7 +841,7 @@ describe('ending', () => {
     r.recorder.dispose();
     await tick();
     expect(r.stopped()).toBe(true);
-    const stored = (await db.walks.toCollection().first())!;
+    const stored = (await readWalk(db, r.recorder.getSnapshot().walkId!))!;
     expect(stored.recording).toBe(true);
     expect(stored.track.length).toBe(100);
   });

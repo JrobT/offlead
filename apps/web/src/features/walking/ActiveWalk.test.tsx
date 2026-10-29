@@ -71,6 +71,7 @@ function recording(patch: Partial<RecorderView> = {}): RecorderView {
     position: null,
     lastFix: null,
     lastFixAt: Date.now(),
+    clockOffsetMs: 0,
     weakGps: false,
     progress: { share: 0.1, phase: 'on', reversed: false } as unknown as RecorderView['progress'],
     routeLine: null,

@@ -31,7 +31,8 @@ function createRecorder(plan: RecordingPlan): WalkRecorder {
       geo,
       now: () => Date.now(),
       prefetch: prefetchLoopTiles,
-      finish: (walkId, endedAt) => finishWalk(walkId, endedAt),
+      finish: (walkId, endedAt, clockOffsetMs) =>
+        finishWalk(walkId, endedAt, undefined, clockOffsetMs),
       saveEveryMs: saveCadenceMs(Capacitor.isNativePlatform()),
     },
   );

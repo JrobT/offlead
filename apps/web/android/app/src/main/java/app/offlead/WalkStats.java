@@ -1,6 +1,9 @@
 package app.offlead;
 
 import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * Running time and distance for the recording notification, worked out in
@@ -67,6 +70,20 @@ final class WalkStats {
     /** The last fix's time, or Long.MIN_VALUE before the first. */
     long lastT() {
         return lastT;
+    }
+
+    /**
+     * Counts the fixes of a journal written before the service was killed, each as paused or
+     * not as it was when it was taken (its {@code "paused"} mark, walking review N6), then
+     * leaves the count unpaused: the new session starts unpaused, and the page says otherwise.
+     */
+    void replay(JSONArray journal) throws JSONException {
+        for (int i = 0; i < journal.length(); i++) {
+            JSONObject p = journal.getJSONObject(i);
+            setPaused(p.optBoolean("paused", false));
+            add(p.getDouble("lat"), p.getDouble("lng"), p.getLong("t"), p.getDouble("accuracy"));
+        }
+        setPaused(false);
     }
 
     /** Counts one fix. Returns false (and ignores it) if it is not newer than the last one. */

@@ -22,8 +22,11 @@ import org.json.JSONObject;
 
 /**
  * The walk journal: an append-only JSONL file of track points
- * ({@code {"lat","lng","t","accuracy"}}), one per line, in
- * {@code files/journal/<walkId>.jsonl}.
+ * ({@code {"lat","lng","t","accuracy"}}, plus {@code "paused":true} for a fix
+ * taken while the walk was paused), one per line, in
+ * {@code files/journal/<walkId>.jsonl}. The paused mark lets a service that
+ * was killed replay the journal into its notification figures without
+ * counting what was walked during a pause (walking review N6).
  *
  * <p>During a walk the location service holds a {@link Writer} open and
  * appends every fix the moment it arrives, on its own thread (decision 43), so
@@ -144,6 +147,7 @@ final class WalkJournal {
             point.put("lng", lng);
             point.put("t", (long) t);
             point.put("accuracy", accuracy);
+            if (raw.optBoolean("paused", false)) point.put("paused", true);
             return point;
         } catch (JSONException e) {
             return null;
@@ -158,9 +162,22 @@ final class WalkJournal {
 
     /** One point as a journal line, without the newline. */
     static String line(double lat, double lng, long t, double accuracy) {
+        return line(lat, lng, t, accuracy, false);
+    }
+
+    /** One point as a journal line, without the newline; {@code paused} marks a fix taken while paused. */
+    static String line(double lat, double lng, long t, double accuracy, boolean paused) {
         // Locale.ROOT: a decimal point whatever the phone's language. %s on a
         // double is Double.toString, which round-trips exactly.
-        return String.format(Locale.ROOT, "{\"lat\":%s,\"lng\":%s,\"t\":%d,\"accuracy\":%s}", lat, lng, t, accuracy);
+        return String.format(
+            Locale.ROOT,
+            "{\"lat\":%s,\"lng\":%s,\"t\":%d,\"accuracy\":%s%s}",
+            lat,
+            lng,
+            t,
+            accuracy,
+            paused ? ",\"paused\":true" : ""
+        );
     }
 
     /**
@@ -226,6 +243,11 @@ final class WalkJournal {
          * fixes never go to an unlinked file.
          */
         boolean append(double lat, double lng, long t, double accuracy) throws IOException {
+            return append(lat, lng, t, accuracy, false);
+        }
+
+        /** As {@link #append(double, double, long, double)}; {@code paused} marks a fix taken while paused. */
+        boolean append(double lat, double lng, long t, double accuracy, boolean paused) throws IOException {
             if (!file.exists()) {
                 try {
                     out.close();
@@ -235,7 +257,7 @@ final class WalkJournal {
                 open();
                 reopened++;
             }
-            out.write((line(lat, lng, t, accuracy) + "\n").getBytes(StandardCharsets.UTF_8));
+            out.write((line(lat, lng, t, accuracy, paused) + "\n").getBytes(StandardCharsets.UTF_8));
             appended++;
             dirty = true;
             if (clock.getAsLong() - lastSyncAt >= syncEveryMs) {

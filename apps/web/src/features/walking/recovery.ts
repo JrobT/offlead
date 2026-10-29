@@ -4,7 +4,8 @@
 //   by `t`). The journal is read first (a native call can't sit inside a
 //   Dexie transaction), then the walk is read, merged and written in one
 //   transaction, so a recorder save racing it can't be overwritten with old
-//   pauses (review S4). A draft's journal is kept: on Android the recording
+//   pauses (review S4). Only the fixes the draft lacks are written, as one
+//   chunk (schema v2). A draft's journal is kept: on Android the recording
 //   may still be running, and clearing an unwatched journal stops it.
 // - A journal whose walk is gone was deleted on purpose only if the walk has a
 //   tombstone (or the journal holds a few fixes at most). Otherwise IndexedDB
@@ -16,8 +17,9 @@
 import type { Walk } from '@offlead/core';
 import type { OffleadDB } from '../../lib/db/schema';
 import type { WalkJournal } from '../../lib/platform/types';
+import { appendFixes, draftWalks, readWalk } from '../../lib/db/walks';
 import { mergeFixes, newDraft } from './draft';
-import { forgetDeleted, readDraftHint, setDraftHint, wasDeleted } from './draftHints';
+import { forgetDeleted, wasDeleted } from './draftHints';
 
 export interface RecoveryResult {
   /** Fixes folded into drafts from journals (or rebuilt into one). */
@@ -48,22 +50,33 @@ export async function recoverJournals(
     if (skip.has(id)) continue;
     try {
       const points = await journal.read(id);
-      const outcome = await db.transaction('rw', db.walks, async (): Promise<Outcome> => {
-        const walk = await db.walks.get(id);
-        if (walk?.recording) {
-          const merged = mergeFixes(walk.track, points, walk.pauses ?? []);
-          if (merged.added) await db.walks.put({ ...walk, track: merged.track });
-          return { kind: 'kept', added: merged.added };
-        }
-        if (walk) return { kind: 'clear' };
-        const track = mergeFixes([], points).track;
-        if (wasDeleted(id) || track.length <= ORPHAN_MAX_FIXES) return { kind: 'clear' };
-        await db.walks.put({ ...newDraft(track[0]!.t, null), id, track });
-        return { kind: 'rebuilt', added: track.length };
-      });
+      const outcome = await db.transaction(
+        'rw',
+        db.walks,
+        db.walkChunks,
+        async (): Promise<Outcome> => {
+          const walk = await readWalk(db, id);
+          if (walk?.recording) {
+            const merged = mergeFixes(walk.track, points, walk.pauses ?? []);
+            if (merged.added) {
+              const known = new Set(walk.track.map((p) => p.t));
+              await appendFixes(
+                db,
+                id,
+                merged.track.filter((p) => !known.has(p.t)),
+              );
+            }
+            return { kind: 'kept', added: merged.added };
+          }
+          if (walk) return { kind: 'clear' };
+          const track = mergeFixes([], points).track;
+          if (wasDeleted(id) || track.length <= ORPHAN_MAX_FIXES) return { kind: 'clear' };
+          await db.walks.put({ ...newDraft(track[0]!.t, null), id });
+          await appendFixes(db, id, track);
+          return { kind: 'rebuilt', added: track.length };
+        },
+      );
       if (outcome.kind !== 'clear') {
-        // A rebuilt draft must not hide behind an earlier scan's `none`.
-        if (outcome.kind === 'rebuilt') setDraftHint(id);
         result.recovered += outcome.added;
         continue;
       }
@@ -78,24 +91,7 @@ export async function recoverJournals(
   return result;
 }
 
-/**
- * Walks still being recorded (drafts), newest first. The draft hint (review
- * S11) avoids loading every walk with its whole track on each launch: the
- * hinted draft is read by id, `none` means a scan already found none, and only
- * an unknown or stale hint scans the table (and records what it found).
- */
-export async function findDrafts(db: OffleadDB): Promise<Walk[]> {
-  const hint = readDraftHint();
-  if (hint === null) return [];
-  if (hint !== undefined) {
-    const walk = await db.walks.get(hint);
-    if (walk?.recording) return [walk];
-  }
-  const drafts = await db.walks
-    .orderBy('startedAt')
-    .reverse()
-    .filter((walk) => walk.recording === true)
-    .toArray();
-  setDraftHint(drafts[0]?.id ?? null);
-  return drafts;
+/** Walks still being recorded (drafts), newest first, found by the `recording` index (S11). */
+export function findDrafts(db: OffleadDB): Promise<Walk[]> {
+  return draftWalks(db);
 }

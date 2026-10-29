@@ -383,10 +383,8 @@ public class WalkRecorderService extends Service {
             JSONArray earlier = WalkJournal.read(file);
             if (earlier.length() > 0) {
                 s.stats = new WalkStats(options.startedAt > 0 ? options.startedAt : earlier.getJSONObject(0).getLong("t"));
-                for (int i = 0; i < earlier.length(); i++) {
-                    JSONObject p = earlier.getJSONObject(i);
-                    s.stats.add(p.getDouble("lat"), p.getDouble("lng"), p.getLong("t"), p.getDouble("accuracy"));
-                }
+                // Fixes taken while paused are marked, so their movement isn't counted (N6).
+                s.stats.replay(earlier);
             }
             s.journal = new WalkJournal.Writer(file, SYNC_EVERY_MS, System::currentTimeMillis);
             debugLog("journal opened created=" + s.journal.created() + " earlier=" + earlier.length());
@@ -474,7 +472,7 @@ public class WalkRecorderService extends Service {
         boolean synced = false;
         if (s.journal != null && !s.journalFailed) {
             try {
-                synced = s.journal.append(lat, lng, t, accuracy);
+                synced = s.journal.append(lat, lng, t, accuracy, s.paused);
             } catch (IOException e) {
                 // Keep recording: the page still gets every fix and saves to Dexie while it can.
                 s.journalFailed = true;

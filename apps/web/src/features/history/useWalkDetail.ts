@@ -57,7 +57,8 @@ export function useWalkDetail(walkId: string, injectedDb?: OffleadDB) {
       const db = injectedDb ?? (await import('../../lib/db/schema')).db;
       // A leftover native journal of this walk is then deleted on launch, not rebuilt.
       markWalkDeleted(walkId);
-      await db.walks.delete(walkId);
+      const { deleteWalk } = await import('../../lib/db/walks');
+      await deleteWalk(db, walkId);
       setDeleteFailed(false);
       return true;
     } catch {

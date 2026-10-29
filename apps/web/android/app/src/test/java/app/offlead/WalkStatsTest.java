@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.Test;
 
 public class WalkStatsTest {
@@ -44,6 +46,46 @@ public class WalkStatsTest {
         stats.setPaused(false);
         stats.add(51.46 + north(60), -0.14, 70_000, 5); // 10 m after resuming
         assertEquals(10, stats.distanceM(), 0.5);
+    }
+
+    @Test
+    public void replaysAJournalWithItsPausesAfterAKill() throws Exception {
+        // N6: the service was killed; the journal is replayed into a fresh WalkStats. Fixes
+        // journaled while paused moved 50 m, which must not count, as it didn't live.
+        JSONArray journal = new JSONArray();
+        journal.put(point(0, 0, false));
+        journal.put(point(50, 60_000, true)); // moved 50 m during the pause
+        journal.put(point(60, 70_000, false)); // 10 m after resuming
+        WalkStats stats = new WalkStats(0);
+        stats.replay(journal);
+        assertEquals(10, stats.distanceM(), 0.5);
+        assertEquals(3, stats.fixes());
+        assertEquals(70_000L, stats.lastT());
+        // The session that follows starts unpaused (the page says otherwise if it is paused).
+        stats.add(51.46 + north(80), -0.14, 80_000, 5);
+        assertEquals(30, stats.distanceM(), 0.5);
+    }
+
+    @Test
+    public void replayEndingInAPauseLeavesTheNextSessionUnpaused() throws Exception {
+        JSONArray journal = new JSONArray();
+        journal.put(point(0, 0, false));
+        journal.put(point(40, 30_000, true));
+        WalkStats stats = new WalkStats(0);
+        stats.replay(journal);
+        assertEquals(0, stats.distanceM(), 0.001);
+        stats.add(51.46 + north(60), -0.14, 40_000, 5); // 20 m from where the pause left off
+        assertEquals(20, stats.distanceM(), 0.5);
+    }
+
+    private static JSONObject point(double metresNorth, long t, boolean paused) throws Exception {
+        JSONObject p = new JSONObject();
+        p.put("lat", 51.46 + north(metresNorth));
+        p.put("lng", -0.14);
+        p.put("t", t);
+        p.put("accuracy", 5);
+        if (paused) p.put("paused", true);
+        return p;
     }
 
     @Test

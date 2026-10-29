@@ -164,7 +164,11 @@ async function walkAwayFromLoop(
   }
 }
 
-/** The walk saved in IndexedDB, straight from the database (not through the app). */
+/**
+ * The walk saved in IndexedDB, straight from the database (not through the app). Since schema
+ * v2 a draft's fixes are in `walkChunks` and its `recording` is stored as 1 (decision 58), so
+ * this puts each track back together and reads `recording` as a boolean.
+ */
 async function storedWalks(page: Page) {
   return page.evaluate(
     () =>
@@ -181,12 +185,30 @@ async function storedWalks(page: Page) {
         const open = indexedDB.open('offlead');
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
-          const all = open.result.transaction('walks').objectStore('walks').getAll();
-          all.onsuccess = () => {
+          const tx = open.result.transaction(['walks', 'walkChunks']);
+          const walks = tx.objectStore('walks').getAll();
+          const chunks = tx.objectStore('walkChunks').getAll();
+          tx.oncomplete = () => {
             open.result.close();
-            resolve(all.result);
+            type Row = { id: string; recording?: unknown; track: { t: number }[] };
+            const rows = walks.result as Row[];
+            const parts = chunks.result as { walkId: string; fixes: { t: number }[] }[];
+            resolve(
+              rows.map((row) => {
+                const byT = new Map(row.track.map((p) => [p.t, p]));
+                for (const c of parts)
+                  if (c.walkId === row.id) for (const p of c.fixes) byT.set(p.t, p);
+                const track = [...byT.values()].sort((a, b) => a.t - b.t);
+                const { recording, ...rest } = row;
+                return {
+                  ...rest,
+                  track,
+                  ...(recording ? { recording: true } : {}),
+                } as never;
+              }),
+            );
           };
-          all.onerror = () => reject(all.error);
+          tx.onerror = () => reject(tx.error);
         };
       }),
   );
@@ -324,6 +346,108 @@ test('"Save walk" on the recovery prompt finishes the walk as it is', async ({
   const [saved] = await storedWalks(page);
   expect(saved!.recording).toBeUndefined();
   expect(saved!.endedAt).toBeGreaterThan(saved!.track[0]!.t);
+});
+
+test('a draft saved before schema v2 is still offered after the upgrade, and saved whole', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-light', 'A storage upgrade: one project is enough.');
+  const id = '0192c0de-0000-7000-8000-00000000d1a7';
+  const track = fixes.slice(0, 20);
+  // A same-origin page that doesn't open the app's database; then the database as version 1
+  // left it (Dexie's version 1 is IndexedDB version 10), holding a draft with its whole track.
+  await page.goto('/favicon.svg');
+  await page.evaluate(
+    ({ walkId, points, startedAt }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('offlead', 10);
+        open.onupgradeneeded = () => {
+          const db = open.result;
+          const walks = db.createObjectStore('walks', { keyPath: 'id' });
+          walks.createIndex('startedAt', 'startedAt');
+          walks.createIndex('loopId', 'loopId');
+          db.createObjectStore('loops', { keyPath: 'id' }).createIndex('createdAt', 'createdAt');
+          db.createObjectStore('favourites', { keyPath: 'loopId' }).createIndex(
+            'savedAt',
+            'savedAt',
+          );
+          db.createObjectStore('parksSeen', { keyPath: 'parkId' }).createIndex(
+            'firstSeenAt',
+            'firstSeenAt',
+          );
+          db.createObjectStore('settings', { keyPath: 'key' });
+        };
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction('walks', 'readwrite');
+          tx.objectStore('walks').put({
+            id: walkId,
+            startedAt,
+            endedAt: 0,
+            durationSec: 0,
+            movingSec: 0,
+            distanceM: 0,
+            stepsEst: 0,
+            goal: { kind: 'time', minutes: 20 },
+            track: points,
+            greenShare: 0,
+            parksPassed: [],
+            newParks: [],
+            pauses: [],
+            schemaVersion: 1,
+            syncState: 'local',
+            recording: true,
+          });
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { walkId: id, points: track, startedAt: track[0]!.t },
+  );
+
+  await page.goto(WALKING_PATH);
+  const prompt = page.getByTestId('recovery-prompt');
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toHaveAttribute('data-walk-id', id);
+  await shot(page, testInfo, 'recovery-prompt-after-upgrade');
+  // Upgraded: the draft is in the `recording` index and its track moved to one chunk.
+  const raw = await page.evaluate(
+    () =>
+      new Promise<{ version: number; recording: unknown; rowFixes: number; chunks: number[] }>(
+        (resolve, reject) => {
+          const open = indexedDB.open('offlead');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction(['walks', 'walkChunks']);
+            const walks = tx.objectStore('walks').getAll();
+            const chunks = tx.objectStore('walkChunks').getAll();
+            tx.oncomplete = () => {
+              const [row] = walks.result as { recording: unknown; track: unknown[] }[];
+              const result = {
+                version: db.version,
+                recording: row?.recording,
+                rowFixes: row?.track.length ?? -1,
+                chunks: (chunks.result as { fixes: unknown[] }[]).map((c) => c.fixes.length),
+              };
+              db.close();
+              resolve(result);
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+        },
+      ),
+  );
+  expect(raw).toEqual({ version: 20, recording: 1, rowFixes: 0, chunks: [20] });
+
+  await page.getByRole('button', { name: walkingStrings.recovery.save }).click();
+  await expect(page).toHaveURL(new RegExp(`/walk/summary/${id}$`));
+  const [saved] = await storedWalks(page);
+  expect(saved!.recording).toBeUndefined();
+  expect(saved!.track.map((p) => p.t)).toEqual(track.map((p) => p.t));
 });
 
 test('"GPS is weak here" shows after 15 s of poor accuracy, and goes with a good fix', async ({

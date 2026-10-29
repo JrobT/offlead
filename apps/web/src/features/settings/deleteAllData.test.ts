@@ -40,9 +40,15 @@ describe('deleteAllData on Android', () => {
     platform.native = true;
     const db = new OffleadDB(`delete-native-${Date.now()}`);
     await db.walks.put({ id: 'w1' } as never);
+    // A draft's fixes live in chunk rows (schema v2): they go too.
+    await db.walkChunks.add({
+      walkId: 'w1',
+      fixes: [{ lat: 51.46, lng: -0.14, t: 1, accuracy: 5 }],
+    });
     await deleteAllData(db, noJournal);
     expect(native.clearWebData).toHaveBeenCalledTimes(1);
     expect(await db.walks.count()).toBe(0);
+    expect(await db.walkChunks.count()).toBe(0);
     db.close();
   });
 

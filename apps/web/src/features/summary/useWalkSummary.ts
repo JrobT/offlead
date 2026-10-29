@@ -51,7 +51,9 @@ export function useWalkSummary(walkId: string, injectedDb?: OffleadDB) {
     void (async () => {
       try {
         const db = injectedDb ?? (await import('../../lib/db/schema')).db;
-        let walk = await db.walks.get(walkId);
+        const { readWalk } = await import('../../lib/db/walks');
+        // A draft's fixes are in chunks: read it whole (schema v2).
+        let walk = await readWalk(db, walkId);
         if (walk?.recording) {
           const { finishWalk } = await import('./finishWalk');
           // It ended at its last fix, not when the walker came back (as in RecoveryPrompt).
