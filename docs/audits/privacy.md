@@ -25,6 +25,50 @@ sharing (T18) has since been dropped (SPEC decision 49).
 
 ---
 
+## 0. Decision 67 (2026-10-29): read this first
+
+Decision 67 removed personal data from the operator's own server. Sections 1
+to 8 below describe the code as it was audited on 2026-10-28 and are kept as
+history; where they disagree with this section, **this section and
+[`dpia.md`](dpia.md) are current**. The policy (`apps/web/src/legal/content.ts`)
+and the Play Data safety answers (`docs/play-release.md` §6) were rewritten to
+match on the same day.
+
+**What leaves the phone now:**
+
+| What                                                                                        | To                                         | Identifier?              | Kept                                               |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------ | -------------------------------------------------- |
+| ~500 m grid square (`packages/core/src/grid.ts`), target, seeds, a per-search random number | Worker; the square's centre to the routers | None                     | Loops cached per square                            |
+| Park-scores box, snapped outwards to 0.01° (~1 km) around the map view                      | Worker                                     | None                     | Not stored                                         |
+| Off-lead answer: park id + yes / no / unsure                                                | Worker → D1                                | None (no hash, no IP)    | Answer 90 days, per-park totals kept               |
+| Usage event: name + small band                                                              | Worker → D1 daily tallies                  | None                     | 13 months, deleted by the daily cron (decision 52) |
+| Postcode (typed)                                                                            | `api.postcodes.io` directly                | Postcodes.io sees the IP | Postcodes.io's practice                            |
+| Map tiles and fonts                                                                         | `tiles.openfreemap.org` directly           | OpenFreeMap sees the IP  | Its logs: no IPs by default, 7 days                |
+| Every request's IP address                                                                  | Cloudflare (our processor)                 | The IP itself            | Cloudflare's terms; our code never reads it        |
+
+**Gone:** the install id and weekly `installHash` (the web app clears the old
+id from the settings row on first load); per-address and per-install rate
+limits and their `limit_counters` keys (global daily caps and kill switches
+stay); `report_guards` and every HMAC of an IP or install; `/geocode` and its
+cache; `/route-home` ("Find a way home" is worked out on the phone from the
+loop on screen); Sentry, in the web app and the Android native SDK and
+Gradle plugin (decision 53 is superseded). Nothing in the app sends crash
+reports.
+
+**Effect on the findings:** see the Status column in §1. PRIV-02, 03, 07, 11
+and 12 are resolved or made obsolete by 67; PRIV-01 no longer applies
+(Sentry removed). Still open: PRIV-08's GraphHopper host and PRIV-14
+(share-card time). New, from the DPIA: the typed postcode and IP reaching
+postcodes.io (DPIA R3) and the GPX export carrying the full track (R6).
+
+**Personal data the operator still processes:** IP addresses, processed by
+Cloudflare as processor (its DPA v6.4 names the customer as controller and
+lists IPs in logs as personal data); the contact mailbox; the closed test's
+tester list and feedback. This is why the ICO fee is still due (see "ICO
+data protection fee self-assessment" at the end).
+
+---
+
 ## 1. Summary
 
 Offlead is privacy-friendly by design:
@@ -37,22 +81,22 @@ Offlead is privacy-friendly by design:
 
 The gaps are mostly about **claims and edges**, not the core design:
 
-| Id      | Severity | Gap (short)                                                                                            | Status                                                                            |
-| ------- | -------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| PRIV-01 | High     | Sentry's default SDK setup would leak coordinates, URLs, IPs and screenshots                           | Fixed in the app (`7486d74`). Sentry project switches are the founder's           |
-| PRIV-02 | High     | Reports are pseudonymous for 90 days (HMAC of IP and install), but SPEC and the policy say "anonymous" | Fixed (`422596d`): guards kept for the day only. Migration 0005 needs the founder |
-| PRIV-03 | Medium   | The postcode and the start-centred box travel in GET query strings                                     | Fixed: box `bf71212`, postcode in a POST body `422596d` (GET kept one release)    |
-| PRIV-04 | Medium   | "Delete all data" leaves the offline tile cache, the WebView HTTP cache and `files/exports`            | Fixed: web layer `521c145`, WebView cache and exports `2d8fa6b`                   |
-| PRIV-05 | Medium   | Loops are never purged (SPEC: 7 days). Each one stores the exact start point                           | Fixed (`2fbe331`)                                                                 |
-| PRIV-06 | Medium   | Usage counters (T24) need a PECR route: consent, or the 2025 statistics exemption with an opt-out      | Fixed: switch, default on (`76161b2`). Lawyer to confirm                          |
-| PRIV-07 | Medium   | `/route-home` sends the exact start (often home) to openrouteservice. The client sends the exact start | `/loops` fixed (`38f3ed0`). Route home is a founder choice, open                  |
-| PRIV-08 | Medium   | Data regions and processor terms are not fixed yet: D1, Sentry, the GraphHopper host                   | Open (founder)                                                                    |
-| PRIV-09 | Medium   | `/privacy` and `/terms` did not exist (the Settings links led to "Not found")                          | Pages exist (T27). Links and Play listing open                                    |
-| PRIV-10 | Low      | The Capacitor bridge logs plugin results, including fixes, to logcat in debug builds                   | Fixed (`38f3ed0`)                                                                 |
-| PRIV-11 | Low      | `events_seen` (per-day install buckets) is never deleted                                               | Fixed (`422596d`)                                                                 |
-| PRIV-12 | Low      | The geocode cache key is a plain SHA-256 of the postcode, so it can be reversed                        | Fixed (`422596d`)                                                                 |
-| PRIV-13 | Low      | Rive (T25) loads its WASM from a public CDN by default                                                 | Open (Rive not built)                                                             |
-| PRIV-14 | Low      | Share cards: the trimmed true-shape route plus the date and time can still be matched to a map         | Open (founder)                                                                    |
+| Id      | Severity | Gap (short)                                                                                            | Status                                                                                                       |
+| ------- | -------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| PRIV-01 | High     | Sentry's default SDK setup would leak coordinates, URLs, IPs and screenshots                           | **Removed by decision 67**: Sentry is out of the app (web and native). Delete the Sentry project             |
+| PRIV-02 | High     | Reports are pseudonymous for 90 days (HMAC of IP and install), but SPEC and the policy say "anonymous" | **Superseded by 67**: no guards, HMACs or IP use; the phone stops repeat answers                             |
+| PRIV-03 | Medium   | The postcode and the start-centred box travel in GET query strings                                     | **67**: `/geocode` removed (phone → postcodes.io). Box on a 0.01° grid around the map view                   |
+| PRIV-04 | Medium   | "Delete all data" leaves the offline tile cache, the WebView HTTP cache and `files/exports`            | Fixed: web layer `521c145`, WebView cache and exports `2d8fa6b`                                              |
+| PRIV-05 | Medium   | Loops are never purged (SPEC: 7 days). Each one stores the exact start point                           | Fixed (`2fbe331`)                                                                                            |
+| PRIV-06 | Medium   | Usage counters (T24) need a PECR route: consent, or the 2025 statistics exemption with an opt-out      | Fixed (`76161b2`). PECR Sch. A1 para. 5 in force 5 Feb 2026; counters now carry no id (67)                   |
+| PRIV-07 | Medium   | `/route-home` sends the exact start (often home) to openrouteservice. The client sends the exact start | **Resolved by 67**: way home on the phone; routers get only a square centre                                  |
+| PRIV-08 | Medium   | Data regions and processor terms are not fixed yet: D1, Sentry, the GraphHopper host                   | D1 WEUR done; Sentry gone (67); Cloudflare DPA v6.4 checked. GraphHopper host open (owner)                   |
+| PRIV-09 | Medium   | `/privacy` and `/terms` did not exist (the Settings links led to "Not found")                          | Policy and terms rewritten for 67 (only the date and GraphHopper host open). Play form: `play-release.md` §6 |
+| PRIV-10 | Low      | The Capacitor bridge logs plugin results, including fixes, to logcat in debug builds                   | Fixed (`38f3ed0`)                                                                                            |
+| PRIV-11 | Low      | `events_seen` (per-day install buckets) is never deleted                                               | **Obsolete (67)**: no install buckets; plain daily tallies                                                   |
+| PRIV-12 | Low      | The geocode cache key is a plain SHA-256 of the postcode, so it can be reversed                        | **Obsolete (67)**: no geocode cache; the server never sees a postcode                                        |
+| PRIV-13 | Low      | Rive (T25) loads its WASM from a public CDN by default                                                 | **Obsolete**: Rive dropped (decision 50, SVG Teemo)                                                          |
+| PRIV-14 | Low      | Share cards: the trimmed true-shape route plus the date and time can still be matched to a map         | Open (founder)                                                                                               |
 
 Details, fixes and tests are in §5. **Update (T30 app-side fixes, branch
 `task/T30-client-fixes`):** the app-side findings are fixed and their guard
@@ -208,7 +252,7 @@ another host (tested).
 | **International transfers**            | Cloudflare (US, global), Sentry (US unless the EU region is chosen), Google and Meta (US), HeiGIT (EU, adequate), postcodes.io (UK), OpenFreeMap (unknown), GraphHopper host (to choose)                                                                                                                                                                                                                                                                                                                                                                                                              | PRIV-08                                                                            |
 | **EU visitors** (web app)              | EU GDPR may apply (Art. 3(2)). An Art. 27 EU representative is probably exempt (occasional, low risk), and EU ePrivacy is stricter on analytics storage                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Lawyer**                                                                         |
 | **Security** (Art. 32)                 | TLS everywhere (Cloudflare; release Android blocks cleartext); secrets only in Worker secrets; HMACs; no backups. The device relies on OS encryption                                                                                                                                                                                                                                                                                                                                                                                                                                                  | T31                                                                                |
-| **Records / ICO**                      | No record of processing yet. A sole trader processing personal data for a business probably owes the ICO data protection fee                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | **Founder**: pay the fee; this file can serve as the record                        |
+| **Records / ICO**                      | No record of processing yet. The ICO's self-assessment (2026-10-29, after decision 67) says the fee is due: tier 1, £52 (see the last section)                                                                                                                                                                                                                                                                                                                                                                                                                                                        | **Founder**: pay the fee; this file can serve as the record                        |
 
 ---
 
@@ -406,10 +450,17 @@ _Test:_ `it.todo('PRIV-06: …')`.
 
 **PRIV-07: Exact positions sent where a snapped one would do.**
 
-**Status: `/loops` fixed, `38f3ed0` (test on).** `useLoops.ts` rounds the start
-to 3 dp before `POST /loops`, with the Worker's own rounding. **Route home is
-open: a Founder choice** (snap `to` in `useWayHome.ts`, skip ORS, or disclose
-HeiGIT). The policy now says plainly that "a way home" sends the exact points.
+**Status (2026-10-29): resolved by decision 67.** Loops are requested by
+~500 m grid square, never a position, and "Find a way home" is worked out on
+the phone from the loop on screen, offline, with nothing sent. `/route-home`
+is gone, so there is no server request to wait for or to fail. The routers
+receive only a square's centre, from the Worker. The rest of this entry is
+history: none of the options below applies any more.
+
+**Earlier status (2026-10-28): `/loops` fixed, `38f3ed0` (test on).** `useLoops.ts` rounded the start
+to 3 dp before `POST /loops`, with the Worker's own rounding. Route home was
+then open (snap `to`, skip ORS, or disclose HeiGIT), and the policy of the
+time said that "a way home" sent the exact points.
 
 - `POST /loops`: the client sends the exact start, but the Worker uses it
   only snapped. Snap it to 3 dp in `useLoops.ts` `requestCandidates`.
@@ -509,7 +560,13 @@ _No test (`renderCard.test.ts` covers the trim)._
 
 ## 6. What the privacy policy (T27) and Play's forms must say
 
-**Facts the `/privacy` page must state, matching the code:**
+**Superseded (2026-10-29).** This list and the Play table below describe the
+design before decision 67. The policy now follows §0 and
+[`dpia.md`](dpia.md), and its tests (`apps/web/src/legal/legal.test.tsx`)
+pin the 67 facts; the Play Data safety answers are in
+`docs/play-release.md` §6. Kept as history.
+
+**Facts the `/privacy` page had to state (before 67):**
 
 1. **Who:** the controller's name and a contact email. **Founder/Lawyer**: a
    service address rather than a home address.
@@ -640,6 +697,20 @@ Each skipped test was run unskipped and failed for the stated reason before its 
 
 ## 8. Needs the founder or a lawyer
 
+**Update (2026-10-29, decision 67).** Done or no longer needed: the lawful
+bases (decision 60, narrowed in `dpia.md` §5), the DPIA (`dpia.md`), the
+PECR route for counters (Sch. A1 para. 5, in force 5 February 2026), the
+age line (13+ UK, decision 63), the transfer wording (64), the controller
+name and contact (51), every Sentry item (Sentry removed), the route-home
+option (PRIV-07), the reports wording (no guards any more), `GET /geocode`
+(removed), the counters' retention (13 months, 52), and the `[OWNER: …]`
+gaps except the effective date and the GraphHopper host. **Still the
+owner's:** pay the ICO fee (last section); the effective date; the
+GraphHopper host and its region; the share-card time (PRIV-14); delete the
+Sentry project and its stored events; the Play forms (`play-release.md`
+§6 and §10); the DPIA's recommended changes (`dpia.md` §7). The list below
+is the 2026-10-28 state, kept as history.
+
 - **Lawyer:**
   - lawful bases and a short legitimate interests assessment (§2.4);
   - whether to do a DPIA (advisable for geolocation);
@@ -679,7 +750,15 @@ Each skipped test was run unskipped and failed for the stated reason before its 
   - the Play target age and Data safety answers (§6);
   - keep Cloudflare Pages Web Analytics off.
 
-## Sentry, verified live (2026-10-28)
+## Sentry, verified live (2026-10-28): removed by decision 67
+
+**Removed (2026-10-29).** Decision 67 took Sentry out of the app entirely:
+the web SDK, the Android native SDK and its Gradle plugin, and the DSN in
+builds. Nothing in the app sends crash reports, and the policy and the Play
+form say so. What is left is on Sentry's side: **delete the
+`properapps/offlead` project** (which removes OFFLEAD-2's stored city and
+the other test events), then the DPA below no longer matters. The rest of
+this section is history.
 
 Three test errors from `https://offlead.pages.dev` to `properapps/offlead`
 (EU):
@@ -697,3 +776,80 @@ be deleted from the Sentry dashboard.
 
 Sentry's Data Processing Addendum was accepted by the owner on 2026-10-28.
 Cloudflare's DPA is part of its self-serve terms.
+
+---
+
+## ICO data protection fee self-assessment (2026-10-29)
+
+**Outcome: a fee is due. Tier 1, £52 a year (£47 by direct debit).** Decision
+67 does not change this. Owner action, because it costs money: pay before
+the closed test starts, or at the latest at the first public release.
+
+**How it was done.** The ICO's online
+[data protection fee self-assessment](https://ico.org.uk/for-organisations/data-protection-fee/data-protection-fee-self-assessment/)
+was walked through on 2026-10-29 for Offlead as designed under decision 67
+(the questions below are the ICO's wording on that date; the tool says it
+was recently changed). The law is the Data Protection (Charges and
+Information) Regulations 2018: every controller pays unless exempt, and
+"organisations (including sole traders) that use personal information need
+to pay" (ICO). Fee amounts: tier 1 £52, tier 2 £78, tier 3 £3,763, with £5
+off by direct debit, since 17 February 2025
+([government response](https://www.gov.uk/government/consultations/data-protection-fee-regime-proposed-changes/outcome/data-protection-fee-regime-government-response)),
+and the tool's result page shows £52 for this path.
+
+| #   | ICO question                                                           | Answer                              | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| --- | ---------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | What are you trying to find out?                                       | If I need to pay, and how much      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 2   | Is your organisation a public authority?                               | No                                  | A sole trader                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 3   | Are you currently trading, carrying out activity or receiving income?  | Currently trading (from release)    | The ICO: "you are considered to be trading if you're using personal information for commercial reasons, even if you're an individual". Offlead is offered to the public under a trading name to gauge commercial interest, and the closed test is the start of that activity. Before then, "Not started trading" is honest and its result is "You don't need to pay a fee yet ... retake this self assessment" once trading starts                                                                                                                                                                                                                                                                               |
+| 4   | Are you a not-for-profit organisation that qualifies for an exemption? | No                                  | The exemption is for bodies that process data only to run their membership or support. Offlead is a sole trader's app for the public                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 5   | Are you using personal information?                                    | **Yes**                             | The crux, and why 67 cannot avoid the fee. (a) **IP addresses:** every request to the website and Worker is delivered by Cloudflare, which processes the visitor's IP **as our processor**: its customer DPA (v6.4, 3 April 2026) makes the customer the controller and lists "Personal Data processed in Customer Logs, such as IP addresses". IPs are "online identifiers" (UK GDPR Art. 4(1), Recital 30). (b) **The contact mailbox** (decision 51): emails from users and testers. (c) **The closed test:** 12+ testers' Gmail addresses in the Play tester list or Google Group, and their feedback. The ICO's own test: "Processing means doing anything with personal information, even just keeping it" |
+| 6   | Are you using personal information electronically?                     | Yes                                 | Cloud hosting, email                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 7   | Do you make any decisions about how personal information is used?      | Yes                                 | The owner decides what the app and server do, so is the controller; Cloudflare only follows instructions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 8   | Do you use information for legal or financial services?                | No                                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 9   | Do you use information for health, education or childcare services?    | No                                  | Recording a dog walk is not a health service, and walks never leave the phone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 10  | Do you use information for property or land services?                  | No                                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 11  | Do you process information for any of the listed reasons?              | No                                  | The list: membership records, advertising for others, consultancy, credit references, dating, journalism, loyalty cards, property management, recruitment for others, social networking, "software development eg web hosting, web design or IT support", selling or sharing personal information. Building our own app is not providing software or IT services to others, and there is no user-to-user content. (Answering Yes leads to the staff question and the same tier 1 result)                                                                                                                                                                                                                         |
+| 12  | Are you exempt from paying the data protection fee?                    | **No**                              | Exempt only if personal information is used **only** for staff administration; advertising, marketing and PR for yourself; accounts and records; not-for-profit purposes; personal, family or household affairs; a public register; judicial functions. Running a public app and answering its users is none of these. "Personal or household affairs" does not cover making a service available to the public under a trading name                                                                                                                                                                                                                                                                              |
+| 13  | How many members of staff do you have?                                 | No employees or sole trader         |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 14  | Is your organisation a small occupational pension scheme?              | No                                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 15  | Is your organisation a charity?                                        | No                                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 16  | Do you have an existing registration?                                  | No                                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+|     | **Result**                                                             | **"You need to pay £52"**, tier one | Payable by direct debit (£5 off), card, cheque or BACS through the ICO's online registration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+
+**What would change the outcome, honestly:**
+
+- **Question 5 to "No"** would need no personal information at all: no
+  host that handles visitors' IP addresses for us, no contact address and
+  no testers. No public web service can meet that; even a static page
+  host processes IPs on its customer's behalf, and the privacy policy must
+  give a contact (UK GDPR Art. 13(1)(a)). So the fee is not avoidable by
+  design. (On that branch, with no CCTV and no ICO letter, the tool says
+  "You don't need to pay a fee".)
+- **Question 3, "Not started trading"**, defers it: honest until the closed
+  test or public release, not after.
+- **Arguing the household exemption** for a personal project is weak: the
+  app is offered to the public, under a trading name, to test interest.
+- **Stopping** the app: the "Dormant or ceased trading" branch then asks
+  whether personal information is still stored electronically (the
+  mailbox would count).
+
+**What decision 67 still achieves:** the operator's own code and database
+hold no personal data, so the fee stays at the lowest tier, a breach of our
+D1 would expose nothing about anyone, and Play's and the policy's answers
+are simple. It just does not take Offlead outside the fee regime.
+
+**If it is not paid:** the ICO can serve a penalty notice for not paying a
+fee that is due (the self-assessment links to "Pay a penalty"). After
+paying, Offlead appears on the ICO's public register of fee payers under the
+owner's name and the trading name; the register shows the name and
+address given at registration, so use a service address if one exists.
+
+**Re-run it** each year at renewal, and whenever the design changes (accounts
+in release 2 would not change the tier for a sole trader).
+
+Sources (read 2026-10-29): [ICO data protection fee](https://ico.org.uk/for-organisations/data-protection-fee/),
+[ICO self-assessment](https://ico.org.uk/for-organisations/data-protection-fee/data-protection-fee-self-assessment/),
+[fee changes 2025, government response](https://www.gov.uk/government/consultations/data-protection-fee-regime-proposed-changes/outcome/data-protection-fee-regime-government-response),
+[Cloudflare customer DPA](https://www.cloudflare.com/cloudflare-customer-dpa/),
+[PECR Schedule A1](https://www.legislation.gov.uk/uksi/2003/2426/schedule/A1).

@@ -1,10 +1,18 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { GRID_LAT_DEG } from '@offlead/core';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AppRoutes } from '../app/routes';
-import { foundersPlaceholders, legalDocuments, privacy, splitPlaceholders, terms } from './content';
+import {
+  foundersPlaceholders,
+  legalDocuments,
+  OWNER_EMAIL,
+  privacy,
+  splitPlaceholders,
+  terms,
+} from './content';
 import { renderLegalArticle } from './renderHtml';
 
 afterEach(cleanup);
@@ -13,12 +21,14 @@ const repo = path.resolve(import.meta.dirname, '../../../..');
 const workerSource = (file: string) =>
   readFileSync(path.join(repo, 'apps/worker/src', file), 'utf8');
 
-/** The text of one privacy section, lower-cased, for wording checks. */
-function sectionText(id: string): string {
-  const section = privacy.sections.find((s) => s.id === id);
-  if (!section) throw new Error(`no privacy section "${id}"`);
+/** The text of one section, lower-cased, for wording checks. */
+function sectionText(id: string, doc = privacy): string {
+  const section = doc.sections.find((s) => s.id === id);
+  if (!section) throw new Error(`no ${doc.slug} section "${id}"`);
   return JSON.stringify(section).toLowerCase();
 }
+
+const privacyText = JSON.stringify(privacy).toLowerCase();
 
 describe('legal content', () => {
   it('splits [OWNER: ...] placeholders out of text', () => {
@@ -29,19 +39,26 @@ describe('legal content', () => {
     ]);
   });
 
-  it('names the owner and marks the facts still to fill: contact and date', () => {
-    const found = foundersPlaceholders().join('\n');
-    for (const word of ['contact email', 'effective date']) expect(found).toContain(word);
-    expect(JSON.stringify(privacy)).toContain('Jack Trute, trading as ProperApps');
+  it('leaves only the effective date and the GraphHopper host to the owner', () => {
+    const found = foundersPlaceholders();
+    expect(found).toHaveLength(2);
+    expect(found.join('\n')).toContain('effective date');
+    expect(found.join('\n')).toContain('hosting company');
   });
 
-  it('privacy covers what SPEC section 13 and T30 require', () => {
-    const text = JSON.stringify(privacy).toLowerCase();
+  it('names the owner and the contact (decision 51)', () => {
+    expect(OWNER_EMAIL).toBe('jacktrute@gmail.com');
+    for (const doc of [privacy, terms]) {
+      const text = JSON.stringify(doc);
+      expect(text).toContain('Jack Trute, trading as ProperApps');
+      expect(text).toContain('jacktrute@gmail.com');
+    }
+  });
+
+  it('privacy names everyone who receives data, and the rights', () => {
     for (const word of [
-      'on your device',
+      'on your phone',
       'delete all data',
-      'sentry',
-      'coordinates',
       'cloudflare',
       'openrouteservice',
       'graphhopper',
@@ -49,69 +66,96 @@ describe('legal content', () => {
       'postcodes.io',
       'google play',
       'ip address',
-      'off-lead reports',
-      'every monday',
+      'off-lead answers',
       'erasure',
       'information commissioner',
     ]) {
-      expect(text, word).toContain(word);
+      expect(privacyText, word).toContain(word);
     }
   });
 
-  // What the Worker does, and so what the policy must say (review S3 and the Worker fixes;
-  // docs/audits/privacy.md). The numbers are read from the Worker, so they cannot drift.
+  // Decision 67: no personal data on the server.
+  describe('privacy matches decision 67', () => {
+    it('says loops are found from a ~500 m grid square, never the position', () => {
+      // GRID_LAT_DEG of latitude in metres; the policy's "about 500 m" must stay true.
+      expect(Math.round((GRID_LAT_DEG * 111_320) / 100) * 100).toBe(500);
+      const sent = sectionText('sent');
+      expect(sent).toContain('map square');
+      expect(sent).toContain('about 500 m');
+      expect(sent).toContain('never your position');
+      expect(sectionText('summary')).toContain('your exact position never leaves the phone');
+    });
+
+    it('sends postcodes straight to postcodes.io and works out the way home on the phone', () => {
+      const sent = sectionText('sent');
+      expect(sent).toContain('straight from your phone to postcodes.io');
+      expect(sent).toContain('our server never sees the postcode');
+      expect(sent).toContain('worked out on your phone');
+      expect(privacyText).not.toMatch(/way home[^"]*routing provider/);
+    });
+
+    it('has no install id, no weekly hash and no per-address limits', () => {
+      for (const gone of [
+        'install code',
+        'installhash',
+        'every monday',
+        'hmac',
+        'per-address',
+        '/64',
+      ]) {
+        expect(privacyText, gone).not.toContain(gone);
+      }
+      expect(sectionText('ip')).toContain('never reads, uses or stores it');
+      expect(sectionText('ip')).toContain('cloudflare');
+    });
+
+    it('says there is no crash reporting (Sentry removed, decision 67 supersedes 53)', () => {
+      expect(privacyText).not.toContain('sentry');
+      expect(sectionText('errors')).toContain('does not send crash or error reports');
+    });
+
+    it('gives the counters notice: plain daily totals, 13 months, on by default, opt-out', () => {
+      const counters = sectionText('counters');
+      expect(counters).toContain('13 months');
+      expect(counters).toContain('on by default');
+      expect(counters).toContain('share anonymous usage counts');
+      expect(counters).toContain('no id');
+    });
+
+    it('states the audience (decision 63) and the transfer cover (decision 64)', () => {
+      expect(sectionText('who')).toContain('in the uk aged 13 and over');
+      const transfers = sectionText('transfers');
+      expect(transfers).toContain('uk addendum');
+      expect(transfers).toContain('data privacy framework');
+      expect(transfers).toContain('adequate');
+    });
+  });
+
+  // What the Worker does, and so what the policy must say. The numbers are read from the
+  // Worker, so they cannot drift.
   describe('privacy matches the Worker', () => {
     it('discloses D1 backups for as many days as D1_TIME_TRAVEL_DAYS, plainly', () => {
       const days = /D1_TIME_TRAVEL_DAYS = (\d+)/.exec(workerSource('retention.ts'))?.[1];
       expect(days).toBe('7');
       const backups = sectionText('backups');
-      expect(backups).toContain('backups');
       expect(backups).toContain(`last ${days} days`);
       expect(backups).toContain('cannot switch this off');
       expect(backups).toContain('live database');
-      // Every "deleted" claim that backups change says so, in the sections that make it.
-      for (const id of ['summary', 'counters', 'ip', 'rights']) {
-        expect(sectionText(id), id).toMatch(/backup/);
-        expect(sectionText(id), id).toContain(`${days} `);
-      }
     });
 
-    it('keeps reports for the Worker default retention, and the guards for their day only', () => {
+    it('keeps off-lead answers for the Worker default retention', () => {
       const days = /DEFAULT_RETENTION_DAYS = (\d+)/.exec(workerSource('retention.ts'))?.[1];
-      const counters = sectionText('counters');
-      expect(counters).toContain(`after ${days} days`);
-      expect(counters).toContain('that day only');
-      expect(counters).toContain('nightly clean-up');
+      expect(sectionText('sent')).toContain(`after ${days} days`);
     });
+  });
 
-    it('describes the per-address and per-install counters and how long they last', () => {
-      const ip = sectionText('ip');
-      expect(ip).toContain('per-address counters');
-      expect(ip).toContain('per-install counters');
-      expect(ip).toContain('two days at most');
-      expect(ip).toContain('/64');
-      expect(ip).not.toContain('expire within a day or an hour');
-      // The request number is stored, as a scrambled code, for 10 minutes (REQUEST_ID_TTL_SECONDS).
-      const ttl = /REQUEST_ID_TTL_SECONDS = (\d+)/.exec(workerSource('limits/requestId.ts'))?.[1];
-      expect(ttl).toBe('600');
-      expect(sectionText('sent')).toContain('stops working after 10 minutes');
-    });
-
-    it('says native crash reporting is off, as sentry.ts has it', () => {
-      expect(
-        readFileSync(path.join(repo, 'apps/web/src/lib/telemetry/sentry.ts'), 'utf8'),
-      ).toContain('enableNative: false');
-      const errors = sectionText('errors');
-      expect(errors).toContain('native crash reporting');
-      expect(errors).toContain('switched off');
-      expect(errors).toContain('not sent to sentry');
-    });
-
-    it('no longer promises a 13-month retention that no code enforces', () => {
-      const text = JSON.stringify(privacy);
-      expect(text).not.toContain('kept for 13 months');
-      expect(foundersPlaceholders().join('\n')).toContain('13 months');
-    });
+  it('terms carry the plain liability wording (decision 65) and the audience', () => {
+    const liability = sectionText('liability', terms);
+    expect(liability).toContain('foreseeable');
+    expect(liability).toContain('death or personal injury');
+    expect(liability).toContain('reasonable care and skill');
+    expect(liability).toContain('legal rights as a consumer');
+    expect(sectionText('service', terms)).toContain('aged 13 and over');
   });
 
   it('has unique section ids', () => {
@@ -144,6 +188,7 @@ describe('app routes', () => {
     );
     // The legal pages are lazy chunks (the shell budget, SPEC §13).
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
+    // The effective date is still the owner's to set.
     expect(screen.getAllByText(/\[OWNER:/).length).toBeGreaterThan(0);
   });
 });

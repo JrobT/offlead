@@ -990,6 +990,8 @@ describe('goalToDistance', () => {
 | 66  | UK IPO trademark search and openrouteservice's commercial terms move to post-release                                                                                                                                                                 | Owner, 2026-10-28.                                                                                                                                                                                                                |
 | 67  | No personal data on the server: loops requested by ~500 m grid square (loop starts at its point nearest the walker), postcode lookup and way home on the phone, no install hash or IP use, plain counters, Sentry off (supersedes 53)                | Owner, 2026-10-29: avoid processing personal data, and so the ICO fee; confirm with the ICO's self-assessment before release.                                                                                                     |
 
+**Note on 67 (2026-10-29):** the ICO's self-assessment still says a fee is due (tier 1, £52): Cloudflare processes visitors' IP addresses for us as our processor, and the contact mailbox and closed test hold personal data. 67 stands for privacy; the fee is an owner decision (`docs/audits/privacy.md`, "ICO data protection fee").
+
 ---
 
 ## 18. Research appendix
