@@ -12,9 +12,10 @@
 // Usage (from the repo root):
 //   pnpm --filter @offlead/pipeline exec tsx spikes/loop-quality.ts [--fixtures]
 //     [--starts spikes/starts.json] [--count 6] [--offline] [--delay-ms 11000]
-//     [--strict-shape] [--no-way-kinds] [--out spike]
-// --strict-shape applies the proposed stricter quality bar (messy shapes and
-// mostly-road loops hidden too); --no-way-kinds drops the candidates' way
+//     [--no-strict-shape] [--no-way-kinds] [--out spike]
+// The strict shape bar (messy shapes and loops over 50% road hidden, decision
+// 57) is on, as in the app; --no-strict-shape turns it off to see what it
+// hides. --no-way-kinds drops the candidates' way
 // kinds before scoring, to compare with geometry-only scoring.
 // Live mode POSTs to $WORKER_URL/loops (default http://localhost:8787), at
 // most one request per 11 s (the Worker allows 6 a minute per IP), retrying
@@ -69,11 +70,11 @@ const { values: args } = parseArgs({
      * still judged against the real target.
      */
     calibrate: { type: 'boolean', default: false },
-    'strict-shape': { type: 'boolean', default: false },
+    'no-strict-shape': { type: 'boolean', default: false },
     'no-way-kinds': { type: 'boolean', default: false },
   },
 });
-const strictShape = args['strict-shape'];
+const strictShape = !args['no-strict-shape'];
 const useWayKinds = !args['no-way-kinds'];
 
 interface Start extends LatLng {

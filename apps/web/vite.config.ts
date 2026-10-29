@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { productionBuildChecks } from './src/security/buildChecks';
 import { inlineScripts, pagesHeaders, scriptHash } from './src/security/securityHeaders';
 import { siteFiles } from './vite.site';
 
@@ -48,7 +49,7 @@ function securityHeaders(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), siteFiles(), securityHeaders()],
+  plugins: [react(), tailwindcss(), siteFiles(), securityHeaders(), productionBuildChecks()],
   // The app is index.html; the landing and legal pages are plain static entries (vite.site.ts).
   build: {
     rollupOptions: {
@@ -66,5 +67,8 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['src/test-setup.ts'],
+    // Tests that run a real `vite build` (bundle budget, dev pages) read the output, not
+    // deploy it, so they skip the production API base check (src/security/buildChecks.ts).
+    env: { OFFLEAD_LOCAL_BUILD: '1' },
   },
 });

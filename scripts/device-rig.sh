@@ -201,7 +201,8 @@ say "adb reverse tcp:$WORKER_PORT set: the phone's http://localhost:$WORKER_PORT
 if [[ $NO_APK == 1 ]]; then exit 0; fi
 
 say "building the debug APK (web build with VITE_API_BASE and VITE_DEV_PAGES)"
-export VITE_API_BASE="http://localhost:$WORKER_PORT" VITE_DEV_PAGES=true
+# OFFLEAD_LOCAL_BUILD: a production build otherwise refuses a non-https API base (L-10).
+export VITE_API_BASE="http://localhost:$WORKER_PORT" VITE_DEV_PAGES=true OFFLEAD_LOCAL_BUILD=1
 (cd "$ROOT/apps/web" && pnpm exec tsc -p tsconfig.json && pnpm exec vite build && pnpm exec cap sync android) \
   >"$RIGDIR/web-build.log" 2>&1 || die "web build failed (see $RIGDIR/web-build.log)"
 (cd "$ROOT/apps/web/android" && ./gradlew --console=plain assembleDebug) >"$RIGDIR/gradle.log" 2>&1 \

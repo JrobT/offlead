@@ -9,7 +9,7 @@
 //   git checkout 50406c4 -- packages/core pipeline/spikes   # or a worktree
 //   pnpm --filter @offlead/pipeline exec tsx spikes/loop-quality.ts --fixtures --out spike-before
 //   git checkout HEAD -- packages/core pipeline/spikes
-//   pnpm --filter @offlead/pipeline exec tsx spikes/scoring-before-after.ts [--before spike-before] [--strict-shape]
+//   pnpm --filter @offlead/pipeline exec tsx spikes/scoring-before-after.ts [--before spike-before] [--no-strict-shape]
 //
 // Prints a Markdown table per set and a summary.
 import {
@@ -43,7 +43,7 @@ const { values: args } = parseArgs({
   options: {
     before: { type: 'string', default: 'spike-before' },
     starts: { type: 'string', default: join('spikes', 'starts.json') },
-    'strict-shape': { type: 'boolean', default: false },
+    'no-strict-shape': { type: 'boolean', default: false },
   },
 });
 if (!/^[a-z0-9-]+$/.test(args.before)) throw new Error('--before must be a plain folder name');
@@ -170,7 +170,7 @@ async function main() {
       );
       const green = prepareAreas(polygons);
       const scored = scoreCandidates(candidates, { targetMeters, green });
-      const { picks, counts } = pickBest(scored, 3, { strictShape: args['strict-shape'] });
+      const { picks, counts } = pickBest(scored, 3, { strictShape: !args['no-strict-shape'] });
       trimmedOut += counts.trimmedOutOfWindow;
 
       const before = (beforeSeeds.get(set) ?? []).map((seed) =>
