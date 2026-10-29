@@ -150,6 +150,8 @@ describe('migration 0008 (decision 67: no personal data)', () => {
       key(`ors-ip:20390:${hmac}`),
       key(`data-r2-share:20390:${hmac}`),
       key(`loops-req:${hmac}`),
+      // Written by the new Worker between its deploy and this migration: kept.
+      key(`reports-park:20390:${PARK}`),
     ]);
 
     for (const sql of statementsOf(migration0008)) await db().prepare(sql).run();
@@ -161,11 +163,17 @@ describe('migration 0008 (decision 67: no personal data)', () => {
     expect(await rows('SELECT day, event, dim, count FROM events_daily')).toEqual([
       { day: '2026-10-29', event: 'app_open', dim: '', count: 4 },
     ]);
-    // Only the global daily counters stay, so the day's caps carry on.
+    // Only the global daily counters and the per-park caps stay, so the day's caps carry on.
     expect(
       (await rows<{ key: string }>('SELECT key FROM limit_counters ORDER BY key')).map(
         (r) => r.key,
       ),
-    ).toEqual(['data-r2:20390', 'loops:20390', 'ors:20390', 'reports:20390']);
+    ).toEqual([
+      'data-r2:20390',
+      'loops:20390',
+      'ors:20390',
+      `reports-park:20390:${PARK}`,
+      'reports:20390',
+    ]);
   });
 });

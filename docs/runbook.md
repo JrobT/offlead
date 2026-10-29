@@ -355,9 +355,7 @@ spend the 3,000 daily R2 reads in about 100 sessions).
     `REPORTS_SECRET` is no longer read (decision 67): delete it with
     `npx wrangler secret delete REPORTS_SECRET --env production`.
   - D1 `offlead` (WEUR): `npx wrangler d1 migrations apply offlead --env production --remote`
-    after any new migration (approval first). Applied: 0001 to 0006.
-    Pending: `0007_drop_parks_position.sql` (review S5, S6): apply it
-    before the parks load.
+    after any new migration (approval first). Applied: 0001 to 0007.
   - Pending: `0008_no_personal_data.sql` (decision 67) drops `report_guards`,
     `events_seen` and `events_daily.installs_buckets`, and deletes every
     limit counter keyed by an IP, an install hash or a request id. **Deploy
@@ -372,3 +370,7 @@ spend the 3,000 daily R2 reads in about 100 sessions).
   - Never pass `--force` again (it was only for creating the classic project).
 - Rollback: `npx wrangler rollback --env production` (Worker); Pages →
   Deployments → a previous one → Rollback.
+  - **After 0008, never roll the Worker back past the decision-67 version:**
+    an older Worker writes the tables 0008 dropped, so every report and event
+    would fail with `500`. Roll forward, or turn reports and events off with
+    their kill switches.

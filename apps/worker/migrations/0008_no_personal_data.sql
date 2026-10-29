@@ -33,6 +33,9 @@ DROP TABLE IF EXISTS report_guards;
 DROP TABLE IF EXISTS events_seen;
 ALTER TABLE events_daily DROP COLUMN installs_buckets;
 
--- Every key with a subject has a second colon or is a request id; a global
--- daily counter is `<scope>:<day id>`.
-DELETE FROM limit_counters WHERE key LIKE '%:%:%' OR key LIKE '%-req:%';
+-- Every old key with a subject has a second colon or is a request id; a global
+-- daily counter is `<scope>:<day id>`. The new Worker's per-park report caps
+-- (`reports-park:<day>:<park id>`, deployed just before this runs) hold no
+-- identifier, and deleting them would reset every park's cap for the day.
+DELETE FROM limit_counters
+WHERE (key LIKE '%:%:%' OR key LIKE '%-req:%') AND key NOT LIKE 'reports-park:%';
