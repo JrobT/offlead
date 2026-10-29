@@ -425,7 +425,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
             </div>
           )
         }
-        expanded={selected && <LoopDetails loop={selected} />}
+        expanded={selected && <LoopDetails />}
       >
         {shown ? (
           <LoopCarousel
@@ -449,16 +449,16 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
   );
 }
 
-/** What only the full sheet has room for: the parks on the way, and why "estimate". */
-function LoopDetails({ loop }: { loop: Loop }) {
+/**
+ * What only the full sheet has room for: why "estimate". The parks on the way are named in the
+ * "Passes …" line above (`alsoPasses`); `parksPassed` holds ids, never shown.
+ */
+function LoopDetails() {
   return (
     <section
       aria-label={loopStrings.detailsTitle}
       className="flex flex-col gap-space-2 px-space-3 pb-space-3"
     >
-      {loop.parksPassed.length > 0 && (
-        <p className="m-0 text-body">{loopStrings.passes(loop.parksPassed)}</p>
-      )}
       <p className="m-0 text-small text-text-muted">{loopStrings.offLeadWhy}</p>
     </section>
   );

@@ -48,7 +48,6 @@ export const loopStrings = {
   startsAway: (distance: string) => `Starts ${distance} away`,
   /** A loop with no dog pins on it: not mapped here (or none along the way). */
   noPins: strings.loops.noDogData,
-  passes: (parks: string[]) => `Passes ${list(parks)}`,
   /** The line under "ready": named places the shown loop passes (owner sign-off, DESIGN.md §9). */
   alsoPasses: (names: string[]) => `Passes ${list(names)}.`,
   detailsTitle: 'About this loop',
