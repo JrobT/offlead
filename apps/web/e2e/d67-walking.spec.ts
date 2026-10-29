@@ -342,11 +342,10 @@ test.describe('walking', () => {
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
           const tx = open.result.transaction('walks', 'readwrite');
-          tx.objectStore('walks').put(walk);
+          // Schema v2 stores a draft's `recording` as 1, so its index finds it (decision 58).
+          tx.objectStore('walks').put({ ...walk, recording: 1 });
           tx.oncomplete = () => {
             open.result.close();
-            // Home already looked and found no draft: point its hint at this one.
-            localStorage.setItem('offlead.walking.draft', walk.id);
             resolve();
           };
           tx.onerror = () => reject(tx.error);
