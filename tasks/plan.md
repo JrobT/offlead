@@ -47,15 +47,33 @@ A15, and the Play release.
 Decided, but not started until the owner says go. Decision numbers are from
 the SPEC.
 
-1. **Parks:** the last 8 batches, then 0007's position backfill once more.
+1. **No personal data on the server** (decision 67), so the operator
+   processes no personal data and the ICO fee should not apply. Do this
+   first; it changes several items below.
+   - **Loops by area:** the app sends only its ~500 m grid square, never
+     its position; the Worker returns loops for the square (cacheable per
+     square); the app starts each loop at its point nearest the walker.
+   - **Postcode lookup** straight from the app to postcodes.io; remove the
+     Worker's `/geocode`.
+   - **"Find a way home"** on the phone, using the loop on screen; remove
+     `/route-home`.
+   - **No identifiers:** drop `installHash` from every request; counters
+     become plain daily tallies; off-lead reports carry no install hash or
+     IP guard (the app stops a second report on the same park in a day).
+   - **No IP use in our code:** remove per-address shares and guards; keep
+     the global daily caps and kill switches (abuse costs availability,
+     never money).
+   - **Sentry off** (supersedes decision 53); remove the DSN from builds.
+   - Update the privacy policy, data safety answers and audits to match.
+   - Before release, run the ICO's data protection fee self-assessment and
+     record the answer in `docs/audits/privacy.md`.
+2. **Parks:** the last 8 batches, then 0007's position backfill once more.
    Both run after 00:00 UTC (runbook, "Loading parks" and "Load parks into
    the production D1").
-2. **`/privacy`:** contact `jacktrute@gmail.com` (51); daily counters kept
-   13 months, with the daily cron deleting older ones (52). Remove the
-   matching `[OWNER: …]` notes in `apps/web/src/legal/content.ts`.
-3. **Sentry native crash reports on**, with a Java `BeforeSendCallback`
-   that scrubs coordinates (53). Update the policy's Sentry wording and the
-   data safety answers to match.
+3. **`/privacy`:** contact `jacktrute@gmail.com` (51); the plain daily
+   counters kept 13 months, with the daily cron deleting older ones (52).
+   Remove the matching `[OWNER: …]` notes in
+   `apps/web/src/legal/content.ts`.
 4. **GPX export** of one walk, and of all walks from Settings (55).
 5. **CI security hardening** (56): pin actions to SHAs, `persist-credentials:
 false`, a weekly full-history gitleaks run, `pnpm audit` at `moderate`
@@ -68,9 +86,15 @@ false`, a weekly full-history gitleaks run, `pnpm audit` at `moderate`
    - the open low security findings (L-6, L-8, L-10's `_headers` check,
      L-11; L-5 is item 6, L-9 is accepted);
    - Worker review nits N5 and N6 (deferred because both change
-     behaviour);
+     behaviour; skip any that item 1 removes);
    - chunked fix storage (walking review S10);
    - walking review N6's remainder and N7.
+9. **Legal finalisation** (decisions 60–65, 67): with item 1 in place, the
+   lawful bases shrink to the phone and plain tallies; apply the 13+ UK
+   audience, the counters notice, the transfer wording and the plain
+   liability paragraph to `apps/web/src/legal/content.ts`; write
+   `docs/audits/dpia.md`; resolve the `[OWNER: …]` gaps except the
+   effective date and the GraphHopper host.
 
 ## 3. Blocked on the owner
 
@@ -84,8 +108,6 @@ Accounts and settings only the owner can do.
 - **Google Play developer account** and **12+ closed testers**. The account's
   identity checks take days. The Play Console choices are in
   `play-release.md` §13.
-- **UK IPO trademark search** for "Offlead" (before the listing) and
-  **openrouteservice's commercial terms**.
 
 ## 4. Final testing (with the owner and the A15)
 
@@ -127,6 +149,8 @@ Follow [`docs/play-release.md`](../docs/play-release.md).
   Cloudflare token.
 - Dog data: publish to R2 and turn on `DATA_SERVING`, only with the owner's
   OK, after the day-1 cache check (runbook).
+- UK IPO trademark search for "Offlead"; confirm openrouteservice's
+  commercial terms (decision 66).
 - Any company set-up.
 - Release 2 (SPEC §6): accounts with upload of local walks, synced history,
   public walk links, dog data for more countries.

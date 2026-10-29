@@ -694,3 +694,6 @@ Three test errors from `https://offlead.pages.dev` to `properapps/offlead`
 Keep both: the placeholder in `scrub.ts` and the project setting.
 OFFLEAD-1 was deleted by the owner; OFFLEAD-2 still holds a city and should
 be deleted from the Sentry dashboard.
+
+Sentry's Data Processing Addendum was accepted by the owner on 2026-10-28.
+Cloudflare's DPA is part of its self-serve terms.
