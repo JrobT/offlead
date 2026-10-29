@@ -143,7 +143,7 @@ was, with status notes.
   default-src 'self'; script-src 'self' 'sha256-<theme script>';
   style-src 'self' 'sha256-<React Aria pressable style>';
   img-src 'self' data: blob:; font-src 'self';
-  connect-src 'self' https://tiles.openfreemap.org <VITE_API_BASE origin> [<Sentry ingest origin>];
+  connect-src 'self' https://tiles.openfreemap.org https://api.postcodes.io <VITE_API_BASE origin>;
   worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none';
   frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';
   upgrade-insecure-requests   (only when every origin is https)
@@ -163,8 +163,8 @@ was, with status notes.
     - There are no third-party scripts.
     - The Protomaps fallback is not configured in production. When it is,
       add its origin to `MAP_ORIGINS`.
-  - **Sentry:** only an https DSN's origin is added, without the key. Its
-    origin is added only when `VITE_SENTRY_DSN` is set.
+  - **Sentry:** removed (decision 67), so no ingest origin is allowed.
+    `api.postcodes.io` is allowed instead, for the postcode lookup.
   - **React Aria** injects one `<style>`. `inlineStyles.test.tsx` renders
     it and fails if a React Aria upgrade changes its hash.
 
@@ -354,8 +354,7 @@ code, the FileProvider and the manifest.
 
 ## Production checklist (T27)
 
-1. Build Pages with `VITE_API_BASE=https://<worker>` (and `VITE_SENTRY_DSN`
-   if used). The build itself now refuses a missing or non-https
+1. Build Pages with `VITE_API_BASE=https://<worker>` (`VITE_SENTRY_DSN` is gone with Sentry, decision 67). The build itself now refuses a missing or non-https
    `VITE_API_BASE` and a `_headers` whose `connect-src` lacks the Worker
    origin (L-10); still check that `dist/_headers` has no `localhost`.
 2. Run `curl -sI https://<pages-host>/` and check for CSP, HSTS, `nosniff`,

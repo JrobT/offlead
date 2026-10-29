@@ -38,7 +38,7 @@ new run is in `docs/evidence/D67-worker/abuse-run.txt`.
 | openrouteservice    | Free key, 2,000 directions a day          | **$0**: no payment method, quota refusals only      | Daily budget of 1,800; fails open (20 a minute per isolate)                       |
 | GraphHopper host    | Not chosen yet                            | **Depends on the host** (see below); calls capped   | Daily budget of 30,000 calls; fails open unless `GRAPHHOPPER_METERED=true`        |
 | postcodes.io        | Free, no key, fair use                    | **$0**                                              | Not called by the Worker since decision 67: the app asks it directly              |
-| Sentry              | Off until there is a DSN                  | **$0** while off                                    | No DSN, no events; quota and spike protection before adding one                   |
+| Sentry              | Removed (decision 67)                     | **$0**: no SDK, no DSN                              | Nothing to cap                                                                    |
 
 **These guards depend on four things staying true:**
 
@@ -149,9 +149,7 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
     `*.workers.dev` may have no effect. The first pass read the docs as
     silent, and considered only `/data`.
   - If it does nothing there, it affects more than pins: every loop load
-    is a full router fan-out (the loop-candidate cache), every postcode
-    lookup is a postcodes.io miss charged to the geocode cap, and every
-    dog-data range is an R2 read. All still capped, so still $0, but the
+    is a full router fan-out (the loop-candidate cache), every dog-data range is an R2 read. All still capped, so still $0, but the
     caps run out sooner: the 3,000 daily R2 reads would last about 100
     sessions.
   - On day 1, run the runbook's "Day 1: does the cache work on
@@ -343,6 +341,10 @@ the real local D1 in `apps/worker/test/spend.test.ts`. Caps from 2026-10-28
 
 ### One address (review M1)
 
+> **Superseded by decision 67 (2026-10-29):** no limit counts an address or
+> an install any more, so there are no shares. One client can spend a cap,
+> and that costs availability for the day, never money. Kept as history.
+
 The table above is the distributed attacker. Before 2026-10-28 the audit
 analysed only that case, and one address could do almost as much:
 
@@ -384,7 +386,7 @@ analysed only that case, and one address could do almost as much:
 ### The daily request budget (Workers Free, 100k)
 
 - **A walker's day is about 120 requests**: 10 loads, 10 park-scores, 5
-  event batches, 1 geocode, 1 route-home, 1 report, and about 100 data
+  event batches, 1 report, and about 100 data
   ranges. Data ranges are most of it.
 - **So 100k requests is roughly 800 walkers a day.** If that gets tight,
   move pins to static assets or a custom domain cache rule (see "Read path
@@ -487,14 +489,8 @@ country and join `park_scores`.
 
 ## Sentry
 
-- **Off until there is a DSN.** With no DSN the client sends nothing (T24),
-  so it is $0.
-- **Before adding a DSN:**
-  - Use the free Developer plan, which stops at its quota rather than
-    billing.
-  - Keep spike protection on.
-  - Set a rate limit on the DSN's client key.
-  - Never add a payment method.
+- **Removed (decision 67).** The app has no crash reporting and no Sentry SDK,
+  DSN or ingest host, so it costs $0 and there is no quota to guard.
 
 ## Kill switches
 

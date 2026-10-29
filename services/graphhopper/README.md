@@ -6,21 +6,21 @@ founder has not chosen between Oracle Always Free and a small paid VPS, so
 nothing here is deployed and no account exists. "Deploy" below has a guide for
 each option; both start from the same image.
 
-| File                           | What it is                                                                                                                       |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `Dockerfile`                   | Multi-arch (amd64 and arm64) image: Java 21, the pinned jar, the config, the models, `osmium`. No graph inside.                  |
-| `jar.env`                      | The one place the jar is pinned (version, SHA-256, URL). A pipeline test keeps it equal to `pipeline/spikes/router-setup.sh`.    |
-| `build-graph.sh`               | The weekly UK build: download, build the four areas, import, smoke-test, swap atomically, restart, roll back on failure.         |
-| `serve.sh`, `entrypoint.sh`    | Run the server on the current graph; the image entrypoint (`serve` or `build-graph`).                                            |
-| `common.sh`                    | Shared shell helpers (Java check, jar download and checksum, health wait).                                                       |
-| `deploy/docker-compose.yml`    | GraphHopper plus a Caddy proxy (TLS and the token). Only the proxy publishes ports.                                              |
-| `deploy/Caddyfile`             | The private endpoint: bearer token on `POST /route`, `GET /health` open, everything else 404, no access log.                     |
-| `deploy/update.sh`             | The weekly update for compose: build, restart, wait healthy, roll back if not.                                                   |
-| `deploy/deploy.env.example`    | The settings the compose file needs (domain, token, heap). Copy to `.env`; never commit it.                                      |
-| `check-endpoint.sh`            | Proves a deployed endpoint is private (401 without the token, 404 for other paths, 200 round trip with it).                      |
-| `config.yml`                   | GraphHopper 11.1 config: profiles `foot_green_tuned` (the Worker's default), `foot_green`, `foot`; quiet logging; no access log. |
-| `models/foot-green.json`       | Path-preferring dog-walk model. Copy of `pipeline/spikes/graphhopper/foot-green.json`.                                           |
-| `models/foot-green-tuned.json` | `foot_green` plus paths by water x 2.2 and housing estates x 0.45. Copy of `pipeline/spikes/graphhopper/foot-green-tuned.json`.  |
+| File                           | What it is                                                                                                                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Dockerfile`                   | Multi-arch (amd64 and arm64) image: Java 21, the pinned jar, the config, the models, `osmium`. No graph inside.                                                                   |
+| `jar.env`                      | The one place the jar is pinned (version, SHA-256, URL). A pipeline test keeps it equal to `pipeline/spikes/router-setup.sh`.                                                     |
+| `build-graph.sh`               | The weekly UK build: download, build the four areas, import, smoke-test, swap atomically, restart, roll back on failure.                                                          |
+| `serve.sh`, `entrypoint.sh`    | Run the server on the current graph; the image entrypoint (`serve` or `build-graph`).                                                                                             |
+| `common.sh`                    | Shared shell helpers (Java check, jar download and checksum, health wait).                                                                                                        |
+| `deploy/docker-compose.yml`    | GraphHopper plus a Caddy proxy (TLS and the token). Only the proxy publishes ports.                                                                                               |
+| `deploy/Caddyfile`             | The private endpoint: bearer token on `POST /route`, `GET /health` open, everything else 404, no access log.                                                                      |
+| `deploy/update.sh`             | The weekly update for compose: build, restart, wait healthy, roll back if not.                                                                                                    |
+| `deploy/deploy.env.example`    | The settings the compose file needs (domain, token, heap). Copy to `.env`; never commit it.                                                                                       |
+| `check-endpoint.sh`            | Proves a deployed endpoint is private (401 without the token, 404 for other paths, 200 round trip with it).                                                                       |
+| `config.yml`                   | GraphHopper 11.1 config: profiles `foot_green_tuned` (the Worker's default), `foot_green`, and `foot` (unused since decision 67: no `/route-home`); quiet logging; no access log. |
+| `models/foot-green.json`       | Path-preferring dog-walk model. Copy of `pipeline/spikes/graphhopper/foot-green.json`.                                                                                            |
+| `models/foot-green-tuned.json` | `foot_green` plus paths by water x 2.2 and housing estates x 0.45. Copy of `pipeline/spikes/graphhopper/foot-green-tuned.json`.                                                   |
 
 A Worker test (`apps/worker/test/loops.test.ts`, "GraphHopper tuning delta")
 fails if the two models here drift from the spike's, or if the Worker's
@@ -172,13 +172,12 @@ host, about 1 GB a week, and R2 must not be used for it: the R2 spend rules in
 GraphHopper checks neither TLS nor a token, so it is never exposed itself.
 
 **The Worker.** `GRAPHHOPPER_URL` (must be `https`, or localhost) and the
-optional secret `GRAPHHOPPER_TOKEN`: when set, every GraphHopper call (loops and
-walking home) carries `Authorization: Bearer <token>` (whitespace around the
+optional secret `GRAPHHOPPER_TOKEN`: when set, every GraphHopper call (loops) carries `Authorization: Bearer <token>` (whitespace around the
 secret is trimmed; a blank one sends no header). ORS keeps its own key in its
 own header and never sees this token. Set both as Worker secrets
 (`wrangler secret put GRAPHHOPPER_URL`, `GRAPHHOPPER_TOKEN`; the URL is a
 secret because it names the server). Tests: `apps/worker/test/graphhopper-private.test.ts`
-and the GraphHopper cases in `loops.test.ts` and `routehome.test.ts`.
+and the GraphHopper cases in `loops.test.ts`.
 
 **The server side** is `deploy/Caddyfile` in front of the container:
 
@@ -221,14 +220,14 @@ Access policy.
   fails. `apps/worker/test/graphhopper-private.test.ts` checks it for a
   refused token (401, 403), a path rule (404), a down proxy or box (502, 503,
   504, 530), a refused connection, and an HTML error page with status 200, for
-  both `/loops` and `/route-home`; `loops.test.ts` also covers a 500, an empty
+  `/loops`; `loops.test.ts` also covers a 500, an empty
   result, the 3 s timeout and the circuit breaker. A server-side outage (5xx,
   network, timeout) opens the GraphHopper breaker for 30 s so requests do not
   each wait for the timeout; ORS is capped at 4 calls per `/loops` while it
   is the fallback.
 - **A refused token** (401 or 403 from the proxy: `GRAPHHOPPER_TOKEN` wrong
-  or rotated) opens the GraphHopper breaker for 5 minutes, in `/loops` and
-  `/route-home`, and aborts the rest of that fan-out, so requests go straight
+  or rotated) opens the GraphHopper breaker for 5 minutes, in `/loops`,
+  and aborts the rest of that fan-out, so requests go straight
   to ORS instead of spending 6 to 12 calls on 401s. Other 4xx (such as "point
   outside the graph") still never open it. `wrangler secret put` deploys a
   new Worker version, so a corrected token is used at once. Still check

@@ -45,7 +45,7 @@ describe('Worker and server logging config', () => {
   it('Workers Logs invocation logs stay off (they record full URLs and request metadata)', () => {
     // No [observability] block today: logs are not persisted. If one is
     // added, invocation logs must be off, because they would store
-    // `/geocode?q=<postcode>` and `/park-scores?bbox=...` (PRIV-03).
+    // `/park-scores?bbox=...` (PRIV-03).
     const toml = read('apps/worker/wrangler.toml');
     if (/^\s*\[(env\.\w+\.)?observability/m.test(toml)) {
       expect(toml).toMatch(/invocation_logs\s*=\s*false/);

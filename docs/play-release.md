@@ -145,16 +145,16 @@ id, version or target API are wrong, `ACCESS_BACKGROUND_LOCATION` appears,
 `FOREGROUND_SERVICE_LOCATION` is missing, or R8 has removed what the plugins
 need (below).
 
-### What was built and checked (2026-10-28)
+### What was built and checked (2026-10-28, before decision 67)
 
-| Check                                                 | Result                                                                                                                                                  |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bundleRelease` and `assembleRelease`                 | Build successful, signed with the upload key                                                                                                            |
-| Package, version, target                              | `app.offlead`, versionCode 1, versionName 1.0.0, minSdk 24, targetSdk 36                                                                                |
-| Size                                                  | **AAB 4,809,042 bytes (4.6 MiB). Release APK 5,671,088 bytes (5.4 MiB).** Largest parts: the map code and Sentry's four native libraries (about 2.9 MB) |
-| Not debuggable; no `ACCESS_BACKGROUND_LOCATION`       | Confirmed with `aapt2`                                                                                                                                  |
-| Installed and run on an emulator (Android 15, API 35) | Yes. Home screen, "Use my location", three live loops from the production Worker with the map, Start walk                                               |
-| Foreground service while recording                    | Running, type `location` (`types=0x8`), notification channel `walk_recording`, 40 m recorded with the screen turned off and on                          |
+| Check                                                 | Result                                                                                                                                                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bundleRelease` and `assembleRelease`                 | Build successful, signed with the upload key                                                                                                                                                        |
+| Package, version, target                              | `app.offlead`, versionCode 1, versionName 1.0.0, minSdk 24, targetSdk 36                                                                                                                            |
+| Size                                                  | **AAB 4,809,042 bytes (4.6 MiB). Release APK 5,671,088 bytes (5.4 MiB).** Largest parts: the map code and Sentry's four native libraries (about 2.9 MB; Sentry has since been removed, decision 67) |
+| Not debuggable; no `ACCESS_BACKGROUND_LOCATION`       | Confirmed with `aapt2`                                                                                                                                                                              |
+| Installed and run on an emulator (Android 15, API 35) | Yes. Home screen, "Use my location", three live loops from the production Worker with the map, Start walk                                                                                           |
+| Foreground service while recording                    | Running, type `location` (`types=0x8`), notification channel `walk_recording`, 40 m recorded with the screen turned off and on                                                                      |
 
 Not yet done, because there is no Play account and no phone in this task: the
 **A15 smoke test** of the signed release APK (a real screen-off walk), which
@@ -178,10 +178,10 @@ was run and this was found and fixed:
 - Explicit keep rules, so a library upgrade can't quietly drop them: every
   `Plugin` subclass and its `@PluginMethod`s (the app's `WalkRecorder`,
   `OffleadNative` and `ShareFiles`), `MainActivity`, `WalkRecorderService` and
-  its binder, `@JavascriptInterface` methods, and Sentry's Capacitor plugin
-  package and options class.
+  its binder, `@JavascriptInterface` methods, and (at the time) Sentry's
+  Capacitor plugin package and options class. Sentry is removed (decision 67).
 - Stack traces stay readable: line numbers kept, source file names hidden.
-- No "missing class" warnings from R8. Sentry's own rules come from its library.
+- No "missing class" warnings from R8. (Sentry's rules are gone with it, decision 67.)
 
 If a future change breaks something only in release, reproduce it with
 `debuggable true` temporarily added to the release build type (the WebView can

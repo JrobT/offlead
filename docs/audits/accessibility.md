@@ -158,8 +158,8 @@ and with reduced motion. "axe" lists the distinct axe rules that failed in any o
 | `walking-recovery-discard` | Recovery: "Delete this walk?" confirm dialog                                  |   10 | clean                             | M8                           |
 | `walking-recovery`         | Recovery: "Resume or save your walk?"                                         |   10 | clean                             | S4                           |
 | `walking-waiting-gps`      | Walking: recording started, waiting for the first fix (screen-on notice)      |   10 | clean                             | B1, B2, S4, S6, M5, M10      |
-| `walking-way-home-error`   | Walking: way home lookup failed (alert, retry)                                |   10 | clean                             | B1, B2, M5                   |
-| `walking-way-home-loading` | Walking: finding a way home (loading)                                         |   10 | clean                             | B1, B2, S6, M5               |
+| `walking-way-home-error`   | Removed (decision 67): way home lookup failed (alert, retry)                  |   10 | clean                             | B1, B2, M5                   |
+| `walking-way-home-loading` | Removed (decision 67): finding a way home (loading)                           |   10 | clean                             | B1, B2, S6, M5               |
 | `walking-way-home`         | Walking: heading home (way home active)                                       |   10 | clean                             | B1, B2, S6, M5               |
 | `walks-empty`              | Walks list, empty                                                             |   10 | clean                             |                              |
 | `walks-favourite-unwalked` | Walks list: a favourite loop not walked yet ("Walk now")                      |   10 | clean                             |                              |
@@ -214,6 +214,7 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 > **Fixed** in `f73ef57` and `cb5c396`: the cards sit in the map's own box (`max-h` the box less the corner buttons) and scroll inside it, so they can no longer reach the panel; the panel is capped at 55dvh, its numbers scroll and Pause / End walk are pinned below them; the screen-on card steps aside while an off-route card shows. Test: `e2e/j2-walking.spec.ts` (320 px, 200%, `elementFromPoint` on Pause and End walk), `ActiveWalk.test.tsx`. Audit re-run: no `obscured` on any Walking state at 375/320 px. **Not done:** the screen-on notice as a one-line chip after the first walk, and a close button on "Back this way"; at 320 px/200% the strip of map is about 100 px, so a tall card scrolls.
 
+- **Update (decision 67):** the way home is now computed on the phone, so `walking-way-home-loading` and `walking-way-home-error` no longer exist; the findings below were made with them and stand for the other states.
 - **SC:** 1.4.4 Resize Text, 1.4.10 Reflow, 2.4.11 Focus Not Obscured (AA in 2.2).
 - **Screens and states:** Walking at 375 px/200% in `walking-off-route-offer`, `walking-way-home-loading`,
   `walking-way-home-error` (Pause and End walk are covered), and at 320 px/200% in `walking-off-route-nudge`,
@@ -334,6 +335,7 @@ Not reachable in a browser, or not built yet (so not covered here):
 
 > **Fixed** in `f73ef57`: the weak-GPS and screen-on text is written into two live regions that stay mounted; the nudge's one pre-mounted region now says off route, then the offer (once, new copy), then looking and the way home; the cards' own `role=status` are gone. Tests: `OffRouteNudge.test.tsx`, `ActiveWalk.test.tsx`, `e2e/j2-off-route.spec.ts`. Audit re-run: no `region-inserted-with-text` on any Walking state except the `role=alert` ones the audit calls fine. **Leftovers fixed** (`task/a11y-leftovers`): `PowerNotice` is always mounted with one hidden `role=status` region (the saver text is written into it; `suppressed` hides the cards, not the region), its cards are plain boxes; the off-lead thank-you and its failure line are written into one persistent region in `OffLeadQuestion` (focus moves to the persistent wrapper); the share composer's photo-refused line is written into a persistent region (its notice line already was). The Loops h1 is static and a separate hidden live region says the status (below). Tests: `PowerNotice.test.tsx`, `OffLeadQuestion.test.tsx`, `ShareComposer.test.tsx`, `LoopOptions.test.tsx`. **Still a TalkBack check:** that the Loops h1 plus its region speak once on the A15.
 
+- **Update (decision 67):** "Finding a way home…" and the way-home error no longer exist (no loading or failed state); the rest stands.
 - **SC:** 4.1.3 Status Messages.
 - **What happens:** the audit logged every live region as the page changes. Several are created at the moment they
   have something to say (`region-inserted-with-text`). Screen readers announce changes inside a region that already
@@ -587,7 +589,7 @@ largest. Things to listen for, by screen. (`A` is a thing the audit could not he
 - A: elapsed time and distance (`0:09`, `10 m`): read in a sensible way ("zero nine"?). The progress bar's "1% of the loop".
 - A: Pause becomes Resume in place: does focus stay and the new name get read?
 - V (S6): off route: "You are off the route. The arrow points back." once; the arrow "Back this way: west"; the haptic.
-  Then the offer ("Find a way home from here"): is anything said? "Finding a way home…", the result, "Try again".
+  Then the offer ("Find a way home from here"): is anything said? The result (decision 67: there is no "Finding a way home…" or "Try again" any more).
 - A: End walk dialog: title read, and is "You're 1% of the way round. Ending now saves the walk as it is." read (M8)?
   Escape (back gesture) keeps walking.
 - A: location lost mid-walk ("Location was switched off. We paused your walk..."): an alert, read at once.

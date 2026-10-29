@@ -9,8 +9,7 @@
 //   or beyond MAX_QUEUE, are dropped: a counter is not worth a backlog.
 // - Privacy: only an event name, a bucket label and a number are ever queued
 //   (`EventSchema` from core is the gate), no timestamps of the user's day
-//   reach the Worker, and the install hash is made at send time, with the
-//   weekly salt of the day the batch is sent.
+//   reach the Worker, and nothing identifies the install (decision 67).
 import { EventSchema, type EventsRequest } from '@offlead/core/api';
 import { STORAGE_KEY } from './storageKey';
 

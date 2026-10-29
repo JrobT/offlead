@@ -28,7 +28,8 @@ graphhopper:
     # so the Worker can be pointed at it (GRAPHHOPPER_PROFILE) without a rebuild.
     - name: foot_green
       custom_model_files: [foot-green.json]
-    # GraphHopper's stock foot model: walking home (GRAPHHOPPER_ROUTE_PROFILE).
+    # GraphHopper's stock foot model. Unused since decision 67: the way home
+    # is worked out on the phone and the Worker has no /route-home.
     - name: foot
       custom_model_files: [foot.json]
 

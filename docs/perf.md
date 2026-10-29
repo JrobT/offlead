@@ -72,7 +72,7 @@ Attributed through a source-map build (share of the entry chunk, gzip):
   (both pinned in `optout.test.ts`).
 - Already lazy before this task, and kept lazy by the budget check: MapLibre and
   its CSS (`WalkMap`), PMTiles, the share renderer and composer, confetti, the
-  Capacitor plugins, and Sentry (loaded only when `VITE_SENTRY_DSN` is set).
+  Capacitor plugins. (Sentry was also lazy; it is removed, decision 67.)
 
 ### 1b. Teemo: static pose first, Motion lazy
 
@@ -132,7 +132,6 @@ Capacitor core on the web build (3 KB).
 | 147.5   | `maplibre-gl-worker`          | with the first map                     |
 | 24.7    | `react` (motion)              | idle after the first paint (Teemo)     |
 | 20.3    | `use-reduced-motion` (motion) | with the `react` chunk above           |
-| 33.7    | Sentry (`esm`)                | only when a DSN is set                 |
 | 31.2    | `schema` (Dexie)              | right after the first paint            |
 | 25.6    | `api` (zod)                   | after the first paint                  |
 | 24.3    | `LoopOptions`                 | warmed when idle                       |
@@ -151,7 +150,7 @@ a temp folder (about a second with Vite 8), reads `index.html`, follows the
 static imports, and fails when:
 
 - the first-load JS is over 150 KB gzip (the message lists the biggest files);
-- MapLibre, Dexie, zod, Sentry, Motion or the share renderer appears in a first-load
+- MapLibre, Dexie, zod, Motion or the share renderer appears in a first-load
   chunk. Each is found by a string only that library leaves in a minified
   chunk, and the test also checks that some lazy chunk still holds the string,
   so a library update that changes the string fails loudly instead of passing
