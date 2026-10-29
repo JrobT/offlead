@@ -14,12 +14,19 @@ export const settingsStrings = {
   paceAutoNone: (minWalks: number) =>
     `Using our standard pace for now. It adapts once you've finished ${minWalks} walks.`,
   paceAutoLearned: (walks: number, pace: string) => `Based on your last ${walks} walks: ${pace}.`,
-  metresPerMinuteLabel: 'Metres per minute',
-  metresPerStepLabel: 'Metres per step',
+  // The manual pace fields follow the Distance setting: metres in kilometres, mph and inches in miles.
+  perMinuteLabel: { km: 'Metres per minute', mi: 'Miles per hour' },
+  perStepLabel: { km: 'Metres per step', mi: 'Inches per step' },
   paceSave: 'Save pace',
   paceSaved: 'Pace saved.',
-  paceError: (loMin: number, hiMin: number, loStep: number, hiStep: number) =>
-    `Pick ${loMin} to ${hiMin} metres per minute and ${loStep} to ${hiStep} metres per step.`,
+  paceError: (
+    units: 'km' | 'mi',
+    [loMin, hiMin]: readonly [number, number],
+    [loStep, hiStep]: readonly [number, number],
+  ) =>
+    units === 'mi'
+      ? `Pick ${loMin} to ${hiMin} miles per hour and ${loStep} to ${hiStep} inches per step.`
+      : `Pick ${loMin} to ${hiMin} metres per minute and ${loStep} to ${hiStep} metres per step.`,
   usageLabel: 'Share anonymous usage counts',
   usageIntro:
     'We count things like walks started, so we know Offlead works. No places, no names, nothing that points to you.',

@@ -399,6 +399,17 @@ file. Try again." There is no success line: the browser's download bar or Androi
 sheet is the confirmation. Files are named `offlead-walk-2026-10-29.gpx` and
 `offlead-walks-2026-10-29.gpx`.
 
+**Walking pace in Settings follows the Distance setting** (PACE-UNITS; auto signed off): with
+Kilometres the manual fields stay "Metres per minute" and "Metres per step" (72 and 0.7). With
+Miles they read "Miles per hour" (one decimal, 72 m/min shows as 2.7) and "Inches per step"
+(whole number, 0.7 m shows as 28). Storage is still metres; switching units converts what is in
+the fields, and saving without a change keeps the stored value exactly. The error names the
+limits in the shown units, derived from the stored ones and rounded inwards: "Pick 40 to 140
+metres per minute and 0.4 to 1.1 metres per step." in kilometres, "Pick 1.5 to 5.2 miles per hour
+and 16 to 43 inches per step." in miles. The way-home card follows the setting too: "0.8 mi to the
+start, about 17 min." and "The route is about 0.05 mi away." (under a tenth of a mile it shows
+two decimals, because the nudge begins at 40 m).
+
 **Stale-chunk recovery copy** (needs founder sign-off): after a deploy, an open tab
 reloads itself once to pick up the new version. The two lines above only appear when
 it must not reload (a walk is recording) or the reload did not fix it. "Updated" is

@@ -4,6 +4,7 @@ import {
   formatPace,
   formatSpeed,
   metresTo,
+  METRES_PER_INCH,
   METRES_PER_MILE,
   NO_VALUE,
   parseDistance,
@@ -101,5 +102,10 @@ describe('parsing', () => {
   it('converts between metres and units', () => {
     expect(metresTo('mi', METRES_PER_MILE)).toBe(1);
     expect(toMetres('km', 2.5)).toBe(2500);
+  });
+
+  it('knows an inch is 0.0254 m', () => {
+    expect(METRES_PER_INCH).toBeCloseTo(0.0254, 12);
+    expect(METRES_PER_MILE / METRES_PER_INCH).toBeCloseTo(63360, 6);
   });
 });

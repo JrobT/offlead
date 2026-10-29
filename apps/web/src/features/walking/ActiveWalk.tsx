@@ -464,6 +464,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
             offerWayHome={offRoute.offerWayHome}
             wayHome={wayHome.wayHome}
             freeWalk={freeWalk}
+            units={units}
             // On the phone and instant (decision 67): round the loop on screen the shorter way,
             // or back along the walker's own track.
             onFindWayHome={findWayHome}

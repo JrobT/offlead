@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { settingsStrings as t } from '../src/features/settings/settingsStrings';
+import { evidence } from './evidence';
 
 // J4: settings and data controls. Units and theme stick across a reload, and
 // "Delete all data" empties IndexedDB and puts first-run settings back.
@@ -96,4 +97,49 @@ test('units and theme stick, and Delete all data resets the app', async ({ page 
   expect(rows.settings).toBe(1); // first-run defaults
   await expect(page.getByRole('radio', { name: t.units.km })).toBeChecked();
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+});
+
+test('walking pace shows mph and inches in miles, and metres in kilometres', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/settings');
+  await waitForDatabase(page);
+  await expect(page.getByRole('radio', { name: t.units.mi })).toBeEnabled();
+
+  await page.getByText(t.paceMode.manual, { exact: true }).click();
+  await expect(page.getByLabel(t.perMinuteLabel.km)).toHaveValue('72');
+  await expect(page.getByLabel(t.perStepLabel.km)).toHaveValue('0.7');
+
+  // Switching to miles converts the open form.
+  await page.getByText(t.units.mi, { exact: true }).click();
+  await expect(page.getByLabel(t.perMinuteLabel.mi)).toHaveValue('2.7');
+  await expect(page.getByLabel(t.perStepLabel.mi)).toHaveValue('28');
+  await expect(page.getByLabel(t.perMinuteLabel.km)).toHaveCount(0);
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForTimeout(500);
+  await evidence(page, testInfo, 'settings-pace-miles-light');
+
+  // A metric number is out of range in miles, and the error speaks miles.
+  await page.getByLabel(t.perMinuteLabel.mi).fill('72');
+  await page.getByRole('button', { name: t.paceSave }).click();
+  await expect(
+    page.getByText('Pick 1.5 to 5.2 miles per hour and 16 to 43 inches per step.'),
+  ).toBeVisible();
+  await evidence(page, testInfo, 'settings-pace-miles-error-light');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.getByLabel(t.perMinuteLabel.mi).fill('3');
+  await page.getByRole('button', { name: t.paceSave }).click();
+  await expect(page.getByText(t.paceSaved)).toBeVisible();
+  // Let the theme transition settle before the picture.
+  await page.waitForTimeout(600);
+  await evidence(page, testInfo, 'settings-pace-miles-saved-dark');
+
+  // After a reload the saved 3.0 mph is still 3.0, and kilometres show it in metres.
+  await page.reload();
+  await expect(page.getByLabel(t.perMinuteLabel.mi)).toHaveValue('3.0');
+  await page.getByText(t.units.km, { exact: true }).click();
+  await expect(page.getByLabel(t.perMinuteLabel.km)).toHaveValue('80.4672');
 });

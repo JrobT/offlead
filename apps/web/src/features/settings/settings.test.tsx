@@ -225,7 +225,7 @@ describe('SettingsScreen', () => {
   it('saves a manual pace and shows an error for a bad one', async () => {
     const appDb = await open();
     fireEvent.click(await screen.findByRole('radio', { name: t.paceMode.manual }));
-    const perMinute = await screen.findByLabelText(t.metresPerMinuteLabel);
+    const perMinute = await screen.findByLabelText(t.perMinuteLabel.km);
     fireEvent.change(perMinute, { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: t.paceSave }));
     expect(await screen.findByText(/Pick 40 to 140/)).toBeTruthy();
@@ -234,6 +234,108 @@ describe('SettingsScreen', () => {
     await screen.findByText(t.paceSaved);
     const saved = (await appDb.settings.get('app'))!;
     expect(saved).toMatchObject({ metresPerMinute: 90, paceMode: 'manual' });
+  });
+
+  describe('walking pace by units', () => {
+    async function openManual(
+      units: 'km' | 'mi',
+      pace?: { metresPerMinute: number; metresPerStep: number },
+    ) {
+      const schema = await import('../../lib/db/schema');
+      await schema.db.settings.clear();
+      await schema.db.walks.clear();
+      await initSettings(schema.db);
+      await updateSettings({ units, paceMode: 'manual', ...pace }, schema.db);
+      render(
+        <MemoryRouter>
+          <SettingsScreen />
+        </MemoryRouter>,
+      );
+      return schema.db;
+    }
+    const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+
+    it('labels and fills the fields in kilometres as metres', async () => {
+      await openManual('km');
+      await screen.findByLabelText('Metres per minute');
+      expect(field('Metres per minute').value).toBe('72');
+      expect(field('Metres per step').value).toBe('0.7');
+      expect(screen.queryByLabelText('Miles per hour')).toBeNull();
+    });
+
+    it('labels and fills the fields in miles as mph and inches', async () => {
+      await openManual('mi');
+      await screen.findByLabelText('Miles per hour');
+      expect(field('Miles per hour').value).toBe('2.7');
+      expect(field('Inches per step').value).toBe('28');
+      expect(screen.queryByText('Metres per minute')).toBeNull();
+      expect(screen.queryByText('Metres per step')).toBeNull();
+    });
+
+    it('saves an unchanged form without moving the stored pace', async () => {
+      const appDb = await openManual('mi', { metresPerMinute: 72.3456, metresPerStep: 0.7123 });
+      await screen.findByLabelText('Miles per hour');
+      fireEvent.click(screen.getByRole('button', { name: t.paceSave }));
+      await screen.findByText(t.paceSaved);
+      expect(await appDb.settings.get('app')).toMatchObject({
+        metresPerMinute: 72.3456,
+        metresPerStep: 0.7123,
+        paceMode: 'manual',
+      });
+    });
+
+    it('saves mph and inches as metres', async () => {
+      const appDb = await openManual('mi');
+      await screen.findByLabelText('Miles per hour');
+      fireEvent.change(field('Miles per hour'), { target: { value: '3' } });
+      fireEvent.change(field('Inches per step'), { target: { value: '30' } });
+      fireEvent.click(screen.getByRole('button', { name: t.paceSave }));
+      await screen.findByText(t.paceSaved);
+      const saved = (await appDb.settings.get('app'))!;
+      expect(saved.metresPerMinute).toBeCloseTo(80.4672, 4);
+      expect(saved.metresPerStep).toBeCloseTo(0.762, 4);
+    });
+
+    it('says what is wrong in miles, with the limits in miles', async () => {
+      const appDb = await openManual('mi');
+      await screen.findByLabelText('Miles per hour');
+      fireEvent.change(field('Miles per hour'), { target: { value: '72' } });
+      fireEvent.click(screen.getByRole('button', { name: t.paceSave }));
+      expect(
+        await screen.findByText('Pick 1.5 to 5.2 miles per hour and 16 to 43 inches per step.'),
+      ).toBeTruthy();
+      expect((await appDb.settings.get('app'))!.metresPerMinute).toBe(72);
+    });
+
+    it('converts the open form when the units change, and back without drifting', async () => {
+      const appDb = await openManual('km');
+      await screen.findByLabelText('Metres per minute');
+
+      fireEvent.click(screen.getByRole('radio', { name: t.units.mi }));
+      await screen.findByLabelText('Miles per hour');
+      expect(field('Miles per hour').value).toBe('2.7');
+      expect(field('Inches per step').value).toBe('28');
+
+      fireEvent.click(screen.getByRole('radio', { name: t.units.km }));
+      await screen.findByLabelText('Metres per minute');
+      expect(field('Metres per minute').value).toBe('72');
+      expect(field('Metres per step').value).toBe('0.7');
+      fireEvent.click(screen.getByRole('button', { name: t.paceSave }));
+      await screen.findByText(t.paceSaved);
+      expect(await appDb.settings.get('app')).toMatchObject({
+        metresPerMinute: 72,
+        metresPerStep: 0.7,
+      });
+    });
+
+    it('converts a value typed but not saved when the units change', async () => {
+      await openManual('km');
+      await screen.findByLabelText('Metres per minute');
+      fireEvent.change(field('Metres per minute'), { target: { value: '90' } });
+      fireEvent.click(screen.getByRole('radio', { name: t.units.mi }));
+      await screen.findByLabelText('Miles per hour');
+      expect(field('Miles per hour').value).toBe('3.4');
+    });
   });
 
   it('links to the privacy policy and terms', async () => {
