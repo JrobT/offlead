@@ -48,7 +48,6 @@ services:
       - '443:443'
     environment:
       GH_DOMAIN: ${GH_DOMAIN:?set GH_DOMAIN in .env}
-      ACME_EMAIL: ${ACME_EMAIL:-}
       GRAPHHOPPER_TOKEN: ${GRAPHHOPPER_TOKEN:?set GRAPHHOPPER_TOKEN in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

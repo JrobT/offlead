@@ -228,7 +228,7 @@ Access policy.
   refused token (401, 403), a path rule (404), a down proxy or box (502, 503,
   504, 530), a refused connection, and an HTML error page with status 200, for
   `/loops`; `loops.test.ts` also covers a 500, an empty
-  result, the 3 s timeout and the circuit breaker. A server-side outage (5xx,
+  result, the 7 s timeout (10 s for the whole request) and the circuit breaker. A server-side outage (5xx,
   network, timeout) opens the GraphHopper breaker for 30 s so requests do not
   each wait for the timeout; ORS is capped at 4 calls per `/loops` while it
   is the fallback.

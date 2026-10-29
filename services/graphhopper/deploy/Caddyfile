@@ -7,9 +7,8 @@
 # - Anything else (/info, /, /maps, the admin port, ...): 404.
 # - No `log` directive: Caddy writes no access log, so no URL or body is kept.
 # - The Authorization header is not passed on to GraphHopper.
-{
-	email {$ACME_EMAIL}
-}
+# - No ACME email: Let's Encrypt doesn't need one, and an empty `email` line is
+#   a parse error (decision 68: no contact address).
 
 {$GH_DOMAIN} {
 	@health {
