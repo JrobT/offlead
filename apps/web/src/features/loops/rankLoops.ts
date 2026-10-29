@@ -1,13 +1,19 @@
 // From router candidates to the `Loop` records the cards show (T10). Pure:
 // the hook does the fetching and saving, this does the scoring, picking,
 // off-lead estimate and naming, all with `@offlead/core`.
+//
+// The Worker plans loops round the centre of the walker's grid square (decision 67), so they are
+// scored as routed (a start-and-finish stem is where the shape metrics expect it) and each pick is
+// then started at its point nearest the walker (`startNearest`). A loop's id is the hash of the
+// routed line, so favourites, walks and "already shown" match it wherever the walker stands; its
+// geometry is the started line.
 import {
   encodePolyline,
   excludeShown,
   favouriteMatcher,
   alsoPasses,
+  candidateLoopId,
   loopDirection,
-  loopId,
   nameLoops,
   OffLeadEstimator,
   minGreenShareFor,
@@ -29,6 +35,7 @@ import {
   type Shortfall,
 } from '@offlead/core';
 import { strings } from '../../strings';
+import { startNearest } from './startNearest';
 
 /** Loops shown at once (SPEC F3). */
 export const LOOPS_SHOWN = 3;
@@ -127,7 +134,7 @@ export function rankLoops(input: RankInput): Ranked {
   }
 
   const described = picks.map((pick) => {
-    const line = pick.candidate.coordinates as Line;
+    const line = startNearest(pick.candidate, start).candidate.coordinates as Line;
     return {
       pick,
       line,
@@ -139,10 +146,11 @@ export function rankLoops(input: RankInput): Ranked {
 
   const loops = described.map(({ pick, line, passed }, i): Loop => {
     const geometry = encodePolyline(line);
+    // The loop's own length: starting it elsewhere does not change it.
     const distanceM = Math.round(pick.candidate.distanceMeters);
     const also = alsoPasses(passed, strings.loops.naming.join);
     return {
-      id: loopId(geometry),
+      id: candidateLoopId(pick.candidate),
       geometry,
       distanceM,
       estDurationSec: Math.round((distanceM / input.pace.metresPerMinute) * 60),

@@ -44,36 +44,57 @@ describe('loadSettings', () => {
       metresPerMinute: DEFAULT_PACE.metresPerMinute,
       metresPerStep: DEFAULT_PACE.metresPerStep,
     });
-    expect(settings.installId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
+    // No install id (decision 67).
+    expect(settings).not.toHaveProperty('installId');
     expect(await db.settings.get('app')).toEqual(settings);
   });
 
-  it('keeps the same installId on every later run', async () => {
+  it('reads the same row on every later run', async () => {
     const first = await loadSettings(db);
     const second = await loadSettings(db);
     expect(second.created).toBe(false);
-    expect(second.settings.installId).toBe(first.settings.installId);
+    expect(second.settings).toEqual(first.settings);
   });
 
   it('creates only one row when two callers start together', async () => {
     const [a, b] = await Promise.all([loadSettings(db), loadSettings(db)]);
-    expect(a.settings.installId).toBe(b.settings.installId);
+    expect(a.settings).toEqual(b.settings);
     expect(await db.settings.count()).toBe(1);
     expect([a.created, b.created].filter(Boolean)).toHaveLength(1);
   });
 
-  it('repairs a row with an invalid theme without losing the installId', async () => {
+  it('repairs a row with an invalid theme and keeps the rest', async () => {
     await db.settings.put({
       key: 'app',
-      installId: 'keep-me',
+      installId: 'legacy',
       theme: 'purple' as never,
       units: 'mi',
       metresPerMinute: 80,
       metresPerStep: 0.8,
     });
     const { settings } = await loadSettings(db);
-    expect(settings).toMatchObject({ installId: 'keep-me', theme: 'system', units: 'mi' });
+    expect(settings).toMatchObject({ theme: 'system', units: 'mi' });
     expect(settings.metresPerMinute).toBe(80);
+  });
+
+  it('removes the legacy install id from a stored row once, keeping everything else', async () => {
+    const legacy = {
+      key: 'app' as const,
+      installId: '3b0c6f0e-2f7a-4c1d-8e9b-5a6d7c8e9f01',
+      theme: 'dark' as const,
+      units: 'mi' as const,
+      metresPerMinute: 80,
+      metresPerStep: 0.8,
+      shareUsageCounts: false,
+    };
+    await db.settings.put(legacy);
+    const { settings, created } = await loadSettings(db);
+    expect(created).toBe(false);
+    const rest: Partial<typeof legacy> = { ...legacy };
+    delete rest.installId;
+    expect(settings).toEqual(rest);
+    expect(await db.settings.get('app')).toEqual(rest);
+    expect(await db.settings.get('app')).not.toHaveProperty('installId');
   });
 });
 
@@ -93,11 +114,11 @@ describe('updateSettings republishes', () => {
     cleanup();
   });
 
-  it('keeps the first-run installId and merges later patches into the published row', async () => {
-    const first = await updateSettings({ units: 'mi' }, db);
+  it('merges later patches into the published row', async () => {
+    await updateSettings({ units: 'mi' }, db);
     const second = await updateSettings({ lastGoal: { kind: 'time', minutes: 40 } }, db);
     expect(currentSettings()).toEqual(second);
-    expect(second.installId).toBe(first.installId);
+    expect(second.lastGoal).toEqual({ kind: 'time', minutes: 40 });
     expect(second.units).toBe('mi');
   });
 
@@ -109,11 +130,11 @@ describe('updateSettings republishes', () => {
 });
 
 describe('updateSettings', () => {
-  it('persists a change and keeps the installId', async () => {
+  it('persists a change and keeps the rest', async () => {
     const { settings } = await loadSettings(db);
     await updateSettings({ theme: 'dark', units: 'mi' }, db);
     const stored = await db.settings.get('app');
-    expect(stored).toMatchObject({ theme: 'dark', units: 'mi', installId: settings.installId });
+    expect(stored).toEqual({ ...settings, theme: 'dark', units: 'mi' });
   });
 });
 
@@ -285,18 +306,18 @@ describe('failed loads', () => {
 
   it('retries on the next call and recovers', async () => {
     const broken = blocked();
-    const first = await initSettings(broken);
+    await initSettings(broken);
+    expect(await db.settings.count()).toBe(0);
     const retry = await initSettings(db);
-    expect(retry.installId).not.toBe(first.installId);
-    expect((await db.settings.get('app'))?.installId).toBe(retry.installId);
+    expect(await db.settings.get('app')).toEqual(retry);
     broken.close();
   });
 
-  it('keeps the same fallback installId for the whole session', async () => {
+  it('keeps the same fallback settings for the whole session', async () => {
     const broken = blocked();
     const a = await initSettings(broken);
     const b = await initSettings(broken);
-    expect(b.installId).toBe(a.installId);
+    expect(b).toBe(a);
     broken.close();
   });
 
@@ -310,13 +331,13 @@ describe('failed loads', () => {
 });
 
 describe('two connections', () => {
-  it('first run on two connections at once creates one row and one installId', async () => {
+  it('first run on two connections at once creates one row', async () => {
     const name = `test-two-${n++}`;
     const a = new OffleadDB(name);
     const b = new OffleadDB(name);
     try {
       const [first, second] = await Promise.all([loadSettings(a), loadSettings(b)]);
-      expect(first.settings.installId).toBe(second.settings.installId);
+      expect(first.settings).toEqual(second.settings);
       expect([first.created, second.created].filter(Boolean)).toHaveLength(1);
       expect(await a.settings.count()).toBe(1);
       expect(await b.settings.count()).toBe(1);

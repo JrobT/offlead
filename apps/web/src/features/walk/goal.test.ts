@@ -37,7 +37,7 @@ describe('last goal', () => {
     await saveLastGoal({ kind: 'time', minutes: 20 }, db);
     const row = await db.settings.get('app');
     expect(row?.units).toBe('km');
-    expect(row?.installId).toBeTruthy();
+    expect(row).not.toHaveProperty('installId');
   });
 
   it('is served from memory straight after a save', async () => {

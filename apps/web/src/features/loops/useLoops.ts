@@ -17,12 +17,18 @@
 // A shuffle sends every seed received for the query and never shows a loop
 // already shown. A new query, or unmounting, aborts the request in flight.
 //
-// Every call carries the weekly install hash, and one request id per load or
-// shuffle: the Worker charges a load's first call to its rate limits and lets
-// its top-ups through free (at most LOOPS_CALLS_PER_REQUEST calls per id).
+// Every call names the walker's ~500 m grid square, never their position, and
+// carries no install id (decision 67): the Worker plans round the square's centre
+// and ranking starts each loop at its point nearest the walker (rankLoops). One
+// request id per load or shuffle: the Worker charges a load's first call to its
+// daily caps and lets its top-ups through free (at most LOOPS_CALLS_PER_REQUEST
+// calls per id). The seeds received are kept per square and target, so a
+// shuffle excludes every seed this square has given for this walk length.
 import {
   bboxAround,
   bboxOfLines,
+  cellKey,
+  cellOf,
   clearAreaContextCache,
   EMPTY_DOG_DATA,
   goalToDistance,
@@ -46,7 +52,6 @@ import { ApiFailure, postJson } from '../../lib/api/client';
 import { configuredDogData } from '../../lib/dogData/config';
 import { loadDogData } from '../../lib/dogData/load';
 import type { OffleadDB } from '../../lib/db/schema';
-import { installHash } from '../../lib/installHash';
 import { loadSettings } from '../../lib/settings';
 import { strings } from '../../strings';
 import type { LoopsState, UseLoops, UseLoopsResult } from './contract';
@@ -74,14 +79,19 @@ const RECENT_MS = 7 * 86_400_000;
 
 type RunKind = 'fresh' | 'shuffle';
 
+/** What one square and target has given so far. */
 interface Session {
+  /** `sessionKey`: the square and the target, never the position. */
   key: string;
-  /** Every seed received for this query, shown or not. */
+  /** Every seed received for this square and target, shown or not. */
   seeds: Set<number>;
-  /** Every loop shown for this query. */
+  /** Every loop shown since the last fresh load (a shuffle never repeats them). */
   shown: ShownLoop[];
-  /** What `retry` repeats. */
-  lastKind: RunKind;
+}
+
+interface LoopsQuery {
+  goal: Goal;
+  start: LatLng;
 }
 
 interface View {
@@ -92,8 +102,14 @@ interface View {
 
 const LOADING: LoopsState = { status: 'loading' };
 
+/** A new goal or position is a new load: the loops start at the walker, wherever they are. */
 function queryKey(goal: Goal, start: LatLng): string {
   return JSON.stringify({ goal, start: { lat: start.lat, lng: start.lng } });
+}
+
+/** Seeds and shown loops are kept per square and target. */
+export function sessionKey(start: LatLng, targetMeters: number): string {
+  return `${cellKey(cellOf(start))}:${targetMeters}`;
 }
 
 async function appDatabase(): Promise<OffleadDB> {
@@ -147,35 +163,30 @@ function checkAborted(signal: AbortSignal) {
   if (signal.aborted) throw new Aborted();
 }
 
-/** What every call of one load or shuffle sends besides the query. */
-interface CallIds {
-  requestId: string;
-  installHash: string;
-}
-
 /**
- * The Worker routes from the start rounded to 3 decimal places (about 100 m) and caches on it,
- * so the exact start (often home) is never sent (privacy audit PRIV-07). Same rounding as there.
+ * The body of `POST /loops`: the walker's grid square, never their position, and no install id
+ * (decision 67, privacy audit PRIV-07). `requestId` names the load, not the install.
  */
-export function startForRequest(start: LatLng): LatLng {
-  return { lat: Math.round(start.lat * 1000) / 1000, lng: Math.round(start.lng * 1000) / 1000 };
+export function loopsRequestBody(
+  start: LatLng,
+  targetMeters: number,
+  exclude: Iterable<number>,
+  requestId: string,
+): LoopsRequest {
+  const excludeSeeds = [...exclude].sort((a, b) => a - b).slice(-MAX_EXCLUDED_SEEDS);
+  const body: LoopsRequest = { cell: cellOf(start), targetMeters, requestId };
+  if (excludeSeeds.length > 0) body.excludeSeeds = excludeSeeds;
+  return body;
 }
 
 async function requestCandidates(
   start: LatLng,
   targetMeters: number,
   exclude: Iterable<number>,
-  ids: CallIds,
+  requestId: string,
   signal: AbortSignal,
 ): Promise<LoopCandidate[]> {
-  const excludeSeeds = [...exclude].sort((a, b) => a - b).slice(-MAX_EXCLUDED_SEEDS);
-  const body: LoopsRequest = {
-    start: startForRequest(start),
-    targetMeters,
-    requestId: ids.requestId,
-    installHash: ids.installHash,
-  };
-  if (excludeSeeds.length > 0) body.excludeSeeds = excludeSeeds;
+  const body = loopsRequestBody(start, targetMeters, exclude, requestId);
   const res = await postJson('/loops', body, LoopsResponseSchema, { signal });
   return res.candidates;
 }
@@ -211,8 +222,12 @@ function targetFor(goal: Goal, pace: Pace): number {
   return Math.min(20_000, Math.max(500, Math.round(goalToDistance(goal, pace).target)));
 }
 
-async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): Promise<LoopsState> {
-  const { goal, start } = JSON.parse(session.key) as { goal: Goal; start: LatLng };
+async function runQuery(
+  { goal, start }: LoopsQuery,
+  kind: RunKind,
+  sessions: { current: Session | null },
+  signal: AbortSignal,
+): Promise<LoopsState> {
   const [{ settings }, db] = await Promise.all([loadSettings(), appDatabase()]);
   checkAborted(signal);
   const pace: Pace = {
@@ -221,12 +236,17 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
   };
   const targetMeters = targetFor(goal, pace);
   const now = Date.now();
-  // One id for this load's calls. The hash is required: without Web Crypto the load fails.
-  const ids: CallIds = {
-    requestId: crypto.randomUUID(),
-    installHash: await installHash(settings.installId, now),
-  };
-  checkAborted(signal);
+  // One id for this load's calls.
+  const requestId = crypto.randomUUID();
+  const key = sessionKey(start, targetMeters);
+  let session = sessions.current;
+  if (session?.key !== key) {
+    session = { key, seeds: new Set(), shown: [] };
+    sessions.current = session;
+  } else if (kind === 'fresh') {
+    // A fresh load shows loops afresh; the square's seeds stay excluded from later shuffles.
+    session.shown = [];
+  }
 
   // Warm the tiles round the start while the Worker routes; failures surface later.
   loadAreaContext(bboxAround(start, targetMeters * WARM_RADIUS_SHARE), { signal }).catch(
@@ -250,7 +270,7 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
     start,
     targetMeters,
     kind === 'shuffle' ? session.seeds : [],
-    ids,
+    requestId,
     signal,
   );
   checkAborted(signal);
@@ -282,7 +302,7 @@ async function runQuery(session: Session, kind: RunKind, signal: AbortSignal): P
   for (let i = 0; i < topUpsFor(targetMeters) && ranked.loops.length < 3; i++) {
     // A top-up, with every seed received so far.
     try {
-      const more = await requestCandidates(start, targetMeters, session.seeds, ids, signal);
+      const more = await requestCandidates(start, targetMeters, session.seeds, requestId, signal);
       checkAborted(signal);
       received(more);
       const seen = new Set(pool.map((c) => c.seed));
@@ -328,19 +348,17 @@ export const useLoops: UseLoops = (query) => {
     n: 0,
     kind: 'fresh',
   });
-  const session = useRef<Session | null>(null);
+  const sessions = useRef<Session | null>(null);
+  /** What `retry` repeats, for the current query. */
+  const last = useRef<{ key: string | null; kind: RunKind }>({ key: null, kind: 'fresh' });
 
   useEffect(() => {
     if (!key) return;
-    if (session.current?.key !== key) {
-      session.current = { key, seeds: new Set(), shown: [], lastKind: 'fresh' };
-    } else if (request.kind !== 'retry') {
-      session.current.lastKind = request.kind;
-    }
-    const current = session.current;
-    const kind = current.lastKind;
+    if (last.current.key !== key) last.current = { key, kind: 'fresh' };
+    else if (request.kind !== 'retry') last.current.kind = request.kind;
+    const kind = last.current.kind;
     const controller = new AbortController();
-    runQuery(current, kind, controller.signal).then(
+    runQuery(JSON.parse(key) as LoopsQuery, kind, sessions, controller.signal).then(
       (state) => {
         if (!controller.signal.aborted) setView({ key, state, shuffling: false });
       },

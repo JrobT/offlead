@@ -352,6 +352,7 @@ never removed.
 | Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                          |
 | Weak loops hidden    | "Only one loop here is worth walking. Try 30 or 50 minutes for more."                                                                    |
 | No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                    |
+| Loop starts away     | "Starts 220 m away" (on the loop card, only when the loop's nearest point is more than 150 m from you)                                   |
 | Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.")     |
 | Start                | "Start walk"                                                                                                                             |
 | Off route            | "Back this way"                                                                                                                          |
@@ -409,6 +410,12 @@ the plain word for what happened; neither line apologises or blames the walker.
   line are now also written into hidden live regions that stay on the page. The
   words are the existing ones. The phone's zoom buttons reuse "Zoom in", "Zoom
   out" and the group name "Map zoom".
+
+**Copy added for decision 67** (auto signed off): loops are planned round the walker's
+~500 m grid square, never their position, and each loop starts at its point nearest the
+walker. When that point is more than 150 m away, the card says so under the loop's name:
+"Starts 220 m away" (`small`, `text-muted`; metres rounded to 10, or miles in miles). Nothing
+is shown when the loop starts where you are.
 
 **Do:** use verbs on buttons ("Start walk", "Save image"); give numbers with
 units; say what happens next.

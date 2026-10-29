@@ -9,6 +9,13 @@ import { useSyncExternalStore } from 'react';
 import type { OffleadDB } from './db/schema';
 import { syncThemeChrome } from './platform/themeChrome';
 
+/**
+ * The settings row as the app keeps it. There is no install id any more (decision 67): core's
+ * `Settings` still lists `installId` until the Orchestrator drops it, so rows are typed without
+ * it here and written with one cast (`toRow`). A row from before is cleaned on the first load.
+ */
+export type AppSettings = Omit<Settings, 'installId'>;
+
 export type ThemeChoice = Settings['theme'];
 export type UnitsChoice = Settings['units'];
 
@@ -27,26 +34,34 @@ export const THEME_STORAGE_KEY = 'offlead.theme';
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
 const UNITS: readonly UnitsChoice[] = ['km', 'mi'];
 
-/** First-run values. `installId` is random and never leaves the device unhashed. */
-export function defaultSettings(): Settings {
+/** First-run values. */
+export function defaultSettings(): AppSettings {
   return {
     key: 'app',
     metresPerMinute: DEFAULT_PACE.metresPerMinute,
     metresPerStep: DEFAULT_PACE.metresPerStep,
     units: 'km',
     theme: 'system',
-    installId: crypto.randomUUID(),
   };
 }
 
-/** Fills anything missing or invalid in a stored row from the defaults. */
-function sanitise(row: Settings): Settings {
+/** The stored row's type in core still has `installId` (see `AppSettings`). */
+function toRow(settings: AppSettings): Settings {
+  return settings as Settings;
+}
+
+/**
+ * Fills anything missing or invalid in a stored row from the defaults, and drops the legacy
+ * install id (decision 67), so a row from before is rewritten once without it.
+ */
+function sanitise(stored: AppSettings & { installId?: unknown }): AppSettings {
   const defaults = defaultSettings();
+  const row: AppSettings & { installId?: unknown } = { ...stored };
+  delete row.installId;
   return {
     ...defaults,
     ...row,
     key: 'app',
-    installId: row.installId || defaults.installId,
     theme: THEMES.includes(row.theme) ? row.theme : defaults.theme,
     units: UNITS.includes(row.units) ? row.units : defaults.units,
     metresPerMinute: row.metresPerMinute > 0 ? row.metresPerMinute : defaults.metresPerMinute,
@@ -57,33 +72,35 @@ function sanitise(row: Settings): Settings {
 /**
  * Reads the settings row, creating it on first run. The read and write share
  * one transaction, so two callers at once (React StrictMode) or two
- * connections (two tabs) get one installId.
+ * connections (two tabs) create one row.
  */
 export async function loadSettings(
   database?: OffleadDB,
-): Promise<{ settings: Settings; created: boolean }> {
+): Promise<{ settings: AppSettings; created: boolean }> {
   const db = database ?? (await appDatabase());
   return db.transaction('rw', db.settings, async () => {
     const row = await db.settings.get('app');
     const settings = row ? sanitise(row) : defaultSettings();
-    if (!row || JSON.stringify(row) !== JSON.stringify(settings)) await db.settings.put(settings);
+    if (!row || JSON.stringify(row) !== JSON.stringify(settings)) {
+      await db.settings.put(toRow(settings));
+    }
     return { settings, created: !row };
   });
 }
 
 /**
- * Writes a partial update; `key` and `installId` can't be changed. Once saved,
+ * Writes a partial update; `key` can't be changed. Once saved,
  * the new row is published to `useSettings`, so every screen sees it.
  */
 export async function updateSettings(
-  patch: Partial<Omit<Settings, 'key' | 'installId'>>,
+  patch: Partial<Omit<AppSettings, 'key'>>,
   database?: OffleadDB,
-): Promise<Settings> {
+): Promise<AppSettings> {
   const db = database ?? (await appDatabase());
   const saved = await db.transaction('rw', db.settings, async () => {
     const row = await db.settings.get('app');
     const next = sanitise({ ...(row ?? defaultSettings()), ...patch });
-    await db.settings.put(next);
+    await db.settings.put(toRow(next));
     return next;
   });
   publishSettings(saved);
@@ -164,7 +181,7 @@ export type SettingsStatus = 'loading' | 'ready' | 'error';
 interface StoreState {
   status: SettingsStatus;
   /** null while loading; the saved row when ready; in-memory defaults on error. */
-  settings: Settings | null;
+  settings: AppSettings | null;
   theme: ThemeChoice;
 }
 
@@ -177,12 +194,12 @@ function publish(next: Partial<StoreState>) {
 }
 
 /** Shows a saved row to every `useSettings` reader (the status stays as it is). */
-function publishSettings(settings: Settings) {
+function publishSettings(settings: AppSettings) {
   publish({ settings });
 }
 
 /** The settings every screen currently sees, or null before the first read. */
-export function currentSettings(): Settings | null {
+export function currentSettings(): AppSettings | null {
   return state.settings;
 }
 
@@ -193,7 +210,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-let booting: Promise<Settings> | null = null;
+let booting: Promise<AppSettings> | null = null;
 /** True once the user has picked a theme this session; boot must not undo it. */
 let themeChosen = false;
 
@@ -210,7 +227,7 @@ function errorName(error: unknown): string {
  * status becomes 'error' and the screens run on in-memory defaults. The next
  * call retries. Only the error's name is logged, never settings or coordinates.
  */
-export function initSettings(db?: OffleadDB): Promise<Settings> {
+export function initSettings(db?: OffleadDB): Promise<AppSettings> {
   booting ??= (async () => {
     try {
       const { settings } = await loadSettings(db);
@@ -246,7 +263,7 @@ export async function setTheme(theme: ThemeChoice, db?: OffleadDB): Promise<void
   }
 }
 
-export function useSettings(): { status: SettingsStatus; settings: Settings | null } {
+export function useSettings(): { status: SettingsStatus; settings: AppSettings | null } {
   const status = useSyncExternalStore(
     subscribe,
     () => state.status,
@@ -271,10 +288,10 @@ export function useTheme(): readonly [ThemeChoice, (theme: ThemeChoice) => Promi
 
 /**
  * After "Delete all data": reads the (now empty) database again, which creates
- * first-run settings with a new installId, and shows them to every screen with
- * the default theme. The settings table must already be cleared.
+ * first-run settings, and shows them to every screen with the default theme.
+ * The settings table must already be cleared.
  */
-export async function reloadSettings(db?: OffleadDB): Promise<Settings> {
+export async function reloadSettings(db?: OffleadDB): Promise<AppSettings> {
   const { settings } = await loadSettings(db);
   booting = null;
   themeChosen = false;

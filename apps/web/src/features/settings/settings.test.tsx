@@ -116,7 +116,7 @@ describe('parseManualPace', () => {
 
 describe('deleteAllData', () => {
   it('empties every Dexie table, clears every journal and restores first-run settings', async () => {
-    const first = await initSettings(db);
+    await initSettings(db);
     await db.settings.update('app', { units: 'mi', theme: 'dark' });
     await db.walks.put(walk(1, 80));
     await db.loops.put({ id: 'l1' } as never);
@@ -133,12 +133,12 @@ describe('deleteAllData', () => {
     expect(journal.clear).toHaveBeenCalledWith('a');
     expect(journal.clear).toHaveBeenCalledWith('b');
     expect(journal.ids).toEqual([]);
-    // Back to first run: one fresh settings row, defaults, a new installId.
+    // Back to first run: one fresh settings row, defaults, no install id (decision 67).
     expect(await db.settings.count()).toBe(1);
     const fresh = (await db.settings.get('app'))!;
     expect(fresh.units).toBe('km');
     expect(fresh.theme).toBe('system');
-    expect(fresh.installId).not.toBe(first.installId);
+    expect(fresh).not.toHaveProperty('installId');
     expect(currentSettings()).toEqual(fresh);
   });
 

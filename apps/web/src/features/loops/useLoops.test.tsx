@@ -1,5 +1,8 @@
 import {
+  candidateLoopId,
+  cellOf,
   clearAreaContextCache,
+  decodePolyline,
   clearTileCaches,
   lineLengthMeters,
   OPENFREEMAP_TILEJSON_URL,
@@ -22,7 +25,7 @@ import { clearDogDataCache } from '../../lib/dogData/load';
 import { db } from '../../lib/db/schema';
 import { strings } from '../../strings';
 import type { LoopQuery, LoopsState } from './contract';
-import { loopsStateCopy, MAX_EXCLUDED_SEEDS, topUpsFor, useLoops } from './useLoops';
+import { loopsStateCopy, MAX_EXCLUDED_SEEDS, sessionKey, topUpsFor, useLoops } from './useLoops';
 
 // The real OpenFreeMap tile over Clapham Common (London; packages/core/test-fixtures).
 // Every other tile is empty (204), so loops away from it are 0% green.
@@ -155,11 +158,10 @@ describe('useLoops', () => {
     expect(state.loops).toHaveLength(3);
     expect(requests).toHaveLength(1);
     expect(requests[0]!.body).toEqual({
-      // Rounded to 3 decimal places before it leaves the phone (PRIV-07).
-      start: { lat: 51.459, lng: -0.147 },
+      // The ~500 m grid square, never the position, and no install id (decision 67, PRIV-07).
+      cell: cellOf(START),
       targetMeters: TARGET,
       requestId: expect.stringMatching(UUID) as unknown,
-      installHash: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown,
     });
     expect(LoopsRequestSchema.safeParse(requests[0]!.body).success).toBe(true);
     for (const loop of state.loops) {
@@ -176,6 +178,59 @@ describe('useLoops', () => {
     expect(loopsStateCopy(state)).toBe(strings.loops.ready);
     const saved = await db.loops.toArray();
     expect(saved.map((l) => l.id).sort()).toEqual(state.loops.map((l) => l.id).sort());
+  });
+
+  it('starts each loop at its point nearest the walker, keeping its id, length and time', async () => {
+    const routed = [good(0), good(1), good(2)];
+    replies.push({ candidates: routed });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    if (state.status !== 'ready') throw new Error(`expected ready, got ${state.status}`);
+    // The walker is at (0, 0): 40 m east of square 0's east side, on square 1's west side, and
+    // 100 m south of square 2's south side. Each loop now starts there (a point on that side).
+    const nearest: Record<number, [number, number]> = { 0: m(-40, 0), 1: m(0, 0), 2: m(0, 100) };
+    for (const loop of state.loops) {
+      const line = decodePolyline(loop.geometry);
+      const [lng, lat] = line[0]!;
+      const [eLng, eLat] = nearest[loop.seed]!;
+      expect(Math.abs(lng - eLng) * KX, `seed ${loop.seed} x`).toBeLessThan(2);
+      expect(Math.abs(lat - eLat) * KY, `seed ${loop.seed} y`).toBeLessThan(2);
+      expect(line[line.length - 1]).toEqual(line[0]); // still closed
+      const candidate = routed.find((c) => c.seed === loop.seed)!;
+      // Same loop: the id of the routed line (so favourites and walks still match), its length.
+      expect(loop.id).toBe(candidateLoopId(candidate));
+      expect(loop.distanceM).toBe(Math.round(candidate.distanceMeters));
+      expect(lineLengthMeters(line)).toBeCloseTo(candidate.distanceMeters, -1);
+      // `start` stays the walker's position (the card measures how far away the loop starts).
+      expect(loop.start).toEqual(START);
+    }
+  });
+
+  it('keeps seeds per square and target: a fresh load in the same square, then a shuffle, excludes both', async () => {
+    // 20 m north-east: the same ~500 m square.
+    const nearby: LatLng = { lng: START.lng + 20 / KX, lat: START.lat + 20 / KY };
+    expect(sessionKey(nearby, TARGET)).toBe(sessionKey(START, TARGET));
+    expect(sessionKey(START, TARGET + 72)).not.toBe(sessionKey(START, TARGET));
+
+    replies.push({ candidates: [good(0), good(1), good(2)] });
+    const { result, rerender } = renderHook(({ q }) => useLoops(q), {
+      initialProps: { q: QUERY },
+    });
+    expect((await settle(result)).status).toBe('ready');
+
+    // A fresh load from the new spot sends no exclusions, and shows its loops afresh.
+    replies.push({ candidates: [good(3, 0), good(4, 1), good(5, 2)] });
+    rerender({ q: { ...QUERY, start: nearby } });
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]!.body.cell).toEqual(requests[0]!.body.cell);
+    expect(requests[1]!.body.excludeSeeds).toBeUndefined();
+    expect((await settle(result)).status).toBe('ready');
+
+    // A shuffle excludes every seed this square and target has given.
+    replies.push({ candidates: [] }, { candidates: [] }, { candidates: [] });
+    act(() => result.current.shuffle());
+    await waitFor(() => expect(result.current.shuffling).toBe(false));
+    expect(requests[2]!.body.excludeSeeds).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   it('makes two top-ups for a short walk, excluding every seed received, then shows 2 (partial)', async () => {
@@ -276,9 +331,8 @@ describe('useLoops', () => {
     expect((await settle(result)).status).toBe('ready');
     expect(requests).toHaveLength(2);
     expect(requests[1]!.body.excludeSeeds).toBeUndefined();
-    // A retry is a new load: a new request id, the same install hash.
+    // A retry is a new load: a new request id.
     expect(requests[1]!.body.requestId).not.toBe(requests[0]!.body.requestId);
-    expect(requests[1]!.body.installHash).toBe(requests[0]!.body.installHash);
   });
 
   it('keeps a top-up failure quiet when there are loops to show', async () => {

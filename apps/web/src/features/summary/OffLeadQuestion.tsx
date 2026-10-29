@@ -1,8 +1,9 @@
 // "Was off-lead OK in [park]?" on the walk summary (SPEC F6, DESIGN.md §9).
 // One answer for the first park the walk passed that the Worker can know
-// (ids from the pipeline). Only the park id and the weekly install hash are
-// sent: never a position. A 409 (already reported today) is not an error: the
-// question just goes away.
+// (ids from the pipeline). Only the park id and the answer are sent: never a
+// position or an install id (decision 67). The phone remembers which parks it
+// reported today (reportedToday.ts) and doesn't ask again about one of them; a
+// 409 is not an error either: the question just goes away.
 import {
   OffLeadAnswer,
   ParkIdSchema,
@@ -11,11 +12,10 @@ import {
 } from '@offlead/core';
 import { useEffect, useRef, useState } from 'react';
 import { ApiFailure, postJson } from '../../lib/api/client';
-import { installHash } from '../../lib/installHash';
 import { trackOffLeadReport } from '../../lib/telemetry';
-import { loadSettings } from '../../lib/settings';
 import { Button } from '../../ui/Button';
 import { offLeadStrings as t } from './offLeadStrings';
+import { markReported, reportedToday } from './reportedToday';
 
 type Answer = ReportRequest['answer'];
 type Status = 'asking' | 'sending' | 'thanked' | 'gone';
@@ -31,19 +31,27 @@ export function reportablePark(parkIds: readonly string[]): string | undefined {
   return parkIds.find((id) => id.startsWith('osm:') && ParkIdSchema.safeParse(id).success);
 }
 
-/** Sends one report; resolves 'sent', 'duplicate' (409) or 'failed'. */
+/**
+ * Sends one report; resolves 'sent', 'duplicate' (already reported today, here or a 409) or
+ * 'failed'. A sent or duplicate report is remembered for the rest of the day.
+ */
 export async function sendReport(
   parkId: string,
   answer: Answer,
 ): Promise<'sent' | 'duplicate' | 'failed'> {
+  if (reportedToday(parkId)) return 'duplicate';
   try {
-    const { settings } = await loadSettings();
-    const hash = await installHash(settings.installId);
-    await postJson('/reports', { parkId, answer, installHash: hash }, ReportResponseSchema);
+    const body: ReportRequest = { parkId, answer };
+    await postJson('/reports', body, ReportResponseSchema);
+    markReported(parkId);
     trackOffLeadReport();
     return 'sent';
   } catch (error) {
-    return error instanceof ApiFailure && error.status === 409 ? 'duplicate' : 'failed';
+    if (error instanceof ApiFailure && error.status === 409) {
+      markReported(parkId);
+      return 'duplicate';
+    }
+    return 'failed';
   }
 }
 
@@ -56,7 +64,10 @@ export function OffLeadQuestion({
   parkName?: string;
 }) {
   const parkId = reportablePark(parkIds);
-  const [status, setStatus] = useState<Status>('asking');
+  // Already reported today (another walk, or this summary opened again): don't ask twice.
+  const [status, setStatus] = useState<Status>(() =>
+    parkId && reportedToday(parkId) ? 'gone' : 'asking',
+  );
   const [failed, setFailed] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   // The question is replaced by the thank-you line; keep focus on the page.

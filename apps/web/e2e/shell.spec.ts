@@ -346,10 +346,8 @@ test.describe('theme', () => {
         metresPerMinute: 72,
         metresPerStep: 0.7,
       });
-    const row = await storedSettings(page);
-    expect(row?.installId).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
-    );
+    // No install id (decision 67).
+    expect(await storedSettings(page)).not.toHaveProperty('installId');
   });
 
   test('an override persists across reloads, with no flash', async ({ page }, testInfo) => {
@@ -376,13 +374,13 @@ test.describe('theme', () => {
     expect(metaColours).toEqual([expected[pick].bg.toLowerCase(), expected[pick].bg.toLowerCase()]);
     await evidence(page, testInfo, `settings-forced-${pick}`);
     await expect.poll(() => storedSettings(page)).toMatchObject({ theme: pick });
-    expect((await storedSettings(page))?.installId).toBe(first?.installId);
+    expect(await storedSettings(page)).toEqual({ ...first, theme: pick });
 
-    // Reload: the choice is still there, and the installId is unchanged.
+    // Reload: the choice is still there, and the rest of the row is unchanged.
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', pick);
     await expect(page.getByRole('radio', { name: label })).toBeChecked();
-    expect((await storedSettings(page))?.installId).toBe(first?.installId);
+    expect(await storedSettings(page)).toEqual({ ...first, theme: pick });
 
     // The override also holds on the other screens.
     await page.goto('/stats');

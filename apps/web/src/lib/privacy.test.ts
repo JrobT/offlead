@@ -7,10 +7,12 @@
 // is in the name). They fail today; the fix turns them on.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { cellOf } from '@offlead/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deleteAllData } from '../features/settings/deleteAllData';
 import { fetchParkScores } from '../features/loops/parkScores';
-import { startForRequest } from '../features/loops/useLoops';
+import { markReported, REPORTED_KEY } from '../features/summary/reportedToday';
+import { loopsRequestBody } from '../features/loops/useLoops';
 import { purgeStaleLoops } from './db/loops';
 import { OffleadDB } from './db/schema';
 import { sentryOptions } from './telemetry/sentry';
@@ -144,28 +146,46 @@ describe('what leaves the device', () => {
     expect(url.searchParams.get('bbox')).toBe('-1.24,52.12,-1.21,52.15');
   });
 
-  // PRIV-07: the Worker only ever uses the start snapped to 3 decimals
-  // (about 100 m), so the app need not send more.
-  it('PRIV-07: POST /loops sends the start rounded to 3 decimal places', () => {
+  // PRIV-07, decision 67: POST /loops names the walker's ~500 m grid square and
+  // nothing else about them: no position, no install id.
+  it('PRIV-07: POST /loops sends the grid square, never the position or an install id', () => {
     // Synthetic point with many decimals. The behaviour through the hook is in useLoops.test.tsx.
-    expect(startForRequest({ lat: 52.123457, lng: -1.234567 })).toEqual({
-      lat: 52.123,
-      lng: -1.235,
+    const start = { lat: 52.123457, lng: -1.234567 };
+    const body = loopsRequestBody(start, 2000, [3, 1], '3b0c6f0e-2f7a-4c1d-8e9b-5a6d7c8e9f01');
+    expect(body).toEqual({
+      cell: cellOf(start),
+      targetMeters: 2000,
+      excludeSeeds: [1, 3],
+      requestId: '3b0c6f0e-2f7a-4c1d-8e9b-5a6d7c8e9f01',
     });
+    const text = JSON.stringify(body);
+    for (const needle of ['52.1', '-1.2', 'lat', 'lng', 'start', 'install']) {
+      expect(text, needle).not.toContain(needle);
+    }
   });
 
-  // PRIV-06: the install id (stored on the device) feeds the usage counters;
-  // under PECR that needs consent or, with the Data (Use and Access) Act 2025
-  // exemption, clear information and an easy way to say no.
+  // Decision 67: no install id anywhere; the module that made the hash is gone.
+  it('the app keeps and sends no install id or install hash', () => {
+    for (const { file, text } of sources('apps/web/src')) {
+      // The Sentry scrubber's deny-list still names the old fields (another change removes it),
+      // and the settings store names the legacy field only to drop it from a stored row.
+      if (/\/telemetry\/(scrub|sentry)|\/lib\/settings\.ts$/.test(file)) continue;
+      expect(text, file).not.toMatch(/installHash|installId|install_id|install-id/i);
+    }
+  });
+
+  // PRIV-06: the usage counters (no install id since decision 67, but a queue
+  // kept on the device); under PECR that needs consent or, with the Data (Use
+  // and Access) Act 2025 exemption, clear information and an easy way to say no.
   // Behaviour is tested in lib/telemetry/optout.test.ts and features/settings/settings.test.tsx.
   it('PRIV-06: Settings has a "Share anonymous usage counts" switch, and off sends nothing', async () => {
     const screen = read('apps/web/src/features/settings/SettingsScreen.tsx');
     const strings = read('apps/web/src/features/settings/settingsStrings.ts');
     expect(strings).toContain("usageLabel: 'Share anonymous usage counts'");
     expect(screen).toMatch(/setUsageCounts\(on\)/);
-    // Off drops the batch before the install id is read.
+    // Off drops the batch before anything is sent.
     const telemetry = read('apps/web/src/lib/telemetry/index.ts');
-    expect(telemetry).toMatch(/if \(!usageCounts\) return \{ kind: 'drop' \};\s+let hash/);
+    expect(telemetry).toMatch(/if \(!usageCounts\) return \{ kind: 'drop' \};[^]*doFetch\(/);
   });
 
   // PRIV-01: Sentry (T24, lib/telemetry) sends nothing that places or identifies the walker.
@@ -285,6 +305,7 @@ describe('Delete all data', () => {
     });
     localStorage.setItem('offlead.theme', 'dark');
     localStorage.setItem('offlead.telemetry.queue', '[]');
+    markReported('osm:w4242'); // the parks reported today (decision 67)
     localStorage.setItem('unrelated', 'kept');
     sessionStorage.setItem('offlead.walking.used', '[]');
     const db = new OffleadDB(`privacy-delete-keys-${Date.now()}`);
@@ -292,6 +313,7 @@ describe('Delete all data', () => {
     expect(deleted.sort()).toEqual([TILE_CACHE, 'other', 'workbox-precache'].sort());
     expect(localStorage.getItem('offlead.theme')).toBeNull();
     expect(localStorage.getItem('offlead.telemetry.queue')).toBeNull();
+    expect(localStorage.getItem(REPORTED_KEY)).toBeNull();
     expect(sessionStorage.getItem('offlead.walking.used')).toBeNull();
     expect(localStorage.getItem('unrelated')).toBe('kept');
     localStorage.clear();

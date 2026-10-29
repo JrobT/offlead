@@ -1,10 +1,17 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { formatDistance, offLeadVerdict, type Loop, type Units } from '@offlead/core';
+import {
+  distanceMeters,
+  formatDistance,
+  offLeadVerdict,
+  type Loop,
+  type Units,
+} from '@offlead/core';
 import type { Line } from '@offlead/core';
 import { Badge } from '../../ui/Badge';
 import { cx } from '../../ui/cx';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
+import { STARTS_AWAY_M } from './startNearest';
 
 /** Whole minutes, at least 1. */
 export function loopMinutes(loop: Loop): number {
@@ -13,6 +20,18 @@ export function loopMinutes(loop: Loop): number {
 
 export function greenPercent(loop: Loop): number {
   return Math.round(Math.min(1, Math.max(0, loop.greenShare)) * 100);
+}
+
+/**
+ * How far from the walker the loop starts (m), when that is more than STARTS_AWAY_M: loops are
+ * planned round the walker's grid square and started at their nearest point (decision 67), which
+ * can still be a short walk away. Null when it starts where they are.
+ */
+export function startsAwayM(loop: Loop, line: Line = decodeLoopLine(loop.geometry)): number | null {
+  const first = line[0];
+  if (!first) return null;
+  const away = distanceMeters([loop.start.lng, loop.start.lat], first);
+  return away > STARTS_AWAY_M ? away : null;
 }
 
 const THUMB = 72;
@@ -148,6 +167,8 @@ export function LoopCard({ loop, units, position, count, className }: LoopCardPr
   const verdict = offLeadVerdict(loop.offLead);
   const fromReports = loop.offLead.source === 'reports';
   const verdictText = loopStrings.offLead[verdict];
+  const line = decodeLoopLine(loop.geometry);
+  const away = startsAwayM(loop, line);
   return (
     <div
       role="group"
@@ -159,9 +180,14 @@ export function LoopCard({ loop, units, position, count, className }: LoopCardPr
       className={cx('flex flex-col gap-space-3 rounded-lg bg-surface p-space-3', className)}
     >
       <div className="flex items-center gap-space-3">
-        <LoopThumbnail line={decodeLoopLine(loop.geometry)} />
+        <LoopThumbnail line={line} />
         <div className="min-w-0">
           <h2 className="m-0 font-display text-subtitle font-extrabold">{loop.autoName}</h2>
+          {away !== null && (
+            <p data-testid="loop-starts-away" className="m-0 text-small text-text-muted">
+              {loopStrings.startsAway(formatDistance(away, units, { nbsp: true }))}
+            </p>
+          )}
         </div>
       </div>
       <Stats>

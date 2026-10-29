@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API_BASE } from '../../lib/api/client';
-import { OffLeadQuestion, reportablePark } from './OffLeadQuestion';
+import { OffLeadQuestion, reportablePark, sendReport } from './OffLeadQuestion';
+import { localDate, markReported, REPORTED_KEY, reportedToday } from './reportedToday';
 
 const PARK = 'osm:w4242';
 const posted: { url: string; body: Record<string, unknown> }[] = [];
@@ -16,7 +17,10 @@ function stubWorker(status: number) {
   });
 }
 
-beforeEach(() => stubWorker(201));
+beforeEach(() => {
+  localStorage.removeItem(REPORTED_KEY);
+  stubWorker(201);
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -55,7 +59,7 @@ describe('OffLeadQuestion', () => {
     }
   });
 
-  it('sends the park id, the answer and a hashed install id only, then thanks', async () => {
+  it('sends the park id and the answer only (no install id), then thanks', async () => {
     render(<OffLeadQuestion parkIds={[PARK]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Not sure' }));
     expect((await screen.findByTestId('report-thanks')).textContent).toBe(
@@ -63,9 +67,23 @@ describe('OffLeadQuestion', () => {
     );
     expect(posted).toHaveLength(1);
     expect(posted[0]!.url).toBe(`${API_BASE}/reports`);
-    expect(Object.keys(posted[0]!.body).sort()).toEqual(['answer', 'installHash', 'parkId']);
-    expect(posted[0]!.body).toMatchObject({ parkId: PARK, answer: 'unsure' });
-    expect(posted[0]!.body.installHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(posted[0]!.body).toEqual({ parkId: PARK, answer: 'unsure' });
+    expect(reportedToday(PARK)).toBe(true);
+  });
+
+  it('does not ask about a park already reported today on this phone', () => {
+    markReported(PARK);
+    const { container } = render(<OffLeadQuestion parkIds={[PARK]} />);
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('stops a second report of the same park the same day, without a request', async () => {
+    expect(await sendReport(PARK, 'yes')).toBe('sent');
+    expect(await sendReport(PARK, 'no')).toBe('duplicate');
+    expect(posted).toHaveLength(1);
+    // Another park the same day is still asked about.
+    expect(await sendReport('osm:w5', 'no')).toBe('sent');
+    expect(posted).toHaveLength(2);
   });
 
   it('handles a 409 silently: no error, no thanks, the question goes away', async () => {
@@ -74,6 +92,8 @@ describe('OffLeadQuestion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
     await waitFor(() => expect(container.innerHTML).toBe(''));
     expect(screen.queryByText(/Couldn't send/)).toBeNull();
+    // The Worker said it already has one: remembered, so it isn't asked again today.
+    expect(reportedToday(PARK)).toBe(true);
   });
 
   it('keeps the question and says so when the report could not be sent', async () => {
@@ -84,6 +104,8 @@ describe('OffLeadQuestion', () => {
       expect(screen.getByTestId('report-live').textContent).toBe("Couldn't send that. Try again."),
     );
     expect(screen.getByRole('button', { name: 'No' })).toBeTruthy();
+    // Not sent, so not remembered: the walker can try again.
+    expect(reportedToday(PARK)).toBe(false);
   });
 
   it('moves focus to the thank-you line when the question goes away', async () => {
@@ -100,5 +122,33 @@ describe('OffLeadQuestion', () => {
     fireEvent.click(yes);
     expect((yes as HTMLButtonElement).disabled).toBe(false);
     expect(document.activeElement).toBe(yes);
+  });
+});
+
+describe('reportedToday', () => {
+  beforeEach(() => localStorage.removeItem(REPORTED_KEY));
+
+  it('is keyed by park and the phone’s own date, and keeps only today', () => {
+    const monday = new Date(2026, 9, 26, 23, 59);
+    const tuesday = new Date(2026, 9, 27, 0, 1);
+    expect(localDate(monday)).toBe('2026-10-26');
+    markReported(PARK, monday);
+    markReported('osm:w5', monday);
+    expect(reportedToday(PARK, monday)).toBe(true);
+    expect(reportedToday('osm:w6', monday)).toBe(false);
+    // The next day the old record no longer counts, and the next write drops it.
+    expect(reportedToday(PARK, tuesday)).toBe(false);
+    markReported('osm:w6', tuesday);
+    expect(JSON.parse(localStorage.getItem(REPORTED_KEY)!)).toEqual({
+      date: '2026-10-27',
+      parks: ['osm:w6'],
+    });
+  });
+
+  it('treats a broken record as empty', () => {
+    localStorage.setItem(REPORTED_KEY, '{not json');
+    expect(reportedToday(PARK)).toBe(false);
+    localStorage.setItem(REPORTED_KEY, JSON.stringify({ date: localDate(), parks: 'x' }));
+    expect(reportedToday(PARK)).toBe(false);
   });
 });
