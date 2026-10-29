@@ -11,7 +11,7 @@
 import { Compass, NavigationArrow } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import type { OffRouteUpdate, Position } from '@offlead/core';
+import type { OffRouteUpdate, Position, Units } from '@offlead/core';
 import { haptic } from '../../lib/platform/haptics';
 import { Button } from '../../ui/Button';
 import {
@@ -46,6 +46,8 @@ export interface OffRouteNudgeProps {
    * button shows and hides it, so the card only says what it is.
    */
   freeWalk?: boolean;
+  /** The walker's distance units: the card shows metres and kilometres, or miles. */
+  units?: Units;
 }
 
 /**
@@ -115,6 +117,7 @@ export function OffRouteNudge({
   onFindWayHome,
   onDismiss,
   freeWalk = false,
+  units = 'km',
 }: OffRouteNudgeProps) {
   // `off` stays true for the whole episode: the detector goes off -> farOff -> on.
   const off = update?.status === 'off' || update?.status === 'farOff';
@@ -143,7 +146,8 @@ export function OffRouteNudge({
   const showOffer = offerWayHome && wayHome.status === 'idle';
   const visible = off || offerWayHome || showWayHome;
 
-  const activeText = wayHome.status === 'active' ? activeLines(wayHome, freeWalk).join(' ') : '';
+  const activeText =
+    wayHome.status === 'active' ? activeLines(wayHome, freeWalk, units).join(' ') : '';
   const spoken = useSpoken(
     wayHome.status === 'active' ? 'active' : showOffer ? 'offer' : off ? 'off' : 'none',
     activeText,
@@ -174,6 +178,7 @@ export function OffRouteNudge({
                 wayHome={wayHome}
                 onDismiss={freeWalk ? undefined : onDismiss}
                 freeWalk={freeWalk}
+                units={units}
               />
             ) : (
               <>
@@ -184,7 +189,7 @@ export function OffRouteNudge({
                       <h2 className="font-display text-subtitle">{s.title}</h2>
                       {update && update.distanceM > 0 && Number.isFinite(update.distanceM) && (
                         <p className="text-small text-text-muted">
-                          {s.away(formatDistance(update.distanceM))}
+                          {s.away(formatDistance(update.distanceM, units))}
                         </p>
                       )}
                     </div>
@@ -257,12 +262,14 @@ type ActiveWayHome = Extract<WayHomeState, { status: 'active' }>;
  * The card's lines: on a free walk, that it is their own way back; how far and how long; and a
  * warning when part of it is a straight line.
  */
-function activeLines(way: ActiveWayHome, freeWalk = false): string[] {
+function activeLines(way: ActiveWayHome, freeWalk = false, units: Units = 'km'): string[] {
   const lines = [
     ...(freeWalk ? [s.activeTrack] : []),
-    s.activeBody(formatDistance(way.distanceMeters), formatMinutes(way.durationSeconds)),
+    s.activeBody(formatDistance(way.distanceMeters, units), formatMinutes(way.durationSeconds)),
   ];
-  if (way.straightMeters > 0) lines.push(s.activeStraight(formatDistance(way.straightMeters)));
+  if (way.straightMeters > 0) {
+    lines.push(s.activeStraight(formatDistance(way.straightMeters, units)));
+  }
   return lines;
 }
 
@@ -270,8 +277,10 @@ function Active({
   wayHome,
   onDismiss,
   freeWalk,
+  units,
 }: {
   wayHome: ActiveWayHome;
+  units: Units;
   /** "Back to the loop"; none on a free walk, whose panel button hides the way. */
   onDismiss: (() => void) | undefined;
   freeWalk: boolean;
@@ -279,7 +288,7 @@ function Active({
   return (
     <div className="flex flex-col gap-space-2" data-testid="way-home-card">
       <h2 className="font-display text-subtitle">{s.activeTitle}</h2>
-      {activeLines(wayHome, freeWalk).map((line) => (
+      {activeLines(wayHome, freeWalk, units).map((line) => (
         <p key={line} className="text-small text-text-muted">
           {line}
         </p>

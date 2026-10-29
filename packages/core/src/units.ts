@@ -16,6 +16,8 @@ export type Units = Settings['units'];
 
 export const METRES_PER_MILE = 1609.344;
 export const METRES_PER_KM = 1000;
+/** An inch is 1/63,360 of a mile: exactly 0.0254 m. */
+export const METRES_PER_INCH = METRES_PER_MILE / 63360;
 
 export interface FormatOptions {
   /** Join number and unit with U+00A0 instead of a space. */

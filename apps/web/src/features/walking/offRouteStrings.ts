@@ -1,6 +1,7 @@
 // Copy for the off-route nudge and "Find a way home", in the DESIGN.md §9
 // voice. The two lines §9 spells out live in strings.ts (`strings.walking`);
 // DESIGN.md §9 lists the rest.
+import { formatDistance as formatDistanceIn, METRES_PER_MILE, type Units } from '@offlead/core';
 import { strings } from '../../strings';
 
 export const offRouteStrings = {
@@ -64,8 +65,18 @@ export function compassWord(bearingDeg: number): string {
   return COMPASS[i] as string;
 }
 
-/** "90 m" under a kilometre (to the nearest 10 m), else "1.2 km". */
-export function formatDistance(meters: number): string {
+/**
+ * "90 m" under a kilometre (to the nearest 10 m), else "1.2 km"; in miles, "0.8 mi". The nudge
+ * starts at 40 m, which is 0.02 mi, so under a tenth of a mile it shows two decimals ("0.03 mi")
+ * rather than "0.0 mi". Never shorter than 10 m.
+ */
+export function formatDistance(meters: number, units: Units = 'km'): string {
+  if (units === 'mi') {
+    const m = Math.max(10, meters);
+    return m < METRES_PER_MILE / 10
+      ? `${(m / METRES_PER_MILE).toFixed(2)} mi`
+      : formatDistanceIn(m, 'mi');
+  }
   if (meters < 1000) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
   return `${(meters / 1000).toFixed(1)} km`;
 }

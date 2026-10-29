@@ -14,7 +14,14 @@ import { ConfirmDialog } from '../walking/ConfirmDialog';
 import { Field } from '../walk/Field';
 import { exportAllWalks } from '../history/gpxExport';
 import { deleteAllData, reloadAfterDelete } from './deleteAllData';
-import { PACE_LIMITS, parseManualPace, recalibrate } from './paceSettings';
+import {
+  convertPaceForm,
+  paceLimitsShown,
+  parsePaceForm,
+  recalibrate,
+  seedPaceForm,
+  type PaceForm,
+} from './paceSettings';
 import { PRIVACY_PATH, TERMS_PATH } from './paths';
 import { settingsStrings as t } from './settingsStrings';
 import { useDeleteDone } from './useDeleteDone';
@@ -67,8 +74,9 @@ export function SettingsScreen() {
   const usageOn = settings?.shareUsageCounts !== false;
 
   const [calibrated, setCalibrated] = useState<CalibratedPace | undefined>();
-  const [perMinute, setPerMinute] = useState('');
-  const [perStep, setPerStep] = useState('');
+  // The manual fields, in the units shown (storage stays metres).
+  const [paceForm, setPaceForm] = useState<PaceForm | undefined>();
+  const shownUnits = useRef(units);
   const [paceError, setPaceError] = useState(false);
   const [paceSaved, setPaceSaved] = useState(false);
   const seeded = useRef(false);
@@ -95,22 +103,27 @@ export function SettingsScreen() {
     };
   }, [ready, paceMode]);
 
-  // Seed the manual fields once, from the saved pace.
+  // Fill the manual fields once the settings load, from the saved pace in the shown units;
+  // when the units change after that, convert what is in them (typed or not) to match.
   useEffect(() => {
-    if (!settings || seeded.current) return;
-    seeded.current = true;
-    setPerMinute(String(settings.metresPerMinute));
-    setPerStep(String(settings.metresPerStep));
-  }, [settings]);
+    if (!settings) return;
+    if (!seeded.current) {
+      seeded.current = true;
+      shownUnits.current = units;
+      setPaceForm(seedPaceForm(units, settings));
+      return;
+    }
+    if (shownUnits.current === units) return;
+    const from = shownUnits.current;
+    shownUnits.current = units;
+    setPaceForm((form) => form && convertPaceForm(form, from, units));
+  }, [settings, units]);
 
   function choosePaceMode(value: string) {
     setPaceSaved(false);
     setPaceError(false);
     void updateSettings({ paceMode: value as 'auto' | 'manual' }).then(() => {
-      if (settings) {
-        setPerMinute(String(settings.metresPerMinute));
-        setPerStep(String(settings.metresPerStep));
-      }
+      if (settings) setPaceForm(seedPaceForm(units, settings));
     });
   }
 
@@ -123,10 +136,12 @@ export function SettingsScreen() {
 
   function savePace(event: FormEvent) {
     event.preventDefault();
-    const pace = parseManualPace(perMinute, perStep);
+    const pace = paceForm && parsePaceForm(paceForm, units);
     setPaceSaved(false);
     setPaceError(!pace);
     if (!pace) return;
+    // The saved pace becomes what the fields were filled from, so an unchanged save stays exact.
+    setPaceForm((form) => form && { ...form, anchor: pace });
     void updateSettings({ ...pace, paceMode: 'manual' }).then(() => setPaceSaved(true));
   }
 
@@ -146,6 +161,7 @@ export function SettingsScreen() {
       await deleteAllData();
       seeded.current = false;
       setCalibrated(undefined);
+      setPaceForm(undefined);
       setDeleteState('done');
       // Nothing the running page holds may outlive the delete (S8).
       reloadAfterDelete();
@@ -154,6 +170,7 @@ export function SettingsScreen() {
     }
   }
 
+  const limits = paceLimitsShown(units);
   const speed = settings ? formatSpeed(settings.metresPerMinute / 60, units) : '';
 
   return (
@@ -213,19 +230,19 @@ export function SettingsScreen() {
             ) : (
               <form onSubmit={savePace} noValidate className="mt-space-3 flex flex-col gap-space-3">
                 <Field
-                  label={t.metresPerMinuteLabel}
-                  value={perMinute}
+                  label={t.perMinuteLabel[units]}
+                  value={paceForm?.perMinute ?? ''}
                   onChange={(v) => {
-                    setPerMinute(v);
+                    setPaceForm((form) => form && { ...form, perMinute: v });
                     setPaceSaved(false);
                   }}
                   inputMode="decimal"
                 />
                 <Field
-                  label={t.metresPerStepLabel}
-                  value={perStep}
+                  label={t.perStepLabel[units]}
+                  value={paceForm?.perStep ?? ''}
                   onChange={(v) => {
-                    setPerStep(v);
+                    setPaceForm((form) => form && { ...form, perStep: v });
                     setPaceSaved(false);
                   }}
                   inputMode="decimal"
@@ -233,7 +250,7 @@ export function SettingsScreen() {
                 <div aria-live="polite" className="font-body text-small">
                   {paceError && (
                     <p className="m-0 text-error">
-                      {t.paceError(...PACE_LIMITS.metresPerMinute, ...PACE_LIMITS.metresPerStep)}
+                      {t.paceError(units, limits.perMinute, limits.perStep)}
                     </p>
                   )}
                   {paceSaved && <p className="m-0 text-text-muted">{t.paceSaved}</p>}

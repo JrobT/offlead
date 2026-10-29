@@ -199,6 +199,29 @@ describe('OffRouteNudge', () => {
     expect(screen.getByTestId('off-route-live').textContent).toContain(warning);
     expect(warning).not.toMatch(/!|oops|sorry|api/i);
   });
+
+  it('shows the way home and the straight leg in miles when the walker uses miles', () => {
+    setup({
+      units: 'mi',
+      update: upd({ status: 'on', distanceM: 0 }),
+      wayHome: active({ straightMeters: 320 }),
+    });
+    const card = screen.getByTestId('way-home-card').textContent ?? '';
+    expect(card).toContain('0.8 mi to the start, about 17 min.');
+    expect(card).toContain('About 0.2 mi of it is a straight line');
+    expect(card).not.toMatch(/\bkm\b|\d m\b/);
+    expect(screen.getByTestId('off-route-live').textContent).toContain('0.8 mi to the start');
+  });
+
+  it('says how far the route is in miles', () => {
+    setup({ units: 'mi', update: upd({ distanceM: 480 }) });
+    expect(screen.getByText('The route is about 0.3 mi away.')).toBeTruthy();
+  });
+
+  it('keeps metres and kilometres by default', () => {
+    setup({ update: upd({ distanceM: 87 }) });
+    expect(screen.getByText('The route is about 90 m away.')).toBeTruthy();
+  });
 });
 
 describe('copy helpers', () => {
@@ -219,6 +242,14 @@ describe('copy helpers', () => {
     expect(formatDistance(87)).toBe('90 m');
     expect(formatDistance(999)).toBe('1000 m');
     expect(formatDistance(1240)).toBe('1.2 km');
+  });
+  it('rounds distances in miles', () => {
+    expect(formatDistance(4, 'mi')).toBe('0.01 mi');
+    expect(formatDistance(87, 'mi')).toBe('0.05 mi');
+    expect(formatDistance(160, 'mi')).toBe('0.10 mi');
+    expect(formatDistance(220, 'mi')).toBe('0.1 mi');
+    expect(formatDistance(1240, 'mi')).toBe('0.8 mi');
+    expect(formatDistance(1240, 'km')).toBe('1.2 km');
   });
   it('rounds minutes, never below one', () => {
     expect(formatMinutes(10)).toBe('1 min');
