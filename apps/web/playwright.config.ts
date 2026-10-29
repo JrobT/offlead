@@ -32,19 +32,21 @@ export default defineConfig({
       }
     : { baseURL, video: 'on', trace: 'on', screenshot: 'on' },
   // Every spec runs once on mobile-light. The other projects repeat only the specs where
-  // their difference shows (552 tests across all four no longer fit CI's 30-minute job):
-  // dark for the screens and axe, reduced motion for the map fly and confetti, desktop for
-  // the wide layout.
+  // their difference shows (552 tests across all four no longer fit CI's 30-minute job, nor
+  // did 407 on 2026-10-29): dark for the goal, summary and gallery screens with axe, reduced
+  // motion only for the tests about motion, desktop for the wide layout.
   projects: [
     { name: 'mobile-light', use: { ...devices['Pixel 7'], colorScheme: 'light' } },
     {
       name: 'mobile-dark',
-      testMatch: /(dev-ui|shell|goal|j2-off-route|j3-summary)\.spec\.ts/,
+      testMatch: /(dev-ui|goal|j3-summary)\.spec\.ts/,
       use: { ...devices['Pixel 7'], colorScheme: 'dark' },
     },
     {
       name: 'mobile-reduced-motion',
       testMatch: /(dev-ui|j1-find-loop|j2-off-route|j3-summary)\.spec\.ts/,
+      // Only the tests whose behaviour changes under reduced motion.
+      grep: /reduced motion|confetti/i,
       use: { ...devices['Pixel 7'], contextOptions: { reducedMotion: 'reduce' } },
     },
     {
