@@ -41,6 +41,11 @@ export const loopStrings = {
   fromReports: (verdict: string) => `${verdict}, from walkers’ reports`,
   offLeadWhy: strings.loops.offLeadTooltip,
   pins: (n: number) => `${n} dog ${n === 1 ? 'spot' : 'spots'}`,
+  /**
+   * On the card when the loop's nearest point is more than 150 m from the walker (decision 67:
+   * loops are planned round their grid square). DESIGN.md §9.
+   */
+  startsAway: (distance: string) => `Starts ${distance} away`,
   /** A loop with no dog pins on it: not mapped here (or none along the way). */
   noPins: strings.loops.noDogData,
   passes: (parks: string[]) => `Passes ${list(parks)}`,

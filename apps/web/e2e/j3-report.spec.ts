@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixtureFinished, fixtureLoop } from '../src/features/summary/fixtures';
 import { offLeadStrings as t } from '../src/features/summary/offLeadStrings';
+import { REPORTED_KEY } from '../src/features/summary/reportedToday';
 import { summaryPath } from '../src/features/walking/paths';
 
 // J3: the off-lead question on the summary. The network is mocked: no Worker runs.
@@ -37,7 +38,9 @@ async function openSummary(page: Page) {
 }
 
 test.describe('J3 off-lead report', () => {
-  test('sends the answer without a position, then says thanks', async ({ page }) => {
+  test('sends the answer without a position or an install id, then says thanks', async ({
+    page,
+  }) => {
     const bodies: Record<string, unknown>[] = [];
     await page.route('**/reports', async (route) => {
       bodies.push(route.request().postDataJSON() as Record<string, unknown>);
@@ -51,8 +54,36 @@ test.describe('J3 off-lead report', () => {
     await page.getByRole('button', { name: t.yes, exact: true }).click();
     await expect(page.getByTestId('report-thanks')).toHaveText(t.thanks);
     expect(bodies).toHaveLength(1);
-    expect(Object.keys(bodies[0]!).sort()).toEqual(['answer', 'installHash', 'parkId']);
-    expect(bodies[0]).toMatchObject({ parkId: PARK, answer: 'yes' });
+    expect(bodies[0]).toEqual({ parkId: PARK, answer: 'yes' });
+  });
+
+  test('asks once a day per park: the same summary opened again does not ask', async ({ page }) => {
+    let posts = 0;
+    await page.route('**/reports', async (route) => {
+      posts++;
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ parkId: PARK, yes: 1, no: 0, unsure: 0 }),
+      });
+    });
+    await openSummary(page);
+    await page.getByRole('button', { name: t.no, exact: true }).click();
+    await expect(page.getByTestId('report-thanks')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByTestId('off-lead-question')).toHaveCount(0);
+    expect(posts).toBe(1);
+
+    // A record from an earlier day doesn't count: the question is back.
+    await page.evaluate(
+      ([key, park]) =>
+        localStorage.setItem(key!, JSON.stringify({ date: '2000-01-01', parks: [park] })),
+      [REPORTED_KEY, PARK],
+    );
+    await page.reload();
+    await expect(page.getByTestId('off-lead-question')).toBeVisible();
   });
 
   test('a 409 (already reported today) goes away without an error', async ({ page }) => {

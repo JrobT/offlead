@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { decodePolyline, type Loop } from '@offlead/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LONDON_QUERY, makeLoops } from './fixtures';
-import { greenPercent, LoopCard, loopMinutes, thumbnailPoints } from './LoopCard';
+import { greenPercent, LoopCard, loopMinutes, startsAwayM, thumbnailPoints } from './LoopCard';
 
 afterEach(cleanup);
 
@@ -171,5 +171,29 @@ describe('card helpers', () => {
       expect(c).toBeLessThanOrEqual(64 + 1e-6);
     }
     expect(thumbnailPoints([[0, 0]])).toBe('');
+  });
+});
+
+describe('LoopCard: where the loop starts (decision 67)', () => {
+  /** The walker `metres` due south of the loop's first point. */
+  const walkerSouth = (metres: number) => {
+    const [lng, lat] = decodePolyline(base.geometry)[0]!;
+    return { lng, lat: lat - metres / 111_195 };
+  };
+
+  it('says nothing when the loop starts where the walker is, or within 150 m', () => {
+    expect(startsAwayM(base)).toBeNull();
+    card(loop({ start: walkerSouth(140) }));
+    expect(screen.queryByTestId('loop-starts-away')).toBeNull();
+  });
+
+  it('says how far away the loop starts beyond 150 m, in the walker’s units', () => {
+    const away = loop({ start: walkerSouth(220) });
+    expect(startsAwayM(away)).toBeCloseTo(220, 0);
+    card(away);
+    expect(screen.getByTestId('loop-starts-away').textContent).toBe('Starts 220\u00a0m away');
+    cleanup();
+    card(away, 'mi');
+    expect(screen.getByTestId('loop-starts-away').textContent).toBe('Starts 0.1\u00a0mi away');
   });
 });

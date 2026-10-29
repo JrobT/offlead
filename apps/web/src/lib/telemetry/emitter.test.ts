@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LoopsRequestSchema, EventsRequestSchema } from '@offlead/core';
+import { EventsRequestSchema } from '@offlead/core';
 import {
   BATCH_SIZE,
   Emitter,
@@ -95,7 +95,7 @@ describe('Emitter batching', () => {
     e.track('loops_shown', { dim: '3_2-5s', value: 1234.6 });
     e.track('walk_completed', { dim: durationBucket(45 * 60), value: completionPct(950, 1000) });
     await e.flush();
-    const body = { installHash: 'a'.repeat(64), events: r.sent[0]!.events };
+    const body = { events: r.sent[0]!.events };
     expect(EventsRequestSchema.safeParse(body).success).toBe(true);
     expect(r.sent[0]!.events[0]).toEqual({ name: 'loops_shown', dim: '3_2-5s', value: 1235 });
     expect(r.sent[0]!.events[1]).toEqual({ name: 'walk_completed', dim: '40-60min', value: 95 });
@@ -244,17 +244,16 @@ describe('sendBatch', () => {
   const respond = (status: number, headers: Record<string, string> = {}) =>
     (async () => new Response('{}', { status, headers })) as unknown as typeof fetch;
 
-  it('sends a 64-hex install hash and no raw install id', async () => {
+  it('sends the events only: no install id or hash (decision 67)', async () => {
     let body = '';
     const doFetch = (async (_url: string, init: RequestInit) => {
       body = String(init.body);
       return new Response('{"accepted":1}', { status: 202 });
     }) as unknown as typeof fetch;
     expect(await sendBatch(events, { keepalive: false }, doFetch)).toEqual({ kind: 'ok' });
-    const parsed = JSON.parse(body) as { installHash: string };
-    expect(parsed.installHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(LoopsRequestSchema.shape.installHash.safeParse(parsed.installHash).success).toBe(true);
-    expect(Object.keys(parsed).sort()).toEqual(['events', 'installHash']);
+    const parsed = JSON.parse(body) as Record<string, unknown>;
+    expect(Object.keys(parsed)).toEqual(['events']);
+    expect(EventsRequestSchema.safeParse(parsed).success).toBe(true);
   });
 
   it('maps responses: 429 and 5xx retry (honouring Retry-After), other 4xx drop, network errors retry', async () => {

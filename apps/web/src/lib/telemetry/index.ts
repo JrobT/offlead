@@ -10,14 +10,12 @@
 // triggers. In unit tests (MODE 'test') nothing is queued or sent.
 //
 // The walker can switch counters off (Settings: "Share anonymous usage counts", PECR via
-// privacy audit PRIV-06). Off means nothing is queued, nothing is sent, the install id is
-// never read for it, and whatever was queued is forgotten. The choice lives in Dexie
+// privacy audit PRIV-06). Off means nothing is queued, nothing is sent, and whatever
+// was queued is forgotten. The choice lives in Dexie
 // (`settings.shareUsageCounts`) and is mirrored to localStorage so the very first event of a
 // launch knows it before the database has answered, like the theme.
 import type { EventsRequest } from '@offlead/core';
 import { API_BASE } from '../api/client';
-import { installHash } from '../installHash';
-import { loadSettings } from '../settings';
 import { completionPct, durationBucket, latencyBucket } from './buckets';
 import type { Emitter, SendResult, TelemetryEvent } from './emitter';
 import { STORAGE_KEY } from './storageKey';
@@ -41,15 +39,8 @@ export async function sendBatch(
 ): Promise<SendResult> {
   // Switched off while this batch waited: it will never be sent, and the id is not even read.
   if (!usageCounts) return { kind: 'drop' };
-  let hash: string;
-  try {
-    hash = await installHash((await loadSettings()).settings.installId);
-  } catch {
-    // No Web Crypto (an insecure context) can't be fixed by waiting; a
-    // storage hiccup can. Retry; the age limit drops them in the end.
-    return { kind: 'retry' };
-  }
-  const body: EventsRequest = { installHash: hash, events };
+  // No install id or other identifier: the events only add to daily tallies (decision 67).
+  const body: EventsRequest = { events };
   try {
     const res = await doFetch(`${API_BASE}/events`, {
       method: 'POST',
