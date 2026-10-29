@@ -12,6 +12,7 @@ import { Segmented } from '../../ui/Segmented';
 import { MapCredits } from '../loops/MapCredits';
 import { ConfirmDialog } from '../walking/ConfirmDialog';
 import { Field } from '../walk/Field';
+import { exportAllWalks } from '../history/gpxExport';
 import { deleteAllData, reloadAfterDelete, takeDeleteDone } from './deleteAllData';
 import { PACE_LIMITS, parseManualPace, recalibrate } from './paceSettings';
 import { PRIVACY_PATH, TERMS_PATH } from './paths';
@@ -71,6 +72,7 @@ export function SettingsScreen() {
   const [paceSaved, setPaceSaved] = useState(false);
   const seeded = useRef(false);
 
+  const [exportState, setExportState] = useState<'idle' | 'working' | 'empty' | 'error'>('idle');
   const [confirmOpen, setConfirmOpen] = useState(false);
   // The reload after a delete opens this screen again: say it's done (read once per mount).
   const [deleteDone] = useState(takeDeleteDone);
@@ -125,6 +127,16 @@ export function SettingsScreen() {
     setPaceError(!pace);
     if (!pace) return;
     void updateSettings({ ...pace, paceMode: 'manual' }).then(() => setPaceSaved(true));
+  }
+
+  async function exportAll() {
+    setExportState('working');
+    try {
+      const result = await exportAllWalks();
+      setExportState(result.status === 'empty' ? 'empty' : 'idle');
+    } catch {
+      setExportState('error');
+    }
   }
 
   async function confirmDelete() {
@@ -262,6 +274,23 @@ export function SettingsScreen() {
                 <MapCredits placement="below" label={t.mapCredits} />
               </li>
             </ul>
+          </Section>
+
+          <Section id="export-heading" title={t.exportLabel}>
+            <p className="mt-space-2 font-body text-body text-text-muted">{t.exportIntro}</p>
+            <Button
+              variant="secondary"
+              className="mt-space-3 w-full"
+              // aria-disabled, not disabled: the focus stays on the button while the file is made.
+              aria-disabled={exportState === 'working' || undefined}
+              onPress={exportState === 'working' ? undefined : () => void exportAll()}
+            >
+              {exportState === 'working' ? t.exportWorking : t.exportButton}
+            </Button>
+            <div aria-live="polite" className="mt-space-2 font-body text-small">
+              {exportState === 'empty' && <p className="m-0 text-text-muted">{t.exportEmpty}</p>}
+              {exportState === 'error' && <p className="m-0 text-error">{t.exportError}</p>}
+            </div>
           </Section>
 
           <Section id="data-heading" title={t.dataLabel}>

@@ -49,6 +49,11 @@ export function createWebShare(deps: WebShareDeps = {}): ShareProvider {
       download(image.png, fileName);
       return Promise.resolve();
     },
+    // Not the Web Share API: it refuses most file types, and a download is what a backup wants.
+    shareFile: (file) => {
+      download(file.blob, file.fileName);
+      return Promise.resolve();
+    },
   };
 }
 

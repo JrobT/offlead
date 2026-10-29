@@ -1,13 +1,21 @@
 import { type Walk } from '@offlead/core';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../lib/db/schema';
 import { fixtureFinished, fixtureLoop } from '../summary/fixtures';
 import { WALKING_PATH } from '../walking/paths';
 import { historyStrings as t } from './historyStrings';
 import { WALK_DETAIL_PATH, walkDetailPath } from './paths';
 import { WalkDetail } from './WalkDetail';
+
+// The GPX export hands its file to the platform's share provider: a spy here.
+const shareFile = vi.hoisted(() =>
+  vi.fn<(file: { blob: Blob; fileName: string }) => Promise<void>>(),
+);
+vi.mock('../../lib/platform/share', () => ({
+  loadShareProvider: async () => ({ shareFile }),
+}));
 
 function Where() {
   const { state } = useLocation();
@@ -29,6 +37,8 @@ function renderAt(id: string) {
 beforeEach(async () => {
   await Promise.all([db.walks.clear(), db.favourites.clear(), db.loops.clear()]);
   await db.loops.put(fixtureLoop);
+  shareFile.mockReset();
+  shareFile.mockResolvedValue(undefined);
 });
 afterEach(cleanup);
 
@@ -72,6 +82,31 @@ describe('WalkDetail', () => {
     renderAt('free');
     await screen.findByTestId('detail-time');
     expect(screen.queryByRole('button', { name: t.detail.again })).toBeNull();
+  });
+
+  it('exports the walk as a GPX file with its loop name and route', async () => {
+    const w = fixtureFinished('w1');
+    await db.walks.put(w);
+    renderAt('w1');
+    fireEvent.click(await screen.findByRole('button', { name: t.detail.exportGpx }));
+    await waitFor(() => expect(shareFile).toHaveBeenCalledTimes(1));
+    const file = shareFile.mock.calls[0]![0];
+    expect(file.fileName).toMatch(/^offlead-walk-\d{4}-\d{2}-\d{2}\.gpx$/);
+    const gpx = await file.blob.text();
+    expect(gpx).toContain(`<name>${fixtureLoop.autoName}</name>`);
+    expect(gpx.split('<trkpt ').length - 1).toBe(w.track.length);
+    expect(screen.queryByText(t.detail.exportFailed)).toBeNull();
+  });
+
+  it('says so, in plain words, when the file could not be made', async () => {
+    await db.walks.put(fixtureFinished('w1'));
+    shareFile.mockRejectedValueOnce(new Error('disk full'));
+    renderAt('w1');
+    fireEvent.click(await screen.findByRole('button', { name: t.detail.exportGpx }));
+    expect(await screen.findByText(t.detail.exportFailed)).toBeTruthy();
+    // And again: the button works after a failure, and the message goes.
+    fireEvent.click(screen.getByRole('button', { name: t.detail.exportGpx }));
+    await waitFor(() => expect(screen.queryByText(t.detail.exportFailed)).toBeNull());
   });
 
   it('deletes only after the confirm dialog, and "Keep walk" keeps it', async () => {

@@ -29,6 +29,13 @@ export const settingsStrings = {
   mapCredits: 'Map credits',
   privacy: 'Privacy policy',
   terms: 'Terms of use',
+  exportLabel: 'Export your walks',
+  exportIntro:
+    'Save your walks as a GPX file to keep a copy, or to open them in another app. The file is made on this phone.',
+  exportButton: 'Export all walks (GPX)',
+  exportWorking: 'Making the file…',
+  exportEmpty: 'No walks to export yet. Finished walks will show up here.',
+  exportError: "Couldn't make the file. Try again.",
   dataLabel: 'Your data',
   dataBody:
     'Your walks stay on this phone. Deleting wipes them, your saved loops, your settings and the offline map.',

@@ -93,6 +93,18 @@ describe('web share provider', () => {
     expect(download).toHaveBeenCalledWith(image.png, DEFAULT_SHARE_FILE_NAME);
   });
 
+  it('downloads a file (the GPX export), even where Web Share exists', async () => {
+    const share = vi.fn(async () => undefined);
+    const download = vi.fn();
+    const blob = new Blob(['<gpx/>'], { type: 'application/gpx+xml' });
+    await createWebShare({ navigator: { share, canShare: () => true }, download }).shareFile(
+      { blob, fileName: 'offlead-walk-2026-10-29.gpx' },
+      'Offlead walk (GPX)',
+    );
+    expect(share).not.toHaveBeenCalled();
+    expect(download).toHaveBeenCalledWith(blob, 'offlead-walk-2026-10-29.gpx');
+  });
+
   it('saves the image as a download, even where Web Share exists', async () => {
     const share = vi.fn(async () => undefined);
     const download = vi.fn();
@@ -122,8 +134,67 @@ describe('Android share provider', () => {
 
   const full = (): ShareImage => ({ png: png(), fileName: 'offlead-walk-2026-10-27.png' });
 
-  it('has no Instagram path: only the system sheet and Save image', () => {
-    expect(Object.keys(setup().provider).sort()).toEqual(['saveImage', 'shareSheet']);
+  it('has no Instagram path: only the system sheet, Save image and file sharing', () => {
+    expect(Object.keys(setup().provider).sort()).toEqual(['saveImage', 'shareFile', 'shareSheet']);
+  });
+
+  it('opens the system share sheet with a GPX file, written to the share folder', async () => {
+    const { plugin, systemShare, provider } = setup();
+    const gpx = '<gpx/>';
+    await provider.shareFile(
+      {
+        blob: new Blob([gpx], { type: 'application/gpx+xml' }),
+        fileName: 'offlead-walk-2026-10-29.gpx',
+      },
+      'Offlead walk (GPX)',
+    );
+    expect(plugin.writeShareFile).toHaveBeenCalledTimes(1);
+    expect(plugin.writeShareFile).toHaveBeenCalledWith({
+      name: 'offlead-walk-2026-10-29.gpx',
+      data: btoa(gpx),
+    });
+    expect(systemShare).toHaveBeenCalledWith({
+      files: ['file:///data/cache/share/offlead-walk-2026-10-29.gpx'],
+      title: 'Offlead walk (GPX)',
+      dialogTitle: 'Offlead walk (GPX)',
+    });
+  });
+
+  it('writes a big file in pieces: the first replaces the last share, the rest are appended', async () => {
+    const plugin = {
+      writeShareFile: vi.fn<ShareFilesPlugin['writeShareFile']>(async ({ name }) => ({
+        uri: `file:///data/cache/share/${name}`,
+      })),
+      saveImage: vi.fn<ShareFilesPlugin['saveImage']>(async () => ({ uri: '' })),
+    };
+    const systemShare = vi.fn<SystemShare>(async () => ({}));
+    const provider = createAndroidShare({
+      plugin,
+      systemShare: async () => systemShare,
+      chunkBytes: 1000,
+    });
+    const bytes = new Uint8Array(2005).map((_, i) => i % 251);
+    await provider.shareFile(
+      { blob: new Blob([bytes]), fileName: 'offlead-walks-2026-10-29.gpx' },
+      '',
+    );
+    const calls = plugin.writeShareFile.mock.calls.map(([o]) => o);
+    expect(calls.map((o) => o.append)).toEqual([undefined, true, true]);
+    expect(calls.every((o) => o.name === 'offlead-walks-2026-10-29.gpx')).toBe(true);
+    const decoded = calls.map((o) => Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0)));
+    expect(decoded.map((d) => d.length)).toEqual([1000, 1000, 5]);
+    expect(Uint8Array.from(decoded.flatMap((d) => [...d]))).toEqual(bytes);
+    // One sheet, after the last piece.
+    expect(systemShare).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not open the sheet when a piece fails to write', async () => {
+    const { plugin, systemShare, provider } = setup();
+    plugin.writeShareFile.mockRejectedValueOnce(codeError('FAILED'));
+    await expect(
+      provider.shareFile({ blob: new Blob(['<gpx/>']), fileName: 'a.gpx' }, ''),
+    ).rejects.toThrow('FAILED');
+    expect(systemShare).not.toHaveBeenCalled();
   });
 
   it('opens the system share sheet with the full card PNG', async () => {

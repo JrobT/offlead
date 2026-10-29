@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Paths the FileProvider may hand to other apps (e.g. a share sheet). Only
-    the cache dir: never the walk journal, the exports or external storage.
+    cache/share, where ShareFilesPlugin writes the share card and the GPX
+    export: never the rest of the cache (the WebView's HTTP cache), the walk
+    journal, the exports or external storage (security audit L-8).
 -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <cache-path name="cache" path="." />
+    <cache-path name="share" path="share/" />
 </paths>

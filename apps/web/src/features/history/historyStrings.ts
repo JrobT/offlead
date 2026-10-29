@@ -11,6 +11,8 @@ export const historyStrings = {
   unnamedLoop: 'Saved loop',
   walkCount: (n: number) => `${n} ${plural(n, 'walk', 'walks')}`,
   walkNow: 'Walk it',
+  /** The title on Android's share sheet when a GPX file is sent. */
+  exportShareTitle: 'Offlead walk (GPX)',
 
   detail: {
     title: 'Walk',
@@ -27,6 +29,8 @@ export const historyStrings = {
       newParks: 'New parks',
     },
     again: 'Walk this loop again',
+    exportGpx: 'Export walk (GPX)',
+    exportFailed: "Couldn't make the file. Try again.",
     delete: 'Delete walk',
     loading: 'Fetching that walk…',
     missingTitle: "We can't find that walk.",

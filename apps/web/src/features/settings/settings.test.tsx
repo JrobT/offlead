@@ -27,6 +27,14 @@ vi.mock('../../lib/platform/geo', () => ({
   geo: { journal: { list: journal.list, clear: journal.clear, read: vi.fn(async () => []) } },
 }));
 
+// The GPX export hands its file to the platform's share provider: a spy here.
+const shareFile = vi.hoisted(() =>
+  vi.fn<(file: { blob: Blob; fileName: string }) => Promise<void>>(),
+);
+vi.mock('../../lib/platform/share', () => ({
+  loadShareProvider: async () => ({ shareFile }),
+}));
+
 // jsdom can't navigate: the screen's hard reload goes to a spy instead.
 const reload = vi.hoisted(() => vi.fn());
 vi.mock('./deleteAllData', async (importOriginal) => {
@@ -67,6 +75,8 @@ beforeEach(() => {
   localStorage.clear();
   resetSettingsStoreForTests();
   journal.ids = [];
+  shareFile.mockReset();
+  shareFile.mockResolvedValue(undefined);
   journal.list.mockClear();
   journal.clear.mockClear();
 });
@@ -179,6 +189,7 @@ describe('SettingsScreen', () => {
   async function open() {
     const schema = await import('../../lib/db/schema');
     await schema.db.settings.clear();
+    await schema.db.walks.clear();
     await initSettings(schema.db);
     render(
       <MemoryRouter>
@@ -229,6 +240,34 @@ describe('SettingsScreen', () => {
     await open();
     expect(screen.getByRole('link', { name: t.privacy }).getAttribute('href')).toBe('/privacy');
     expect(screen.getByRole('link', { name: t.terms }).getAttribute('href')).toBe('/terms');
+  });
+
+  it('exports every walk as one GPX file', async () => {
+    const appDb = await open();
+    await appDb.walks.bulkPut([walk(1, 80), walk(2, 80)]);
+    fireEvent.click(await screen.findByRole('button', { name: t.exportButton }));
+    await waitFor(() => expect(shareFile).toHaveBeenCalledTimes(1));
+    const file = shareFile.mock.calls[0]![0];
+    expect(file.fileName).toMatch(/^offlead-walks-\d{4}-\d{2}-\d{2}\.gpx$/);
+    const gpx = await file.blob.text();
+    expect(gpx.split('<trk>').length - 1).toBe(2);
+    expect(screen.queryByText(t.exportEmpty)).toBeNull();
+    expect(screen.queryByText(t.exportError)).toBeNull();
+  });
+
+  it('says so when there are no walks to export', async () => {
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: t.exportButton }));
+    expect(await screen.findByText(t.exportEmpty)).toBeTruthy();
+    expect(shareFile).not.toHaveBeenCalled();
+  });
+
+  it('says so, in plain words, when the file could not be made', async () => {
+    const appDb = await open();
+    await appDb.walks.put(walk(1, 80));
+    shareFile.mockRejectedValueOnce(new Error('disk full'));
+    fireEvent.click(await screen.findByRole('button', { name: t.exportButton }));
+    expect(await screen.findByText(t.exportError)).toBeTruthy();
   });
 
   it('asks first, keeps everything on cancel, and wipes on confirm', async () => {

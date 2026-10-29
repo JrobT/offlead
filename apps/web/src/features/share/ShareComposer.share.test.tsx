@@ -22,6 +22,7 @@ function provider() {
   return {
     shareSheet: vi.fn<ShareProvider['shareSheet']>(async () => undefined),
     saveImage: vi.fn<ShareProvider['saveImage']>(async () => undefined),
+    shareFile: vi.fn<ShareProvider['shareFile']>(async () => undefined),
   };
 }
 

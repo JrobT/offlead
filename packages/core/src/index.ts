@@ -3,6 +3,7 @@ export * from './areaContext';
 export * from './dogData';
 export * from './geo';
 export * from './geometry';
+export * from './gpx';
 export * from './goal';
 export * from './grid';
 export * from './ids';
