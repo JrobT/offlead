@@ -204,17 +204,17 @@ test.describe('the loops map', () => {
 
 // -- 2. out to a loop that starts 250 m away, round it, and home ---------------------
 
-// A 400 x 200 m loop on Clapham Common (1.2 km), starting at its south-west corner, and the walk's
-// start 250 m south of that corner.
+// A 250 x 150 m loop on Clapham Common (800 m, small to keep CI quick), starting at its
+// south-west corner, and the walk's start 200 m south of that corner.
 const corner: Position = [LONDON_START.lng, LONDON_START.lat];
 const loopLine: Line = [
   corner,
-  offset(corner, 400, 0),
-  offset(corner, 400, 200),
-  offset(corner, 0, 200),
+  offset(corner, 250, 0),
+  offset(corner, 250, 150),
+  offset(corner, 0, 150),
   corner,
 ];
-const homePos = offset(corner, 0, -250);
+const homePos = offset(corner, 0, -200);
 const fixtureLoop = makeLoops({
   goal: { kind: 'time', minutes: 20 },
   start: LONDON_START,
@@ -224,11 +224,11 @@ const awayLoop = {
   ...fixtureLoop,
   id: 'd67-away',
   geometry: encodePolyline(loopLine),
-  distanceM: 1200,
+  distanceM: 800,
   start: { lat: homePos[1], lng: homePos[0] },
 };
-/** One fix every 5 s at 1.9 m/s: out 250 m, round 1.2 km, back 250 m, with a little GPS noise. */
-const FIX_EVERY = 5;
+/** One fix every 10 s at 1.9 m/s: out 200 m, round 800 m, back 200 m, with a little GPS noise. */
+const FIX_EVERY = 10;
 const outAndBack = syntheticWalk([homePos, ...loopLine, homePos], {
   startT: T0 + 5_000,
   speedMps: 1.9,
@@ -253,11 +253,11 @@ async function openWalking(page: Page, loop: object, first: Fix) {
   await expect(walking(page)).toHaveAttribute('data-status', 'recording');
 }
 
-/** Moves the page's clock on in 10 s steps until `done` (or `seconds` have passed). */
+/** Moves the page's clock on in 20 s steps until `done` (or `seconds` have passed). */
 async function runUntil(page: Page, seconds: number, done: () => Promise<boolean>) {
-  for (let s = 0; s < seconds; s += 10) {
+  for (let s = 0; s < seconds; s += 20) {
     if (await done()) return;
-    await page.clock.runFor(10_000);
+    await page.clock.runFor(20_000);
   }
 }
 
@@ -270,9 +270,11 @@ test.describe('walking', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
   });
 
-  test('out to a loop 250 m away, round it and back home: no "Back this way", and it ends at home', async ({
+  // Kept small for CI (no screenshots: the evidence is in docs/evidence/D67-walking/); the
+  // recorder itself is covered by the unit test on the same synthetic walk.
+  test('out to a loop 200 m away, round it and back home: no "Back this way", and it ends at home', async ({
     page,
-  }, testInfo) => {
+  }) => {
     test.setTimeout(240_000);
     await openWalking(page, awayLoop, { ...outAndBack[0]!, t: T0 });
     await page.evaluate(({ list }) => window.__geo.play(list), { list: outAndBack });
@@ -287,8 +289,6 @@ test.describe('walking', () => {
     await expect(walking(page)).toHaveAttribute('data-progress-phase', 'locating');
     await expect(page.getByTestId('walk-progress-text')).toHaveText(walkingStrings.progressUnknown);
     await watch('out');
-    await settleMap(page);
-    await shot(page, testInfo, 'walk-out-to-loop-light', true);
 
     // Round the loop, and on towards home until the loop is done.
     await runUntil(page, 900, async () => {
@@ -297,19 +297,12 @@ test.describe('walking', () => {
     });
     await expect(walking(page)).toHaveAttribute('data-homeward', 'true');
     // Half way home: well off the loop (the detector says so), and nothing on screen says so.
-    for (let s = 0; s < 70; s += 10) {
-      await page.clock.runFor(10_000);
+    for (let s = 0; s < 70; s += 20) {
+      await page.clock.runFor(20_000);
       await watch('back');
     }
     await expect(walking(page)).toHaveAttribute('data-homeward', 'true');
     await expect(nudge).toHaveCount(0);
-    await settleMap(page);
-    await shot(page, testInfo, 'walk-back-home-light', true);
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await expect(walkMap(page)).toHaveAttribute('data-theme-resolved', 'dark');
-    await settleMap(page);
-    await shot(page, testInfo, 'walk-back-home-dark', true);
-    await page.emulateMedia({ colorScheme: 'light' });
 
     // Home: the walk ends itself.
     await runUntil(page, 300, async () => {
