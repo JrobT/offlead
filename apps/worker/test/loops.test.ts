@@ -26,8 +26,6 @@ import { graphHopperRequestLength } from '../src/router/graphhopper';
 import tuningDelta from '../src/router/graphhopper-delta.json';
 import tunedProfile from '../../../pipeline/spikes/graphhopper/foot-green-tuned.json';
 import spikeDelta from '../../../pipeline/spikes/graphhopper/tuning-water-estates.json';
-import spikeGreen from '../../../pipeline/spikes/graphhopper/foot-green.json';
-import serviceGreen from '../../../services/graphhopper/models/foot-green.json';
 import serviceTuned from '../../../services/graphhopper/models/foot-green-tuned.json';
 import {
   emptyRoute,
@@ -839,9 +837,9 @@ describe('GraphHopper tuning delta', () => {
     expect(tuned.slice(-priority.length)).toEqual(priority);
   });
 
-  it('the service folder keeps the same models as the spike', () => {
+  it('the service folder keeps the same model as the spike', () => {
+    // The service serves only foot_green_tuned (docs/evidence/GH-WEEKLY).
     expect(serviceTuned).toEqual(tunedProfile);
-    expect(serviceGreen).toEqual(spikeGreen);
   });
 
   it('only adjusts paths by water and housing estates', () => {

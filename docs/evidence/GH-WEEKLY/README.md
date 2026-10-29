@@ -72,6 +72,8 @@ expect roughly twice the time on the box.
 
 ## Next blocker: the size of the UK areas (import and serving)
 
+(Round 2, below, fixes the import and finds the real serving blocker.)
+
 The UK import with the new areas (GraphHopper 11.1, `-Xmx16g`) **ran out of
 heap after 58 minutes**. GraphHopper loads the areas and reads the extract in
 about 4.5 minutes (14.4 M nodes, 17.5 M edges), with 15.4 GB of the heap in use
@@ -129,6 +131,135 @@ riversides, 3 and 6 km, 5 seeds each) on two servers:
 So the algorithm gives the same routes; the remaining changes are the
 simplifier's, and smaller than what the simplifier already did to the old
 area.
+
+## Round 2 (2026-10-29): one profile, lighter areas, 4 threads
+
+Decided by the orchestrator: serve only `foot_green_tuned` (`foot_green` and
+`foot` removed from the service config), `prepare.subnetworks.threads: 4`, and
+lighter areas: green, water and residential simplified at **5 m** with
+polygons under **1,000 m2** dropped (busy roads as they were). Both are
+options of the areas tool (`--simplify-m`, `--min-m2`; `AREA_SIMPLIFY_M`,
+`AREA_MIN_M2` in `build-graph.sh` and `.env`). A polygon is dropped by its
+size before the cut to its cell, so a big park never loses the sliver a cell
+edge leaves in the next cell. Busy keeps its old 0.000015 degrees (about
+1.5 m): its London output is byte-identical to main's.
+
+Measured on the same Mac and GB extract, while other agents used the machine
+(load 10 to 29, and a local model holding up to 44 GB of RAM), so wall times
+are slower than in round 1; the areas ran two at a time.
+
+### The UK areas
+
+| Area | Pieces | Vertices (round 1) | Prepared heap (round 1) | Time, heap |
+| --- | --- | --- | --- | --- |
+| green | 814,689 | 14,081,553 (18,721,531) | 3,172 MB (3,941) | 363 s at 5g, 3.3 GB in use |
+| busy | 84,468 | 4,508,421 (same) | 773 MB (782) | 163 s at 3g |
+| water | 334,556 | 11,726,098 (20,682,376) | 2,313 MB (3,670) | 1,591 s at 8g (GC-bound; 888 s in round 1) |
+| residential | 412,401 | 4,978,600 (6,494,499) | 1,200 MB (1,483) | 136 s at 3g |
+| **total** | | **35.3 M (50.4 M)** | **7,458 MB (9,890)** | |
+
+The **3 GB target is missed**: 5 m removes a quarter of the green and
+residential vertices and 43% of the water's. Most of the rest are small
+polygons whose corners are real (a simplified polygon keeps at least 4
+points) and the busy band, which was kept as it is. The next lever, 10 m and
+2,000 m2: green 11.0 M vertices (2,612 MB), water 8.2 M (1,727 MB),
+residential 3.8 M (941 MB), **6,053 MB** in all; without residential,
+5,112 MB.
+
+### The UK import (`-Xmx16g`): finishes
+
+66 min (3,937 s), exit 0, **peak resident 16.0 GB, at most 13.1 GB of heap
+in use after a collection** (15.4 GB and out of heap in round 1), no full
+collection. Reading 3.5 min; the subnetwork step 57 min (3,422 s to find,
+148 s to mark) for the one profile, on one thread: GraphHopper 11.1 runs one
+subnetwork job per profile, so `threads: 4` changes nothing with one profile
+(it stops a second profile from adding its own serial pass). `jstack` shows
+the time in JTS's `IndexedPointInAreaLocator` (each edge tested against each
+area). Graph: 1.1 GB on disk. Expect about twice the time on the A1.
+
+### Serving the UK: blocked by GraphHopper 11.1, not by the heap
+
+Server `-Xmx14g -Xms6g -XX:+AlwaysPreTouch`: healthy after 40 s, 10.7 GB of
+heap in use, 14.8 GB resident. Then:
+
+| Test | Result |
+| --- | --- |
+| 1 round trip, Trafalgar Square, 2 km (distance 1500), repeated | 27.3 s, 27.5 s |
+| 8 at once, the same, `-Xmx14g` | all failed after 22 s: **out of heap**, the server exited |
+| 8 at once, the same, `-Xmx32g` (to see what it would take) | all failed after 52 s: out of 32 GB |
+
+Edinburgh Castle and Cardiff Castle were not reached: the server died on the
+first batch both times. `jstack` during a request shows why, and
+`RequestCost` (a copy of the two steps) reproduces the 27 s off the server.
+For **every request** GraphHopper 11.1:
+
+1. calls `CustomModel.toString()` in `CustomModelParser.createWeightingParameters`,
+   which writes every area as WKT: a **1 GB string** for the UK, 15.5 s;
+2. wraps each area in a new `PreparedPolygon`, whose indexes over all of its
+   vertices are built on the first edge test: 12.6 s and about 5 GB.
+
+| Areas | Vertices | Text | Indexes | Per request |
+| --- | --- | --- | --- | --- |
+| London, 5 m | 0.54 M | 14 MB, 0.2 s | 0.1 s | 0.3 s |
+| UK, 5 m (built and imported) | 35.3 M | 1,000 MB, 15.5 s | 12.6 s | **28.1 s** |
+| UK, 10 m, 2,000 m2 | 27.6 M | 781 MB, 11.8 s | 9.1 s | 21.0 s |
+| UK, 10 m, no residential | 23.8 M | 696 MB, 10.8 s | 7.1 s | 17.9 s |
+
+The cost is linear in the vertices, about 0.8 us each on this Mac (about
+twice that on the A1), and each request in flight holds its own copy. To meet
+the Worker's 10 s deadline with 8 requests at once on 4 slower cores, the
+areas would have to shrink to London size (about 1 M vertices); the busy band
+alone is 4.5 M. No setting in the brief gets there, so the levers were not
+imported (each UK import costs an hour); their quality is below.
+
+This is also why London requests were slow: 0.3 to 0.6 s of every London
+round trip is this work (a London `foot` round trip with no areas took
+0.66 s, `foot_green_tuned` 1.40 s).
+
+**Proposed (for a decision, not done here):** test the areas once, at
+import, instead of on every request. GraphHopper 11.1 has no setting for it;
+options are (a) a small GraphHopper extension (four boolean encoded values set
+from the areas while importing, and `in_green` and so on in the model become
+those values), run as our own jar; (b) a GraphHopper release that no longer
+rebuilds them (master keys its class cache with `createClassKey()`, which drops
+step 1, but still builds a `PreparedPolygon` per request); (c) per-region
+graphs, each with its own small areas. (a) also cuts the import's 57 min
+subnetwork step to minutes.
+
+### Is it the same walk? London, 120 round trips
+
+12 public places (Hyde Park, Regent's Park, Victoria Park, Clapham Common,
+Hampstead Heath, Greenwich Park, Battersea Park, Wimbledon Common, Tooting
+Common, South Bank, Camden Lock, Richmond riverside), targets 3 and 6 km
+(the Worker's distance x 0.75), seeds 1 to 5, the Worker's request shape.
+Old: main's tool and config (three profiles, 1.5 m, no minimum). Shares from
+`packages/core` (`greenShare`; `wayKindShares` from the Worker's
+`road_class` mapping), all measured against one fixed green area (old
+London green), so only the routes differ.
+
+| New settings | Identical | Same path, other weight | Other path | Green share | Road share |
+| --- | --- | --- | --- | --- | --- |
+| 5 m, 1,000 m2 (the defaults) | 30 | 36 | 54 | 53.85% -> 53.54% (-0.31 pts) | 23.85% -> 24.40% (+0.55 pts) |
+| 10 m, 2,000 m2 (next lever) | 10 | 26 | 84 | 53.85% -> 53.86% (+0.01 pts) | 23.85% -> 23.99% (+0.13 pts) |
+
+Round trips change path at the smallest change in weights (round 1: the
+1.5 m simplifier alone changed 23 of 120), so the share columns are the
+measure: **no noticeable quality drop** at 5 m, nor at 10 m. Mean length
+5.004 km old, 4.968 km at 5 m, 4.942 km at 10 m. London vertices: green
+194,270 -> 141,573 (10 m: 109,041), water 117,311 -> 68,017 (48,224),
+residential 287,301 -> 215,947 (175,172). One profile does not change the
+graph: the London subnetwork step marked the same 18,254 edges.
+
+### Smoke test and production values
+
+The build's smoke server ran at 3g, too small for the UK graph (about 11 GB
+before its first request), and its `curl` waited 30 s for a round trip that
+takes about 30 s on a fast Mac. `SMOKE_XMX` now defaults to 14g for a UK-sized
+extract (read by `update.sh` and passed by compose) and the smoke request
+waits up to 5 minutes. `deploy.env.example` has the values: `AREAS_XMX=12g`,
+`IMPORT_XMX=16g`, `SMOKE_XMX=14g`, `GH_BUILD_MEM_LIMIT=21g`,
+`GH_JAVA_OPTS=-Xmx14g -Xms6g -XX:+AlwaysPreTouch -XX:+ExitOnOutOfMemoryError`,
+`GH_MEM_LIMIT=16g`.
 
 ## The weekly update (`services/graphhopper/deploy/update.sh`)
 

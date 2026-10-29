@@ -82,7 +82,7 @@ else host_mb=$(awk '/^MemTotal:/ { printf "%d\n", $2 / 1024 }' /proc/meminfo 2>/
 
 # Each heap the build runs (one at a time) needs room in the build's container
 # for the JVM around it: 1 GB at least. Unset heaps are build-graph.sh's UK defaults.
-for pair in "IMPORT_XMX=$(setting IMPORT_XMX 16g)" "AREAS_XMX=$(setting AREAS_XMX 12g)" "SMOKE_XMX=3g"; do
+for pair in "IMPORT_XMX=$(setting IMPORT_XMX 16g)" "AREAS_XMX=$(setting AREAS_XMX 12g)" "SMOKE_XMX=$(setting SMOKE_XMX 14g)"; do
   heap_mb=$(size_mb "${pair%%=*}" "${pair#*=}")
   ((heap_mb + 1024 <= build_mb)) ||
     die "${pair} does not fit in GH_BUILD_MEM_LIMIT=$BUILD_LIMIT (the heap plus 1 GB for the JVM): raise the limit or lower the heap"

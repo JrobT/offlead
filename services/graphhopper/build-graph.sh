@@ -23,8 +23,13 @@
 # Environment (all optional):
 #   DATA_DIR        data root (default ./data next to this script; /data in the image)
 #   GH_EXTRACT_URL  Geofabrik .osm.pbf URL (default: the UK; the .md5 beside it is checked)
-#   IMPORT_XMX      import heap (default 3g for an extract under 600 MB, else 16g; the UK import ran out of 16g with its areas, see docs/evidence/GH-WEEKLY)
+#   IMPORT_XMX      import heap (default 3g for an extract under 600 MB, else 16g: the UK import
+#                   with one profile and 5 m areas peaks at 13.1 GB in use, see docs/evidence/GH-WEEKLY)
 #   AREAS_XMX       heap for the areas tool (default 2g under 600 MB, else 12g: the UK finishes in 8g)
+#   SMOKE_XMX       heap of the smoke-test server (default 3g under 600 MB, else 14g: the UK
+#                   server holds about 11 GB before its first request)
+#   AREA_SIMPLIFY_M simplification of green, water and residential in metres (the tool's default: 5)
+#   AREA_MIN_M2     smallest green, water or residential polygon kept, m2 (the tool's default: 1000)
 #   MIN_FREE_GB     refuse to start with less free disk (default 20; use 2 for London)
 #   KEEP_RELEASES   releases kept, the current one included (default 2)
 #   SMOKE_POINT     "lat,lon" for the smoke test (default Trafalgar Square, in London and the UK)
@@ -155,10 +160,11 @@ curl -fsS -m 60 --retry 3 -o "$PBF.md5" "$EXTRACT_URL.md5" || die "could not fet
 curl -fsSL --retry 3 --retry-delay 10 -o "$PBF" "$EXTRACT_URL" || die "extract download failed"
 [[ $(md5_of "$PBF") == "$(cut -d' ' -f1 "$PBF.md5")" ]] || die "md5 mismatch on the extract"
 size=$(wc -c <"$PBF" | tr -d ' ')
-if (( size < 600000000 )); then def_import=3g; def_areas=2g; else def_import=16g; def_areas=12g; fi
+if (( size < 600000000 )); then def_import=3g; def_areas=2g; def_smoke=3g; else def_import=16g; def_areas=12g; def_smoke=14g; fi
 IMPORT_XMX=${IMPORT_XMX:-$def_import}
+SMOKE_XMX=${SMOKE_XMX:-$def_smoke}
 AREAS_XMX=${AREAS_XMX:-$def_areas}
-say "extract $((size / 1048576)) MB; heaps: areas $AREAS_XMX, import $IMPORT_XMX"
+say "extract $((size / 1048576)) MB; heaps: areas $AREAS_XMX, import $IMPORT_XMX, smoke server $SMOKE_XMX"
 
 # ---- 2. the four custom areas ----------------------------------------------
 # The osmium filters are those of pipeline/spikes/router-setup.sh (green,
@@ -173,6 +179,10 @@ run_areas() {
   fi
 }
 A=$BUILDING/areas
+# Options for green, water and residential (busy keeps its own); empty: the tool's defaults.
+LIGHT=()
+[[ -z ${AREA_SIMPLIFY_M:-} ]] || LIGHT+=("--simplify-m=$AREA_SIMPLIFY_M")
+[[ -z ${AREA_MIN_M2:-} ]] || LIGHT+=("--min-m2=$AREA_MIN_M2")
 say "area: green"
 osmium tags-filter -O -o "$WORK/green.osm.pbf" "$PBF" \
   a/leisure=park,common,nature_reserve,recreation_ground,dog_park \
@@ -180,7 +190,7 @@ osmium tags-filter -O -o "$WORK/green.osm.pbf" "$PBF" \
   a/natural=grassland,scrub,heath,wood
 osmium export -O -o "$WORK/green.geojsonseq" -f geojsonseq -x print_record_separator=false \
   --geometry-types=polygon "$WORK/green.osm.pbf"
-run_areas green "$WORK/green.geojsonseq" "$A/green.geojson"
+run_areas green "$WORK/green.geojsonseq" "$A/green.geojson" ${LIGHT[@]+"${LIGHT[@]}"}
 rm -f "$WORK/green."*
 
 say "area: busy roads"
@@ -196,14 +206,14 @@ osmium tags-filter -O -o "$WORK/water.osm.pbf" "$PBF" \
   w/waterway=river,stream,canal,brook a/natural=water a/landuse=reservoir,basin
 osmium export -O -o "$WORK/water.geojsonseq" -f geojsonseq -x print_record_separator=false \
   "$WORK/water.osm.pbf"
-run_areas water "$WORK/water.geojsonseq" "$A/water.geojson"
+run_areas water "$WORK/water.geojsonseq" "$A/water.geojson" ${LIGHT[@]+"${LIGHT[@]}"}
 rm -f "$WORK/water."*
 
 say "area: residential"
 osmium tags-filter -O -o "$WORK/residential.osm.pbf" "$PBF" a/landuse=residential
 osmium export -O -o "$WORK/residential.geojsonseq" -f geojsonseq -x print_record_separator=false \
   --geometry-types=polygon "$WORK/residential.osm.pbf"
-run_areas residential "$WORK/residential.geojsonseq" "$A/residential.geojson"
+run_areas residential "$WORK/residential.geojsonseq" "$A/residential.geojson" ${LIGHT[@]+"${LIGHT[@]}"}
 rm -f "$WORK/residential."*
 
 # ---- 3. import into the new directory ---------------------------------------
@@ -220,7 +230,7 @@ say "graph built in $((SECONDS - t0)) s: $(du -sh "$BUILDING/graph" | cut -f1)"
 
 # ---- 4. smoke test: serve the new graph on a spare port ----------------------
 say "smoke test on port $SMOKE_PORT"
-(cd "$HERE" && exec "$JAVA" -Xmx"${SMOKE_XMX:-3g}" \
+(cd "$HERE" && exec "$JAVA" -Xmx"$SMOKE_XMX" \
   -Ddw.graphhopper.graph.location="$BUILDING/graph" \
   -Ddw.graphhopper.custom_areas.directory="$A" \
   "-Ddw.server.application_connectors[0].port=$SMOKE_PORT" \
@@ -231,7 +241,9 @@ wait_health "http://127.0.0.1:$SMOKE_PORT/health" 300 || die "the new graph's se
 lat=${SMOKE_POINT%,*}; lon=${SMOKE_POINT#*,}
 # The Worker's own request shape (apps/worker/src/router/graphhopper.ts).
 body=$(printf '{"profile":"foot_green_tuned","points":[[%s,%s]],"algorithm":"round_trip","round_trip.distance":2000,"round_trip.seed":1,"round_trip.points":4,"headings":[20],"ch.disable":true,"details":["road_class","road_environment"],"points_encoded":false,"instructions":false,"elevation":false}' "$lon" "$lat")
-reply=$(curl -s -m 30 -w '\n%{http_code}' -H 'Content-Type: application/json' --data "$body" "http://127.0.0.1:$SMOKE_PORT/route") || true
+# GraphHopper 11.1 prepares the areas again for every request: a UK round trip
+# takes about 30 s on a fast Mac (docs/evidence/GH-WEEKLY), so wait up to 5 minutes.
+reply=$(curl -s -m 300 -w '\n%{http_code}' -H 'Content-Type: application/json' --data "$body" "http://127.0.0.1:$SMOKE_PORT/route") || true
 [[ ${reply##*$'\n'} == 200 && $reply == *'"distance"'* ]] || die "smoke /route failed (HTTP ${reply##*$'\n'}); is SMOKE_POINT inside this extract?"
 kill "$SMOKE_PID"; wait "$SMOKE_PID" 2>/dev/null || true; SMOKE_PID=""
 rm -f "$BUILDING/smoke.log"

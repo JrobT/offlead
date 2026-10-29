@@ -23,6 +23,10 @@ services:
       GH_JAVA_OPTS: ${GH_JAVA_OPTS:-}
       IMPORT_XMX: ${IMPORT_XMX:-}
       AREAS_XMX: ${AREAS_XMX:-}
+      SMOKE_XMX: ${SMOKE_XMX:-}
+      # The areas' simplification (m) and smallest polygon (m2); empty: the tool's 5 m and 1,000 m2.
+      AREA_SIMPLIFY_M: ${AREA_SIMPLIFY_M:-}
+      AREA_MIN_M2: ${AREA_MIN_M2:-}
     volumes:
       - gh-data:/data
     # The JVM heap (GH_XMX) plus about 1.5 GB for the JVM itself and the page cache.

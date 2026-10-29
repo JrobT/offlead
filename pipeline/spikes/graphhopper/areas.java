@@ -7,6 +7,12 @@
 //   java -cp graphhopper-web-11.1.jar areas.java water water.geojsonseq out.geojson
 //   java -cp graphhopper-web-11.1.jar areas.java residential residential.geojsonseq out.geojson
 //
+// Options (after the paths): --simplify-m=<m>, the simplification tolerance,
+// and --min-m2=<m2>, the smallest polygon kept. Defaults: 5 m and 1,000 m2 for
+// green, water and residential; about 1.5 m and none for busy, as before. The
+// UK areas at 1.5 m and no minimum held 9.9 GB of heap in GraphHopper
+// (docs/evidence/GH-WEEKLY).
+//
 // The input is read one feature at a time: a GeoJSON sequence (`osmium export
 // -f geojsonseq -x print_record_separator=false`, one feature per line) or a
 // FeatureCollection, which gives the same result. Reading a whole UK file as
@@ -74,8 +80,14 @@ public class GhAreas {
     static final double CELL_MARGIN_DEG = 0.001;
     /** 1e-7 degrees (about 1 cm): the grid of the overlay's last fallback. */
     static final PrecisionModel CM = new PrecisionModel(1e7);
-    /** ~1.5 m simplification keeps the area small without moving edges. */
-    static final double SIMPLIFY_DEG = 0.000015;
+    /**
+     * Simplification tolerance (m, applied as m / M_PER_DEG degrees). Busy keeps
+     * its old 0.000015 degrees (about 1.5 m), so it is unchanged; the others 5 m.
+     */
+    static final double BUSY_SIMPLIFY_M = 0.000015 * M_PER_DEG;
+    static final double SIMPLIFY_M = 5;
+    /** Polygons smaller than this (m2) are dropped from green, water and residential. */
+    static final double MIN_PIECE_M2 = 1_000;
 
     /** A band `meters` either side of a geometry, buffered in a local equirectangular frame. */
     static Geometry band(Geometry g, double meters) {
@@ -92,14 +104,17 @@ public class GhAreas {
      * margin, joined (water: one buffer of its lines, at the whole collection's
      * scale as before; the others: a union), simplified, and clipped to the cell
      * itself. Without simplification that is exactly the old area cut along the
-     * cell edges; with it, an edge moves at most the 1.5 m tolerance, as before.
+     * cell edges; with it, an edge moves at most the tolerance. Polygons under
+     * `minM2` are dropped before the cut to the cell, so a big park is never
+     * lost where a cell edge leaves a sliver of it in the next cell.
      *
      * One union or buffer of the whole UK held it all at once: the green union
      * ran over 40 minutes in JTS's snapping fallback, water needed far more than the
      * heap (a 2 GB heap for London's 8 MB of water). A cell is small, so memory
      * is the parts plus the finished pieces (docs/evidence/GH-WEEKLY).
      */
-    static Geometry tiles(List<Geometry> parts, GeometryFactory factory, boolean water) {
+    static Geometry tiles(List<Geometry> parts, GeometryFactory factory, boolean water, double simplifyM, double minM2) {
+        double simplifyDeg = simplifyM / M_PER_DEG;
         if (parts.isEmpty()) return factory.createMultiPolygon();
         double k = water ? Math.cos(Math.toRadians(factory.buildGeometry(parts).getCentroid().getY())) : 1;
         // How far outside a cell a part can still change it: the band's width
@@ -139,12 +154,27 @@ public class GhAreas {
                 } else {
                     joined = union(PolygonExtracter.getPolygons(factory.buildGeometry(near)), factory);
                 }
-                Geometry simple = TopologyPreservingSimplifier.simplify(joined, SIMPLIFY_DEG);
+                Geometry simple = TopologyPreservingSimplifier.simplify(joined, simplifyDeg);
+                if (minM2 > 0) simple = atLeast(simple, minM2, factory);
                 Geometry piece = overlay(simple, factory.toGeometry(cell), OverlayNG.INTERSECTION);
                 for (Object p : PolygonExtracter.getPolygons(piece)) pieces.add((Polygon) p);
             }
         }
         return factory.createMultiPolygon(pieces.toArray(new Polygon[0]));
+    }
+
+    /** The polygons of `g` of at least `minM2` square metres. */
+    static Geometry atLeast(Geometry g, double minM2, GeometryFactory factory) {
+        List<Polygon> kept = new ArrayList<>();
+        for (Object o : PolygonExtracter.getPolygons(g)) {
+            Polygon p = (Polygon) o;
+            if (squareMetres(p) >= minM2) kept.add(p);
+        }
+        return kept.size() == g.getNumGeometries() ? g : factory.createMultiPolygon(kept.toArray(new Polygon[0]));
+    }
+
+    static double squareMetres(Geometry g) {
+        return g.getArea() * M_PER_DEG * M_PER_DEG * Math.cos(Math.toRadians(g.getCentroid().getY()));
     }
 
     /**
@@ -213,6 +243,15 @@ public class GhAreas {
     public static void main(String[] args) throws Exception {
         ObjectMapper mapper = new ObjectMapper().registerModule(new JtsModule());
         String mode = args[0];
+        boolean busy = mode.equals("busy");
+        double simplifyM = busy ? BUSY_SIMPLIFY_M : SIMPLIFY_M;
+        double minM2 = busy ? 0 : MIN_PIECE_M2;
+        for (int i = 3; i < args.length; i++) {
+            if (args[i].startsWith("--simplify-m=")) simplifyM = Double.parseDouble(args[i].substring(13));
+            else if (args[i].startsWith("--min-m2=")) minM2 = Double.parseDouble(args[i].substring(9));
+            else throw new IllegalArgumentException("unknown option " + args[i] + " (--simplify-m=<m>, --min-m2=<m2>)");
+        }
+        if (!(simplifyM >= 0) || !(minM2 >= 0)) throw new IllegalArgumentException("--simplify-m and --min-m2 must be 0 or more");
         List<Geometry> parts = new ArrayList<>();
         int read;
         if (mode.equals("green")) {
@@ -223,9 +262,7 @@ public class GhAreas {
                 JsonNode props = f.get("properties");
                 boolean grass = props != null && props.has("landuse")
                         && props.get("landuse").asText().equals("grass");
-                double lat = g.getCentroid().getY();
-                double m2 = g.getArea() * M_PER_DEG * M_PER_DEG * Math.cos(Math.toRadians(lat));
-                if (m2 < (grass ? MIN_GRASS_M2 : MIN_AREA_M2)) return;
+                if (squareMetres(g) < (grass ? MIN_GRASS_M2 : MIN_AREA_M2)) return;
                 parts.add(g);
             });
         } else if (mode.equals("busy")) {
@@ -240,9 +277,7 @@ public class GhAreas {
                 if (g == null || g.isEmpty()) return;
                 if (g.getDimension() == 2) {
                     if (!g.isValid()) g = g.buffer(0);
-                    double lat = g.getCentroid().getY();
-                    double m2 = g.getArea() * M_PER_DEG * M_PER_DEG * Math.cos(Math.toRadians(lat));
-                    if (m2 < MIN_POND_M2) return;
+                    if (squareMetres(g) < MIN_POND_M2) return;
                     g = g.getBoundary();
                 }
                 parts.add(g);
@@ -258,7 +293,7 @@ public class GhAreas {
         }
         long t0 = System.currentTimeMillis();
         GeometryFactory factory = new GeometryFactory();
-        Geometry simple = tiles(parts, factory, mode.equals("water"));
+        Geometry simple = tiles(parts, factory, mode.equals("water"), simplifyM, minM2);
         Map<String, Object> feature = new LinkedHashMap<>();
         feature.put("type", "Feature");
         feature.put("id", mode);
@@ -268,8 +303,8 @@ public class GhAreas {
         fc.put("type", "FeatureCollection");
         fc.put("features", List.of(feature));
         mapper.writeValue(new File(args[2]), fc);
-        System.out.printf("%s: read %d, kept %d, %d pieces, %d vertices, %d ms%n", mode,
-                read, parts.size(), simple.getNumGeometries(), simple.getNumPoints(),
+        System.out.printf("%s: read %d, kept %d, simplify %s m, min %s m2, %d pieces, %d vertices, %d ms%n", mode,
+                read, parts.size(), simplifyM, minM2, simple.getNumGeometries(), simple.getNumPoints(),
                 System.currentTimeMillis() - t0);
     }
 }

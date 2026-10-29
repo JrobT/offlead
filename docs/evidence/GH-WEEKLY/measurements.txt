@@ -107,3 +107,96 @@ graph files (properties holds the import time, so it is compared without dates):
 before vs nsb: 32 identical; 65 same path, other weight; 23 other path (of 120)
 nsb vs nst: 120 identical; 0 same path, other weight; 0 other path (of 120)
 before vs tile: 93 identical; 20 same path, other weight; 7 other path (of 120)
+
+# ===== Round 2 (2026-10-29): one profile, lighter areas (5 m, 1,000 m2), 4 threads =====
+# Same Mac and GB extract; other agents and a local model used the machine (load 10-29),
+# and the areas ran two at a time, so wall times are slower than round 1's.
+# 'old' = the tool and config at main (bed3cda); 'new' = this commit.
+
+## London areas, -Xmx4g, all eight at once
+old london green rc=0 rss_mb=804 max_heap_after_gc_mb=40 wall=9.98 | green: read 51834, kept 13220, 9229 pieces, 194270 vertices, 5219 ms
+new london green rc=0 rss_mb=841 max_heap_after_gc_mb=39 wall=10.02 | green: read 51834, kept 13220, simplify 5.0 m, min 1000.0 m2, 9156 pieces, 141573 vertices, 5284 ms
+old london busy rc=0 rss_mb=873 max_heap_after_gc_mb=96 wall=11.77 | busy: read 153286, kept 55778, 1095 pieces, 117500 vertices, 6382 ms
+new london busy rc=0 rss_mb=898 max_heap_after_gc_mb=95 wall=8.34 | busy: read 153286, kept 55778, simplify 1.6698 m, min 0.0 m2, 1095 pieces, 117500 vertices, 6487 ms   (busy.geojson byte-identical to old)
+old london water rc=0 rss_mb=848 max_heap_after_gc_mb=53 wall=19.01 | water: read 13731, kept 11925, 2482 pieces, 117311 vertices, 16921 ms
+new london water rc=0 rss_mb=812 max_heap_after_gc_mb=45 wall=18.83 | water: read 13731, kept 11925, simplify 5.0 m, min 1000.0 m2, 2477 pieces, 68017 vertices, 16359 ms
+old london residential rc=0 rss_mb=804 max_heap_after_gc_mb=48 wall=11.13 | residential: read 18857, kept 18857, 20124 pieces, 287301 vertices, 7910 ms
+new london residential rc=0 rss_mb=805 max_heap_after_gc_mb=44 wall=11.08 | residential: read 18857, kept 18857, simplify 5.0 m, min 1000.0 m2, 19264 pieces, 215947 vertices, 7924 ms
+new-10m london green | simplify 10.0 m, min 2000.0 m2, 8819 pieces, 109041 vertices
+new-10m london water | simplify 10.0 m, min 2000.0 m2, 2298 pieces, 48224 vertices
+new-10m london residential | simplify 10.0 m, min 2000.0 m2, 18108 pieces, 175172 vertices
+
+## London areas as GraphHopper holds them (AreaHeap)
+old: green 42 MB, busy 20 MB, water 21 MB, residential 66 MB; total 150 MB
+new: green 33 MB, busy 20 MB, water 13 MB, residential 52 MB; total 119 MB
+
+## London imports, -Xmx3g, run side by side
+import old (3 profiles, threads 1) rc=0 rss_mb=1737 max_heap_after_gc_mb=663 wall=271.80
+  foot_green 76.2 s, foot 0.9 s, foot_green_tuned 156.6 s; marked edges 18254 (foot_green_tuned)
+import new (1 profile, threads 4) rc=0 rss_mb=1791 max_heap_after_gc_mb=595 wall=180.68
+  foot_green_tuned 153.5 s; marked edges 18254
+import new-10m rc=0 rss_mb=1888 max_heap_after_gc_mb=529 wall=78.23 (run alone)
+
+## London round trips (12 places x targets 3 and 6 km x seeds 1-5, Worker request shape)
+old vs new (5 m, 1,000 m2):
+30 identical; 36 same path, other weight; 54 other path; 0 failed (of 120)
+mean green share  A 53.85%  B 53.54%  (B - A -0.31 points)
+mean road share   A 23.85%  B 24.40%  (B - A 0.55 points)
+mean park path    A 50.03%  B 49.52%
+mean length       A 5.004 km  B 4.968 km
+old vs new-10m (10 m, 2,000 m2):
+10 identical; 26 same path, other weight; 84 other path; 0 failed (of 120)
+mean green share  A 53.85%  B 53.86%  (B - A 0.01 points)
+mean road share   A 23.85%  B 23.99%  (B - A 0.13 points)
+mean park path    A 50.03%  B 49.81%
+mean length       A 5.004 km  B 4.942 km
+London request times, one at a time, old server (round_trip.distance 1500, Trafalgar Square):
+foot 0.663 s, foot_green 0.977 s, foot_green_tuned 1.404 s, foot 0.654 s
+new server: foot_green_tuned 0.851 s, 0.852 s; 8 at once 1.18-1.28 s each, batch 1.55 s
+
+## UK areas, new defaults (water || green, then residential || busy)
+new gb green xmx=5g rc=0 rss_mb=4444 max_heap_after_gc_mb=3251 wall=363.22 | green: read 1966974, kept 1131647, simplify 5.0 m, min 1000.0 m2, 814689 pieces, 14081553 vertices, 329172 ms
+new gb busy xmx=3g rc=0 rss_mb=2473 max_heap_after_gc_mb=1636 wall=163.39 | busy: read 2353583, kept 653566, simplify 1.6698 m, min 0.0 m2, 84468 pieces, 4508421 vertices, 136623 ms
+new gb water xmx=8g rc=0 rss_mb=8378 max_heap_after_gc_mb=7405 wall=1590.74 | water: read 1120464, kept 1006354, simplify 5.0 m, min 1000.0 m2, 334556 pieces, 11726098 vertices, 1573735 ms
+new gb residential xmx=3g rc=0 rss_mb=1479 max_heap_after_gc_mb=957 wall=135.53 | residential: read 419598, kept 419598, simplify 5.0 m, min 1000.0 m2, 412401 pieces, 4978600 vertices, 126946 ms
+files: green 326 MB, busy 166 MB, water 441 MB, residential 115 MB
+
+## UK areas, next lever (10 m, 2,000 m2; all three at once; busy as above)
+new-10m gb green xmx=6g rc=0 rss_mb=4437 max_heap_after_gc_mb=3211 wall=183.03 | green: ... simplify 10.0 m, min 2000.0 m2, 794401 pieces, 11048474 vertices, 167535 ms
+new-10m gb water xmx=12g rc=0 rss_mb=10543 max_heap_after_gc_mb=7344 wall=644.35 | water: ... simplify 10.0 m, min 2000.0 m2, 330229 pieces, 8209101 vertices, 637297 ms
+new-10m gb residential xmx=3g rc=0 rss_mb=1431 max_heap_after_gc_mb=879 wall=48.21 | residential: ... simplify 10.0 m, min 2000.0 m2, 354649 pieces, 3800172 vertices, 45045 ms
+
+## UK areas as GraphHopper holds them (AreaHeap)
+5 m:  green 14081553 vertices, geometry 705 MB, with prepared indexes 3172 MB, index build 12.1 s, edge test 122.5 us
+      busy 4508421 vertices, geometry 201 MB, with prepared indexes 773 MB, index build 2.3 s, edge test 37.5 us
+      water 11726098 vertices, geometry 542 MB, with prepared indexes 2313 MB, index build 3.4 s, edge test 21.0 us
+      residential 4978600 vertices, geometry 261 MB, with prepared indexes 1200 MB, index build 4.9 s, edge test 38.7 us
+      total held: 7458 MB (round 1: 9890 MB)
+10 m: green 11048474 vertices, 2612 MB; water 8209101, 1727 MB; residential 3800172, 941 MB; busy 773 MB; total 6053 MB
+
+## UK import, new config and 5 m areas, -Xmx16g
+import new gb-5m xmx=16g rc=0 rss_mb=16033 max_heap_after_gc_mb=13134 wall=3936.65 (no full collection)
+17:14:26.423 pass1 - finished, took: 34.61s
+17:17:19.143 pass2 - finished, took: 2min 52s
+17:18:13.783 Start marking subnetworks, prepare.min_network_size: 200, threads: 4, nodes: 14,381,430, edges: 17,505,880, jobs: [foot_green_tuned_subnetwork]
+18:15:15.657 foot_green_tuned - Found 2864888 subnetworks (2770812 single edges and 94076 components with more than one edge, total nodes: 35011760), took: 3421.8528s
+18:17:43.633 foot_green_tuned - Marked 2864862 subnetworks (biggest: 382 edges) -> 26 components(s) remain (smallest: 400, biggest: 31727021 edges), total marked edges: 248266, took: 147.96796s
+18:17:43.841 Finished finding and marking subnetworks for 1 jobs, took: 3570.049s, totalMB:16384, usedMB:14029
+graph directory: 1.1 GB
+jstack during the subnetwork step: CustomWeightingHelper.in -> PreparedPolygon.intersects -> IndexedPointInAreaLocator.locate (interval R-tree query)
+
+## UK server, new graph
+-Xmx14g -Xms6g -XX:+AlwaysPreTouch: Started Server @40458ms; healthy 38 s after launch; heap in use 10674 MB after the first concurrent mark; rss 14841 MB
+1 round trip, Trafalgar Square 51.5080,-0.1281, round_trip.distance 1500, seed 1: 27.26 s HTTP 200; again 27.46 s HTTP 200
+8 at once, same place and distance, seeds 101-108: all HTTP 000 after 21.9-22.0 s; log: Terminating due to java.lang.OutOfMemoryError: Java heap space
+-Xmx32g (no -Xms): rss after start 23971 MB; 8 at once (seeds 1-8): all HTTP 000 after 51.8 s; gc: Pause Full 32749M->32749M(32768M); Terminating due to java.lang.OutOfMemoryError
+Edinburgh Castle and Cardiff Castle: not reached (the server exited on the first batch both times)
+jstack during one request (one dw- thread):
+  CustomModelParser.createWeightingParameters(CustomModelParser.java:92) -> CustomModel.toString -> JsonFeatureCollection.toString -> Geometry.toText (WKTWriter)
+  CustomWeightingHelper.in -> PreparedPolygon.intersects -> PreparedPolygon.getIntersectionFinder -> MCIndexSegmentSetMutualIntersector.<init> (index built per request)
+
+## Per-request area cost off the server (RequestCost: JsonFeatureCollection.toString + a new PreparedPolygon per area and one intersects; round 3 of 3)
+London 5 m:            543037 vertices, model text 14 MB in 0.2 s, prepared indexes in 0.1 s, total 0.3 s
+UK 5 m:              35294672 vertices, model text 1000 MB in 15.5 s, prepared indexes in 12.6 s, total 28.1 s
+UK 10 m, 2,000 m2:   27566168 vertices, model text 781 MB in 11.8 s, prepared indexes in 9.1 s, total 21.0 s
+UK 10 m, no residential: 23765996 vertices, model text 696 MB in 10.8 s, prepared indexes in 7.1 s, total 17.9 s
