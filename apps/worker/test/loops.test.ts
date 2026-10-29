@@ -430,14 +430,14 @@ describe('POST /loops with GraphHopper', () => {
     expect(h.callsOf('ors')).toHaveLength(4);
   });
 
-  it('gives GraphHopper about 7 s and ORS the rest of one 10 s deadline', async () => {
+  it('gives GraphHopper about 3 s and ORS the rest of one 8 s deadline', async () => {
     const timeouts: number[] = [];
     const real = AbortSignal.timeout.bind(AbortSignal);
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => {
       timeouts.push(ms);
       return real(ms);
     });
-    expect(REQUEST_DEADLINE_MS).toBe(10_000);
+    expect(REQUEST_DEADLINE_MS).toBe(8000);
     // GraphHopper answers slowly (400 ms) and then fails: ORS gets what is left.
     h.mock({
       graphhopper: () =>
@@ -448,11 +448,11 @@ describe('POST /loops with GraphHopper', () => {
     await post({ ...ghBody, count: 2 }, ghEnv());
     const gh = timeouts.slice(0, 2);
     const ors = timeouts.slice(2);
-    expect(gh).toEqual([7000, 7000]);
+    expect(gh).toEqual([3000, 3000]);
     expect(ors).toHaveLength(2);
     for (const ms of ors) {
-      expect(ms).toBeLessThanOrEqual(9_700);
-      expect(ms).toBeGreaterThan(8_500);
+      expect(ms).toBeLessThanOrEqual(7_700);
+      expect(ms).toBeGreaterThan(6_500);
     }
   });
 
@@ -465,21 +465,21 @@ describe('POST /loops with GraphHopper', () => {
     });
     await post({ ...body, count: 1 });
     expect(timeouts).toHaveLength(1);
-    expect(timeouts[0]).toBeGreaterThan(9_500);
-    expect(timeouts[0]).toBeLessThanOrEqual(10_000);
+    expect(timeouts[0]).toBeGreaterThan(7_500);
+    expect(timeouts[0]).toBeLessThanOrEqual(8_000);
   });
 
   it('computes call timeouts from one deadline', () => {
-    const deadline = Date.now() + 10_000;
-    expect(callTimeout('graphhopper', true, deadline)).toBe(7_000);
-    expect(callTimeout('graphhopper', false, deadline)).toBeGreaterThan(9_500);
-    expect(callTimeout('ors', false, deadline)).toBeGreaterThan(9_500);
+    const deadline = Date.now() + 8_000;
+    expect(callTimeout('graphhopper', true, deadline)).toBe(3_000);
+    expect(callTimeout('graphhopper', false, deadline)).toBeGreaterThan(7_500);
+    expect(callTimeout('ors', false, deadline)).toBeGreaterThan(7_500);
     // Nearly out of time: still a usable minimum, never zero or negative.
     expect(callTimeout('ors', false, Date.now() - 5_000)).toBe(1_000);
     expect(callTimeout('graphhopper', true, Date.now() + 1_500)).toBeLessThanOrEqual(1_500);
   });
 
-  it('times GraphHopper out after about 7 s and falls back', { timeout: 20_000 }, async () => {
+  it('times GraphHopper out after about 3 s and falls back', { timeout: 20_000 }, async () => {
     h.mock({
       graphhopper: (call) =>
         new Promise<Response>((_, reject) => {
@@ -490,8 +490,8 @@ describe('POST /loops with GraphHopper', () => {
     const res = await post({ ...ghBody, count: 2 }, ghEnv());
     const elapsed = Date.now() - started;
     expect(res.status).toBe(200);
-    expect(elapsed).toBeGreaterThanOrEqual(6_900);
-    expect(elapsed).toBeLessThan(9_500);
+    expect(elapsed).toBeGreaterThanOrEqual(2_900);
+    expect(elapsed).toBeLessThan(5_000);
     expect(h.callsOf('ors')).toHaveLength(2);
   });
 

@@ -33,7 +33,7 @@ import { poolSize } from './select';
 
 export const DEFAULT_COUNT = 8;
 /** One deadline for the whole request: GraphHopper gets its share, ORS what is left. */
-export const REQUEST_DEADLINE_MS = 10_000;
+export const REQUEST_DEADLINE_MS = 8_000;
 /** The least upstream time worth starting a call with. */
 const MIN_CALL_MS = 1_000;
 /** Fewer loops than this (or than `count`, if smaller) from one router and the next one tops up. */

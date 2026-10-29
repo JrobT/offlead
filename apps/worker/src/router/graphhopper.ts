@@ -5,11 +5,11 @@ import { postJson } from './http';
 import { mergeWayKinds, type LoopRouter, type RequestOptions, type WayKindRange } from './types';
 
 /**
- * GraphHopper's share of one request's deadline; ORS gets what is left (at least 3 s).
- * Measured on the Oracle A1 host (4 cores, 2026-10-29): one round trip about 2 s,
- * eight at once 3.7 to 5.2 s, so 3 s cut most of them off.
+ * GraphHopper's share of one request's deadline; ORS gets what is left. With the areas
+ * as encoded values a round trip takes 10 to 30 ms (docs/evidence/GH-EV), so 3 s only
+ * matters when the server is down.
  */
-export const GRAPHHOPPER_TIMEOUT_MS = 7_000;
+export const GRAPHHOPPER_TIMEOUT_MS = 3_000;
 /**
  * The tuned server profile (pipeline/spikes/graphhopper/config.yml and
  * foot-green-tuned.json): `foot_green` plus paths by water x 2.2 and housing
