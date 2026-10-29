@@ -155,7 +155,7 @@ in a tracked file; use `<ip>.sslip.io` as the pattern.
   live server and the build do not fit in 24 GB together, so it stops
   GraphHopper for the build and starts it again afterwards, even when the build
   fails; meanwhile loops come from openrouteservice and `/health` answers 502. It
-  logs to `/var/log/gh-update.log`. Check that the log's last run says it
+  logs to `/opt/offlead/gh-update.log`. Check that the log's last run says it
   finished, and run `check-endpoint.sh`. For the code (jar, config, models):
   `git pull && docker compose build && docker compose up -d`.
 - **Token rotation.** `openssl rand -hex 32` (hex only). Put the new value in

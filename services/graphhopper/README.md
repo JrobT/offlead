@@ -193,7 +193,7 @@ Simplest is a timer on the host, which needs no secrets in GitHub:
 ```cron
 # Sundays 03:00 UTC (Geofabrik has the day's extract by then). The VM's clock is
 # UTC (check with timedatectl). flock skips a run while the last one still runs.
-0 3 * * 0  cd /opt/offlead/services/graphhopper/deploy && flock -n /tmp/gh-update.lock ./update.sh >> /var/log/gh-update.log 2>&1
+0 3 * * 0  cd /opt/offlead/services/graphhopper/deploy && flock -n /tmp/gh-update.lock ./update.sh >> /opt/offlead/gh-update.log 2>&1
 ```
 
 `update.sh` reads its memory settings from `deploy/.env` (`deploy.env.example`

@@ -19,6 +19,22 @@ UK areas are round 2's (5 m, 1,000 m2, the defaults), the London ones were built
 again by `build-graph.sh` and are byte-identical to round 2's. Nothing from
 them is committed. Raw lines: [`measurements.txt`](measurements.txt).
 
+## Live on the Oracle A1 (2026-10-29)
+
+- `update.sh` (server stopped for this first build): image build, then the UK
+  build in about an hour on the 4 Arm cores (the water area is most of it; the
+  import 393 s, graph 1.2 GB), smoke test, swap, a new container, healthy.
+- `check-endpoint.sh`: all seven checks pass (401 without or with a wrong
+  token, 404 for every other path, 200 with it).
+- Through the production Worker, by grid square, at Hyde Park Corner,
+  Edinburgh Castle, Cardiff Castle and Belfast City Hall, 2 km and 3.5 km:
+  8 to 12 GraphHopper candidates each, all with way kinds, 0.1 to 0.2 s per
+  request (1.1 s for the very first). Server: 6.3 GB in use of its 7.3 GB
+  limit (the pre-touched heap keeps it above Oracle's idle threshold), CPU
+  near 0 between requests.
+- The weekly cron is installed on the VM (Sundays 03:00 UTC, log
+  `/opt/offlead/gh-update.log`).
+
 ## The extension (`services/graphhopper/ext/OffleadImport.java`)
 
 One Java file, about 440 lines with its comments, on the pinned jar (no fork, no other library).
