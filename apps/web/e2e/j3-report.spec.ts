@@ -86,18 +86,32 @@ test.describe('J3 off-lead report', () => {
     await expect(page.getByTestId('off-lead-question')).toBeVisible();
   });
 
-  test('a 409 (already reported today) goes away without an error', async ({ page }) => {
-    await page.route('**/reports', (route) =>
-      route.fulfill({
+  test('a 409 (the park has had its reports today) is calm, not an error, and not asked again', async ({
+    page,
+  }) => {
+    let posts = 0;
+    await page.route('**/reports', (route) => {
+      posts++;
+      return route.fulfill({
         status: 409,
         contentType: 'application/json',
-        body: JSON.stringify({ error: 'conflict', message: 'Already reported today.' }),
-      }),
-    );
+        body: JSON.stringify({
+          error: 'conflict',
+          message: 'This park has had enough reports for today.',
+        }),
+      });
+    });
     await openSummary(page);
     await page.getByRole('button', { name: t.no, exact: true }).click();
+    await expect(page.getByTestId('report-full')).toHaveText(t.full);
     await expect(page.getByTestId('off-lead-question')).toHaveCount(0);
     await expect(page.getByTestId('report-thanks')).toHaveCount(0);
     await expect(page.getByText(t.failed)).toHaveCount(0);
+
+    // The park counts as reported today: opened again, the summary doesn't ask.
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByTestId('off-lead-question')).toHaveCount(0);
+    expect(posts).toBe(1);
   });
 });

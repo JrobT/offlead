@@ -86,6 +86,15 @@ describe('legal content', () => {
       expect(sectionText('summary')).toContain('your exact position never leaves the phone');
     });
 
+    it('says the park-scores box, the dog-data reads and the walk length come from the square', () => {
+      // useLoops builds them from the square and the distance bucket (decision 67 review).
+      const sent = sectionText('sent');
+      expect(sent).toContain('in a box built from your map square');
+      expect(sent).toContain('worked out from your map square and the loops our server sent');
+      expect(sent).toContain('rounded to a fixed step that everyone shares');
+      expect(sent).not.toContain('a box around the area shown on the map');
+    });
+
     it('sends postcodes straight to postcodes.io and works out the way home on the phone', () => {
       const sent = sectionText('sent');
       expect(sent).toContain('straight from your phone to postcodes.io');

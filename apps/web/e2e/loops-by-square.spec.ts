@@ -9,7 +9,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { cellOf } from '@offlead/core';
+import { cellOf, targetBucket } from '@offlead/core';
 import { LOOPS_PATH } from '../src/features/loops/contract';
 import { loopStrings } from '../src/features/loops/loopStrings';
 import { strings } from '../src/strings';
@@ -113,6 +113,9 @@ test('asks by grid square only, and says how far away a loop starts, in light an
   for (const body of bodies) {
     expect(Object.keys(body).sort()).toEqual(['cell', 'requestId', 'targetMeters']);
     expect(body.cell).toEqual(cellOf({ lat: COMMON.latitude, lng: COMMON.longitude }));
+    // The Worker's distance bucket, never the walker's own target (20 min x 72 m/min = 1,440 m).
+    expect(body.targetMeters).toBe(targetBucket(20 * 72));
+    expect(body.targetMeters).not.toBe(20 * 72);
     const text = JSON.stringify(body);
     for (const needle of ['51.45', '-0.14', 'lat', 'lng', 'install']) {
       expect(text, needle).not.toContain(needle);

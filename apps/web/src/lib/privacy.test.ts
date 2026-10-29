@@ -7,10 +7,10 @@
 // is in the name). They fail today; the fix turns them on.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { cellOf } from '@offlead/core';
+import { cellOf, GRID_LAT_DEG, GRID_LNG_DEG, targetBucket, type Loop } from '@offlead/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deleteAllData } from '../features/settings/deleteAllData';
-import { fetchParkScores } from '../features/loops/parkScores';
+import { fetchParkScores, withParkScores } from '../features/loops/parkScores';
 import { markReported, REPORTED_KEY } from '../features/summary/reportedToday';
 import { loopsRequestBody } from '../features/loops/useLoops';
 import { purgeStaleLoops } from './db/loops';
@@ -130,9 +130,34 @@ describe('no trackers', () => {
 });
 
 describe('what leaves the device', () => {
-  // PRIV-03: `GET /park-scores?bbox=` is a box centred on the start point
-  // (often home) to 5 decimal places (about 1 m), in a URL. A box snapped
-  // outwards to a coarse grid tells the Worker no more than "this area".
+  // PRIV-03, decision 67: `GET /park-scores?bbox=` travels in a URL. It is built from the ~500 m
+  // grid square and the distance bucket only, so it says nothing the loops request did not, and
+  // it is snapped outwards to a coarse grid.
+  it('PRIV-03: two walkers in one square asking for one bucket send the same park-scores URL', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(String(url));
+      return Response.json({ scores: [] });
+    });
+    // Synthetic points near opposite corners of one square, with targets in one bucket.
+    const x = Math.floor(-1.234567 / GRID_LNG_DEG);
+    const y = Math.floor(52.123457 / GRID_LAT_DEG);
+    const a = { lat: (y + 0.05) * GRID_LAT_DEG, lng: (x + 0.05) * GRID_LNG_DEG };
+    const b = { lat: (y + 0.95) * GRID_LAT_DEG, lng: (x + 0.95) * GRID_LNG_DEG };
+    expect(cellOf(a)).toEqual(cellOf(b));
+    expect(targetBucket(1440)).toBe(targetBucket(1460));
+    const loops = [{ parksPassed: ['osm:w1'] } as unknown as Loop];
+    // The arguments useLoops passes: the start's square and the target's bucket.
+    await withParkScores(loops, cellOf(a), targetBucket(1440));
+    await withParkScores(loops, cellOf(b), targetBucket(1460));
+    expect(urls).toHaveLength(2);
+    expect(urls[1]).toBe(urls[0]);
+    // The behaviour through the hook (dog-data reads too) is in useLoops.test.tsx.
+    expect(read('apps/web/src/features/loops/useLoops.ts')).toMatch(
+      /withParkScores\(ranked\.loops, cell, bucket, signal\)/,
+    );
+  });
+
   it('PRIV-03: the park-scores box is snapped to a 0.01 degree grid', async () => {
     const fetchMock = vi.fn(async () => Response.json({ scores: [] }));
     vi.stubGlobal('fetch', fetchMock);
@@ -146,12 +171,13 @@ describe('what leaves the device', () => {
     expect(url.searchParams.get('bbox')).toBe('-1.24,52.12,-1.21,52.15');
   });
 
-  // PRIV-07, decision 67: POST /loops names the walker's ~500 m grid square and
-  // nothing else about them: no position, no install id.
-  it('PRIV-07: POST /loops sends the grid square, never the position or an install id', () => {
+  // PRIV-07, decision 67: POST /loops names the walker's ~500 m grid square and the distance
+  // bucket, and nothing else about them: no position, no install id, not their own target
+  // (goal x calibrated pace would be a stable fingerprint).
+  it('PRIV-07: POST /loops sends the grid square and bucket, never the position, own target or an install id', () => {
     // Synthetic point with many decimals. The behaviour through the hook is in useLoops.test.tsx.
     const start = { lat: 52.123457, lng: -1.234567 };
-    const body = loopsRequestBody(start, 2000, [3, 1], '3b0c6f0e-2f7a-4c1d-8e9b-5a6d7c8e9f01');
+    const body = loopsRequestBody(start, 2037, [3, 1], '3b0c6f0e-2f7a-4c1d-8e9b-5a6d7c8e9f01');
     expect(body).toEqual({
       cell: cellOf(start),
       targetMeters: 2000,
@@ -159,9 +185,11 @@ describe('what leaves the device', () => {
       requestId: '3b0c6f0e-2f7a-4c1d-8e9b-5a6d7c8e9f01',
     });
     const text = JSON.stringify(body);
-    for (const needle of ['52.1', '-1.2', 'lat', 'lng', 'start', 'install']) {
+    for (const needle of ['52.1', '-1.2', 'lat', 'lng', 'start', 'install', '2037']) {
       expect(text, needle).not.toContain(needle);
     }
+    // Two paces a little apart send the same length.
+    expect(loopsRequestBody(start, 2010, [], 'x').targetMeters).toBe(2000);
   });
 
   // Decision 67: no install id anywhere; the module that made the hash is gone.

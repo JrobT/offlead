@@ -352,13 +352,16 @@ _As a newcomer, I want loops from where I am, or from an address I type._
 _As a walker, I want three good loops, not "go to the nearest park"._
 
 - The client calls `POST /loops {cell, targetMeters}`, where `cell` is the
-  ~500 m grid square the walker is in, never a position (decision 67). The
+  ~500 m grid square the walker is in, never a position, and `targetMeters`
+  is the Worker's distance bucket (`targetBucket`), never the walker's own
+  target (decision 67). The park-scores box and the dog-data reads for
+  scoring are built from the square and the bucket too. The
   Worker plans loops from the square's centre, so a loop starts at its point
   nearest the walker. It fans out 6–8 round-trip foot requests with different
   seeds and returns the candidates.
 - **Worker cache:** results are cached for 24 h, keyed by grid
-  square plus target distance in 200 m buckets, so every walker in a square
-  shares them.
+  square plus distance bucket (a step of about 5% of the target, at least
+  50 m), so every walker in a square shares them.
 - **Client scoring** (`packages/core`) weighs:
   - % of length inside green polygons (OpenMapTiles `park`/`landcover`,
     plus OS Greenspace in GB);
@@ -422,7 +425,8 @@ my phone in my pocket._
 - The off-lead question appears once per park per walk and is skippable.
 - `POST /reports {parkId, answer}` carries nothing about the sender. The app
   asks once per park per day, and the Worker caps each park at 20 reports a
-  day from everyone (decision 67).
+  day from everyone (decision 67). A report past the cap gets 409 `conflict`:
+  the app counts the park as reported today and says so calmly.
 - A park's score uses reports only once it has at least 3. Below that, the
   estimate is shown.
 

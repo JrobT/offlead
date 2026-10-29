@@ -154,8 +154,10 @@ report and its purge, and a park's first totals row).
   or an address, so one caller can spend a cap and turn everyone away until
   00:00 UTC. That costs availability, never money.
 - **Each park takes at most 20 reports a UTC day** from everyone (security
-  audit L-11); the 21st gets `429` ("This park has had enough reports for
-  today"). The app itself sends one report per park per day.
+  audit L-11); the 21st gets `409 conflict` ("This park has had enough
+  reports for today"), logged with `"refusedBy":"park"`, and the app counts
+  the park as reported today. The app itself sends one report per park per
+  day. A spent global reports cap is still `429` with `Retry-After`.
 - **Only digits count.** A value such as `1,000`, `1e4` or `1.5k` is ignored
   (the default stays) and logged as `"cause":"bad_cap_setting"` with the
   variable's name. Check `wrangler tail` after changing one.

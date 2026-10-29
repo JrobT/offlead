@@ -1,6 +1,8 @@
 import {
   candidateLoopId,
   cellOf,
+  GRID_LAT_DEG,
+  GRID_LNG_DEG,
   clearAreaContextCache,
   decodePolyline,
   clearTileCaches,
@@ -10,6 +12,7 @@ import {
   type Line,
   LOOPS_CALLS_PER_REQUEST,
   LoopsRequestSchema,
+  targetBucket,
   type LoopCandidate,
   type LoopsRequest,
 } from '@offlead/core';
@@ -80,6 +83,8 @@ let requests: { body: LoopsRequest; signal: AbortSignal | undefined }[];
 /** Local PMTiles archives served at https://data.test/ (never the real bucket), and what was asked for. */
 let dataArchives: Record<string, Uint8Array>;
 let dataRequests: string[];
+/** Every read that left the phone besides POST /loops: data ranges and park-scores URLs. */
+let reads: string[];
 
 function stubFetch() {
   requests = [];
@@ -88,6 +93,7 @@ function stubFetch() {
     if (url === OPENFREEMAP_TILEJSON_URL) return Response.json({ tiles: [TEMPLATE] });
     if (url.startsWith('https://data.test/')) {
       dataRequests.push(url);
+      reads.push(`${url} ${new Headers(init?.headers).get('range')}`);
       const archive = dataArchives[url];
       if (!archive) return new Response('not found', { status: 404 });
       const { status, headers, body } = rangeResponse(
@@ -100,6 +106,10 @@ function stubFetch() {
       return url.endsWith('/14/8185/5451.pbf')
         ? new Response(TILE, { status: 200 })
         : new Response(null, { status: 204 });
+    }
+    if (url.startsWith(`${API_BASE}/park-scores`)) {
+      reads.push(url);
+      return Response.json({ scores: [] });
     }
     if (url === `${API_BASE}/loops`) {
       requests.push({
@@ -125,6 +135,7 @@ beforeEach(async () => {
   localStorage.removeItem(DATA_BASE_STORAGE_KEY);
   dataArchives = {};
   dataRequests = [];
+  reads = [];
   replies = [];
   stubFetch();
   await Promise.all([db.loops.clear(), db.walks.clear(), db.favourites.clear()]);
@@ -158,9 +169,10 @@ describe('useLoops', () => {
     expect(state.loops).toHaveLength(3);
     expect(requests).toHaveLength(1);
     expect(requests[0]!.body).toEqual({
-      // The ~500 m grid square, never the position, and no install id (decision 67, PRIV-07).
+      // The ~500 m grid square, never the position, the distance bucket, never the walker's own
+      // target, and no install id (decision 67, PRIV-07).
       cell: cellOf(START),
-      targetMeters: TARGET,
+      targetMeters: targetBucket(TARGET),
       requestId: expect.stringMatching(UUID) as unknown,
     });
     expect(LoopsRequestSchema.safeParse(requests[0]!.body).success).toBe(true);
@@ -204,6 +216,12 @@ describe('useLoops', () => {
       // `start` stays the walker's position (the card measures how far away the loop starts).
       expect(loop.start).toEqual(START);
     }
+  });
+
+  it('sends the bucket: two targets in one bucket send the same length and share seeds', () => {
+    // 1,440 m (20 min at 72 m/min) and 1,460 m (a slightly faster calibrated pace).
+    expect(targetBucket(1440)).toBe(targetBucket(1460));
+    expect(sessionKey(START, 1440)).toBe(sessionKey(START, 1460));
   });
 
   it('keeps seeds per square and target: a fresh load in the same square, then a shuffle, excludes both', async () => {
@@ -408,7 +426,7 @@ describe('useLoops', () => {
     expect(result.current.state.status).toBe('loading');
     expect(requests[0]!.signal?.aborted).toBe(true);
     await waitFor(() => expect(requests).toHaveLength(2));
-    expect(requests[1]!.body.targetMeters).toBe(21 * 72);
+    expect(requests[1]!.body.targetMeters).toBe(targetBucket(21 * 72));
 
     releaseFirst({ candidates: [grey(5)] }); // late answer for the old query
     const state = await settle(result);
@@ -482,6 +500,41 @@ describe('useLoops with dog data (T23)', () => {
     // The loops are saved with their pins.
     const saved = await db.loops.get(first.id);
     expect(saved?.pins).toHaveLength(2);
+  });
+
+  it('reads the same dog data and park scores for two walkers in one square (decision 67)', async () => {
+    localStorage.setItem(DATA_BASE_STORAGE_KEY, DATA);
+    const archives = () => ({
+      [`${DATA}/pins-gb.pmtiles`]: pinsOnFirst(),
+      [`${DATA}/green-gb.pmtiles`]: buildGreenArchive([]),
+    });
+    // Near opposite corners of START's square: one square, two positions about 450 m apart, far
+    // enough that a box round the position would cross the park-scores grid or another tile.
+    const { x, y } = cellOf(START);
+    const corner = (f: number): LatLng => ({
+      lng: (x + f) * GRID_LNG_DEG,
+      lat: (y + f) * GRID_LAT_DEG,
+    });
+    const [sw, ne] = [corner(0.05), corner(0.95)];
+    expect(cellOf(sw)).toEqual(cellOf(START));
+    expect(cellOf(ne)).toEqual(cellOf(START));
+    const readsFrom = async (start: LatLng) => {
+      clearAreaContextCache();
+      clearTileCaches();
+      clearDogDataCache();
+      dataArchives = archives();
+      reads = [];
+      replies.push({ candidates: [good(0), good(1), good(2)] });
+      const { result, unmount } = renderHook(() => useLoops({ ...QUERY, start }));
+      expect((await settle(result)).status).toBe('ready');
+      unmount();
+      return [...new Set(reads)].sort();
+    };
+    const here = await readsFrom(sw);
+    const there = await readsFrom(ne);
+    expect(here.some((r) => r.includes('/park-scores?bbox='))).toBe(true);
+    expect(here.some((r) => r.startsWith(`${DATA}/`))).toBe(true);
+    expect(there).toEqual(here);
   });
 
   it('shows loops with no pins when nothing is configured, and makes no data requests', async () => {
