@@ -15,7 +15,7 @@ waits for the first deploy (T27): see the checklist at the end.
 | Critical | 0     | 0          | 0                              |
 | High     | 0     | 0          | 0                              |
 | Medium   | 3     | 2          | 1 (S-3, to T33b, with T24)     |
-| Low      | 11    | 6          | 5 logged with a recommendation |
+| Low      | 11    | 7          | 4 logged with a recommendation |
 
 ## Threat model
 
@@ -275,21 +275,21 @@ whose isolates start with the breaker closed.
 - The phone-serial history rewrite is done: the commit is no longer in any
   ref, and a serial-pattern scan of every commit found nothing.
 
-## Recommended CI changes (ask-first, not applied)
+## Recommended CI changes (C-1 to C-4 applied; the rest ask-first)
 
-- **C-1 Pin actions to full commit SHAs**, with the tag in a comment, for
+- **C-1 DONE (CI hardening commit on branch `worktree-agent-a1d76b7a32db7f256`). Pin actions to full commit SHAs**, with the tag in a comment, for
   example `actions/checkout@<sha> # v7`. Do this for `actions/checkout`,
   `pnpm/action-setup`, `actions/setup-node`, `actions/cache`,
   `actions/upload-artifact`, `actions/download-artifact` and
   `gitleaks/gitleaks-action`, in all three workflows. Add Dependabot or
-  Renovate for `github-actions`, so the pins get updated.
-- **C-2** `persist-credentials: false` on every `actions/checkout`. No job
+  Renovate for `github-actions`, so the pins get updated. (Dependabot/Renovate for `github-actions` is not set up yet.)
+- **C-2 DONE** `persist-credentials: false` on every `actions/checkout`. No job
   pushes.
-- **C-3 Full-history secret scan.** Add a weekly `schedule` and a
+- **C-3 DONE (`secret-scan-weekly.yml`, Mondays 05:00 UTC plus manual run). Full-history secret scan.** Add a weekly `schedule` and a
   `workflow_dispatch` job that runs gitleaks over the whole history (CLI
   `gitleaks git --log-opts=--all`, or the action on a schedule event). The
   `.gitleaksignore` from this task keeps it green.
-- **C-4** Raise `pnpm audit --audit-level=high` to `moderate`, now that the
+- **C-4 DONE (`moderate`; local `pnpm audit --audit-level=moderate` found nothing).** Raise `pnpm audit --audit-level=high` to `moderate`, now that the
   tree is clean, or at least run `moderate` as a non-blocking report.
 - **C-5 Permissions:**
   - Already least-privilege: `contents: read` at the top of all three

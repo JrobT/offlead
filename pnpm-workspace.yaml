@@ -11,7 +11,6 @@ allowBuilds:
   esbuild: true
   workerd: true
   # Its postinstall only warns about mismatched sibling versions; not needed.
-  '@sentry/capacitor': false
 
 # Security overrides for transitive dependencies (see docs/evidence/lessons.md).
 overrides:
