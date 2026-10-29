@@ -57,11 +57,19 @@ describe('legal content', () => {
     expect(foundersPlaceholders([privacy], '[OWNER: date]')).toEqual(['[OWNER: date]']);
   });
 
-  it('says routes come from openrouteservice until the policy names another host', () => {
+  it('names Oracle Cloud in London as the routing host, with openrouteservice as the fallback', () => {
     const processors = sectionText('processors');
-    expect(processors).toContain('graphhopper routing server: not in use yet');
-    expect(processors).toContain('every route comes from openrouteservice');
-    expect(processors).toContain('before routing moves to it, or to any other provider');
+    expect(processors).toContain('oracle cloud infrastructure');
+    expect(processors).toContain('london');
+    expect(processors).toContain('in the uk');
+    expect(processors).toContain('our own graphhopper routing server');
+    expect(processors).toContain('centre of a map square and the rounded walk length');
+    expect(processors).toContain('keeps no logs');
+    expect(processors).toContain('when our own routing server is down');
+    expect(processors).not.toContain('not in use yet');
+    expect(sectionText('transfers')).toContain('oracle');
+    expect(sectionText('summary')).toContain('hosted by oracle cloud');
+    expect(sectionText('ip')).toContain('never see it');
   });
 
   it('names the owner and gives no contact address (decision 68)', () => {

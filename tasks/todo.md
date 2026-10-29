@@ -16,7 +16,7 @@ detail.
 
 ## Blocked on the owner
 
-- [ ] GraphHopper host (Oracle Always Free recommended)
+Nothing at the moment.
 
 ## Parked: Android on Play
 
@@ -25,6 +25,7 @@ detail.
 ## Post-release
 
 - [ ] Buy a domain; point Pages, the Worker and `SITE_URL` at it
+- [ ] Move GraphHopper to a hostname on the new domain
 - [ ] Automatic deploy and weekly parks refresh (scoped Cloudflare token)
 - [ ] Dog data on (R2 publish, `DATA_SERVING`), with the owner's OK
 - [ ] Delete the Sentry project `properapps/offlead`

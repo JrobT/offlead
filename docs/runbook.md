@@ -116,11 +116,78 @@ asks postcodes.io itself and finds the way home on the phone.
 
 **When to use which:**
 
-- A bill or an alert from the **GraphHopper host** or **openrouteservice**:
-  turn routing off.
+- A bill or an alert from the **GraphHopper host** (Oracle: see "GraphHopper
+  on Oracle") or **openrouteservice**: turn routing off.
 - **D1 writes running out** (Workers & Pages → D1 → `offlead` → Metrics):
   turn events off first, then reports. Loops keep working.
 - **Everything at once:** turn all four off (with `DATA_SERVING`).
+
+## GraphHopper on Oracle
+
+The router behind `POST /loops` (decision 45) runs on **Oracle Cloud
+Infrastructure, Always Free, UK London (`uk-london-1`)**: one Ampere A1 VM
+(4 OCPU, 24 GB, 100 GB disk, Ubuntu 22.04), in the tenancy `ProperApps`. The
+compose file is `services/graphhopper/deploy/docker-compose.yml` (GraphHopper
+and Caddy). Why Oracle, the guardrails and the hostname: decision 69,
+`services/graphhopper/README.md`, and [`docs/audits/spend.md`](audits/spend.md).
+Never write the server's IP, its sslip.io name, the token or the owner's email
+in a tracked file; use `<ip>.sslip.io` as the pattern.
+
+- **Hostname.** `<ip>.sslip.io` (a free name that resolves to the server's IP)
+  until there is a domain. It is the Worker secret `GRAPHHOPPER_URL`; the token
+  is the Worker secret `GRAPHHOPPER_TOKEN` and `GRAPHHOPPER_TOKEN` in the VM's
+  `deploy/.env`.
+- **SSH.** From the owner's Mac only (the firewall allows port 22 from that one
+  address; if the Mac's address changes, update the rule in the VCN security
+  list), with the key `~/.ssh/offlead-gh`:
+  `ssh -i ~/.ssh/offlead-gh ubuntu@<ip>`. The repo is in `/opt/offlead`; the
+  compose file is in `/opt/offlead/services/graphhopper/deploy`.
+- **Health check.** `curl -s https://<host>/health` answers `OK`. If it
+  doesn't, the Worker is already using openrouteservice. On the VM:
+  `docker compose ps` and `docker compose logs --tail 50 graphhopper` (the logs
+  hold no coordinates).
+- **Privacy and token check** (after any deploy, update or token change):
+  `services/graphhopper/check-endpoint.sh https://<host> "$GRAPHHOPPER_TOKEN"`.
+  It must see `401` without the token, `404` for other paths and `200` for a
+  round trip with it.
+- **Weekly update.** A cron line on the VM runs `deploy/update.sh` on Sundays
+  at 03:00 UTC (build the graph, restart, wait healthy, roll back if not). It
+  logs to `/var/log/gh-update.log`. Check that the log's last run says it
+  finished, and run `check-endpoint.sh`. For the code (jar, config, models):
+  `git pull && docker compose build && docker compose up -d`.
+- **Token rotation.** `openssl rand -hex 32` (hex only). Put the new value in
+  `deploy/.env` on the VM, run `docker compose up -d caddy`, then
+  `wrangler secret put GRAPHHOPPER_TOKEN` (from `apps/worker`). Do the two
+  steps one right after the other: between them the proxy answers `401` and the
+  Worker falls back to openrouteservice. Then run `check-endpoint.sh`.
+- **If the instance is reclaimed or gone.** Oracle may reclaim an idle Always
+  Free instance (the JVM's pre-touched 6 GB heap is there to keep it from
+  looking idle). Loops keep working through openrouteservice, within its daily
+  budget, but with plainer routes. To restore: create a new Always Free A1 VM
+  in the same tenancy (the quota allows exactly one of this size, so remove the
+  old one first), install Docker, clone the repo, copy `deploy.env.example` to
+  `.env`, set `GH_DOMAIN` (the new IP's sslip.io name), a new token and the
+  heap, then `docker compose build`, `docker compose run --rm graphhopper
+build-graph`, `docker compose up -d`, `check-endpoint.sh`, and update both
+  Worker secrets (`GRAPHHOPPER_URL`, `GRAPHHOPPER_TOKEN`). If Oracle has no
+  capacity ("out of capacity"), try again later or another availability
+  domain; a small paid VPS is the alternative (README, "B"), a decision for
+  the owner because it costs money.
+- **If Oracle emails a charge alert** (the budget `offlead-any-spend` fires at
+  the first penny of actual or forecast spend):
+  1. Turn routing off (`ROUTING_SERVING=off`, above) if you can't tell the
+     cause quickly. Loops then say "busy"; nothing bills.
+  2. In the Oracle console open Billing, then Cost Analysis, and see which
+     resource is charged. Check Compute: only one A1 instance, within 4 OCPU
+     and 24 GB, and Block Storage within 200 GB in total (boot volumes count),
+     and nothing in another region.
+  3. Check Governance, then Quotas, still has `always-free-only`, and the
+     budget is still there.
+  4. Delete anything that isn't the one A1 VM and its volumes. Never upgrade
+     to resolve it.
+- **Never press "Upgrade to Pay As You Go".** The 30-day trial turns into
+  Always Free by itself. Upgrading is the one thing that makes billing
+  possible, and nothing here needs it.
 
 ## Daily caps
 
@@ -175,11 +242,11 @@ report and its purge, and a park's first totals row).
   default. Raising a cap is a code change in `apps/worker/src/limits/`
   and an update of the spend audit; `test/spend.test.ts` fails if the total
   passes 90k rows a day.
-- **Once the GraphHopper host is chosen:** if it is metered, set
-  `GRAPHHOPPER_DAILY_BUDGET` to the monthly free requests divided by 31,
+- **The GraphHopper host** is Oracle Always Free, a fixed-price host (decision
+  69): leave `GRAPHHOPPER_METERED` unset. If it ever moves to a metered host,
+  set `GRAPHHOPPER_DAILY_BUDGET` to the monthly free requests divided by 31,
   **and** `GRAPHHOPPER_METERED` to `true`. Then the GraphHopper budget fails
-  closed when D1 can't be read. Leave `GRAPHHOPPER_METERED` unset for a
-  fixed-price host (Oracle Always Free, a VPS).
+  closed when D1 can't be read.
 
 ## When D1 can't be written (out of writes, or an incident)
 

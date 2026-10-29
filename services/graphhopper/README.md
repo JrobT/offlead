@@ -1,10 +1,16 @@
 # GraphHopper service (T3b)
 
 The self-hosted router behind the Worker's `POST /loops` (SPEC decision 45).
-This folder is everything that runs it, **except the choice of host**: the
-founder has not chosen between Oracle Always Free and a small paid VPS, so
-nothing here is deployed and no account exists. "Deploy" below has a guide for
-each option; both start from the same image.
+This folder is everything that runs it. **The host is chosen: Oracle Cloud
+Infrastructure, Always Free tier, region UK London (`uk-london-1`), since
+2026-10-29 (SPEC decision 69).** It is one Ampere A1 VM (4 OCPU, 24 GB, 100 GB
+disk, Ubuntu 22.04) running `deploy/docker-compose.yml`. "Deploy" below keeps
+the guide for Oracle (A) and for the paid-VPS alternative (B), which both start
+from the same image. The sections after this table that talk about "the host"
+apply to Oracle now.
+
+- [Oracle: the chosen host](#oracle-the-chosen-host-2026-10-29-decision-69)
+  has the hostname approach, the guardrails and how to move to your own domain.
 
 | File                           | What it is                                                                                                                                                                        |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -188,7 +194,8 @@ and the GraphHopper cases in `loops.test.ts`.
 | `GET /health`                 | proxied (it only says `OK`), for a monitor       |
 | anything else                 | `404` (`/info`, `/`, `/maps`, the admin port...) |
 
-TLS is Let's Encrypt for your domain. The `Authorization` header is not passed
+TLS is Let's Encrypt for `GH_DOMAIN`: today the `<ip>.sslip.io` name (see
+"Oracle: the chosen host"), later a name on our own domain. The `Authorization` header is not passed
 on. There is no access log. Together with `config.yml` (both loggers that would
 hold coordinates at WARN, no request log) nothing the Worker sends is stored.
 
@@ -236,9 +243,9 @@ Access policy.
 
 ## Deploy
 
-Both options run the same compose file. The founder picks the host; do not
-deploy before that. Each assumes a domain name for the server (a subdomain of
-one you own, with an `A` record to the server's address).
+Both options run the same compose file. Oracle is deployed (above). Each
+assumes a DNS name for the server: today the free `<ip>.sslip.io` name, later
+a subdomain of a domain we own, with an `A` record to the server's address.
 
 |                   | Oracle Always Free (Ampere A1 ARM)                                                                                                             | Small VPS (x86 or ARM, 4 to 8 GB)                                                                                    |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -247,19 +254,85 @@ one you own, with an `A` record to the server's address).
 | **Main risk**     | Idle Always Free instances can be reclaimed, and the A1 shape is often "out of capacity" in a popular region. A busy router may not look idle. | None beyond the monthly cost.                                                                                        |
 | **Privacy**       | Same: token plus firewall.                                                                                                                     | Same.                                                                                                                |
 
-### A. Oracle Always Free ARM
+### Oracle: the chosen host (2026-10-29, decision 69)
 
-1. **Create** (the founder's account, not done here): an Always Free
-   `VM.Standard.A1.Flex` instance, Ubuntu 22.04 aarch64, 2 OCPU, 8 GB (or more),
-   a 100 GB boot volume, a public IP. If the region says "out of capacity", retry
+| Item         | Value                                                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where        | Oracle Cloud Infrastructure, tenancy `ProperApps`, region UK London (`uk-london-1`). One `VM.Standard.A1.Flex`: 4 OCPU, 24 GB, 100 GB disk, Ubuntu 22.04 |
+| What runs    | `deploy/docker-compose.yml`: GraphHopper and Caddy (TLS from Let's Encrypt, the bearer token, no access log); GraphHopper loggers at WARN                |
+| Access       | SSH only, from the owner's Mac's address, with the key `~/.ssh/offlead-gh`. Never commit the key, the server's IP address or the token                   |
+| Worker       | `GRAPHHOPPER_URL` and `GRAPHHOPPER_TOKEN` (Worker secrets); the Worker falls back to openrouteservice when the server is down                            |
+| Weekly graph | A cron line on the VM runs `deploy/update.sh` on Sundays at 03:00 UTC (the line under "Scheduling it")                                                   |
+
+**The hostname: a free sslip.io name, until there is a domain.** The app has no
+domain yet, and Let's Encrypt needs a DNS name, not a bare IP address. sslip.io
+is a public DNS service whose names carry the address: `<ip-with-dashes>.sslip.io`
+resolves to that IP (written `<ip>.sslip.io` in tracked files; the real name
+and IP are never committed). Why this is acceptable:
+
+- Only Cloudflare's Worker resolves and calls the name. A walker's phone talks
+  to the Worker, never to this server, so sslip.io's DNS sees lookups from
+  Cloudflare, never from walkers.
+- The name carries no secret. The token, not the name, is what keeps the
+  endpoint private (`GRAPHHOPPER_URL` is still a Worker secret).
+- Let's Encrypt issues a certificate for it like any other name. The name is
+  visible in public certificate logs, which is harmless for the same reason.
+
+Its weakness is that sslip.io is a third-party service we do not control: if it
+failed, the name would stop resolving and the Worker would use openrouteservice
+until the hostname moved. That is why it is a stop-gap. Move to a hostname on
+our own domain after release.
+
+**Move to an own domain later** (the plan's post-release item):
+
+1. At the domain's DNS, add an `A` record for a name such as `gh.<domain>` to
+   the server's public IP (no proxy: Caddy needs to answer the Let's Encrypt
+   challenge itself, so a Cloudflare record must be "DNS only").
+2. On the VM, set `GH_DOMAIN=gh.<domain>` in `deploy/.env`, then
+   `docker compose up -d caddy`. Caddy gets a new certificate on the first
+   request (ports 80 and 443 are already open).
+3. Run `../check-endpoint.sh https://gh.<domain> "$GRAPHHOPPER_TOKEN"`.
+4. Update the Worker secret: `wrangler secret put GRAPHHOPPER_URL` with
+   `https://gh.<domain>` (the token does not change). `wrangler secret put`
+   deploys a new Worker version, so it applies at once. Send one real `/loops`.
+5. Re-run the DPIA's section 9 (no change to what is sent is expected), then
+   delete nothing on sslip.io (there is nothing to delete).
+
+**Guardrails against a bill (tenancy `ProperApps`).** Detail and trial-end
+steps are in `docs/audits/spend.md`.
+
+- A quota policy `always-free-only` caps the whole tenancy at 4 A1 OCPU, 24 GB
+  of A1 memory and 200 GB of block storage, and **zero of every other compute
+  shape**. Oracle refuses anything else.
+- A budget `offlead-any-spend` of 1 a month emails the account owner at the
+  first penny of actual or forecast spend.
+- The account is in Oracle's 30-day trial. At its end it becomes Always Free by
+  itself. **Never press "Upgrade to Pay As You Go".**
+
+**Idle reclaim, and the memory pre-touch.** Oracle may reclaim an Always Free
+instance that stays idle: its CPU, network and memory use under 20% for 7
+days. This server idles between walks, so the JVM keeps a pre-touched heap
+of about 6 GB resident (the JVM's `AlwaysPreTouch` option touches the heap's
+pages at start; the heap size and options are set on the VM in `deploy/.env`
+through `GH_XMX`, `GH_MEM_LIMIT` and the JVM options). That is more than 20% of
+the VM's 24 GB, so the instance does not count as idle. Keep resident memory
+above 20% of the VM's memory if the VM is ever resized, and check it with
+`free -m` or `docker stats` after a restart. If it is reclaimed anyway, the Worker falls
+back to openrouteservice and the service is rebuilt from this folder on a new
+VM (`runbook.md`, "GraphHopper on Oracle").
+
+### A. Oracle Always Free ARM (the steps for a new VM)
+
+1. **Create** (the owner's account): an Always Free
+   `VM.Standard.A1.Flex` instance, Ubuntu 22.04 aarch64 (done: 4 OCPU, 24 GB,
+   100 GB boot volume, a public IP, in UK London). If the region says "out of capacity", retry
    later or another availability domain.
 2. **Reclaim risk:** Oracle may reclaim an Always Free instance whose CPU, network
    and memory stay under their idle thresholds for a week; this server idles
-   between walks. Keep the idle check in mind: upgrading the account to
-   pay-as-you-go (Always Free resources stay free) is the usual way to remove the
-   risk. Verify the current terms before relying on it, and keep `current` and
-   the image reproducible: the whole service can be rebuilt on any host with
-   `build-graph`.
+   between walks. **Do not upgrade the account to pay-as-you-go to avoid it**
+   (decision 69): the heap pre-touch above keeps memory above the threshold
+   instead. Keep `current` and the image reproducible: the whole service can be
+   rebuilt on any host with `build-graph`.
 3. **Network:** in the VCN's security list allow ingress TCP 80 and 443 from
    anywhere and 22 from your address. Oracle's Ubuntu image also has its own
    firewall rules: `sudo iptables -I INPUT 5 -p tcp --dport 80 -j ACCEPT`,
@@ -270,7 +343,7 @@ one you own, with an `A` record to the server's address).
 
    ```sh
    git clone <the repo> /opt/offlead && cd /opt/offlead/services/graphhopper/deploy
-   cp deploy.env.example .env      # set GH_DOMAIN, GRAPHHOPPER_TOKEN (openssl rand -hex 32), ACME_EMAIL
+   cp deploy.env.example .env      # set GH_DOMAIN (<ip-with-dashes>.sslip.io), GRAPHHOPPER_TOKEN (openssl rand -hex 32), GH_XMX
    docker compose build            # builds natively for arm64
    docker compose run --rm graphhopper build-graph   # the first UK graph (the longest step)
    docker compose up -d
@@ -305,11 +378,13 @@ mkswap /swapfile && sudo swapon /swapfile`, and stop the server during the
 
 ### Which to choose
 
-Oracle is free and large, but the idle-reclaim and capacity risks fall on a
-service that should always be up; the ORS fallback covers an outage but loses
-the loop quality. A VPS costs about 10 a month and has none of those risks.
-Moving between them later is cheap: the image and the build are the same, and
-only `GRAPHHOPPER_URL` changes in the Worker.
+**Oracle was chosen (2026-10-29, decision 69).** It is free and large, but the
+idle-reclaim and capacity risks fall on a service that should always be up; the
+ORS fallback covers an outage but loses the loop quality. The heap pre-touch
+and the "never upgrade" rule answer the reclaim risk. A VPS costs about 10 a
+month and has none of those risks, and remains the move if Oracle ever
+reclaims the instance for good. Moving between them is cheap: the image and
+the build are the same, and only `GRAPHHOPPER_URL` changes in the Worker.
 
 ## Privacy: what is logged
 

@@ -27,18 +27,18 @@ new run is in `docs/evidence/D67-worker/abuse-run.txt`.
 
 ## Summary
 
-| Service             | Allowance (free)                          | Worst case per month under abuse, with these guards | Guard that caps it                                                                |
-| ------------------- | ----------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------- |
-| R2 storage          | 10 GB-month                               | **$0** (at most about 8 GiB at peak)                | Publish guard: only 3 known files, size caps, 4 GiB total                         |
-| R2 Class A (writes) | 1M ops                                    | **$0** (a few thousand at most)                     | Only CI writes; the token covers one bucket; publishing is off                    |
-| R2 Class B (reads)  | 10M ops                                   | **$0** (at most 93k)                                | `GET /data`: cache first, then a daily R2 read budget of 3,000 that fails closed  |
-| R2 egress           | Free                                      | **$0**                                              | n/a                                                                               |
-| Workers (Free plan) | 100k requests a day                       | **$0**: Workers stops, it doesn't bill              | Free plan hard limit                                                              |
-| D1 (Free plan)      | 5M rows read and 100k written a day; 5 GB | **$0**: D1 stops, it doesn't bill                   | Free plan hard limit; global daily caps keep all endpoints under 90k writes a day |
-| openrouteservice    | Free key, 2,000 directions a day          | **$0**: no payment method, quota refusals only      | Daily budget of 1,800; fails open (20 a minute per isolate)                       |
-| GraphHopper host    | Not chosen yet                            | **Depends on the host** (see below); calls capped   | Daily budget of 30,000 calls; fails open unless `GRAPHHOPPER_METERED=true`        |
-| postcodes.io        | Free, no key, fair use                    | **$0**                                              | Not called by the Worker since decision 67: the app asks it directly              |
-| Sentry              | Removed (decision 67)                     | **$0**: no SDK, no DSN                              | Nothing to cap                                                                    |
+| Service             | Allowance (free)                           | Worst case per month under abuse, with these guards | Guard that caps it                                                                                  |
+| ------------------- | ------------------------------------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| R2 storage          | 10 GB-month                                | **$0** (at most about 8 GiB at peak)                | Publish guard: only 3 known files, size caps, 4 GiB total                                           |
+| R2 Class A (writes) | 1M ops                                     | **$0** (a few thousand at most)                     | Only CI writes; the token covers one bucket; publishing is off                                      |
+| R2 Class B (reads)  | 10M ops                                    | **$0** (at most 93k)                                | `GET /data`: cache first, then a daily R2 read budget of 3,000 that fails closed                    |
+| R2 egress           | Free                                       | **$0**                                              | n/a                                                                                                 |
+| Workers (Free plan) | 100k requests a day                        | **$0**: Workers stops, it doesn't bill              | Free plan hard limit                                                                                |
+| D1 (Free plan)      | 5M rows read and 100k written a day; 5 GB  | **$0**: D1 stops, it doesn't bill                   | Free plan hard limit; global daily caps keep all endpoints under 90k writes a day                   |
+| openrouteservice    | Free key, 2,000 directions a day           | **$0**: no payment method, quota refusals only      | Daily budget of 1,800; fails open (20 a minute per isolate)                                         |
+| GraphHopper host    | Oracle Always Free (London): 4 OCPU, 24 GB | **£0**: quota policy allows only Always Free sizes  | Oracle quota `always-free-only`, budget alert of 1 a month; never upgrade; call budget 30,000 a day |
+| postcodes.io        | Free, no key, fair use                     | **$0**                                              | Not called by the Worker since decision 67: the app asks it directly                                |
+| Sentry              | Removed (decision 67)                      | **$0**: no SDK, no DSN                              | Nothing to cap                                                                                      |
 
 **These guards depend on four things staying true:**
 
@@ -451,13 +451,50 @@ country and join `park_scores`.
   separate 1,000 for "subrequests to internal services" (D1, KV, R2). If D1
   counts there, the Worker has plenty of headroom.
 
-## GraphHopper host: what the choice changes
+## GraphHopper host: Oracle Always Free (chosen 2026-10-29, decision 69)
+
+The host is Oracle Cloud Infrastructure, tenancy `ProperApps`, region UK
+London (`uk-london-1`): one Ampere A1 VM (4 OCPU, 24 GB, 100 GB boot volume).
+It costs £0 as long as the account stays inside Always Free. Three guardrails
+make going outside it hard to do by accident:
+
+| Guardrail                            | What it does                                                                                                                                                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quota policy `always-free-only`      | Caps the whole tenancy at 4 A1 OCPU, 24 GB A1 memory and 200 GB block storage, and **zero of every other compute shape**. Oracle refuses anything bigger or of another shape, so nobody can create a paid VM by mistake               |
+| Budget `offlead-any-spend`           | A budget of 1 a month that emails the account owner at the first penny of actual **or forecast** spend. The email is the signal to act (runbook, "GraphHopper on Oracle")                                                             |
+| **Never "Upgrade to Pay As You Go"** | The account is in Oracle's 30-day trial. At its end it becomes Always Free by itself, with the Always Free resources kept. Upgrading is the one step that makes billing possible, and is not needed. Nothing in this repo asks for it |
+
+**Trial end.** The trial ends 30 days after sign-up. Trial credit lapses; the
+Always Free VM and its boot volume stay. Expect a notice by email. Before it
+ends, check (Governance, Quotas and Billing) that the quota policy and the
+budget are still there and that the VM is an Always Free A1 shape. If Oracle
+offers to upgrade, decline.
+
+**Idle reclaim.** Oracle may reclaim an Always Free instance that stays idle
+(its rule at the time of writing: 95th-percentile CPU, network and, on A1,
+memory use all under 20% for 7 days). The JVM keeps a pre-touched heap of
+about 6 GB resident, which is more than 20% of the VM's 24 GB, so the instance
+does not count as idle. If it is reclaimed anyway, the Worker falls back to
+openrouteservice (which has its own free cap) and the service is rebuilt from
+the repo. Reclaim stops the service; it never bills.
+
+**Traffic.** The call budget (`GRAPHHOPPER_DAILY_BUDGET`, 30,000 a day, at
+most 930k a month at about 10 KB a response, about 9 GB) is far under
+Oracle's 10 TB of free outbound traffic a month. `GRAPHHOPPER_METERED` stays
+unset: the host is fixed-price (£0).
+
+**If an Oracle email reports a charge:** turn routing off at once
+(`ROUTING_SERVING=off`, runbook), then follow the runbook's "GraphHopper on
+Oracle" steps. Never respond by upgrading.
+
+### What the choice changes (the options that were weighed)
 
 - **The calls are already capped.** `GRAPHHOPPER_DAILY_BUDGET` defaults to
   30,000 a day and can only be lowered. It fails open on a D1 error unless
   `GRAPHHOPPER_METERED=true`. That is at most 930k
   requests a month. Each loop load uses about 12 to 36.
-- **What it costs depends on the host.** The two candidates are in
+- **What it costs depends on the host.** Oracle Always Free was chosen
+  (above); the other candidates are kept here as the record, and are in
   `services/graphhopper/README.md` (T3b).
   - **Oracle Always Free (ARM):**
     - £0, with 10 TB of outbound traffic a month. At about 10 KB a

@@ -21,7 +21,7 @@ automated release test on the A15
 | R2      | Bucket `offlead-data`, empty; `DATA_SERVING` off. Budget alerts at $0.01, $1 and $10                                  |
 | Privacy | The server gets only a ~500 m square and a distance bucket (decision 67); no contact address, no ICO fee (68)         |
 | Android | Signed release build passes `scripts/release-check.sh`; Play is parked (§4). Keystore `~/.android/offlead-upload.jks` |
-| Routing | openrouteservice until a GraphHopper host exists (§3)                                                                 |
+| Routing | Our GraphHopper on Oracle Always Free, UK London (decision 69); openrouteservice is the fallback                      |
 
 **Read these for detail:** [`docs/runbook.md`](../docs/runbook.md)
 (deploys, kill switches, caps, parks loading); the audits
@@ -48,11 +48,7 @@ Chrome on the phone, Location on.
 
 ## 3. Blocked on the owner
 
-- **GraphHopper host:** Oracle Always Free is the recommendation (Cloudflare
-  Containers need the paid Workers plan). The image, weekly build and private
-  endpoint are ready in `services/graphhopper/`. When it exists: name its
-  host and country in the privacy policy before switching routing, and
-  re-run the DPIA.
+Nothing at the moment.
 
 ## 4. Parked: Android on Google Play
 
@@ -69,6 +65,8 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
 
 - Buy a domain; point Pages, the Worker and `SITE_URL`
   (`apps/web/site.config.ts`) at it; update the SEO audit's domain list.
+- Move GraphHopper to a hostname on the new domain (replacing its
+  `<ip>.sslip.io` name): steps in `services/graphhopper/README.md`.
 - Automatic deploy from GitHub, and the weekly parks refresh in the dog-data
   Action (decision 56). Both need a scoped Cloudflare token.
 - Dog data: publish to R2 and turn on `DATA_SERVING`, only with the owner's
