@@ -18,24 +18,17 @@ const W1 = '2026-10-19';
 const W2 = '2026-10-26';
 type Daily = [day: string, event: string, dim: string, count: number, valueSum: number];
 
-async function seed(daily: Daily[], seen: [day: string, event: string, bucket: number][]) {
+async function seed(daily: Daily[]) {
   const db = workerEnv.DB;
-  await db.batch([
-    ...daily.map(([day, event, dim, count, value]) =>
+  await db.batch(
+    daily.map(([day, event, dim, count, value]) =>
       db
         .prepare(
           'INSERT INTO events_daily (day, event, dim, count, value_sum) VALUES (?1, ?2, ?3, ?4, ?5)',
         )
         .bind(day, event, dim, count, value),
     ),
-    ...seen.map(([day, event, bucket]) =>
-      db
-        .prepare(
-          "INSERT OR IGNORE INTO events_seen (day, event, dim, bucket) VALUES (?1, ?2, '', ?3)",
-        )
-        .bind(day, event, bucket),
-    ),
-  ]);
+  );
 }
 
 describe('docs/metrics.md', () => {
@@ -46,54 +39,44 @@ describe('docs/metrics.md', () => {
       'loops_walked',
       'share_rate',
       'speed',
-      'weekly_active_installs',
+      'weekly_app_opens',
     ]);
   });
 
   it('returns values on seeded data', async () => {
-    await seed(
-      [
-        // Week 1: 10 sets shown (9 under 10 s, 1 over), 5 walks started, 4 completed, 1 shared.
-        [W1, 'loops_shown', '3_<2s', 4, 6000],
-        [W1, 'loops_shown', '3_2-5s', 3, 10_500],
-        [W1, 'loops_shown', '2_5-10s', 2, 14_000],
-        [W1, 'loops_shown', '3_10s+', 1, 12_000],
-        ['2026-10-20', 'walk_started', '', 3, 0],
-        ['2026-10-22', 'walk_started', '', 2, 0],
-        ['2026-10-20', 'walk_completed', '40-60min', 2, 190],
-        ['2026-10-22', 'walk_completed', '20-40min', 2, 200],
-        ['2026-10-22', 'share_sent', 'graphic', 1, 0],
-        // Week 2.
-        [W2, 'loops_shown', '3_<2s', 2, 3000],
-        [W2, 'walk_started', '', 1, 0],
-        [W2, 'walk_completed', '40-60min', 1, 100],
-      ],
-      [
-        // Founder alone on Tuesday, two walkers on Thursday; 3 installs opened the app in week 1.
-        ['2026-10-20', 'walk_completed', 17],
-        ['2026-10-22', 'walk_completed', 17],
-        ['2026-10-22', 'walk_completed', 2000],
-        ['2026-10-19', 'app_open', 17],
-        ['2026-10-21', 'app_open', 17],
-        ['2026-10-21', 'app_open', 300],
-        ['2026-10-24', 'app_open', 2000],
-        ['2026-10-26', 'app_open', 5],
-      ],
-    );
+    await seed([
+      // Week 1: 10 sets shown (9 under 10 s, 1 over), 5 walks started, 4 completed, 1 shared.
+      [W1, 'loops_shown', '3_<2s', 4, 6000],
+      [W1, 'loops_shown', '3_2-5s', 3, 10_500],
+      [W1, 'loops_shown', '2_5-10s', 2, 14_000],
+      [W1, 'loops_shown', '3_10s+', 1, 12_000],
+      ['2026-10-20', 'walk_started', '', 3, 0],
+      ['2026-10-22', 'walk_started', '', 2, 0],
+      ['2026-10-20', 'walk_completed', '40-60min', 2, 190],
+      ['2026-10-22', 'walk_completed', '20-40min', 2, 200],
+      ['2026-10-22', 'share_sent', 'graphic', 1, 0],
+      // Week 2.
+      // App opens: 6 on three days of week 1, 1 in week 2.
+      [W1, 'app_open', '', 2, 0],
+      ['2026-10-21', 'app_open', '', 3, 0],
+      ['2026-10-24', 'app_open', '', 1, 0],
+      // Week 2.
+      [W2, 'loops_shown', '3_<2s', 2, 3000],
+      [W2, 'walk_started', '', 1, 0],
+      [W2, 'walk_completed', '40-60min', 1, 100],
+      [W2, 'app_open', '', 1, 0],
+    ]);
 
-    // Week 2 has no walk in events_seen, so it has no row.
+    // Week 1: walks on 2 days (Tuesday and Thursday), 4 in all; week 2: one.
     expect(await run('founder_habit')).toEqual([
-      { week_start: W1, days_with_a_walk: 2, days_with_one_walker: 1 },
+      { week_start: W1, days_with_a_walk: 2, walks: 4 },
+      { week_start: W2, days_with_a_walk: 1, walks: 1 },
     ]);
 
-    const active = await run('weekly_active_installs');
-    expect(active.map((r) => [r.week_start, r.buckets])).toEqual([
-      [W1, 3],
-      [W2, 1],
+    expect(await run('weekly_app_opens')).toEqual([
+      { week_start: W1, app_opens: 6, days_with_an_open: 3 },
+      { week_start: W2, app_opens: 1, days_with_an_open: 1 },
     ]);
-    // Linear counting: 3 occupied buckets estimate about 3 installs.
-    expect(active[0]!.est_installs).toBeGreaterThan(2.9);
-    expect(active[0]!.est_installs).toBeLessThan(3.1);
 
     expect(await run('loops_walked')).toEqual([
       { week_start: W1, loops_shown: 10, walk_started: 5, walk_per_set: 0.5 },

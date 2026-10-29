@@ -1,25 +1,18 @@
 import type { Env } from '../env';
 import { hmacHex } from '../hmac';
 import { ROUTER_RESERVATION_ROWS, REQUEST_ID_ROWS, chargeStatement } from './budgets';
-import { limitSubjectIp, logUnavailable } from './counters';
+import { logUnavailable } from './counters';
 
 /** How long a request id's follow-up calls stay free after its charged call (seconds). */
 export const REQUEST_ID_TTL_SECONDS = 600;
 
-export interface RequestSubject {
-  ip: string | undefined;
-  installHash?: string | undefined;
-  requestId: string;
-}
-
 /**
- * The D1 key for one request id, scoped to the caller (IP and install hash):
- * only an HMAC is stored, so the id, address and hash cannot be read back. A
- * caller whose address changes mid-load is simply charged again.
+ * The D1 key for one request id: a random id per load or shuffle, chosen by
+ * the app, that identifies the load and never the install or the person
+ * (decision 67). Only an HMAC of it is stored, for REQUEST_ID_TTL_SECONDS.
  */
-async function requestIdKey(secret: string, scope: string, s: RequestSubject): Promise<string> {
-  const subject = `${limitSubjectIp(s.ip)}:${s.installHash ?? ''}:${s.requestId}`;
-  return `${scope}-req:${await hmacHex(secret, `${scope}-req:${subject}`, 32)}`;
+async function requestIdKey(secret: string, scope: string, requestId: string): Promise<string> {
+  return `${scope}-req:${await hmacHex(secret, `${scope}-req:${requestId}`, 32)}`;
 }
 
 /**
@@ -33,13 +26,13 @@ async function requestIdKey(secret: string, scope: string, s: RequestSubject): P
 export async function claimFollowUp(
   env: Env,
   scope: string,
-  subject: RequestSubject,
+  requestId: string,
   maxCalls: number,
 ): Promise<boolean> {
   const secret = env.LIMITS_SECRET;
   if (!secret || !env.DB) return false;
   try {
-    const key = await requestIdKey(secret, scope, subject);
+    const key = await requestIdKey(secret, scope, requestId);
     const { results } = await env.DB.prepare(
       `UPDATE limit_counters SET count = count + 1
          WHERE key = ?1 AND count < ?2 AND expires_at > ?3
@@ -62,7 +55,7 @@ export async function claimFollowUp(
  *   REQUEST_ID_TTL_SECONDS) are free of the limits. Re-charging an id that was
  *   used up starts it again at 1. Call this only after every limit has allowed
  *   the call, so a refused call never earns free follow-ups.
- * - The charge: `rows` (what the counters wrote) plus the global counter's
+ * - The charge: `rows` (anything else the call wrote) plus the global counter's
  *   own row, the call's router reservation and, when an id is recorded, its
  *   row (review M1). A follow-up is charged when it happens (`chargeGlobal`
  *   with LOOPS_FOLLOW_UP_ROWS).
@@ -72,7 +65,7 @@ export async function claimFollowUp(
 export async function recordCharged(
   env: Env,
   scope: 'loops',
-  subject: RequestSubject | null,
+  requestId: string | null,
   rows: number,
 ): Promise<void> {
   const db = env.DB;
@@ -81,8 +74,9 @@ export async function recordCharged(
   try {
     const statements: D1PreparedStatement[] = [];
     let units = rows + 1 + ROUTER_RESERVATION_ROWS;
-    if (subject && secret) {
-      const key = await requestIdKey(secret, scope, subject);
+    if (requestId && !secret) console.error(JSON.stringify({ cause: 'missing_limits_secret' }));
+    if (requestId && secret) {
+      const key = await requestIdKey(secret, scope, requestId);
       const expiresAt = Math.floor(Date.now() / 1000) + REQUEST_ID_TTL_SECONDS;
       statements.push(
         db

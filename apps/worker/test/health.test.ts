@@ -25,16 +25,12 @@ describe('the Workers test runtime', () => {
       "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
     ).all<{ name: string }>();
     const names = tables.results.map((t) => t.name);
-    for (const table of [
-      'events_daily',
-      'events_seen',
-      'limit_counters',
-      'offlead_reports',
-      'park_scores',
-    ]) {
+    for (const table of ['events_daily', 'limit_counters', 'offlead_reports', 'park_scores']) {
       expect(names).toContain(table);
     }
-    expect(typeof env.LOOPS_LIMITER.limit).toBe('function');
-    expect(typeof env.API_LIMITER.limit).toBe('function');
+    // Migration 0008 (decision 67): the tables keyed by a person are gone.
+    expect(names).not.toContain('events_seen');
+    expect(names).not.toContain('report_guards');
+    expect(typeof env.DATA.get).toBe('function');
   });
 });

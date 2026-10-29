@@ -24,7 +24,7 @@ export function safeUpstreamUrl(raw: string | undefined): string | null {
 }
 
 /**
- * The URL override for ORS or postcodes.io, if there is a safe one. Never in
+ * The URL override for ORS, if there is a safe one. Never in
  * production: the overrides exist only so local runs can point at fakes.
  */
 export function upstreamOverride(env: Env, raw: string | undefined): string | null {

@@ -1,0 +1,94 @@
+# D67 Worker: curl transcript against a local wrangler dev
+# 2026-10-29T09:00Z, wrangler dev --local on 127.0.0.1:8788 (WORKER),
+# openrouteservice stubbed on 127.0.0.1 with the Worker's test fixtures; local D1 only.
+
+## Health
+$ curl $WORKER/health
+{"ok":true}
+[HTTP 200]
+
+## POST /loops with a grid square (London, x -19 y 11435): planned from the square's centre
+$ curl -X POST -H Content-Type: application/json -H Origin: http://localhost:5174 -d {"cell":{"x":-19,"y":11435},"targetMeters":3000,"count":4,"requestId":"6f1c2a9e-1b7d-4c3a-9e2f-0a1b2c3d4e5f"} $WORKER/loops
+{"candidates":4,"seeds":[0,1,2,3],"cached":false,"firstLoop":{"distanceMeters":2900,"points":49}}
+[HTTP 200]
+
+## POST /loops, the same square from another walker: served from the cache (cacheable per square)
+$ curl -X POST -H Content-Type: application/json -H Origin: http://localhost:5174 -d {"cell":{"x":-19,"y":11435},"targetMeters":3000,"count":4} $WORKER/loops
+{"candidates":4,"seeds":[0,1,2,3],"cached":true,"firstLoop":{"distanceMeters":2900,"points":49}}
+[HTTP 200]
+
+## POST /loops from an old build (a position, no cell): 400
+$ curl -X POST -H Content-Type: application/json -H Origin: http://localhost:5174 -d {"start":{"lat":51.5007,"lng":-0.1246},"targetMeters":3000} $WORKER/loops
+{"error":"invalid_request","message":"cell: Invalid input: expected object, received undefined"}
+[HTTP 400]
+
+## GET /geocode: gone
+$ curl -H Origin: http://localhost:5174 $WORKER/geocode?q=SW1A%201AA
+404 Not Found
+[HTTP 404]
+
+## POST /geocode: gone
+$ curl -X POST -H Content-Type: application/json -H Origin: http://localhost:5174 -d {"q":"SW1A 1AA"} $WORKER/geocode
+404 Not Found
+[HTTP 404]
+
+## POST /route-home: gone
+$ curl -X POST -H Content-Type: application/json -H Origin: http://localhost:5174 -d {"from":{"lat":51.5007,"lng":-0.1246},"to":{"lat":51.501,"lng":-0.142}} $WORKER/route-home
+404 Not Found
+[HTTP 404]
+
+## POST /reports {parkId, answer} (Clapham Common): no install hash, no IP used
+$ curl -X POST -H Content-Type: application/json -H Origin: http://localhost:5174 -d {"parkId":"osm:r1290065","answer":"yes"} $WORKER/reports
+{"parkId":"osm:r1290065","yes":1,"no":0,"unsure":0}
+[HTTP 201]
+
+## POST /reports again on the same park the same day: counted (the app stops a second one; the Worker caps 20 a park a day)
+$ curl -X POST -H Content-Type: application/json -H Origin: http://localhost:5174 -d {"parkId":"osm:r1290065","answer":"unsure"} $WORKER/reports
+{"parkId":"osm:r1290065","yes":1,"no":0,"unsure":1}
+[HTTP 201]
+
+## POST /events {events}: plain daily tallies, no identifier
+$ curl -X POST -H Content-Type: application/json -H Origin: http://localhost:5174 -d {"events":[{"name":"app_open"},{"name":"loops_shown","dim":"4_<2s","value":850},{"name":"app_open"}]} $WORKER/events
+{"accepted":3}
+[HTTP 202]
+
+## GET /park-scores around Clapham
+$ curl -H Origin: http://localhost:5174 $WORKER/park-scores?bbox=-0.16,51.45,-0.13,51.47
+{"scores":[{"parkId":"osm:r1290065","yes":1,"no":0,"unsure":1}]}
+[HTTP 200]
+
+## What the local D1 holds afterwards
+### Tables
+{"name":"events_daily"}
+{"name":"limit_counters"}
+{"name":"offlead_reports"}
+{"name":"park_scores"}
+{"name":"parks"}
+### limit_counters (keys)
+{"key":"events:20755","count":5}
+{"key":"loops-req:79267797a2ac822c586ea0e79b416d81","count":1}
+{"key":"loops:20755","count":8}
+{"key":"ors:20755","count":4}
+{"key":"park-scores:20755","count":400}
+{"key":"reports-park:20755:osm:r1290065","count":2}
+{"key":"reports:20755","count":24}
+### events_daily
+{"day":"2026-10-29","event":"app_open","dim":"","count":2,"value_sum":0}
+{"day":"2026-10-29","event":"loops_shown","dim":"4_<2s","count":1,"value_sum":850}
+### offlead_reports
+{"id":1,"park_id":"osm:r1290065","answer":"yes","created_at":1793232000000,"day":"2026-10-29"}
+{"id":2,"park_id":"osm:r1290065","answer":"unsure","created_at":1793232000000,"day":"2026-10-29"}
+### park_scores
+{"park_id":"osm:r1290065","yes":1,"no":0,"unsure":1}
+
+## The ORS stub saw these start points (the square's centre, 51.45975, -0.13875; never a walker's position)
+ORS stub: start [-0.13874999999999998,51.45975]
+
+## Worker log lines (wrangler dev): grep for the square or its centre
+{"route":"POST /loops","bucket":3000,"count":4,"cacheBypass":false,"router":"ors","fallback":false,"budgetExhausted":false,"pool":4,"charged":true,"candidates":4,"cached":false,"upstreamStatuses":[200,200,200,200],"status":200,"latencyMs":22}
+{"route":"POST /loops","bucket":3000,"count":4,"cacheBypass":false,"router":"cache","fallback":false,"budgetExhausted":false,"pool":4,"charged":true,"candidates":4,"cached":true,"upstreamStatuses":[],"status":200,"latencyMs":2}
+{"route":"POST /reports","status":201,"latencyMs":3}
+{"route":"POST /reports","status":201,"latencyMs":1}
+{"route":"POST /events","status":202,"events":3,"latencyMs":1}
+{"route":"GET /park-scores","status":200,"scores":1,"latencyMs":1}
+grep -c '11435\|-19,\|51.459\|0.1387' in the Worker log: 0

@@ -1,20 +1,23 @@
-// T31 security audit: response headers, error bodies and the per-IP subject.
-import { describe, expect, it } from 'vitest';
+// T31 security audit: response headers and error bodies; decision 67: the
+// routes that took personal data are gone, and no limit reads the address.
+import { describe, expect, it, vi } from 'vitest';
 import { ApiErrorSchema } from '@offlead/core';
-import { ipv6Prefix64 } from '../src/guards';
 import {
-  HASH,
+  CELL,
+  LONDON,
   ORIGIN,
   PARK,
-  fakeLimiter,
   get,
   postJson,
+  rows,
   send,
   testEnv,
   useHarness,
 } from './helpers';
 
 useHarness();
+/** The real Cache API, before the harness stubs `caches` for each test. */
+const realCaches = caches;
 
 function expectSecurityHeaders(res: Response): void {
   expect(res.headers.get('x-content-type-options')).toBe('nosniff');
@@ -37,7 +40,7 @@ describe('security headers', () => {
     expect(notFound.status).toBe(404);
     expectSecurityHeaders(notFound);
 
-    const invalid = await postJson('/loops', { start: { lat: 'x' } });
+    const invalid = await postJson('/loops', { cell: { x: 'x' } });
     expect(invalid.status).toBe(400);
     expectSecurityHeaders(invalid);
 
@@ -57,9 +60,11 @@ describe('security headers', () => {
     expect(plain.status).toBe(415);
     expectSecurityHeaders(plain);
 
-    const limited = await get(
-      '/geocode?q=SW1A%201AA',
-      testEnv({ API_LIMITER: fakeLimiter(() => true).binding }),
+    // A spent global cap.
+    const limited = await postJson(
+      '/events',
+      { events: [{ name: 'app_open' }] },
+      testEnv({ EVENTS_DAILY_WRITES: '0' }),
     );
     expect(limited.status).toBe(429);
     expectSecurityHeaders(limited);
@@ -96,7 +101,7 @@ describe('security headers', () => {
     } as unknown as D1Database;
     const res = await postJson(
       '/reports',
-      { parkId: PARK, answer: 'yes', installHash: HASH },
+      { parkId: PARK, answer: 'yes' },
       testEnv({ DB: broken }),
     );
     expect(res.status).toBe(500);
@@ -110,56 +115,73 @@ describe('security headers', () => {
   });
 });
 
-describe('ipv6Prefix64', () => {
-  it('cuts IPv6 addresses to their /64, in every spelling', () => {
-    expect(ipv6Prefix64('2001:db8:aaaa:1::1')).toBe('2001:db8:aaaa:1::/64');
-    expect(ipv6Prefix64('2001:0DB8:AAAA:0001:ffff:ffff:ffff:fffe')).toBe('2001:db8:aaaa:1::/64');
-    expect(ipv6Prefix64('2001:db8::')).toBe('2001:db8:0:0::/64');
-    expect(ipv6Prefix64('::1')).toBe('0:0:0:0::/64');
-    expect(ipv6Prefix64('fe80::1%eth0')).toBe('fe80:0:0:0::/64');
-  });
-
-  it('gives the IPv4 address of an IPv4-mapped address', () => {
-    expect(ipv6Prefix64('::ffff:203.0.113.7')).toBe('203.0.113.7');
-  });
-
-  it('is null for IPv4 and for anything that is not an address', () => {
-    for (const raw of ['203.0.113.7', '', 'unknown', '1::2::3', '1:2:3:4:5:6:7:8:9', '1:2::g']) {
-      expect(ipv6Prefix64(raw)).toBeNull();
-    }
-    expect(ipv6Prefix64('1:2:3:4:5:6:7::8')).toBeNull();
+describe('routes removed by decision 67', () => {
+  it.each([
+    ['POST /geocode', () => postJson('/geocode', { q: 'SW1A 1AA' })],
+    ['GET /geocode', () => get('/geocode?q=SW1A%201AA')],
+    ['POST /route-home', () => postJson('/route-home', { from: LONDON, to: LONDON })],
+  ])('%s answers 404, with the security headers, and calls nothing', async (_name, call) => {
+    const res = await call();
+    expect(res.status).toBe(404);
+    expectSecurityHeaders(res);
+    expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
   });
 });
 
-describe('per-IP limits key IPv6 callers by /64 (finding S-1)', () => {
-  const report = (installHash: string, ip: string) =>
-    postJson('/reports', { parkId: PARK, answer: 'yes', installHash }, testEnv(), {
-      headers: { 'cf-connecting-ip': ip },
-    });
+describe('no limit reads the client address (decision 67)', () => {
+  const state = async () =>
+    JSON.stringify(
+      await rows(
+        "SELECT key, count FROM limit_counters WHERE key NOT LIKE 'loops-req:%' ORDER BY key",
+      ),
+    );
 
-  it('refuses ballot stuffing from fresh addresses in one /64', async () => {
-    expect((await report('c'.repeat(64), '2001:db8:1:2::10')).status).toBe(201);
-    for (const [hash, ip] of [
-      ['d'.repeat(64), '2001:db8:1:2::11'],
-      ['e'.repeat(64), '2001:db8:1:2:dead:beef:0:1'],
-      ['f'.repeat(64), '2001:0db8:0001:0002:ffff::'],
-    ] as const) {
-      expect((await report(hash, ip)).status).toBe(409);
+  it('a flood from one address is refused the same as from many: only the global caps count', async () => {
+    const e = testEnv({ REPORTS_DAILY_WRITES: '36' }); // 3 reports at 12 rows
+    const one = { 'cf-connecting-ip': '2001:db8:1:2::10' };
+    const statuses: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const res = await postJson('/reports', { parkId: PARK, answer: 'yes' }, e, { headers: one });
+      statuses.push(res.status);
     }
+    // A fresh address, a fresh /64 or no address at all: the cap is spent for everyone.
+    for (const headers of [
+      { 'cf-connecting-ip': '2001:db8:9:9::1' } as Record<string, string>,
+      { 'cf-connecting-ip': '192.0.2.1' },
+      {},
+    ]) {
+      const res = await postJson('/reports', { parkId: PARK, answer: 'yes' }, e, { headers });
+      statuses.push(res.status);
+    }
+    expect(statuses).toEqual([201, 201, 201, 429, 429, 429]);
   });
 
-  it('still accepts a report from another /64', async () => {
-    expect((await report('c'.repeat(64), '2001:db8:1:2::10')).status).toBe(201);
-    expect((await report('d'.repeat(64), '2001:db8:1:3::10')).status).toBe(201);
-  });
-
-  it('shares the per-minute limiter key across a /64', async () => {
-    const limiter = fakeLimiter();
-    for (const ip of ['2001:db8:9:9::1', '2001:db8:9:9::2']) {
-      await get('/geocode?q=SW1A%201AA', testEnv({ API_LIMITER: limiter.binding }), {
-        'cf-connecting-ip': ip,
-      });
+  it('the same calls with and without cf-connecting-ip leave identical counters', async () => {
+    const calls = async (headers: Record<string, string>) => {
+      expect(
+        (await postJson('/loops', { cell: CELL, targetMeters: 3000 }, testEnv(), { headers }))
+          .status,
+      ).toBe(200);
+      expect(
+        (await postJson('/reports', { parkId: PARK, answer: 'yes' }, testEnv(), { headers }))
+          .status,
+      ).toBe(201);
+      expect(
+        (await postJson('/events', { events: [{ name: 'app_open' }] }, testEnv(), { headers }))
+          .status,
+      ).toBe(202);
+      expect((await get('/park-scores?bbox=-0.2,51.4,-0.1,51.5', testEnv(), headers)).status).toBe(
+        200,
+      );
+    };
+    await calls({ 'cf-connecting-ip': '203.0.113.5' });
+    const withIp = await state();
+    // Start again from nothing: empty tables and an empty loops cache.
+    for (const table of ['limit_counters', 'offlead_reports', 'park_scores', 'events_daily']) {
+      await rows(`DELETE FROM ${table}`);
     }
-    expect(limiter.keys).toEqual(['ip:2001:db8:9:9::/64', 'ip:2001:db8:9:9::/64']);
+    vi.stubGlobal('caches', { default: await realCaches.open('security-second-run') });
+    await calls({});
+    expect(await state()).toBe(withIp);
   });
 });

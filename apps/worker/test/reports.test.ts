@@ -6,18 +6,13 @@ import {
   ParkScoresResponseSchema,
   ReportResponseSchema,
 } from '@offlead/core';
-import { hmacHex } from '../src/hmac';
 import { LIMITS } from '../src/limits';
 import { MAX_PARK_SCORES, PARK_SCORES_SQL } from '../src/reports';
 import {
   COORD_NEEDLES,
-  HASH,
-  HASH_B,
   ORIGIN,
   PARK,
   PARK2,
-  REPORTS_SECRET,
-  fakeLimiter,
   get,
   postJson,
   rows,
@@ -30,25 +25,17 @@ const h = useHarness();
 
 /** An OS Greenspace park from the fixture (an `os:` id). */
 const OS_PARK = 'os:49E9C6F4-BD09-A491-E063-8CCAA00A0EF3';
+/** What an old build still sends alongside a report: stripped by the schema (decision 67). */
+const OLD_HASH = 'a'.repeat(64);
 
 const report = (overrides: Record<string, unknown> = {}) => ({
   parkId: PARK,
   answer: 'yes',
-  installHash: HASH,
   ...overrides,
 });
 
-/** Each install posts from its own address unless a test says otherwise. */
-const ipOf = (installHash: unknown) =>
-  `198.51.100.${parseInt(String(installHash).slice(0, 2), 16) % 250}`;
-
-const post = (payload: unknown, e = testEnv(), init: RequestInit = {}) => {
-  const installHash = (payload as { installHash?: unknown } | null)?.installHash;
-  return postJson('/reports', payload, e, {
-    ...init,
-    headers: { 'cf-connecting-ip': ipOf(installHash), ...init.headers },
-  });
-};
+const post = (payload: unknown, e = testEnv(), init: RequestInit = {}) =>
+  postJson('/reports', payload, e, init);
 const scores = (query: string, e = testEnv()) => get(`/park-scores?bbox=${query}`, e);
 const BBOX = '-0.2,51.4,-0.1,51.5';
 const totals = (parkId = PARK) =>
@@ -57,6 +44,22 @@ const totals = (parkId = PARK) =>
     parkId,
   );
 const today = () => new Date().toISOString().slice(0, 10);
+/** Every row of every table the Worker writes, as one string. */
+const everything = async () =>
+  JSON.stringify([
+    ...(await rows('SELECT * FROM offlead_reports')),
+    ...(await rows('SELECT * FROM park_scores')),
+    ...(await rows('SELECT * FROM limit_counters')),
+    ...(await rows('SELECT * FROM events_daily')),
+  ]);
+/** The rows a test changes, counted, so "nothing written" can be checked. */
+const counts = async () =>
+  (
+    await rows<{ r: number; s: number; c: number }>(
+      `SELECT (SELECT COUNT(*) FROM offlead_reports) AS r, (SELECT COUNT(*) FROM park_scores) AS s,
+         (SELECT COALESCE(SUM(count), 0) FROM limit_counters) AS c`,
+    )
+  )[0]!;
 
 describe('the parks table (from the pipeline exporter)', () => {
   it('holds London parks with pipeline ids, valid positions and names', async () => {
@@ -86,7 +89,7 @@ describe('POST /reports', () => {
     expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(1);
   });
 
-  it('stores the report as park, answer and day only: nothing to link it to anyone (PRIV-02)', async () => {
+  it('stores the report as park, answer and day only: nothing to link it to anyone', async () => {
     await post(report(), testEnv(), { headers: { 'cf-connecting-ip': '203.0.113.7' } });
     const [stored] = await rows<Record<string, unknown>>('SELECT * FROM offlead_reports');
     expect(Object.keys(stored!).sort()).toEqual(['answer', 'created_at', 'day', 'id', 'park_id']);
@@ -95,49 +98,46 @@ describe('POST /reports', () => {
     expect(stored!.created_at).toBe(Date.parse(`${today()}T00:00:00Z`));
   });
 
-  it('keeps the duplicate guard apart, as HMACs of the install hash and IP for the day, and no raw values', async () => {
-    await post(report(), testEnv(), { headers: { 'cf-connecting-ip': '203.0.113.7' } });
-    const [guard] = await rows<Record<string, unknown>>('SELECT * FROM report_guards');
-    expect(Object.keys(guard!).sort()).toEqual(['day', 'install_hmac', 'ip_hmac', 'park_id']);
-    expect(guard).toMatchObject({ park_id: PARK, day: today() });
-    expect(guard!.install_hmac).toBe(await hmacHex(REPORTS_SECRET, `install:${HASH}:${today()}`));
-    expect(guard!.ip_hmac).toBe(await hmacHex(REPORTS_SECRET, `ip:203.0.113.7:${today()}`, 32));
-    expect(guard!.install_hmac).toMatch(/^[a-f0-9]{64}$/);
-    expect(guard!.ip_hmac).toMatch(/^[a-f0-9]{32}$/);
-    // Nothing in any table holds the raw hash or address.
-    const everything = JSON.stringify([
-      ...(await rows('SELECT * FROM offlead_reports')),
-      ...(await rows('SELECT * FROM report_guards')),
-      ...(await rows('SELECT * FROM park_scores')),
-      ...(await rows('SELECT * FROM limit_counters')),
-    ]);
-    expect(everything).not.toContain(HASH);
-    expect(everything).not.toContain('203.0.113.7');
+  it('has no duplicate-guard table any more (migration 0008)', async () => {
+    expect(
+      await rows("SELECT name FROM sqlite_master WHERE name IN ('report_guards', 'events_seen')"),
+    ).toEqual([]);
   });
 
-  it('keys the guard HMACs on REPORTS_SECRET and on the day', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-10-27T12:00:00Z'));
-    await post(report());
-    vi.setSystemTime(new Date('2026-10-28T12:00:00Z'));
-    await post(report());
-    await post(report({ installHash: HASH_B }), testEnv({ REPORTS_SECRET: 'another-secret' }));
-    const stored = await rows<{ install_hmac: string; day: string }>(
-      'SELECT install_hmac, day FROM report_guards ORDER BY day, install_hmac',
-    );
-    expect(stored).toHaveLength(3);
-    // The same install on two days: nothing to join them on.
-    const [first, ...today28] = stored;
-    expect(first!.day).toBe('2026-10-27');
-    expect(today28.map((g) => g.install_hmac)).not.toContain(first!.install_hmac);
-    expect(today28.map((g) => g.install_hmac)).toContain(
-      await hmacHex('another-secret', `install:${HASH_B}:2026-10-28`),
-    );
+  it('works without REPORTS_SECRET: nothing about the sender is hashed (decision 67)', async () => {
+    const e = testEnv();
+    expect('REPORTS_SECRET' in e).toBe(false);
+    expect((await post(report(), e)).status).toBe(201);
+  });
+
+  it('strips the install hash an old build still sends, and keeps it nowhere, nor the address', async () => {
+    const res = await post(report({ installHash: OLD_HASH }), testEnv(), {
+      headers: { 'cf-connecting-ip': '203.0.113.7' },
+    });
+    expect(res.status).toBe(201);
+    const stored = await everything();
+    expect(stored).not.toContain(OLD_HASH);
+    expect(stored).not.toContain('aaaaaaaa');
+    expect(stored).not.toContain('203.0.113.7');
+  });
+
+  it('counts a second report on the same park the same day: the app stops repeats, not the Worker', async () => {
+    expect((await post(report())).status).toBe(201);
+    const second = await post(report({ answer: 'no' }));
+    expect(second.status).toBe(201);
+    expect(ReportResponseSchema.parse(await second.json())).toEqual({
+      parkId: PARK,
+      yes: 1,
+      no: 1,
+      unsure: 0,
+    });
+    expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(2);
+    expect(await totals()).toEqual([{ yes: 1, no: 1, unsure: 0 }]);
   });
 
   it('copies the park position into its totals with the first report, for GET /park-scores', async () => {
     await post(report());
-    await post(report({ installHash: HASH_B }));
+    await post(report());
     const [park] = await rows<{ lat: number; lng: number }>(
       'SELECT lat, lng FROM parks WHERE park_id = ?',
       PARK,
@@ -165,7 +165,7 @@ describe('POST /reports', () => {
     await workerEnv.DB.prepare('UPDATE parks SET lat = lat + 0.001 WHERE park_id = ?')
       .bind(PARK)
       .run();
-    expect((await post(report({ installHash: HASH_B }))).status).toBe(201);
+    expect((await post(report())).status).toBe(201);
     const [moved] = await rows<{ lat: number }>(
       'SELECT lat FROM park_scores WHERE park_id = ?',
       PARK,
@@ -173,11 +173,10 @@ describe('POST /reports', () => {
     expect(moved!.lat).toBeCloseTo(park!.lat + 0.001, 9);
   });
 
-  it('aggregates answers from different installs into the park score', async () => {
-    const hashes = ['1', '2', '3', '4', '5'].map((c) => c.repeat(64));
+  it('aggregates answers into the park score', async () => {
     const answers = ['yes', 'yes', 'no', 'unsure', 'yes'];
-    for (const [i, answer] of answers.entries()) {
-      expect((await post(report({ answer, installHash: hashes[i] }))).status).toBe(201);
+    for (const answer of answers) {
+      expect((await post(report({ answer }))).status).toBe(201);
     }
     expect(await totals()).toEqual([{ yes: 3, no: 1, unsure: 1 }]);
     const out = ParkScoresResponseSchema.parse(await (await scores(BBOX)).json());
@@ -191,23 +190,21 @@ describe('POST /reports', () => {
 
   describe('only parks from the pipeline', () => {
     it.each(['osm:w999999999', 'osm:r1', 'os:NOT-A-REAL-SITE'])(
-      'answers 404 not_found for the well-formed but unknown park %s, and stores nothing',
+      'answers 404 not_found for the well-formed but unknown park %s, and writes nothing',
       async (parkId) => {
         const res = await post(report({ parkId }));
         expect(res.status).toBe(404);
         expect(ApiErrorSchema.parse(await res.json()).error).toBe('not_found');
         expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(0);
         expect(await rows('SELECT * FROM park_scores')).toHaveLength(0);
+        expect(await rows('SELECT * FROM limit_counters')).toHaveLength(0);
       },
     );
 
     it('does not accept a position from the client: a sent `center` is ignored and never stored', async () => {
       const res = await post({ ...report(), center: { lat: 51.461734, lng: -0.138529 } });
       expect(res.status).toBe(201);
-      const stored = JSON.stringify([
-        ...(await rows('SELECT * FROM offlead_reports')),
-        ...(await rows('SELECT * FROM park_scores')),
-      ]);
+      const stored = await everything();
       for (const needle of COORD_NEEDLES) expect(stored).not.toContain(needle);
     });
 
@@ -218,142 +215,70 @@ describe('POST /reports', () => {
     });
   });
 
-  describe('one report per park per day', () => {
-    it('409 for a second report for the same park from the same install on the same day', async () => {
-      expect((await post(report())).status).toBe(201);
-      const dup = await post(report({ answer: 'no' }));
-      expect(dup.status).toBe(409);
-      expect(ApiErrorSchema.parse(await dup.json()).error).toBe('conflict');
-      // The duplicate changed nothing: one report, one guard, one yes.
-      expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(1);
-      expect(await rows('SELECT * FROM report_guards')).toHaveLength(1);
-      expect(await totals()).toEqual([{ yes: 1, no: 0, unsure: 0 }]);
-    });
-
-    it('409 for ballot stuffing: fresh install hashes from the same IP on the same park', async () => {
-      const ip = { 'cf-connecting-ip': '203.0.113.20' };
-      expect((await post(report({ installHash: HASH }), testEnv(), { headers: ip })).status).toBe(
-        201,
-      );
-      for (const c of ['c', 'd', 'e']) {
-        const res = await post(report({ installHash: c.repeat(64) }), testEnv(), { headers: ip });
-        expect(res.status).toBe(409);
-      }
-      expect(await totals()).toEqual([{ yes: 1, no: 0, unsure: 0 }]);
-      // The same address may report on another park, and another address on this one.
-      expect(
-        (
-          await post(report({ parkId: PARK2, installHash: 'c'.repeat(64) }), testEnv(), {
-            headers: ip,
-          })
-        ).status,
-      ).toBe(201);
-      expect(
-        (
-          await post(report({ installHash: 'f'.repeat(64) }), testEnv(), {
-            headers: { 'cf-connecting-ip': '203.0.113.21' },
-          })
-        ).status,
-      ).toBe(201);
-    });
-
-    it('allows the same install to report on another park, and another install on the same park', async () => {
-      await post(report());
-      expect((await post(report({ parkId: PARK2 }))).status).toBe(201);
-      expect((await post(report({ installHash: HASH_B, answer: 'no' }))).status).toBe(201);
-      expect(await totals()).toEqual([{ yes: 1, no: 1, unsure: 0 }]);
-    });
-
-    it('allows the same install and address to report on the same park the next UTC day', async () => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date('2026-10-27T23:59:00Z'));
-      expect((await post(report())).status).toBe(201);
-      expect((await post(report())).status).toBe(409);
-      vi.setSystemTime(new Date('2026-10-28T00:01:00Z'));
-      expect((await post(report({ answer: 'no' }))).status).toBe(201);
-      expect(await totals()).toEqual([{ yes: 1, no: 1, unsure: 0 }]);
-      const days = await rows<{ day: string }>('SELECT day FROM offlead_reports ORDER BY id');
-      expect(days.map((d) => d.day)).toEqual(['2026-10-27', '2026-10-28']);
-    });
-  });
-
-  describe('limits', () => {
-    const parkIds = async (n: number) =>
-      (
-        await rows<{ park_id: string }>('SELECT park_id FROM parks ORDER BY park_id LIMIT ?', n)
-      ).map((r) => r.park_id);
-
-    it('allows 20 reports a day per install hash, then 429 with Retry-After', async () => {
-      expect(LIMITS.reportsPerDay).toBe(20);
-      const ids = await parkIds(21);
-      for (const [i, parkId] of ids.slice(0, 20).entries()) {
-        // Its own address each time, so only the install limit can stop it.
-        const res = await post(report({ parkId }), testEnv(), {
-          headers: { 'cf-connecting-ip': `192.0.2.${i + 1}` },
-        });
+  describe(`at most ${LIMITS.reportsPerParkPerDay} reports a park a UTC day, from everyone (L-11)`, () => {
+    it('takes 20 on one park, then 429 with Retry-After and nothing written; another park still takes one', async () => {
+      expect(LIMITS.reportsPerParkPerDay).toBe(20);
+      for (let i = 0; i < 20; i++) {
+        // A fresh address and old-build hash each time: neither matters any more.
+        const res = await post(
+          report({ installHash: i.toString(16).padStart(64, '0') }),
+          testEnv(),
+          { headers: { 'cf-connecting-ip': `192.0.2.${i + 1}` } },
+        );
         expect(res.status, `report ${i + 1}`).toBe(201);
       }
-      const res = await post(report({ parkId: ids[20] }), testEnv(), {
+      const before = await counts();
+      const res = await post(report({ answer: 'no' }), testEnv(), {
         headers: { 'cf-connecting-ip': '192.0.2.99' },
       });
       expect(res.status).toBe(429);
-      expect(ApiErrorSchema.parse(await res.json()).error).toBe('rate_limited');
-      expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(0);
-      expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(20);
-      expect(await totals(ids[20])).toHaveLength(0);
+      const body = ApiErrorSchema.parse(await res.json());
+      expect(body.error).toBe('rate_limited');
+      expect(body.message).toMatch(/park has had enough reports for today/);
+      const retry = Number(res.headers.get('Retry-After'));
+      expect(retry).toBeGreaterThan(0);
+      expect(retry).toBeLessThanOrEqual(86_400);
+      expect(await counts()).toEqual(before);
+      expect(await totals()).toEqual([{ yes: 20, no: 0, unsure: 0 }]);
+      expect(h.logs.some((l) => l.includes('"refusedBy":"park"'))).toBe(true);
+
+      expect((await post(report({ parkId: PARK2 }))).status).toBe(201);
     });
 
-    it('allows 20 reports a day per IP too, even when the install hash changes each time', async () => {
-      const ids = await parkIds(21);
-      const ip = { 'cf-connecting-ip': '203.0.113.20' };
-      for (const [i, parkId] of ids.slice(0, 20).entries()) {
-        const installHash = i.toString(16).padStart(2, '0').repeat(32);
-        expect(
-          (await post(report({ parkId, installHash }), testEnv(), { headers: ip })).status,
-        ).toBe(201);
-      }
-      const res = await post(report({ parkId: ids[20], installHash: 'ff'.repeat(32) }), testEnv(), {
-        headers: ip,
+    it('takes reports on the park again the next UTC day', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-10-27T23:00:00Z'));
+      for (let i = 0; i < 20; i++) expect((await post(report())).status).toBe(201);
+      expect((await post(report())).status).toBe(429);
+      vi.setSystemTime(new Date('2026-10-28T00:01:00Z'));
+      expect((await post(report({ answer: 'no' }))).status).toBe(201);
+      expect(await totals()).toEqual([{ yes: 20, no: 1, unsure: 0 }]);
+      const days = await rows<{ day: string; n: number }>(
+        'SELECT day, COUNT(*) AS n FROM offlead_reports GROUP BY day ORDER BY day',
+      );
+      expect(days).toEqual([
+        { day: '2026-10-27', n: 20 },
+        { day: '2026-10-28', n: 1 },
+      ]);
+    });
+
+    it('keeps only global counters and the park’s day count: no subject in any key', async () => {
+      await post(report({ installHash: OLD_HASH }), testEnv(), {
+        headers: { 'cf-connecting-ip': '203.0.113.20' },
       });
-      expect(res.status).toBe(429);
-      // Another address is not affected.
-      expect(
-        (
-          await post(report({ parkId: ids[20], installHash: 'ee'.repeat(32) }), testEnv(), {
-            headers: { 'cf-connecting-ip': '203.0.113.21' },
-          })
-        ).status,
-      ).toBe(201);
-    });
-
-    it('keeps the limit counters free of raw hashes and IP addresses', async () => {
-      await post(report(), testEnv(), { headers: { 'cf-connecting-ip': '203.0.113.20' } });
-      const keys = (await rows<{ key: string }>('SELECT key FROM limit_counters')).map(
+      const keys = (await rows<{ key: string }>('SELECT key FROM limit_counters ORDER BY key')).map(
         (r) => r.key,
       );
-      // The IP and install counters, and the global daily counter (no subject in it).
-      expect(keys).toHaveLength(3);
-      expect(keys.filter((k) => /^reports:\d+$/.test(k))).toHaveLength(1);
-      for (const key of keys) {
-        expect(key).not.toContain(HASH);
-        expect(key).not.toContain('203.0.113.20');
-      }
-    });
-
-    it('429s on the per-minute binding (by IP and install hash)', async () => {
-      const l = fakeLimiter((key) => key.startsWith('install:'));
-      const res = await post(report(), testEnv({ API_LIMITER: l.binding }), {
-        headers: { 'cf-connecting-ip': '203.0.113.5' },
-      });
-      expect(res.status).toBe(429);
-      expect(l.keys).toEqual(['ip:203.0.113.5', `install:${HASH}`]);
-      expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(0);
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toMatch(/^reports-park:\d+:osm:r1290065$/);
+      expect(keys[1]).toMatch(/^reports:\d+$/);
     });
   });
 
   it.each([
     ['not JSON', 'nope{'],
-    ['missing parkId', { answer: 'yes', installHash: HASH }],
+    ['missing parkId', { answer: 'yes' }],
+    ['missing answer', { parkId: PARK }],
     ['empty parkId', report({ parkId: '' })],
     ['a free-form park id', report({ parkId: 'park-clapham-common' })],
     ['a node id with letters', report({ parkId: 'osm:n12abc' })],
@@ -361,9 +286,6 @@ describe('POST /reports', () => {
     ['a park id over 64 characters', report({ parkId: `os:${'A'.repeat(64)}` })],
     ['SQL in the park id', report({ parkId: "osm:w1'); DROP TABLE parks; --" })],
     ['unknown answer', report({ answer: 'maybe' })],
-    ['missing installHash', { parkId: PARK, answer: 'yes' }],
-    ['malformed installHash', report({ installHash: 'abc' })],
-    ['uppercase installHash', report({ installHash: 'A'.repeat(64) })],
   ])('rejects %s with 400 invalid_request and stores nothing', async (_name, payload) => {
     const res = await post(payload);
     expect(res.status).toBe(400);
@@ -428,21 +350,14 @@ describe('POST /reports', () => {
     expect((await post(report())).headers.get('access-control-allow-origin')).toBe(ORIGIN);
   });
 
-  it('answers a generic 500 without a database, without REPORTS_SECRET, and for a database error', async () => {
+  it('answers a generic 500 without a database, and for a database error', async () => {
     const generic = { error: 'internal', message: 'Something went wrong.' };
     const noDb = await post(report(), testEnv({ DB: undefined }));
     expect(noDb.status).toBe(500);
     expect(ApiErrorSchema.parse(await noDb.json())).toEqual(generic);
     expect(h.logs.some((l) => l.includes('missing_db'))).toBe(true);
 
-    // No secret: nothing is stored under an unkeyed hash.
-    const noSecret = await post(report(), testEnv({ REPORTS_SECRET: undefined }));
-    expect(noSecret.status).toBe(500);
-    expect(ApiErrorSchema.parse(await noSecret.json())).toEqual(generic);
-    expect(h.logs.some((l) => l.includes('missing_reports_secret'))).toBe(true);
-    expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(0);
-
-    // A D1 that fails the batch with something other than a duplicate.
+    // A D1 that fails the report's batch.
     const real = workerEnv.DB;
     const flaky = new Proxy(real, {
       get(target, prop) {
@@ -463,16 +378,18 @@ describe('POST /reports', () => {
     const all = h.logs.join('\n');
     expect(all).toContain('Error');
     expect(all).not.toContain('fire');
+    expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(0);
   });
 
   it('logs only status and latency: no park id, install hash, address or coordinates', async () => {
-    await post(report(), testEnv(), { headers: { 'cf-connecting-ip': '203.0.113.7' } });
-    await post(report(), testEnv(), { headers: { 'cf-connecting-ip': '203.0.113.7' } }); // 409
+    await post(report({ installHash: OLD_HASH }), testEnv(), {
+      headers: { 'cf-connecting-ip': '203.0.113.7' },
+    });
     await post(report({ answer: 'x' })); // 400
-    await post(report({ parkId: 'osm:w999999999', installHash: HASH_B })); // 404
+    await post(report({ parkId: 'osm:w999999999' })); // 404
     const all = h.logs.join('\n');
     expect(h.logs.length).toBeGreaterThan(0);
-    expect(all).not.toContain(HASH);
+    expect(all).not.toContain(OLD_HASH);
     expect(all).not.toContain('203.0.113.7');
     expect(all).not.toContain('r1290065');
     expect(all).not.toContain('w999999999');
@@ -590,10 +507,9 @@ describe('GET /park-scores', () => {
     }
   });
 
-  it('returns counts only: no install hashes, no timestamps, no positions', async () => {
+  it('returns counts only: no timestamps, no positions', async () => {
     await post(report());
     const text = await (await scores(BBOX)).text();
-    expect(text).not.toContain(HASH);
     expect(text).not.toContain('51.4');
     expect(Object.keys(JSON.parse(text).scores[0]).sort()).toEqual([
       'no',
@@ -643,13 +559,6 @@ describe('GET /park-scores', () => {
     const res = await scores(bbox);
     expect(res.status).toBe(400);
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('invalid_request');
-  });
-
-  it('answers 429 on the per-minute binding', async () => {
-    const l = fakeLimiter(() => true);
-    const res = await scores(BBOX, testEnv({ API_LIMITER: l.binding }));
-    expect(res.status).toBe(429);
-    expect(res.headers.get('Retry-After')).toBe('60');
   });
 
   it('rejects a foreign Origin with 403, allows no Origin, and sets CORS for allowed ones', async () => {

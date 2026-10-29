@@ -1,32 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
 import { ApiErrorSchema, EventName, isAllowedDim } from '@offlead/core';
-import { EVENT_DIMS, INSTALL_BUCKETS, OTHER_DIM, installBucket, storedDim } from '../src/events';
-import {
-  EVENTS_WRITES_PER_CALL,
-  EVENTS_WRITES_PER_EVENT,
-  IP_DAILY_SHARE,
-  LIMITS,
-  ipShare,
-} from '../src/limits';
-import {
-  COORD_NEEDLES,
-  HASH,
-  HASH_B,
-  ORIGIN,
-  PARK,
-  fakeLimiter,
-  postJson,
-  rows,
-  send,
-  testEnv,
-  useHarness,
-} from './helpers';
+import { EVENT_DIMS, OTHER_DIM, storedDim } from '../src/events';
+import { EVENTS_WRITES_PER_CALL, EVENTS_WRITES_PER_EVENT } from '../src/limits';
+import { COORD_NEEDLES, ORIGIN, PARK, postJson, rows, send, testEnv, useHarness } from './helpers';
 
 const h = useHarness();
 
+/** What an old build still sends alongside its events: stripped by the schema (decision 67). */
+const OLD_HASH = 'a'.repeat(64);
+
 const ev = (name: string, extra: Record<string, unknown> = {}) => ({ name, ...extra });
-const batch = (events: unknown[], installHash = HASH) => ({ installHash, events });
+const batch = (events: unknown[]) => ({ events });
 const post = (payload: unknown, e = testEnv(), init: RequestInit = {}) =>
   postJson('/events', payload, e, init);
 
@@ -36,7 +21,6 @@ type Row = {
   dim: string;
   count: number;
   value_sum: number;
-  installs_buckets: number;
 };
 const daily = () => rows<Row>('SELECT * FROM events_daily ORDER BY event, dim');
 
@@ -84,7 +68,10 @@ describe('POST /events', () => {
     ];
     expect(sent.map((e) => e.name).sort()).toEqual([...EventName.options].sort());
 
-    const res = await post(batch(sent, hash));
+    // An old build also sends its install hash, from an address: neither is kept.
+    const res = await post({ installHash: hash, events: sent }, testEnv(), {
+      headers: { 'cf-connecting-ip': '203.0.113.9' },
+    });
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ accepted: 7 });
 
@@ -99,16 +86,13 @@ describe('POST /events', () => {
       ['walk_started', '', 1, 0],
     ]);
 
-    // Everything the Worker keeps: both counter tables and the limit counters.
-    const stored = JSON.stringify([
-      ...out,
-      ...(await rows('SELECT * FROM events_seen')),
-      ...(await rows('SELECT * FROM limit_counters')),
-    ]);
+    // Everything the Worker keeps: the tallies and the limit counters.
+    const stored = JSON.stringify([...out, ...(await rows('SELECT * FROM limit_counters'))]);
     for (const needle of [
       ...COORD_NEEDLES,
       hash,
       hash.slice(0, 16),
+      '203.0.113.9',
       PARK,
       'osm:',
       'l_1abc9xyz2k',
@@ -116,30 +100,17 @@ describe('POST /events', () => {
     ]) {
       expect(stored).not.toContain(needle);
     }
-    // And no column could hold a position or an id.
-    const columns = [
-      ...(await rows<{ name: string }>("SELECT name FROM pragma_table_info('events_daily')")),
-      ...(await rows<{ name: string }>("SELECT name FROM pragma_table_info('events_seen')")),
-    ].map((c) => c.name);
-    expect(columns.sort()).toEqual(
-      [
-        'bucket',
-        'count',
-        'day',
-        'day',
-        'dim',
-        'dim',
-        'event',
-        'event',
-        'installs_buckets',
-        'value_sum',
-      ].sort(),
-    );
+    // And no column could hold a position, an id or an install count: plain tallies (decision 67).
+    const columns = (
+      await rows<{ name: string }>("SELECT name FROM pragma_table_info('events_daily')")
+    ).map((c) => c.name);
+    expect(columns.sort()).toEqual(['count', 'day', 'dim', 'event', 'value_sum']);
+    expect(await rows("SELECT name FROM sqlite_master WHERE name = 'events_seen'")).toEqual([]);
   });
 
   it('adds to the same day`s row across batches', async () => {
     await post(batch([ev('app_open')]));
-    await post(batch([ev('app_open'), ev('app_open')], HASH_B));
+    await post(batch([ev('app_open'), ev('app_open')]));
     expect((await daily())[0]).toMatchObject({ event: 'app_open', count: 3 });
   });
 
@@ -157,8 +128,8 @@ describe('POST /events', () => {
     const fifty = Array.from({ length: 50 }, () => ev('app_open'));
     expect((await post(batch(fifty))).status).toBe(202);
     expect((await daily())[0]!.count).toBe(50);
-    expect((await post(batch([...fifty, ev('app_open')], HASH_B))).status).toBe(400);
-    expect((await post(batch([], HASH_B))).status).toBe(400);
+    expect((await post(batch([...fifty, ev('app_open')]))).status).toBe(400);
+    expect((await post(batch([]))).status).toBe(400);
   });
 
   it.each(Object.values(EventName.enum))('accepts the event name %s', async (name) => {
@@ -168,13 +139,12 @@ describe('POST /events', () => {
   it.each([
     ['not JSON', 'nope{'],
     ['unknown event name', batch([ev('page_view')])],
-    ['missing installHash', { events: [ev('app_open')] }],
-    ['malformed installHash', batch([ev('app_open')], 'abc')],
+    ['missing events', {}],
     ['negative value', batch([ev('loops_shown', { value: -1 })])],
     ['absurd value', batch([ev('loops_shown', { value: 1e300 })])],
     ['non-numeric value', batch([ev('loops_shown', { value: 'fast' })])],
     ['dim over 32 characters', batch([ev('app_open', { dim: 'x'.repeat(33) })])],
-    ['events not an array', { installHash: HASH, events: 'app_open' }],
+    ['events not an array', { events: 'app_open' }],
   ])('rejects %s with 400 invalid_request and stores nothing', async (_name, payload) => {
     const res = await post(payload);
     expect(res.status).toBe(400);
@@ -219,20 +189,13 @@ describe('POST /events', () => {
       );
       expect(res.status).toBe(202);
       const [row] = await daily();
-      expect(Object.keys(row!).sort()).toEqual([
-        'count',
-        'day',
-        'dim',
-        'event',
-        'installs_buckets',
-        'value_sum',
-      ]);
+      expect(Object.keys(row!).sort()).toEqual(['count', 'day', 'dim', 'event', 'value_sum']);
       expect(JSON.stringify(row)).not.toContain('51.46');
     });
   });
 
   describe('few statements, however many groups', () => {
-    it('writes a batch of 50 different (event, dim) groups with exactly 3 statements, using json_each', async () => {
+    it('writes a batch of 50 different (event, dim) groups with one statement, using json_each', async () => {
       const seen: string[] = [];
       const real = workerEnv.DB;
       const counting = new Proxy(real, {
@@ -257,12 +220,12 @@ describe('POST /events', () => {
       ];
       const res = await post(batch(events), testEnv({ DB: counting }));
       expect(res.status).toBe(202);
-      const eventStatements = seen.filter((sql) => /events_(daily|seen)/.test(sql));
-      expect(eventStatements).toHaveLength(3);
+      const eventStatements = seen.filter((sql) => /events_/.test(sql));
+      expect(eventStatements).toHaveLength(1);
       for (const sql of eventStatements) expect(sql).toContain('json_each');
       const out = await daily();
       expect(out).toHaveLength(50);
-      expect(out.every((r) => r.count === 1 && r.installs_buckets === 1)).toBe(true);
+      expect(out.every((r) => r.count === 1)).toBe(true);
       expect(out.reduce((sum, r) => sum + r.value_sum, 0)).toBe((49 * 50) / 2);
     });
 
@@ -270,7 +233,7 @@ describe('POST /events', () => {
       await post(
         batch(Array.from({ length: 30 }, () => ev('loops_shown', { dim: '3', value: 10 }))),
       );
-      expect((await daily())[0]).toMatchObject({ count: 30, value_sum: 300, installs_buckets: 1 });
+      expect((await daily())[0]).toMatchObject({ count: 30, value_sum: 300 });
     });
   });
 
@@ -302,124 +265,83 @@ describe('POST /events', () => {
     });
   });
 
-  describe('distinct installs (linear counting, see migration 0002)', () => {
-    it('counts one install once, however many events it sends', async () => {
+  describe('plain tallies: nothing tells two senders apart (decision 67)', () => {
+    it('strips the install hash an old build still sends, and counts its events like anyone else’s', async () => {
+      await post({ installHash: OLD_HASH, events: [ev('app_open')] });
+      await post({ installHash: 'b'.repeat(64), events: [ev('app_open')] });
       await post(batch([ev('app_open')]));
-      await post(batch([ev('app_open'), ev('app_open')]));
-      expect((await daily())[0]).toMatchObject({ count: 3, installs_buckets: 1 });
-      expect(await rows('SELECT * FROM events_seen')).toHaveLength(1);
-    });
-
-    it('counts different installs separately, per event and dimension', async () => {
-      await post(batch([ev('app_open'), ev('loops_shown', { dim: '3' })], HASH));
-      await post(batch([ev('app_open')], HASH_B));
-      const out = await daily();
-      expect(out.find((r) => r.event === 'app_open')!.installs_buckets).toBe(2);
-      expect(out.find((r) => r.event === 'loops_shown')!.installs_buckets).toBe(1);
-    });
-
-    it('stores buckets, not install hashes', async () => {
-      await post(batch([ev('app_open')]));
-      const text = JSON.stringify([
-        ...(await rows('SELECT * FROM events_seen')),
+      expect(await daily()).toMatchObject([{ event: 'app_open', dim: '', count: 3 }]);
+      const stored = JSON.stringify([
         ...(await daily()),
+        ...(await rows('SELECT * FROM limit_counters')),
       ]);
-      expect(text).not.toContain(HASH);
+      expect(stored).not.toContain('aaaaaaaa');
+      expect(stored).not.toContain('bbbbbbbb');
     });
 
-    it('maps a hash to 0..4095 from its first 12 bits', () => {
-      expect(installBucket('000' + 'f'.repeat(61))).toBe(0);
-      expect(installBucket('fff' + '0'.repeat(61))).toBe(INSTALL_BUCKETS - 1);
-      expect(installBucket('abc' + '0'.repeat(61))).toBe(0xabc);
-    });
-
-    it(
-      'estimates 300 distinct installs within 5% with -m ln(1 - occupied / m)',
-      { timeout: 60_000 },
-      async () => {
-        const installs = 300;
-        for (let i = 0; i < installs; i++) {
-          const hash = [...crypto.getRandomValues(new Uint8Array(32))]
-            .map((b) => b.toString(16).padStart(2, '0'))
-            .join('');
-          // Each install sends from its own address, so the per-IP limit stays out of the way.
-          const res = await post(batch([ev('app_open')], hash), testEnv(), {
-            headers: { 'cf-connecting-ip': `10.0.${Math.floor(i / 250)}.${i % 250}` },
-          });
-          expect(res.status).toBe(202);
-        }
-        const [row] = await daily();
-        expect(row!.count).toBe(installs);
-        // Without the correction collisions under-count a little; with it we are close.
-        expect(row!.installs_buckets).toBeLessThanOrEqual(installs);
-        const estimate = -INSTALL_BUCKETS * Math.log(1 - row!.installs_buckets / INSTALL_BUCKETS);
-        expect(Math.abs(estimate - installs) / installs).toBeLessThan(0.05);
-      },
-    );
-  });
-
-  describe('limits', () => {
-    // One address per call, so each address's share of the write budget stays out of the way.
-    let n = 0;
-    const from = () => ({ headers: { 'cf-connecting-ip': `10.1.0.${++n}` } });
-
-    it('allows 200 events a day per install hash (batches of 50), then 429 with Retry-After', async () => {
-      expect(LIMITS.eventsPerDayInstall).toBe(200);
-      const fifty = batch(Array.from({ length: 50 }, () => ev('app_open')));
-      for (let i = 0; i < 4; i++) {
-        expect((await post(fifty, testEnv(), from())).status, `batch ${i + 1}`).toBe(202);
-      }
-      const res = await post(batch([ev('app_open')]), testEnv(), from());
-      expect(res.status).toBe(429);
-      expect(ApiErrorSchema.parse(await res.json()).error).toBe('rate_limited');
-      expect(Number(res.headers.get('Retry-After'))).toBeGreaterThan(0);
-      expect((await daily())[0]!.count).toBe(200);
-      // Another install is fine.
-      expect((await post(batch([ev('app_open')], HASH_B), testEnv(), from())).status).toBe(202);
-    });
-
-    it('refuses a whole batch that would pass the limit, and does not count any of it', async () => {
-      const fifty = batch(Array.from({ length: 50 }, () => ev('app_open')));
-      for (let i = 0; i < 3; i++) await post(fifty, testEnv(), from()); // 150
-      const fortyNine = batch(Array.from({ length: 49 }, () => ev('app_open')));
-      expect((await post(fortyNine, testEnv(), from())).status).toBe(202); // 199
-      const two = batch([ev('app_open'), ev('app_open')]);
-      expect((await post(two, testEnv(), from())).status).toBe(429);
-      expect((await daily())[0]!.count).toBe(199);
-      // One event still fits.
-      expect((await post(batch([ev('app_open')]), testEnv(), from())).status).toBe(202);
-      expect((await daily())[0]!.count).toBe(200);
-    });
-
-    it('limits an IP separately from install hashes: its daily share of the write budget (M1)', async () => {
-      const share = ipShare(testEnv(), 'events');
-      expect(share).toBe(IP_DAILY_SHARE * LIMITS.eventsDailyWrites);
-      const day = Math.floor(Date.now() / 1000 / 86_400);
-      // Fill the share to just under one 1-event call; the key is hashed, so go through it once.
-      await post(batch([ev('app_open')]));
-      const [ipRow] = await rows<{ key: string }>(
-        "SELECT key FROM limit_counters WHERE key LIKE 'events-share:%'",
-      );
-      const oneEvent = EVENTS_WRITES_PER_CALL + EVENTS_WRITES_PER_EVENT;
-      await workerEnv.DB.prepare('UPDATE limit_counters SET count = ? WHERE key = ?')
-        .bind(share - oneEvent, ipRow!.key)
-        .run();
-      expect(ipRow!.key.startsWith(`events-share:${day}:`)).toBe(true);
-      // A new install from the same IP: one more event fits, two do not.
-      expect((await post(batch([ev('app_open'), ev('app_open')], HASH_B))).status).toBe(429);
-      expect((await post(batch([ev('app_open')], HASH_B))).status).toBe(202);
-      expect((await post(batch([ev('app_open')], 'c'.repeat(64)))).status).toBe(429);
-    });
-
-    it('429s on the per-minute binding without writing', async () => {
-      const l = fakeLimiter(() => true);
-      const res = await post(batch([ev('app_open')]), testEnv({ API_LIMITER: l.binding }), {
+    it('keeps only the global events counter in limit_counters', async () => {
+      await post({ installHash: OLD_HASH, events: [ev('app_open')] }, testEnv(), {
         headers: { 'cf-connecting-ip': '203.0.113.5' },
       });
+      const keys = (await rows<{ key: string }>('SELECT key FROM limit_counters')).map(
+        (r) => r.key,
+      );
+      expect(keys).toHaveLength(1);
+      expect(keys[0]).toMatch(/^events:\d+$/);
+    });
+  });
+
+  describe('the global daily write budget (the only limit)', () => {
+    const globalCount = async () =>
+      (
+        await rows<{ count: number }>(
+          "SELECT count FROM limit_counters WHERE key GLOB 'events:[0-9]*'",
+        )
+      )[0]?.count ?? 0;
+
+    it('stops at the cap with 429 and Retry-After; a new address or install hash does not help', async () => {
+      const e = testEnv({ EVENTS_DAILY_WRITES: '20' });
+      const statuses: number[] = [];
+      for (let i = 0; i < 10; i++) {
+        const res = await post(batch([ev('share_sent', { dim: 'graphic' })]), e);
+        statuses.push(res.status);
+      }
+      expect(statuses[0]).toBe(202);
+      expect(statuses.at(-1)).toBe(429);
+      expect(await globalCount()).toBeLessThanOrEqual(20);
+      const before = (await daily())[0]!.count;
+      const res = await post({ installHash: OLD_HASH, events: [ev('app_open')] }, e, {
+        headers: { 'cf-connecting-ip': '198.51.100.77' },
+      });
       expect(res.status).toBe(429);
-      expect(res.headers.get('Retry-After')).toBe('60');
-      expect(l.keys).toEqual(['ip:203.0.113.5', `install:${HASH}`]);
+      expect(ApiErrorSchema.parse(await res.json()).error).toBe('rate_limited');
+      const retry = Number(res.headers.get('Retry-After'));
+      expect(retry).toBeGreaterThan(0);
+      expect(retry).toBeLessThanOrEqual(86_400);
+      expect((await daily())[0]!.count).toBe(before);
+      expect(await daily()).toHaveLength(1);
+    });
+
+    it('refuses a whole batch whose worst case would pass the cap, and counts none of it', async () => {
+      const worst = (n: number) => EVENTS_WRITES_PER_CALL + n * EVENTS_WRITES_PER_EVENT;
+      const e = testEnv({ EVENTS_DAILY_WRITES: String(worst(3)) });
+      const four = batch(Array.from({ length: 4 }, () => ev('app_open')));
+      expect((await post(four, e)).status).toBe(429);
       expect(await daily()).toHaveLength(0);
+      expect(await globalCount()).toBe(0);
+      const three = batch(Array.from({ length: 3 }, () => ev('app_open')));
+      expect((await post(three, e)).status).toBe(202);
+      expect((await daily())[0]!.count).toBe(3);
+    });
+
+    it('charges the rows a call really wrote: a new tally row costs more than an update', async () => {
+      await post(batch([ev('app_open')]));
+      const first = await globalCount();
+      await post(batch([ev('app_open')]));
+      const second = (await globalCount()) - first;
+      expect(first).toBeLessThanOrEqual(EVENTS_WRITES_PER_CALL + EVENTS_WRITES_PER_EVENT);
+      expect(second).toBeGreaterThan(0);
+      expect(second).toBeLessThan(first);
     });
   });
 
@@ -501,10 +423,17 @@ describe('POST /events', () => {
       const real = workerEnv.DB;
       const flaky = new Proxy(real, {
         get(target, prop) {
-          if (prop === 'batch') {
-            return async () => {
-              throw new Error('D1_ERROR: boom 51.4617');
-            };
+          if (prop === 'prepare') {
+            return (sql: string) =>
+              sql.includes('events_daily')
+                ? {
+                    bind: () => ({
+                      run: async () => {
+                        throw new Error('D1_ERROR: boom 51.4617');
+                      },
+                    }),
+                  }
+                : target.prepare(sql);
           }
           const value = Reflect.get(target, prop, target) as unknown;
           return typeof value === 'function'
@@ -512,7 +441,7 @@ describe('POST /events', () => {
             : value;
         },
       });
-      const failed = await post(batch([ev('app_open')], HASH_B), testEnv({ DB: flaky }));
+      const failed = await post(batch([ev('app_open')]), testEnv({ DB: flaky }));
       expect(failed.status).toBe(500);
       expect(await failed.text()).not.toContain('boom');
       expect(h.logs.join('\n')).not.toContain('boom');
@@ -522,8 +451,9 @@ describe('POST /events', () => {
   it('logs only the status, the number of events and the latency', async () => {
     await post(batch([ev('app_open', { dim: '2' })]));
     await post(batch([ev('app_open', { dim: '51.4617' })])); // rejected
+    await post({ installHash: OLD_HASH, events: [ev('app_open')] });
     const all = h.logs.join('\n');
-    expect(all).not.toContain(HASH);
+    expect(all).not.toContain(OLD_HASH);
     for (const needle of COORD_NEEDLES) expect(all).not.toContain(needle);
     const line = JSON.parse(h.logs.find((l) => l.includes('POST /events'))!);
     expect(Object.keys(line).sort()).toEqual(['events', 'latencyMs', 'route', 'status']);

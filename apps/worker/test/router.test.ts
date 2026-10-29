@@ -87,19 +87,16 @@ describe('createRouters: upstream URLs', () => {
 });
 
 describe('GraphHopper profiles and custom model', () => {
-  it('loops use foot_green_tuned, walking home uses foot, both configurable', async () => {
+  it('loops use foot_green_tuned, configurable', async () => {
     const router = new GraphHopperRouter({ url: GH_URL });
     h.mock({ graphhopper: () => Response.json(graphHopperLoop(0)) });
     await router.loop(LONDON, 3000, 0);
-    await router.route(LONDON, { lat: 51.47, lng: -0.15 });
-    const [loop, route] = h.callsOf('graphhopper');
+    const [loop] = h.callsOf('graphhopper');
     expect(loop!.body.profile).toBe('foot_green_tuned');
-    expect(route!.body.profile).toBe('foot');
     h.calls.length = 0;
-    const custom = new GraphHopperRouter({ url: GH_URL, profile: 'a', routeProfile: 'b' });
+    const custom = new GraphHopperRouter({ url: GH_URL, profile: 'a' });
     await custom.loop(LONDON, 3000, 0);
-    await custom.route(LONDON, { lat: 51.47, lng: -0.15 });
-    expect(h.callsOf('graphhopper').map((c) => c.body.profile)).toEqual(['a', 'b']);
+    expect(h.callsOf('graphhopper').map((c) => c.body.profile)).toEqual(['a']);
   });
 
   it('sends no custom model unless asked, and only road_class and road_environment as details', async () => {

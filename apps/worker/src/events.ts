@@ -1,17 +1,8 @@
 import type { Context } from 'hono';
 import { EventsRequestSchema, type EventsRequest, type EventsResponse } from '@offlead/core';
 import type { Env } from './env';
-import {
-  apiError,
-  clientIp,
-  defer,
-  internalError,
-  logLine,
-  readBody,
-  tooManyRequests,
-} from './guards';
-import { LIMITS, chargeGlobal, consumeSubjects, utcDay } from './limits';
-import { allowRequest } from './ratelimit';
+import { apiError, defer, internalError, logLine, readBody, tooManyRequests } from './guards';
+import { chargeGlobal, checkCap, utcDay } from './limits';
 
 /** Largest numeric value accepted (a latency in ms, a count): keeps the stored sum finite. */
 export const MAX_EVENT_VALUE = 1e9;
@@ -41,7 +32,7 @@ const MAX_LOOPS_SHOWN = 12;
 /**
  * The dimension labels each event may carry: the buckets the app sends
  * (apps/web/src/lib/telemetry). A fixed list bounds the rows a day of
- * events can create in `events_daily` and `events_seen`, whatever an
+ * events can create in `events_daily`, whatever an
  * attacker makes up (T31 S-3). Events without a list take no dimension.
  */
 export const EVENT_DIMS: Readonly<Record<EventName, ReadonlySet<string>>> = {
@@ -67,26 +58,18 @@ export function storedDim(name: EventName, dim: string | undefined): string {
   return EVENT_DIMS[name].has(dim) ? dim : OTHER_DIM;
 }
 
-export const INSTALL_BUCKETS = 4096;
-
-/** The install hash's first 12 bits: its bucket in the linear-counting bitmap (see migration 0002). */
-export function installBucket(installHash: string): number {
-  return Number.parseInt(installHash.slice(0, 3), 16) % INSTALL_BUCKETS;
-}
-
 /**
- * POST /events {installHash, events[]}: up to 50 counters per call, written to
- * events_daily (one row per UTC day, event and dimension). The install hash is
- * used only to estimate distinct installs; it is not stored. Limits: 200
- * events a day per install hash, and each address's daily share of the events
- * write budget (review M1). The budget is charged the rows a call really
- * wrote (its counters and its events), after room for its worst case was
- * checked.
+ * POST /events {events[]}: up to 50 events added to plain daily tallies in
+ * events_daily (one row per UTC day, event and dimension: a count and a sum).
+ * No identifier is sent, used or kept (decision 67): nothing can tell two
+ * calls, or two people, apart. The only limit is the global daily events
+ * write budget, charged the rows a call really wrote after room for its
+ * worst case was checked. The daily cron deletes tallies older than 13
+ * months (decision 52).
  *
- * The batch is grouped by (event, dim) in the Worker and written with three
- * statements, however many groups there are: each is
- * `INSERT ... SELECT ... FROM json_each(?)` or an UPDATE over the same JSON.
- * That keeps the query count (and bound parameters) constant.
+ * The batch is grouped by (event, dim) in the Worker and written with one
+ * `INSERT ... SELECT ... FROM json_each(?)` upsert, however many groups there
+ * are, so the query count (and bound parameters) stays constant.
  */
 export async function handleEvents(c: Context<{ Bindings: Env }>): Promise<Response> {
   const startedAt = Date.now();
@@ -95,29 +78,18 @@ export async function handleEvents(c: Context<{ Bindings: Env }>): Promise<Respo
 
   const body = await readBody(c, EventsBodySchema);
   if ('response' in body) return body.response;
-  const { installHash, events } = body.data;
+  const { events } = body.data;
 
-  const ip = clientIp(c);
-  if (!(await allowRequest(c.env.API_LIMITER, ip, installHash))) {
-    log(429);
-    return tooManyRequests(c, 60);
-  }
   const db = c.env.DB;
   if (!db) {
     console.error(JSON.stringify({ route: 'POST /events', cause: 'missing_db' }));
     log(500);
     return internalError(c);
   }
-  const limit = await consumeSubjects(
-    c.env,
-    'events',
-    { ip, installHash },
-    { limit: LIMITS.eventsPerDayInstall, window: 'day' },
-    events.length,
-  );
-  if (!limit.allowed) {
+  const room = await checkCap(c.env, 'events', events.length);
+  if (!room.allowed) {
     log(429);
-    return tooManyRequests(c, limit.retryAfter);
+    return tooManyRequests(c, room.retryAfter);
   }
 
   // One entry per (event, dim) in the batch.
@@ -132,43 +104,22 @@ export async function handleEvents(c: Context<{ Bindings: Env }>): Promise<Respo
   }
   const json = JSON.stringify([...groups.values()]);
 
-  const day = utcDay();
-  const bucket = installBucket(installHash);
-  // The rows the counters wrote and the global counter's own; the events' rows are added below.
-  let written = limit.rows + 1;
+  // The global counter's own row; the tallies' rows are added below.
+  let written = 1;
   try {
-    const results = await db.batch([
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO events_seen (day, event, dim, bucket)
-           SELECT ?1, json_extract(value, '$.e'), json_extract(value, '$.d'), ?3
-           FROM json_each(?2)`,
-        )
-        .bind(day, json, bucket),
-      db
-        .prepare(
-          `INSERT INTO events_daily (day, event, dim, count, value_sum)
-           SELECT ?1, json_extract(value, '$.e'), json_extract(value, '$.d'),
-                  json_extract(value, '$.c'), json_extract(value, '$.v')
-           FROM json_each(?2) WHERE true
-           ON CONFLICT(day, event, dim) DO UPDATE SET
-             count = count + excluded.count,
-             value_sum = value_sum + excluded.value_sum`,
-        )
-        .bind(day, json),
-      db
-        .prepare(
-          `UPDATE events_daily SET installs_buckets =
-             (SELECT COUNT(*) FROM events_seen s
-              WHERE s.day = events_daily.day AND s.event = events_daily.event AND s.dim = events_daily.dim)
-           WHERE day = ?1 AND (event, dim) IN
-             (SELECT json_extract(value, '$.e'), json_extract(value, '$.d') FROM json_each(?2))`,
-        )
-        .bind(day, json),
-    ]);
-    // Each new events_seen row is deleted by the cron tomorrow: 1 more row then.
-    written += results.reduce((n, r) => n + (r.meta.rows_written ?? 0), 0);
-    written += results[0]?.meta.changes ?? 0;
+    const result = await db
+      .prepare(
+        `INSERT INTO events_daily (day, event, dim, count, value_sum)
+         SELECT ?1, json_extract(value, '$.e'), json_extract(value, '$.d'),
+                json_extract(value, '$.c'), json_extract(value, '$.v')
+         FROM json_each(?2) WHERE true
+         ON CONFLICT(day, event, dim) DO UPDATE SET
+           count = count + excluded.count,
+           value_sum = value_sum + excluded.value_sum`,
+      )
+      .bind(utcDay(), json)
+      .run();
+    written += result.meta.rows_written ?? 0;
   } catch (err) {
     await defer(c, chargeGlobal(c.env, 'events', written));
     console.error(

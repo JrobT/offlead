@@ -2,9 +2,8 @@ import type { Context } from 'hono';
 import publishFiles from '../../../pipeline/publish-files.json';
 import { defaultCache } from './cache';
 import type { Env } from './env';
-import { apiError, clientIp, defer, logLine, tooManyRequests } from './guards';
-import { consume, consumeSubjects, dataR2Budget, windowOf } from './limits';
-import { allowRequest } from './ratelimit';
+import { apiError, defer, logLine } from './guards';
+import { consume, dataR2Budget, windowOf } from './limits';
 
 /**
  * GET /data/:file — the dog-data PMTiles from R2, by HTTP range request (T23
@@ -21,12 +20,12 @@ import { allowRequest } from './ratelimit';
  *   object's ETag and size are cached for META_TTL_SECONDS: after a new build
  *   is uploaded, new ranges are keyed by the new ETag within 5 minutes, and
  *   the `pmtiles` client re-reads the header when the ETag changes.
- * - **Limits, cheapest first:** a per-IP per-minute limiter on every request
- *   (no D1), then, only before an actual R2 read, a per-IP daily share and a
- *   global daily budget in D1. The global budget fails closed.
+ * - **One limit:** only before an actual R2 read, a global daily budget in
+ *   D1, which fails closed. Nothing counts a person or an address (decision
+ *   67): a flood can stop dog data for the day, never add to the bill.
  *
  * Every refusal happens before any R2 call. Logs carry the file name, status
- * and counts, never the IP or the range.
+ * and counts, never the range.
  */
 
 interface PublishEntry {
@@ -97,22 +96,16 @@ function writeMeta(file: string, meta: Meta): Promise<void> {
     .catch(() => {});
 }
 
-type Reservation = { allowed: true } | { allowed: false; by: 'ip' | 'global'; retryAfter: number };
+type Reservation = { allowed: true } | { allowed: false; retryAfter: number };
 
-/** One R2 read from this IP's daily share, then from the global daily budget (fails closed). */
-async function reserveR2Read(env: Env, ip: string | undefined): Promise<Reservation> {
-  const perIp = await consumeSubjects(env, 'data-r2', { ip }, undefined);
-  const by = perIp.refusedBy === 'global' ? 'global' : 'ip';
-  if (!perIp.allowed) return { allowed: false, by, retryAfter: perIp.retryAfter };
+/** One R2 read from the global daily budget (fails closed). */
+async function reserveR2Read(env: Env): Promise<Reservation> {
   const window = windowOf('day');
   const global = await consume(env.DB, `data-r2:${window.id}`, 1, dataR2Budget(env), window, true);
-  return global.allowed
-    ? { allowed: true }
-    : { allowed: false, by: 'global', retryAfter: global.retryAfter };
+  return global.allowed ? { allowed: true } : { allowed: false, retryAfter: global.retryAfter };
 }
 
 function refused(c: Context<{ Bindings: Env }>, r: Reservation & { allowed: false }): Response {
-  if (r.by === 'ip') return tooManyRequests(c, r.retryAfter);
   c.header('Retry-After', String(r.retryAfter));
   return apiError(c, 503, {
     error: 'upstream_busy',
@@ -163,12 +156,6 @@ export async function handleData(c: Context<{ Bindings: Env }>): Promise<Respons
     return apiError(c, 404, { error: 'not_found', message: 'No such data file.' });
   }
 
-  const ip = clientIp(c);
-  if (!(await allowRequest(c.env.DATA_LIMITER, ip))) {
-    log(429);
-    return tooManyRequests(c, 60);
-  }
-
   const asked = parseRange(c.req.header('Range'));
   if (!asked) {
     log(400);
@@ -180,9 +167,9 @@ export async function handleData(c: Context<{ Bindings: Env }>): Promise<Respons
 
   let meta = await readMeta(file);
   if (!meta) {
-    const reservation = await reserveR2Read(c.env, ip);
+    const reservation = await reserveR2Read(c.env);
     if (!reservation.allowed) {
-      log(reservation.by === 'ip' ? 429 : 503);
+      log(503);
       return refused(c, reservation);
     }
     r2Reads++;
@@ -216,9 +203,9 @@ export async function handleData(c: Context<{ Bindings: Env }>): Promise<Respons
     // A cache failure is a miss.
   }
 
-  const reservation = await reserveR2Read(c.env, ip);
+  const reservation = await reserveR2Read(c.env);
   if (!reservation.allowed) {
-    log(reservation.by === 'ip' ? 429 : 503);
+    log(503);
     return refused(c, reservation);
   }
   r2Reads++;

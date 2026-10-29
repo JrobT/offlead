@@ -1,33 +1,28 @@
-// Privacy guards across every route (Task 30, docs/audits/privacy.md).
+// Privacy guards across every route (Task 30, decision 67: the Worker
+// processes no personal data).
 //
-// One request to each route with distinctive personal values (a start point,
-// an install hash, an IP address, a postcode), then: no log line and no D1 row
-// holds any of them. The per-route tests check their own route; this file
-// checks the whole surface at once, so a new route or a new log line that
-// leaks is caught here too.
-//
-// Tests marked `it.skip` describe a gap from the audit (its id is in the
-// name). They fail today; the fix turns them on. The tests named after an
-// audit id without a skip are those gaps, fixed.
+// One request to each route, sent as an old build would: from an IP address,
+// with an install hash and a position alongside the grid square. Then no log
+// line holds any of them, and no D1 table holds them or anything computed
+// from them. The per-route tests check their own route; this file checks the
+// whole surface at once, so a new route, table or log line that leaks is
+// caught here too.
 import { describe, expect, it } from 'vitest';
-import { env as workerEnv } from 'cloudflare:workers';
-import { geocodeCacheKey } from '../src/geocode';
-import { hmacHex, sha256Hex } from '../src/hmac';
+import { hmacHex } from '../src/hmac';
 import { DEFAULT_RETENTION_DAYS, runDailyCleanup } from '../src/retention';
-import { loopBySeed } from './fixtures';
 import {
+  CELL,
+  CELL_CENTRE,
+  CELL_NEEDLES,
   COORD_NEEDLES,
   GH_TOKEN,
-  HASH,
   LIMITS_SECRET,
   LONDON,
   PARK,
-  REPORTS_SECRET,
   SECRET,
   get,
   postJson,
   rows,
-  seedOf,
   send,
   testEnv,
   useHarness,
@@ -37,81 +32,145 @@ const h = useHarness();
 
 /** Documentation range (RFC 5737): distinctive, and never a real client. */
 const IP = '203.0.113.77';
-const POSTCODE = 'SW4 0AA';
-const POSTCODE_NEEDLES = ['SW4', 'SW40AA', '0AA'];
+/** An old build's install hash: distinctive hex. */
+const HASH = '3f9a1c7e5b2d48a6c0e1f7d93b5a2c64e8d1f0a7b3c95e2d6f4a8b1c0d7e9f23';
+const REQUEST_ID = '6f1c2a9e-4b7d-4e2a-9c3b-8d5e7f0a1b2c';
 /** Every value that must never reach a log line or a stored row. */
 const NEEDLES = [
   ...COORD_NEEDLES,
+  ...CELL_NEEDLES,
   HASH,
   HASH.slice(0, 16),
   IP,
-  ...POSTCODE_NEEDLES,
+  REQUEST_ID,
   SECRET,
   GH_TOKEN,
-  REPORTS_SECRET,
   LIMITS_SECRET,
 ];
 const withIp = { headers: { 'cf-connecting-ip': IP } };
 
-/** The tables the Worker writes. `parks` is pipeline data (public park positions) and is left out. */
-const WRITTEN_TABLES = [
-  'offlead_reports',
-  'report_guards',
-  'park_scores',
-  'events_daily',
-  'events_seen',
-  'limit_counters',
-];
+/** The tables the Worker writes. `parks` is pipeline data (public park positions). */
+const WRITTEN_TABLES = ['events_daily', 'limit_counters', 'offlead_reports', 'park_scores'];
 
-/** ORS answers loops by seed, and a route home (no seed) with seed 0's line. */
-const ors = (call: Parameters<typeof seedOf>[0]) => Response.json(loopBySeed[seedOf(call) ?? 0]);
-const postcodes = () =>
-  Response.json({ result: { postcode: POSTCODE, latitude: LONDON.lat, longitude: LONDON.lng } });
+/** Every table in D1 that is ours: not SQLite's, D1's or Cloudflare's internals. */
+const ourTables = async () =>
+  (
+    await rows<{ name: string }>(
+      `SELECT name FROM sqlite_master WHERE type = 'table'
+         AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%'
+       ORDER BY name`,
+    )
+  ).map((r) => r.name);
 
 async function everyRoute(): Promise<void> {
-  h.mock({ ors, postcodes });
   const e = testEnv();
   const responses = await Promise.all([
-    postJson('/loops', { start: LONDON, targetMeters: 3000, installHash: HASH }, e, withIp),
     postJson(
-      '/route-home',
-      { from: LONDON, to: { lat: LONDON.lat + 0.004, lng: LONDON.lng + 0.003 } },
+      '/loops',
+      { cell: CELL, start: LONDON, targetMeters: 3000, installHash: HASH, requestId: REQUEST_ID },
       e,
       withIp,
     ),
-    postJson('/geocode', { q: POSTCODE }, e, withIp),
     postJson('/reports', { parkId: PARK, answer: 'yes', installHash: HASH }, e, withIp),
-    get(
-      `/park-scores?bbox=${LONDON.lng - 0.01},${LONDON.lat - 0.01},${LONDON.lng + 0.01},${LONDON.lat + 0.01}`,
-      e,
-      withIp.headers,
-    ),
+    get('/park-scores?bbox=-0.2,51.4,-0.1,51.5', e, withIp.headers),
     postJson('/events', { installHash: HASH, events: [{ name: 'app_open' }] }, e, withIp),
     get('/data/pins-gb.pmtiles', e, withIp.headers),
+    // Gone (decision 67): the app looks postcodes up itself and finds the way home on the phone.
+    postJson('/geocode', { q: 'SW4 0AA' }, e, withIp),
+    get('/geocode?q=SW4%200AA', e, withIp.headers),
+    postJson('/route-home', { from: LONDON, to: LONDON }, e, withIp),
   ]);
-  // The routes really ran (a 4xx here would make the log check meaningless).
-  expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 201, 200, 202, 503]);
+  // The routes really ran (a 4xx here would make the checks meaningless).
+  expect(responses.map((r) => r.status)).toEqual([200, 201, 200, 202, 503, 404, 404, 404]);
   await runDailyCleanup(e);
 }
 
-describe('privacy across every route (Task 30)', () => {
-  it('no log line holds a coordinate, postcode, install hash, IP address or secret', async () => {
+describe('privacy across every route (decision 67)', () => {
+  it('no log line holds a coordinate, grid square, install hash, IP address, request id or secret', async () => {
     await everyRoute();
-    expect(h.logs.length).toBeGreaterThan(5);
+    expect(h.logs.length).toBeGreaterThan(4);
     const all = h.logs.join('\n');
     for (const needle of NEEDLES) expect(all, `log leaks ${needle}`).not.toContain(needle);
+    // Nor which park was reported on.
+    expect(all).not.toContain('r1290065');
   });
 
-  it('no D1 row the Worker writes holds a coordinate, install hash or IP address', async () => {
+  it('D1 has only the tables that hold no person: no report guards, no install buckets', async () => {
+    expect(await ourTables()).toEqual([...WRITTEN_TABLES, 'parks'].sort());
+    const columns = async (table: string) =>
+      (await rows<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`)).map(
+        (c) => c.name,
+      );
+    expect((await columns('offlead_reports')).sort()).toEqual([
+      'answer',
+      'created_at',
+      'day',
+      'id',
+      'park_id',
+    ]);
+    expect((await columns('events_daily')).sort()).toEqual([
+      'count',
+      'day',
+      'dim',
+      'event',
+      'value_sum',
+    ]);
+  });
+
+  it('no D1 row holds a coordinate, install hash or IP address, nor an HMAC of either', async () => {
     await everyRoute();
-    for (const table of WRITTEN_TABLES) {
+    const tables = await ourTables();
+    for (const table of tables.filter((t) => t !== 'parks')) {
       const stored = JSON.stringify(await rows(`SELECT * FROM ${table}`));
       for (const needle of NEEDLES) {
         expect(stored, `${table} stores ${needle}`).not.toContain(needle);
       }
+      // No hash-like value at all, outside the request id's key checked below.
+      if (table !== 'limit_counters') expect(stored, table).not.toMatch(/[0-9a-f]{32}/);
     }
-    // Something was written, so the check above looked at real rows.
-    expect((await rows('SELECT * FROM offlead_reports')).length).toBe(1);
+    // Every counter is global, a park's day count, or the load's request id: nothing per person.
+    const keys = (await rows<{ key: string }>('SELECT key FROM limit_counters')).map((r) => r.key);
+    const requestKey = `loops-req:${await hmacHex(LIMITS_SECRET, `loops-req:${REQUEST_ID}`, 32)}`;
+    for (const key of keys) {
+      expect(
+        /^(loops|reports|events|park-scores|data-r2|ors|graphhopper):\d+$/.test(key) ||
+          key === `reports-park:${Math.floor(Date.now() / 86_400_000)}:${PARK}` ||
+          key === requestKey,
+        key,
+      ).toBe(true);
+    }
+    expect(keys).toContain(requestKey);
+    // Something was written, so the checks above looked at real rows.
+    expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(1);
+    expect(await rows('SELECT * FROM events_daily')).toHaveLength(1);
+  });
+
+  it('a second sender, from another address with another install hash, adds no row of its own', async () => {
+    /** Which rows exist (not their counts): who sent what must make no difference. */
+    const shape = async () => ({
+      counters: (
+        await rows<{ key: string }>(
+          "SELECT key FROM limit_counters WHERE key NOT LIKE 'loops-req:%' ORDER BY key",
+        )
+      ).map((r) => r.key),
+      tallies: await rows('SELECT day, event, dim FROM events_daily ORDER BY event, dim'),
+      parks: await rows('SELECT park_id FROM park_scores'),
+    });
+    const send3 = async (headers: Record<string, string>, installHash: string) => {
+      const e = testEnv();
+      const loops = { cell: CELL, targetMeters: 3000, installHash };
+      expect((await postJson('/loops', loops, e, { headers })).status).toBe(200);
+      const report = { parkId: PARK, answer: 'no', installHash };
+      expect((await postJson('/reports', report, e, { headers })).status).toBe(201);
+      const events = { installHash, events: [{ name: 'walk_started' }] };
+      expect((await postJson('/events', events, e, { headers })).status).toBe(202);
+    };
+    await send3({ 'cf-connecting-ip': IP }, HASH);
+    const first = await shape();
+    await send3({ 'cf-connecting-ip': '198.51.100.3' }, 'b'.repeat(64));
+    await send3({}, 'c'.repeat(64));
+    expect(await shape()).toEqual(first);
+    expect(await rows('SELECT * FROM offlead_reports')).toHaveLength(3);
   });
 
   it('an unexpected error logs its name only, never its message', async () => {
@@ -134,113 +193,25 @@ describe('privacy across every route (Task 30)', () => {
     expect(DEFAULT_RETENTION_DAYS).toBe(90);
   });
 
-  // PRIV-02: the HMACs are only needed for "one report per park per install
-  // (and per IP) per day". Once the day is over they would only make the
-  // report pseudonymous instead of anonymous, so they live in a guard table
-  // that the daily cron empties of every earlier day.
-  it('PRIV-02: reports from earlier days keep no install or IP HMAC', async () => {
-    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-    await workerEnv.DB.batch([
-      workerEnv.DB.prepare(
-        `INSERT INTO offlead_reports (park_id, answer, created_at, day) VALUES (?1, 'yes', ?2, ?3)`,
-      ).bind(PARK, Date.parse(`${yesterday}T00:00:00Z`), yesterday),
-      workerEnv.DB.prepare(
-        `INSERT INTO report_guards (day, park_id, install_hmac, ip_hmac)
-         VALUES (?1, ?2, 'install-hmac-x', 'ip-hmac-x')`,
-      ).bind(yesterday, PARK),
-    ]);
-    // And one of today's, through the route: its guard must stay until the day ends.
-    await postJson(
-      '/reports',
-      { parkId: PARK, answer: 'no', installHash: HASH },
-      testEnv(),
-      withIp,
-    );
-    await runDailyCleanup(testEnv());
-    for (const table of WRITTEN_TABLES) {
-      const stored = JSON.stringify(await rows(`SELECT * FROM ${table}`));
-      expect(stored, table).not.toContain('install-hmac-x');
-      expect(stored, table).not.toContain('ip-hmac-x');
-    }
-    // The reports themselves stay (90 days), as park, answer and day only.
-    const reports = await rows<Record<string, unknown>>('SELECT * FROM offlead_reports');
-    expect(reports).toHaveLength(2);
-    for (const r of reports)
-      expect(Object.keys(r).sort()).toEqual(['answer', 'created_at', 'day', 'id', 'park_id']);
-    expect(await rows('SELECT day FROM report_guards')).toEqual([
-      { day: new Date().toISOString().slice(0, 10) },
-    ]);
-  });
-
-  // PRIV-11: events_seen exists only to count distinct installs while a day is
-  // open; installs_buckets in events_daily already holds the result.
-  it('PRIV-11: the daily cron deletes events_seen rows of closed days', async () => {
-    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-    await workerEnv.DB.prepare(
-      `INSERT INTO events_seen (day, event, dim, bucket) VALUES (?1, 'app_open', '', 7)`,
-    )
-      .bind(yesterday)
-      .run();
-    // Today's bucket is still counting distinct installs: it stays.
-    await postJson('/events', { installHash: HASH, events: [{ name: 'app_open' }] }, testEnv());
-    await runDailyCleanup(testEnv());
-    expect(await rows('SELECT * FROM events_seen WHERE day = ?', yesterday)).toEqual([]);
-    expect(await rows('SELECT * FROM events_seen')).toHaveLength(1);
-  });
-
-  // PRIV-03: a postcode is close to a home address. In a query string it shows
-  // in `wrangler tail`, in Workers Logs invocation logs (if they are ever
-  // switched on) and in error-tracker breadcrumbs. A POST body shows nowhere.
-  it('PRIV-03: the postcode lookup takes the postcode in a POST body', async () => {
-    h.mock({ postcodes });
-    const res = await postJson('/geocode', { q: POSTCODE }, testEnv(), withIp);
-    expect(res.status).toBe(200);
-    expect(h.callsOf('postcodes')).toHaveLength(1);
-    for (const needle of NEEDLES) expect(h.logs.join('\n')).not.toContain(needle);
-  });
-
-  // PRIV-12: a plain SHA-256 of one of about 1.8 million UK postcodes reverses
-  // by enumeration; an HMAC under a Worker secret does not.
-  it('PRIV-12: the geocode cache key is an HMAC under a secret, not a plain hash', async () => {
-    const plain = await sha256Hex(`geocode:${POSTCODE.replace(' ', '')}`);
-    const key = await geocodeCacheKey(POSTCODE, LIMITS_SECRET);
-    expect(key.url).not.toContain(plain);
-    expect(key.url).toContain(await hmacHex(LIMITS_SECRET, `geocode:${POSTCODE.replace(' ', '')}`));
-    expect((await geocodeCacheKey(POSTCODE, 'another-secret')).url).not.toBe(key.url);
-    // And the route caches under that key.
-    h.mock({ postcodes });
-    await postJson('/geocode', { q: POSTCODE }, testEnv(), withIp);
-    expect(await h.cache.match(key)).toBeDefined();
-  });
-
-  it('sends nothing to the routers but a snapped start for loops', async () => {
-    await postJson('/loops', { start: LONDON, targetMeters: 3000, installHash: HASH }, testEnv());
+  it('sends the routers the grid square’s centre only, never the walker’s position', async () => {
+    await postJson('/loops', { cell: CELL, start: LONDON, targetMeters: 3000 }, testEnv());
     const bodies = JSON.stringify(h.calls.map((c) => c.body));
     expect(bodies.length).toBeGreaterThan(10);
-    for (const needle of [String(LONDON.lat), String(Math.abs(LONDON.lng)), HASH])
+    expect(bodies).toContain(String(CELL_CENTRE.lat));
+    // The square's centre shares leading digits with the position, so look for the position's own.
+    for (const needle of [String(LONDON.lat), String(Math.abs(LONDON.lng)), '51.4617', '0.1385'])
       expect(bodies).not.toContain(needle);
   });
 
-  // PRIV-07: /route-home forwards the exact current position and the exact
-  // start (often home) to the router, and to openrouteservice (HeiGIT, a third
-  // party) when GraphHopper is absent or down.
-  it.skip('PRIV-07: route-home never sends the exact start point to openrouteservice', async () => {
-    h.mock({ ors });
-    const to = { lat: LONDON.lat + 0.005432, lng: LONDON.lng - 0.004189 };
-    await postJson('/route-home', { from: LONDON, to }, testEnv());
-    const sent = JSON.stringify(h.callsOf('ors').map((c) => c.body));
-    expect(sent.length).toBeGreaterThan(10);
-    expect(sent).not.toContain(String(to.lat));
-    expect(sent).not.toContain(String(Math.abs(to.lng)));
-  });
-
-  it('the router requests carry no install hash or client IP', async () => {
+  it('the router requests carry no install hash, client IP or request id', async () => {
     await everyRoute();
     const outbound = JSON.stringify(
       h.calls.map((c) => ({ url: c.url, body: c.body, headers: [...c.headers.entries()] })),
     );
+    expect(h.calls.length).toBeGreaterThan(0);
     expect(outbound).not.toContain(HASH);
     expect(outbound).not.toContain(IP);
+    expect(outbound).not.toContain(REQUEST_ID);
   });
 
   it('an unknown route logs nothing from its query string', async () => {

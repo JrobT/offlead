@@ -18,8 +18,8 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { cellCentre, cellOf } from '@offlead/core';
 import { app } from '../src/index';
-import { snapStart } from '../src/cache';
 import {
   DEFAULT_LOOP_PROFILE,
   GRAPHHOPPER_ROUND_TRIP_POINTS,
@@ -63,7 +63,7 @@ const cache = new MemoryCache();
 const recorded = new Map<string, string>();
 const realFetch = globalThis.fetch;
 async function record(bucket: number, seeds: number) {
-  const snapped = snapStart(start);
+  const snapped = cellCentre(cellOf(start));
   await Promise.all(
     Array.from({ length: seeds }, async (_, seed) => {
       const body = graphHopperLoopBody({
@@ -108,7 +108,7 @@ async function once(targetMeters: number): Promise<number> {
     new Request('https://worker.test/loops', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: env.ALLOWED_ORIGINS },
-      body: JSON.stringify({ start, targetMeters }),
+      body: JSON.stringify({ cell: cellOf(start), targetMeters }),
     }),
     env,
     ctx as unknown as ExecutionContext,

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, vi } from 'vitest';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { env as workerEnv } from 'cloudflare:workers';
+import { cellCentre, cellOf } from '@offlead/core';
 import type { Env } from '../src/env';
 import { resetBreakers } from '../src/breaker';
 import { resetFailOpenBudgets } from '../src/limits';
@@ -11,26 +12,30 @@ export const ORIGIN = 'http://localhost:5173';
 export const SECRET = 'ors-test-key-7f3a9c2e1b'; // gitleaks:allow (test fixture, not a key)
 export const GH_URL = 'https://gh.test';
 export const GH_TOKEN = 'gh-test-token-55d0';
-export const REPORTS_SECRET = 'reports-test-secret-1c8e4d';
 export const LIMITS_SECRET = 'limits-test-secret-93ab07'; // gitleaks:allow (test fixture)
-export const HASH = 'a'.repeat(64);
-export const HASH_B = 'b'.repeat(64);
 
-// A London start with distinctive digits, so a leak is easy to grep for.
+// A London point with distinctive digits, so a leak is easy to grep for.
 export const LONDON = { lat: 51.461734, lng: -0.138529 };
+/** The ~500 m grid square LONDON is in: what the app sends (decision 67). */
+export const CELL = cellOf(LONDON);
+/** Where the Worker plans CELL's loops from. */
+export const CELL_CENTRE = cellCentre(CELL);
+/** Another square, one row north of CELL. */
+export const CELL_B = { x: CELL.x, y: CELL.y + 1 };
 // Real parks from the London slice in fixtures/parks-london.sql (pipeline/parks-export.ts output).
 export const PARK = 'osm:r1290065'; // Clapham Common
 export const PARK_NAME = 'Clapham Common';
 export const PARK2 = 'osm:w191055767'; // Battersea Woods
 export const COORD_NEEDLES = ['51.46', '0.1385', '0.138', '0.139', '51.462'];
+/** CELL's row and key, and its centre's digits, as a log would spell them. */
+export const CELL_NEEDLES = [String(CELL.y), `${CELL.x},${CELL.y}`, '51.4597', '0.1387'];
 
-/** Env with the real local D1; no per-minute limiters unless a test passes them. */
+/** Env with the real local D1. */
 export function testEnv(overrides: Partial<Env> = {}): Env {
   return {
     ALLOWED_ORIGINS: ORIGIN,
     ORS_API_KEY: SECRET,
     DB: workerEnv.DB,
-    REPORTS_SECRET,
     LIMITS_SECRET,
     ...overrides,
   };
@@ -42,7 +47,7 @@ export function ghEnv(overrides: Partial<Env> = {}): Env {
 }
 
 export type UpstreamCall = {
-  kind: 'ors' | 'graphhopper' | 'postcodes';
+  kind: 'ors' | 'graphhopper';
   url: string;
   headers: Headers;
   signal: AbortSignal | null | undefined;
@@ -73,7 +78,7 @@ let cacheCounter = 0;
 /**
  * Per-test setup, run inside workerd: a clean D1, a fresh (real) Cache API
  * namespace, closed breakers, console spies and an upstream `fetch` mock that
- * answers ORS, GraphHopper and postcodes.io from fixtures.
+ * answers ORS and GraphHopper from fixtures.
  */
 export function useHarness(): Harness {
   const h: Harness = {
@@ -89,11 +94,7 @@ export function useHarness(): Harness {
       'fetch',
       vi.fn(async (input: string | URL | Request, init: RequestInit = {}) => {
         const url = String(input);
-        const kind: UpstreamCall['kind'] = url.includes('heigit')
-          ? 'ors'
-          : url.includes('postcodes')
-            ? 'postcodes'
-            : 'graphhopper';
+        const kind: UpstreamCall['kind'] = url.includes('heigit') ? 'ors' : 'graphhopper';
         const call: UpstreamCall = {
           kind,
           url,
@@ -110,8 +111,7 @@ export function useHarness(): Harness {
             ? Response.json(fixture)
             : Response.json({ error: 'no fixture for seed' }, { status: 500 });
         }
-        if (kind === 'graphhopper') return Response.json(graphHopperLoop(seedOf(call)));
-        return Response.json({ status: 404, error: 'Postcode not found' }, { status: 404 });
+        return Response.json(graphHopperLoop(seedOf(call)));
       }),
     );
   };
@@ -123,14 +123,9 @@ export function useHarness(): Harness {
     resetFailOpenBudgets();
     // Counters, reports and events from an earlier test must not leak into this one.
     await workerEnv.DB.batch(
-      [
-        'limit_counters',
-        'offlead_reports',
-        'report_guards',
-        'park_scores',
-        'events_daily',
-        'events_seen',
-      ].map((table) => workerEnv.DB.prepare(`DELETE FROM ${table}`)),
+      ['limit_counters', 'offlead_reports', 'park_scores', 'events_daily'].map((table) =>
+        workerEnv.DB.prepare(`DELETE FROM ${table}`),
+      ),
     );
     h.cache = await caches.open(`test-${cacheCounter++}`);
     vi.stubGlobal('caches', { default: h.cache });
@@ -182,20 +177,6 @@ export function get(path: string, e: Env = testEnv(), headers: Record<string, st
 }
 
 export const json = async <T = unknown>(res: Response) => (await res.json()) as T;
-
-/** A Workers Rate Limiting binding stand-in that records keys and denies chosen ones. */
-export function fakeLimiter(deny: (key: string) => boolean = () => false) {
-  const keys: string[] = [];
-  return {
-    keys,
-    binding: {
-      limit: async ({ key }: { key: string }) => {
-        keys.push(key);
-        return { success: !deny(key) };
-      },
-    } as RateLimit,
-  };
-}
 
 export async function rows<T = Record<string, unknown>>(sql: string, ...params: unknown[]) {
   const { results } = await workerEnv.DB.prepare(sql)

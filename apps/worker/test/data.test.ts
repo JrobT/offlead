@@ -3,7 +3,7 @@ import { env as workerEnv } from 'cloudflare:workers';
 import type { Env } from '../src/env';
 import { DATA_FILES, MAX_RANGE_BYTES, metaKey, parseRange } from '../src/data';
 import { LIMITS, WRITES_PER_UNIT } from '../src/limits';
-import { ORIGIN, fakeLimiter, rows, send, testEnv, useHarness } from './helpers';
+import { ORIGIN, rows, send, testEnv, useHarness } from './helpers';
 
 const h = useHarness();
 
@@ -188,15 +188,6 @@ describe('GET /data/:file', () => {
       expect(res.status).toBe(403);
       expect(r2.calls).toEqual([]);
     });
-
-    it('the per-minute limiter, keyed by IP: 429', async () => {
-      const limiter = fakeLimiter(() => true);
-      const res = await read('bytes=0-99', dataEnv({ DATA_LIMITER: limiter.binding }));
-      expect(res.status).toBe(429);
-      expect(res.headers.get('Retry-After')).toBe('60');
-      expect(limiter.keys).toEqual([`ip:${IP}`]);
-      expect(r2.calls).toEqual([]);
-    });
   });
 
   describe('daily R2 read budget (D1)', () => {
@@ -212,20 +203,18 @@ describe('GET /data/:file', () => {
       expect(r2.calls).toEqual(['head', 'get']);
     });
 
-    it("one IP's share runs out before the budget: 429", async () => {
-      const e = dataEnv({ DATA_R2_DAILY_IP_SHARE: '3' });
+    it('no address has a share of its own: a new address finds the same spent budget (decision 67)', async () => {
+      const e = dataEnv({ DATA_R2_DAILY_BUDGET: '3' });
       await read('bytes=0-99', e);
       await read('bytes=100-199', e);
-      const res = await read('bytes=200-299', e);
-      expect(res.status).toBe(429);
-      expect(r2.calls).toEqual(['head', 'get', 'get']);
-      // Another address still gets its own share.
+      expect((await read('bytes=200-299', e)).status).toBe(503);
       const other = await send(
         `/data/${FILE}`,
         { headers: { Range: 'bytes=200-299', 'cf-connecting-ip': '198.51.100.9' } },
         e,
       );
-      expect(other.status).toBe(206);
+      expect(other.status).toBe(503);
+      expect(r2.calls).toEqual(['head', 'get', 'get']);
     });
 
     it('fails closed when the counters are unavailable (R2 can bill, unlike the routers)', async () => {
@@ -240,21 +229,20 @@ describe('GET /data/:file', () => {
       expect(r2.calls).toEqual([]);
     });
 
-    it('stores only hashed subjects, never the IP', async () => {
+    it('keeps one global counter and nothing about the caller', async () => {
       await read('bytes=0-99');
       const keys = (await rows<{ key: string }>('SELECT key FROM limit_counters')).map(
         (r) => r.key,
       );
-      expect(keys.length).toBeGreaterThan(0);
-      expect(keys.join()).not.toContain(IP);
+      expect(keys).toHaveLength(1);
+      expect(keys[0]).toMatch(/^data-r2:\d+$/);
     });
 
     it('defaults keep a month of reads under the 10M free Class B operations', () => {
       expect(LIMITS.dataR2DailyBudget * 31).toBeLessThan(10_000_000);
-      // Up to 5 D1 rows per read (a new per-IP counter, its deletion, the global counter):
-      // data may use at most 15% of D1's 100k free writes a day (test/spend.test.ts sums them all).
+      // 1 D1 row per read (the global counter): data may use at most 15% of D1's 100k free
+      // writes a day (test/spend.test.ts sums them all).
       expect(LIMITS.dataR2DailyBudget * WRITES_PER_UNIT.dataR2).toBeLessThanOrEqual(15_000);
-      expect(LIMITS.dataR2DailyIpShare).toBeLessThan(LIMITS.dataR2DailyBudget);
     });
   });
 

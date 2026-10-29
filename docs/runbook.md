@@ -69,26 +69,29 @@ the bucket.
 These Worker variables can be set the same way as `DATA_SERVING`:
 
 - `DATA_R2_DAILY_BUDGET`: R2 reads a day for all callers. The default is
-  3000, and it fails closed.
-- `DATA_R2_DAILY_IP_SHARE`: R2 reads a day per IP. The default is 150
-  (5% of the budget).
+  3000, and it fails closed. There is no per-address share any more
+  (decision 67): a flood stops dog data for the day, and costs nothing.
 
-These variables can only **lower** a limit. The Worker ignores a value
-above the default, because each R2 read can write up to 5 D1 rows and the
-defaults are sized together (see "Daily caps" below).
+This variable can only **lower** the limit. The Worker ignores a value
+above the default, because the defaults are sized together (see "Daily
+caps" below). If `DATA_R2_DAILY_IP_SHARE` is still set in the dashboard,
+delete it: it is ignored.
 
 ## Kill switches: routing, reports, events
 
 One Worker variable per feature. Each is **on** unless set to `off` (`OFF`,
 `false`, `0` and `no` also count as off). When off, the routes answer `503`
-with `Retry-After: 3600` before reading the request: no D1 row, no
-rate-limit count, no upstream call.
+with `Retry-After: 3600` before reading the request: no D1 row, no upstream
+call.
 
-| Variable          | Turns off                                                               | What the app does                                |
-| ----------------- | ----------------------------------------------------------------------- | ------------------------------------------------ |
-| `ROUTING_SERVING` | `POST /loops` and `POST /route-home` (openrouteservice and GraphHopper) | "Busy" on loops; no way home                     |
-| `REPORTS_SERVING` | `POST /reports` and `GET /park-scores`                                  | No off-lead question; cards keep their estimates |
-| `EVENTS_SERVING`  | `POST /events`                                                          | Keeps its counters and retries an hour later     |
+| Variable          | Turns off                                        | What the app does                                        |
+| ----------------- | ------------------------------------------------ | -------------------------------------------------------- |
+| `ROUTING_SERVING` | `POST /loops` (openrouteservice and GraphHopper) | "Busy" on loops; the way home is worked out on the phone |
+| `REPORTS_SERVING` | `POST /reports` and `GET /park-scores`           | No off-lead question; cards keep their estimates         |
+| `EVENTS_SERVING`  | `POST /events`                                   | Keeps its counters and retries an hour later             |
+
+The Worker has no `/geocode` or `/route-home` any more (decision 67): the app
+asks postcodes.io itself and finds the way home on the phone.
 
 `wrangler.toml` sets all three to `on`, locally and in `[env.production]`.
 
@@ -124,26 +127,35 @@ rate-limit count, no upstream call.
 The Worker counts each endpoint's work per UTC day in D1, for all callers,
 and turns it away (`429`, or `503` for the router and data budgets) until
 00:00 UTC once a cap is spent. The caps are sized together so that, even
-under a distributed attack, D1 stays under its free 100k rows written a day.
-Details: [`docs/audits/spend.md`](audits/spend.md), "Every endpoint under
-abuse".
+when every cap is spent on the same day, D1 stays under its free 100k rows
+written a day. Details: [`docs/audits/spend.md`](audits/spend.md), "Every
+endpoint under abuse".
 
 | Variable                   | Default | Counts                                                      |
 | -------------------------- | ------- | ----------------------------------------------------------- |
-| `LOOPS_DAILY_ROWS`         | 30000   | D1 rows written by loop loads (about 2,700 real loads)      |
-| `ROUTE_HOME_DAILY_ROWS`    | 3000    | D1 rows written by way-home requests (about 1,000)          |
+| `LOOPS_DAILY_ROWS`         | 30000   | D1 rows written by loop loads (2,500 to 5,000 loads)        |
 | `ORS_DAILY_BUDGET`         | 1800    | openrouteservice calls (fails open)                         |
-| `ORS_DAILY_IP_SHARE`       | 100     | openrouteservice calls per IP                               |
 | `GRAPHHOPPER_DAILY_BUDGET` | 30000   | GraphHopper calls (fails open unless `GRAPHHOPPER_METERED`) |
-| `REPORTS_DAILY_WRITES`     | 7600    | D1 rows for reports (400 reports)                           |
-| `EVENTS_DAILY_WRITES`      | 7000    | D1 rows written by usage counters                           |
+| `REPORTS_DAILY_WRITES`     | 7600    | D1 rows for reports (633 reports at 12 rows)                |
+| `EVENTS_DAILY_WRITES`      | 7000    | D1 rows written by usage tallies                            |
 | `PARK_SCORES_DAILY_ROWS`   | 1200000 | D1 rows read for walkers' scores (3,000 calls)              |
-| `GEOCODE_DAILY_BUDGET`     | 600     | Postcode lookups that miss the cache                        |
 | `DATA_R2_DAILY_BUDGET`     | 3000    | R2 reads for dog data (fails closed)                        |
 
-- **One address gets 5% of each cap a day** (review M1, 2026-10-28), so it
-  takes 20 addresses to spend a cap. Past its share an address gets `429`
-  until 00:00 UTC; everyone else carries on.
+**The arithmetic** (`dailyWriteBudget` in `apps/worker/src/limits/budgets.ts`,
+checked by `test/spend.test.ts`): loops 30,000 + ORS 1,800 (1 row a
+reservation) + reports 7,600 + events 7,000 + park scores 3,000 (1 row a
+call) + dog data 3,000 (1 row a read) = **52,400** rows a day at most, under
+the 90,000 plan and D1's free 100,000. A load writes 6 rows (the global
+counter, its router reservation and its request id), 12 with its two
+top-ups; a report at most 12 (the park's day count, the global counter, the
+report and its purge, and a park's first totals row).
+
+- **Every cap is global** (decision 67): nothing counts a person, an install
+  or an address, so one caller can spend a cap and turn everyone away until
+  00:00 UTC. That costs availability, never money.
+- **Each park takes at most 20 reports a UTC day** from everyone (security
+  audit L-11); the 21st gets `429` ("This park has had enough reports for
+  today"). The app itself sends one report per park per day.
 - **Only digits count.** A value such as `1,000`, `1e4` or `1.5k` is ignored
   (the default stays) and logged as `"cause":"bad_cap_setting"` with the
   variable's name. Check `wrangler tail` after changing one.
@@ -153,8 +165,10 @@ abuse".
   `wrangler tail` (it shows the next run). A cap that keeps passing half is
   the sign to raise it (a code change and the spend audit) or to look for
   an attacker.
-- `LOOPS_DAILY_BUDGET` and `ROUTE_HOME_DAILY_BUDGET` (they counted loads and
-  calls) are gone: if either is still set in the dashboard, delete it.
+- **Gone variables:** `LOOPS_DAILY_BUDGET`, `ROUTE_HOME_DAILY_BUDGET`,
+  `ROUTE_HOME_DAILY_ROWS`, `GEOCODE_DAILY_BUDGET`, `ORS_DAILY_IP_SHARE`,
+  `DATA_R2_DAILY_IP_SHARE`, `POSTCODES_URL` and `GRAPHHOPPER_ROUTE_PROFILE`.
+  If any is still set in the dashboard, delete it; the Worker ignores it.
 - **Lower them, never raise them.** The Worker ignores a value above the
   default. Raising a cap is a code change in `apps/worker/src/limits/`
   and an update of the spend audit; `test/spend.test.ts` fails if the total
@@ -173,7 +187,7 @@ until 00:00 UTC; nothing is billed. Check Workers & Pages → D1 → `offlead`
 
 What still works (review M2, 2026-10-28):
 
-- **Loops and the way home keep working.** The openrouteservice and
+- **Loops keep working.** The openrouteservice and
   GraphHopper budgets fail open: each Worker isolate then allows up to 20
   ORS and 240 GraphHopper calls a minute. Neither can bill (the ORS key has
   no payment method; GraphHopper is fixed-price or not chosen). If
@@ -181,7 +195,7 @@ What still works (review M2, 2026-10-28):
 - **Dog data stops** (`503`): its R2 read budget fails closed, because R2
   can bill.
 - **Reports and usage counters fail** (`500`); the app keeps them for later.
-- The per-address and per-install limits fail open.
+- The other daily caps (loops, park scores) fail open.
 
 Nothing to do but wait for 00:00 UTC, unless the cause is a load you are
 running (below), which you should stop.
@@ -220,14 +234,32 @@ and `parks-load.test.ts`). A park that has not changed writes nothing. Apply 000
 
 ```sh
 node apps/worker/scripts/abuse.ts            # http://127.0.0.1:8793
-node apps/worker/scripts/abuse.ts --url http://127.0.0.1:8795
+node apps/worker/scripts/abuse.ts --url http://127.0.0.1:8788 --inspector-port 9238
 ```
 
-It starts its own `wrangler dev --local` on that port, with stub upstreams,
-attacks every endpoint (bursts, one address against its share of each cap,
-a distributed attacker with lowered caps, the router budgets unreadable, and
-every kill switch off), prints a table, stops the Worker, and exits 0 when
-every limit held. It refuses any URL that isn't
+It starts its own `wrangler dev --local` on that port, with a stub
+openrouteservice, and attacks every endpoint as one plain client: no limit
+counts a caller any more (decision 67), so that is the worst case. With the
+global caps lowered it checks, in order:
+
+- `/geocode` (GET and POST) and `/route-home` answer 404;
+- a second load of the same grid square comes from the cache, with no ORS
+  call;
+- `/loops` over fresh squares: served until the ORS budget, then 503
+  ("busy"), then 429 until 00:00 UTC once the loops rows cap is spent;
+- `/reports`: 20 on one park, then 429 (the per-park daily cap, L-11) while
+  another park is still served, then 429 for every park at the write budget;
+- `/events`, `/park-scores` and `/data` cache misses at their budgets (`/data`
+  answers 503, "resting");
+- a load and its two top-ups cost 12 rows with `LIMITS_SECRET`; without it
+  every call is charged as a load, and loops are still served;
+- every kill switch off: 503 with `Retry-After: 3600` and no upstream call.
+
+It then reads the local D1 and checks that every counter is a global one, a
+park's day or a request id (none keyed by a caller), prints a table, stops
+the Worker (by process group; both ports are checked free), and exits 0 when
+every limit held. The last run is in
+`docs/evidence/D67-worker/abuse-run.txt`. It refuses any URL that isn't
 `http://localhost`, `127.0.0.1` or `[::1]`, and never touches the
 Cloudflare account. Stop any other server on that port first.
 
@@ -291,15 +323,16 @@ manifest>`, then `parks:load` as in step 2.
 
 Cloudflare's "How the cache works" page says Cache API calls on
 `*.workers.dev` may have no effect. If so, every loop load is a full router
-fan-out, every postcode lookup a postcodes.io call, and every dog-data range
-an R2 read: still $0, but the daily caps run out sooner. Check once, the
+fan-out and every dog-data range an R2 read: still $0, but the daily caps
+run out sooner. Check once, the
 day after a deploy:
 
-1. **Loops.** Send the same request twice (a public landmark, not anyone's
-   home). The second answer should say `"cached": true`:
+1. **Loops.** Send the same request twice (the grid square of a public
+   landmark, Westminster, not anyone's home). The second answer should say
+   `"cached": true`:
 
    ```sh
-   BODY='{"start":{"lat":51.5007,"lng":-0.1246},"targetMeters":3000,"count":2,"installHash":"'$(printf 'a%.0s' {1..64})'"}'
+   BODY='{"cell":{"x":-17,"y":11444},"targetMeters":3000,"count":2}'
    for i in 1 2; do
      curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: https://offlead.pages.dev' \
        -d "$BODY" https://<worker-host>/loops | grep -o '"cached":[a-z]*'
@@ -318,11 +351,20 @@ spend the 3,000 daily R2 reads in about 100 sessions).
 
 - **Worker:** `https://offlead-worker-production.offlead-worker.workers.dev`
   - `cd apps/worker && npx wrangler deploy --env production`
-  - Secrets (already set): `ORS_API_KEY`, `LIMITS_SECRET`, `REPORTS_SECRET`.
+  - Secrets (already set): `ORS_API_KEY`, `LIMITS_SECRET` (request ids).
+    `REPORTS_SECRET` is no longer read (decision 67): delete it with
+    `npx wrangler secret delete REPORTS_SECRET --env production`.
   - D1 `offlead` (WEUR): `npx wrangler d1 migrations apply offlead --env production --remote`
     after any new migration (approval first). Applied: 0001 to 0006.
     Pending: `0007_drop_parks_position.sql` (review S5, S6): apply it
     before the parks load.
+  - Pending: `0008_no_personal_data.sql` (decision 67) drops `report_guards`,
+    `events_seen` and `events_daily.installs_buckets`, and deletes every
+    limit counter keyed by an IP, an install hash or a request id. **Deploy
+    the decision-67 Worker first, then apply 0008 straight away:** the old
+    Worker writes both dropped tables on every report and event. The new
+    Worker needs app builds that send a grid square (`cell`) to `/loops`;
+    an older build's `start` gets `400`.
 - **Web (Pages, classic project `offlead`):** `https://offlead.pages.dev`
   - `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev npx vite build`
   - From a folder with no `wrangler.toml`:
