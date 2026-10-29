@@ -21,8 +21,8 @@ apply to Oracle now.
 | `common.sh`                    | Shared shell helpers (Java check, jar download and checksum, health wait).                                                                                                        |
 | `deploy/docker-compose.yml`    | GraphHopper plus a Caddy proxy (TLS and the token). Only the proxy publishes ports.                                                                                               |
 | `deploy/Caddyfile`             | The private endpoint: bearer token on `POST /route`, `GET /health` open, everything else 404, no access log.                                                                      |
-| `deploy/update.sh`             | The weekly update for compose: build, restart, wait healthy, roll back if not.                                                                                                    |
-| `deploy/deploy.env.example`    | The settings the compose file needs (domain, token, heap). Copy to `.env`; never commit it.                                                                                       |
+| `deploy/update.sh`             | The weekly update for compose: build (stopping the server first if both do not fit in memory), restart, wait healthy, roll back if not.                                           |
+| `deploy/deploy.env.example`    | The settings the compose file and `update.sh` need (domain, token, the server's and the build's memory). Copy to `.env`; never commit it.                                         |
 | `check-endpoint.sh`            | Proves a deployed endpoint is private (401 without the token, 404 for other paths, 200 round trip with it).                                                                       |
 | `config.yml`                   | GraphHopper 11.1 config: profiles `foot_green_tuned` (the Worker's default), `foot_green`, and `foot` (unused since decision 67: no `/route-home`); quiet logging; no access log. |
 | `models/foot-green.json`       | Path-preferring dog-walk model. Copy of `pipeline/spikes/graphhopper/foot-green.json`.                                                                                            |
@@ -85,20 +85,32 @@ docker build -f services/graphhopper/Dockerfile -t offlead-graphhopper .
 The JVM heap holds the whole graph (`graph.dataaccess.default_type: RAM_STORE`)
 and the custom areas, so RAM, not disk, is the limit.
 
-| What                     | Setting                         | Measured or estimated                                                                                          |
-| ------------------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Serving Greater London   | `GH_XMX=3g`                     | Measured: graph 71 MB on disk, about 1.6 GB resident after a few requests.                                     |
-| Serving the UK           | `GH_XMX=3g`, container 4.5 GB   | **Estimate** (about 2.4 GB resident, from scaling London). Measure it on the host and adjust.                  |
-| Importing Greater London | `IMPORT_XMX=3g`                 | Measured: 123 MB extract, import 188 s with 3 GB (167 s with 4 GB before), peak 2.46 GB resident (with 4 GB).  |
-| Importing the UK         | `IMPORT_XMX=8g`, `AREAS_XMX=6g` | **Estimate, never run.** The areas tool reads each geojson whole, so the water file is the likely peak.        |
-| Disk for a UK build      | `MIN_FREE_GB=20`                | Estimate: extract about 2 GB, intermediate files, the new graph, and the previous release kept for a rollback. |
+| What                     | Setting                                        | Measured or estimated                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Serving Greater London   | `GH_XMX=3g`                                    | Measured: graph 71 MB on disk, about 1.6 GB resident after a few requests.                                                                                                                                                                                                                                                                                               |
+| Serving the UK           | `GH_JAVA_OPTS=-Xmx10g ...`, `GH_MEM_LIMIT=14g` | **Not enough, measured 2026-10-29.** The UK areas hold 9.9 GB of heap once GraphHopper has prepared them (49 M vertices: green 3.9 GB, water 3.7, residential 1.5, busy 0.8), on top of the graph. A 10g live heap cannot serve the UK graph with them; see docs/evidence/GH-WEEKLY, "Next blocker".                                                                     |
+| Importing Greater London | `IMPORT_XMX=3g`                                | Measured: 123 MB extract, import 188 s with 3 GB (167 s with 4 GB before), peak 2.46 GB resident (with 4 GB).                                                                                                                                                                                                                                                            |
+| UK areas                 | `AREAS_XMX=12g`                                | **Measured** (2026-10-29, GB extract, docs/evidence/GH-WEEKLY): all four in about 17 min on a Mac; the largest, water, finishes in 8g (5.5 GB in use after a full collection). The old tool ran out of 8g in green and of 18g in water.                                                                                                                                  |
+| Importing the UK         | `IMPORT_XMX` (not yet known)                   | **Ran out of a 16 GB heap**, measured on a Mac with the new areas after 58 min: 15.4 GB was in use from the reading phase on (graph plus the areas, which GraphHopper loads twice at import), and the subnetwork step, which tests every edge against the areas one profile at a time on one thread, took 47 min for one profile (17 s for `foot`, which uses no areas). |
+| The build's container    | `GH_BUILD_MEM_LIMIT=21g`                       | Areas, import and the 3g smoke server run one after another, so the largest heap plus room. With the live server's 14g it does not fit in 23 GB, so `update.sh` stops the server for the build (`BUILD_STOPS_SERVER=auto`).                                                                                                                                              |
+| Disk for a UK build      | `MIN_FREE_GB=20`                               | Estimate: extract about 2.2 GB, GeoJSON exports up to 1.3 GB each (deleted after each area), the areas 1.6 GB, the new graph, and the previous release kept for a rollback.                                                                                                                                                                                              |
 
-The first UK build on the real host is the measurement: run it under
-`/usr/bin/time -v` (Linux) and set `IMPORT_XMX`, `AREAS_XMX` and the box size
-from what it reports. If the box is small, stop the live server during the
-import or add swap; the Worker falls back to ORS meanwhile. Building and
-serving at once (the new graph is smoke-tested on a second server while the
-live one runs) needs about heap + smoke heap (3 g) + the live heap (3 g).
+**The first UK build (2026-10-29) failed**: with `AREAS_XMX=8g` the areas tool
+ran out of heap reading the green file whole, and a retry with 18g sat in the
+green union for over an hour. The tool now streams its input and builds each
+area a 0.02 degree cell at a time (docs/evidence/GH-WEEKLY has the measurements
+and the proof that the areas and the routes are the same). The UK import
+and the UK server are **not proven yet**: the UK areas hold 9.9 GB of heap once
+GraphHopper prepares them, so the import ran out of 16g and a 10g live heap is
+too small (docs/evidence/GH-WEEKLY, "Next blocker").
+
+On the 24 GB box the live server (14g) and the build (21g) do not fit together,
+so the weekly update stops GraphHopper while it builds and starts it again
+afterwards, a failed build included; the Worker uses openrouteservice
+meanwhile. On a bigger box, or with a smaller live heap, `update.sh` keeps the
+server up by itself when `GH_MEM_LIMIT + GH_BUILD_MEM_LIMIT + HOST_RESERVE`
+fits. Measure each real run on the host with `/usr/bin/time -v` or
+`docker stats` and adjust `.env`.
 
 ## The weekly graph build
 
@@ -111,7 +123,9 @@ or `services/graphhopper/build-graph.sh` on a host with Java 21 and
    published `.md5`. `--region europe/united-kingdom/england/greater-london`
    builds a small region for tests.
 2. **Build the four areas** into `releases/<stamp>.building/areas` (the same
-   osmium filters as `pipeline/spikes/router-setup.sh`).
+   osmium filters as `pipeline/spikes/router-setup.sh`), exported as GeoJSON
+   lines and built a grid cell at a time, so memory stays well under 8 GB for
+   the UK.
 3. **Import** into `releases/<stamp>.building/graph`. It never touches the live
    graph: an import deletes its target first.
 4. **Smoke-test**: start a second server on the new graph (port 18989; change
@@ -129,7 +143,9 @@ or `services/graphhopper/build-graph.sh` on a host with Java 21 and
 `build-graph.sh --rollback` points `current` back at the previous release by
 hand. A failed build leaves the live graph alone and removes its own half-built
 directory (the import log is kept as `last-failed-import.log`). A lock stops
-two builds at once. The script prints stages and sizes, never a request or a
+two builds at once: `flock` on `/data/.build.flock`, which the kernel releases
+however a build ends (a pid file could not tell a killed container build from a
+live one: both are PID 1). The script prints stages and sizes, never a request or a
 coordinate other than the fixed smoke point.
 
 A running server keeps its graph in RAM, so a new release is used from the next
@@ -141,9 +157,16 @@ fails and the Worker falls back to ORS.
 Simplest is a timer on the host, which needs no secrets in GitHub:
 
 ```cron
-# Sundays 03:00 UTC (Geofabrik has the day's extract by then)
-0 3 * * 0  cd /opt/offlead/services/graphhopper/deploy && ./update.sh >> /var/log/gh-update.log 2>&1
+# Sundays 03:00 UTC (Geofabrik has the day's extract by then). The VM's clock is
+# UTC (check with timedatectl). flock skips a run while the last one still runs.
+0 3 * * 0  cd /opt/offlead/services/graphhopper/deploy && flock -n /tmp/gh-update.lock ./update.sh >> /var/log/gh-update.log 2>&1
 ```
+
+`update.sh` reads its memory settings from `deploy/.env` (`deploy.env.example`
+has the values for the 24 GB box), stops GraphHopper during the build when the
+server and the build do not fit together, and always starts it again. The
+Sunday-night gap is the build's length (expect over an hour for the UK on the
+A1); the Worker uses openrouteservice meanwhile.
 
 **Proposal for the founder (a CI edit is ask-first, so it is not added):** a
 workflow that runs the same command over SSH, for a log and a failure email in
@@ -343,9 +366,9 @@ VM (`runbook.md`, "GraphHopper on Oracle").
 
    ```sh
    git clone <the repo> /opt/offlead && cd /opt/offlead/services/graphhopper/deploy
-   cp deploy.env.example .env      # set GH_DOMAIN (<ip-with-dashes>.sslip.io), GRAPHHOPPER_TOKEN (openssl rand -hex 32), GH_XMX
+   cp deploy.env.example .env      # set GH_DOMAIN (<ip-with-dashes>.sslip.io), GRAPHHOPPER_TOKEN (openssl rand -hex 32); the memory values suit 24 GB
    docker compose build            # builds natively for arm64
-   docker compose run --rm graphhopper build-graph   # the first UK graph (the longest step)
+   ./update.sh                     # the first UK graph (the longest step), with the build's memory limit
    docker compose up -d
    ../check-endpoint.sh https://$GH_DOMAIN "$GRAPHHOPPER_TOKEN"
    ```
@@ -436,8 +459,8 @@ Run it the same way with `server config.yml` instead of `import config.yml`
 answers `OK`; `/info` gives the version, the profiles and the bounding box.
 
 Measured on the London extract (129 MB, 943,205 nodes, 1,187,400 edges) on an
-M-series Mac: the areas take about 3.5 minutes in all (water is the slow one,
-170 s), the import 167 s with a 4 GB heap, and the graph is 71 MB on disk. A
+M-series Mac: the areas take about 20 s in all since 2026-10-29 (3.5 minutes before, water
+170 s of it), the import 167 s with a 4 GB heap, and the graph is 71 MB on disk. A
 request takes 0.4 to 1.2 s on London (one round trip, flexible mode), and the
 Worker sends 8 per `/loops` (12 for targets up to 45 minutes, all returned to
 the client: docs/evidence/C6-C7).

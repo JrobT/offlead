@@ -1,0 +1,109 @@
+# GH-WEEKLY raw measurements (M-series Mac, Java 21, GraphHopper 11.1 / JTS 1.20)
+# Lines: <tool> <area> xmx=<heap> rc=<exit> rss_mb=<peak resident> [max_heap_after_gc_mb] wall=<s> | the tool's summary
+# 'before' = the tool at main (7456620); 'tile' = this commit.
+# The London runs below were repeated while other jobs ran, so their wall times are
+# slower than in README.md; old and new ran under the same load.
+# AreaDiff's 'largest vertex gap' is large for green and residential although the
+# symmetric difference is 0.0 m2: those vertices sit on zero-area slivers.
+
+## London, old tool, -Xmx4g
+before green xmx=4g rc=0 rss_mb=1416 wall=18.79 | green: read 51834, kept 13220, union 6410 polygons, 180191 vertices, 17909 ms
+before busy xmx=4g rc=0 rss_mb=937 wall=14.61 | busy: read 153286, kept 55778, union 7 polygons, 107141 vertices, 12783 ms
+before water xmx=4g rc=0 rss_mb=3522 wall=226.32 | water: read 13731, kept 11925, union 1408 polygons, 111555 vertices, 225623 ms
+before residential xmx=4g rc=0 rss_mb=983 wall=54.00 | residential: read 18857, kept 18857, union 15224 polygons, 262824 vertices, 53234 ms
+
+## London, new tool, -Xmx4g
+tile green xmx=4g rc=0 rss_mb=841 wall=5.30 | green: read 51834, kept 13220, 9229 pieces, 194270 vertices, 4128 ms
+tile busy xmx=4g rc=0 rss_mb=914 wall=8.50 | busy: read 153286, kept 55778, 1095 pieces, 117500 vertices, 6921 ms
+tile water xmx=4g rc=0 rss_mb=845 wall=18.92 | water: read 13731, kept 11925, 2482 pieces, 117311 vertices, 18147 ms
+tile residential xmx=4g rc=0 rss_mb=839 wall=7.06 | residential: read 18857, kept 18857, 20124 pieces, 287301 vertices, 6208 ms
+
+## London, smallest heap that finishes (bisection)
+MIN busy seq old: 240 MB (fails at 224 MB)
+MIN green whole old: 240 MB (fails at 224 MB)
+MIN residential whole old: 144 MB (fails at 128 MB)
+MIN water whole old: 1984 MB (fails at 1952 MB)
+MIN green seq new: 40 MB (fails at 32 MB)
+MIN busy seq new: 96 MB (fails at 88 MB)
+MIN water seq new: 96 MB (fails at 88 MB)
+MIN residential seq new: 48 MB (fails at 40 MB)
+
+## UK, old tool
+before green xmx=8g rc=3 rss_mb=8469 max_heap_after_gc_mb=8191 wall=17.74 | Terminating due to java.lang.OutOfMemoryError: Java heap space
+before water xmx=18g rc=3 rss_mb=19030 max_heap_after_gc_mb=18432 wall=93.72 | Terminating due to java.lang.OutOfMemoryError: Java heap space
+
+## UK, new tool
+tile green xmx=16g rc=0 rss_mb=4747 max_heap_after_gc_mb=3360 wall=183.44 | green: read 1966974, kept 1131647, 818057 pieces, 18721531 vertices, 167741 ms
+tile busy xmx=16g rc=0 rss_mb=3176 max_heap_after_gc_mb=1626 wall=57.38 | busy: read 2353583, kept 653566, 84468 pieces, 4508421 vertices, 49041 ms
+tile water xmx=16g rc=0 rss_mb=15450 max_heap_after_gc_mb=8412 wall=713.11 | water: read 1120464, kept 1006354, 335699 pieces, 20682376 vertices, 705798 ms
+tile residential xmx=16g rc=0 rss_mb=3961 max_heap_after_gc_mb=866 wall=49.18 | residential: read 419598, kept 419598, 442494 pieces, 6494499 vertices, 45701 ms
+tile water xmx=8g rc=0 rss_mb=8321 max_heap_after_gc_mb=8190 wall=887.54 | water: read 1120464, kept 1006354, 335699 pieces, 20682376 vertices, 874456 ms
+
+## UK import with the new areas
+(GraphHopper 11.1 import, -Xmx16g; its log lines)
+15:38:48.918 pass1 - finished, processed ways: 36,345,508, accepted ways: 8,320,841, way nodes: 49,862,075, relations: 315,515, totalMB:16384, usedMB:14576
+15:38:48.922 pass1 - finished, took: 27.29s
+15:41:03.324 pass2 - finished, processed ways: 36,345,508, way nodes: 49,862,075, nodes with tags: 1,616,167, node tag capacity: 27,271,168, ignored barriers at
+15:41:03.324 pass2 - finished, took: 2min 14s
+15:41:06.827 calculating sort order took: 3.50s
+15:41:11.419 sorting 17,505,880 edges took: 4.51s
+15:41:13.156 sorting 14,381,430 nodes took: 1.74s
+16:29:43.038 foot_green - Found 2864888 subnetworks (2770812 single edges and 94076 components with more than one edge, total nodes: 35011760), took: 2838.541s
+16:33:56.809 foot - Found 2982482 subnetworks (...), took: 17.231087s
+Terminating due to java.lang.OutOfMemoryError: Java heap space   (after foot, at the start of foot_green_tuned)
+uk import xmx=16g rc=3 rss_mb=16947 max_heap_after_gc_mb=16384 wall=3479.57
+gc: 15360 MB in use after a full collection at 222 s (reading), 47 full collections in all
+
+## The UK areas as GraphHopper holds them (AreaHeap: parsed, prepared, indexes built, after System.gc)
+green.geojson: 18721531 vertices, geometry 892 MB, with prepared indexes 3941 MB
+busy.geojson: 4508421 vertices, geometry 202 MB, with prepared indexes 782 MB
+water.geojson: 20682376 vertices, geometry 918 MB, with prepared indexes 3670 MB
+residential.geojson: 6494499 vertices, geometry 329 MB, with prepared indexes 1483 MB
+total held: 9890 MB
+## London, old vs new areas (AreaDiff: dissolved, symmetric difference, largest vertex gap)
+== green, unsimplified (old vs tiled)
+a 404531478 m2 (6410 polygons, 273652 vertices), b 404531478 m2 (6410 polygons, 279187 vertices)
+symmetric difference 0.0 m2 = 0.000000% of a
+largest vertex gap: a->b 334.633 m, b->a 509.137 m
+== green, as written (simplified, old vs tiled)
+a 404486491 m2 (6410 polygons, 180191 vertices), b 404481332 m2 (6410 polygons, 186789 vertices)
+symmetric difference 171933.7 m2 = 0.042507% of a
+largest vertex gap: a->b 334.809 m, b->a 509.137 m
+== busy, unsimplified (old vs tiled)
+a 118767701 m2 (7 polygons, 444079 vertices), b 118767701 m2 (7 polygons, 449501 vertices)
+symmetric difference 0.0 m2 = 0.000000% of a
+largest vertex gap: a->b 0.000 m, b->a 0.000 m
+== busy, as written (simplified, old vs tiled)
+a 118602063 m2 (7 polygons, 107141 vertices), b 118609936 m2 (8 polygons, 116520 vertices)
+symmetric difference 694417.7 m2 = 0.585502% of a
+largest vertex gap: a->b 2.902 m, b->a 2.829 m
+== water, unsimplified (old vs tiled)
+a 96858528 m2 (1408 polygons, 231412 vertices), b 96858534 m2 (1408 polygons, 235175 vertices)
+symmetric difference 301.9 m2 = 0.000312% of a
+largest vertex gap: a->b 0.514 m, b->a 1.397 m
+== water, as written (simplified, old vs tiled)
+a 96508781 m2 (1408 polygons, 111555 vertices), b 96510175 m2 (1408 polygons, 115206 vertices)
+symmetric difference 125242.7 m2 = 0.129773% of a
+largest vertex gap: a->b 2.574 m, b->a 2.423 m
+== residential, unsimplified (old vs tiled)
+a 756446436 m2 (15224 polygons, 430910 vertices), b 756446436 m2 (15224 polygons, 440465 vertices)
+symmetric difference 0.0 m2 = 0.000000% of a
+largest vertex gap: a->b 6.592 m, b->a 37.129 m
+== residential, as written (simplified, old vs tiled)
+a 756179969 m2 (15224 polygons, 262824 vertices), b 756165848 m2 (15224 polygons, 274783 vertices)
+symmetric difference 383506.1 m2 = 0.050716% of a
+largest vertex gap: a->b 6.445 m, b->a 37.129 m
+
+## London graphs and round trips
+import before: 124.06 s, peak RSS 1836 MB
+import tile: 133.93 s, peak RSS 1845 MB
+graph files (properties holds the import time, so it is compared without dates):
+  edgekv_keys identical
+  edgekv_vals identical
+  edges identical
+  geometry identical
+  location_index identical
+  nodes identical
+before vs nsb: 32 identical; 65 same path, other weight; 23 other path (of 120)
+nsb vs nst: 120 identical; 0 same path, other weight; 0 other path (of 120)
+before vs tile: 93 identical; 20 same path, other weight; 7 other path (of 120)

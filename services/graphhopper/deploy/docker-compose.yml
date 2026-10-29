@@ -3,7 +3,8 @@
 #
 #   cp deploy.env.example .env && edit it      (the domain, the token, the heap)
 #   docker compose build
-#   docker compose run --rm graphhopper build-graph   # first graph, then:
+#   ./update.sh            # the first graph, with GH_BUILD_MEM_LIMIT (a plain
+#                          # `docker compose run` gets GH_MEM_LIMIT, the server's), then:
 #   docker compose up -d
 #
 # Only Caddy publishes ports (80 and 443). GraphHopper has none: it is reachable
