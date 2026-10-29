@@ -8,7 +8,8 @@
 #   build-graph.sh --rollback               point `current` back at the previous release
 #
 # Layout under $DATA_DIR (the container's /data volume):
-#   releases/<UTC stamp>/{graph,areas,import.log}   one directory per build
+#   releases/<UTC stamp>/{graph,areas,import.log}   one directory per build (the areas are
+#                                                    read by the import only, kept for checks)
 #   current -> releases/<stamp>                      what serve.sh runs; replaced atomically
 #   tools/ work/                                     the jar (host runs only) and scratch space
 #
@@ -23,11 +24,11 @@
 # Environment (all optional):
 #   DATA_DIR        data root (default ./data next to this script; /data in the image)
 #   GH_EXTRACT_URL  Geofabrik .osm.pbf URL (default: the UK; the .md5 beside it is checked)
-#   IMPORT_XMX      import heap (default 3g for an extract under 600 MB, else 16g: the UK import
-#                   with one profile and 5 m areas peaks at 13.1 GB in use, see docs/evidence/GH-WEEKLY)
+#   IMPORT_XMX      import heap (default 3g for an extract under 600 MB, else 8g: the UK import
+#                   holds at most 5.1 GB, and finishes in 5g with full collections, docs/evidence/GH-EV)
 #   AREAS_XMX       heap for the areas tool (default 2g under 600 MB, else 12g: the UK finishes in 8g)
-#   SMOKE_XMX       heap of the smoke-test server (default 3g under 600 MB, else 14g: the UK
-#                   server holds about 11 GB before its first request)
+#   SMOKE_XMX       heap of the smoke-test server (default 3g: the UK graph holds 1.2 GB,
+#                   at most 1.7 GB with 12 round trips at once, docs/evidence/GH-EV)
 #   AREA_SIMPLIFY_M simplification of green, water and residential in metres (the tool's default: 5)
 #   AREA_MIN_M2     smallest green, water or residential polygon kept, m2 (the tool's default: 1000)
 #   MIN_FREE_GB     refuse to start with less free disk (default 20; use 2 for London)
@@ -160,7 +161,8 @@ curl -fsS -m 60 --retry 3 -o "$PBF.md5" "$EXTRACT_URL.md5" || die "could not fet
 curl -fsSL --retry 3 --retry-delay 10 -o "$PBF" "$EXTRACT_URL" || die "extract download failed"
 [[ $(md5_of "$PBF") == "$(cut -d' ' -f1 "$PBF.md5")" ]] || die "md5 mismatch on the extract"
 size=$(wc -c <"$PBF" | tr -d ' ')
-if (( size < 600000000 )); then def_import=3g; def_areas=2g; def_smoke=3g; else def_import=16g; def_areas=12g; def_smoke=14g; fi
+if (( size < 600000000 )); then def_import=3g; def_areas=2g; else def_import=8g; def_areas=12g; fi
+def_smoke=3g
 IMPORT_XMX=${IMPORT_XMX:-$def_import}
 SMOKE_XMX=${SMOKE_XMX:-$def_smoke}
 AREAS_XMX=${AREAS_XMX:-$def_areas}
@@ -217,22 +219,32 @@ run_areas residential "$WORK/residential.geojsonseq" "$A/residential.geojson" ${
 rm -f "$WORK/residential."*
 
 # ---- 3. import into the new directory ---------------------------------------
+# The Offlead import (ext/OffleadImport.java, on the pinned jar) stores the areas
+# as encoded values (offlead_green ...): the server then never tests an area
+# (GraphHopper 11.1 would, on every request: docs/evidence/GH-EV).
+run_import() {
+  if [[ -f ${IMPORT_CLASSES:-$HERE/import-classes}/OffleadImport.class ]]; then
+    "$JAVA" "$@" -cp "$GH_JAR:${IMPORT_CLASSES:-$HERE/import-classes}" OffleadImport import config.yml
+  else
+    "$JAVA" "$@" -cp "$GH_JAR" "${IMPORT_SRC:-$HERE/ext/OffleadImport.java}" import config.yml
+  fi
+}
 say "importing the graph"
 t0=$SECONDS
-(cd "$HERE" && "$JAVA" -Xmx"$IMPORT_XMX" -Xms1g -XX:+ExitOnOutOfMemoryError \
+# 4 MB heap regions: the graph is held in 1 MB arrays, which G1 stores one per
+# region (twice their size) when the regions are 2 MB, as they are up to a 4g heap.
+(cd "$HERE" && run_import -Xmx"$IMPORT_XMX" -Xms1g -XX:G1HeapRegionSize=4m -XX:+ExitOnOutOfMemoryError \
   -Ddw.graphhopper.datareader.file="$PBF" \
   -Ddw.graphhopper.graph.location="$BUILDING/graph" \
-  -Ddw.graphhopper.custom_areas.directory="$A" \
-  -jar "$GH_JAR" import config.yml) >"$BUILDING/import.log" 2>&1 || die "import failed (log: $DATA_DIR/last-failed-import.log)"
+  -Ddw.graphhopper.offlead.areas.directory="$A") >"$BUILDING/import.log" 2>&1 || die "import failed (log: $DATA_DIR/last-failed-import.log)"
 [[ -f $BUILDING/graph/properties ]] || die "import finished without a graph"
 rm -rf "$WORK"
 say "graph built in $((SECONDS - t0)) s: $(du -sh "$BUILDING/graph" | cut -f1)"
 
 # ---- 4. smoke test: serve the new graph on a spare port ----------------------
 say "smoke test on port $SMOKE_PORT"
-(cd "$HERE" && exec "$JAVA" -Xmx"$SMOKE_XMX" \
+(cd "$HERE" && exec "$JAVA" -Xmx"$SMOKE_XMX" -XX:G1HeapRegionSize=4m \
   -Ddw.graphhopper.graph.location="$BUILDING/graph" \
-  -Ddw.graphhopper.custom_areas.directory="$A" \
   "-Ddw.server.application_connectors[0].port=$SMOKE_PORT" \
   "-Ddw.server.admin_connectors[0].port=$SMOKE_ADMIN_PORT" \
   -jar "$GH_JAR" server config.yml) >"$BUILDING/smoke.log" 2>&1 &
@@ -241,9 +253,8 @@ wait_health "http://127.0.0.1:$SMOKE_PORT/health" 300 || die "the new graph's se
 lat=${SMOKE_POINT%,*}; lon=${SMOKE_POINT#*,}
 # The Worker's own request shape (apps/worker/src/router/graphhopper.ts).
 body=$(printf '{"profile":"foot_green_tuned","points":[[%s,%s]],"algorithm":"round_trip","round_trip.distance":2000,"round_trip.seed":1,"round_trip.points":4,"headings":[20],"ch.disable":true,"details":["road_class","road_environment"],"points_encoded":false,"instructions":false,"elevation":false}' "$lon" "$lat")
-# GraphHopper 11.1 prepares the areas again for every request: a UK round trip
-# takes about 30 s on a fast Mac (docs/evidence/GH-WEEKLY), so wait up to 5 minutes.
-reply=$(curl -s -m 300 -w '\n%{http_code}' -H 'Content-Type: application/json' --data "$body" "http://127.0.0.1:$SMOKE_PORT/route") || true
+# About a second on a UK graph (docs/evidence/GH-EV); 2 minutes leaves room on a busy box.
+reply=$(curl -s -m 120 -w '\n%{http_code}' -H 'Content-Type: application/json' --data "$body" "http://127.0.0.1:$SMOKE_PORT/route") || true
 [[ ${reply##*$'\n'} == 200 && $reply == *'"distance"'* ]] || die "smoke /route failed (HTTP ${reply##*$'\n'}); is SMOKE_POINT inside this extract?"
 kill "$SMOKE_PID"; wait "$SMOKE_PID" 2>/dev/null || true; SMOKE_PID=""
 rm -f "$BUILDING/smoke.log"

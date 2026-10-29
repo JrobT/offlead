@@ -24,16 +24,16 @@
     { "else_if": "road_class == MOTORWAY", "multiply_by": "0" },
     { "else": "", "multiply_by": "0.25" },
 
-    { "if": "in_busy && !in_green", "multiply_by": "0.35" },
-    { "else_if": "in_busy", "multiply_by": "0.7" },
+    { "if": "offlead_busy && !offlead_green", "multiply_by": "0.35" },
+    { "else_if": "offlead_busy", "multiply_by": "0.7" },
 
-    { "if": "in_green", "multiply_by": "2.8" },
+    { "if": "offlead_green", "multiply_by": "2.8" },
 
     {
-      "if": "in_water && (road_class == FOOTWAY || road_class == PATH || road_class == BRIDLEWAY || road_class == TRACK || road_class == CYCLEWAY)",
+      "if": "offlead_water && (road_class == FOOTWAY || road_class == PATH || road_class == BRIDLEWAY || road_class == TRACK || road_class == CYCLEWAY)",
       "multiply_by": "2.2"
     },
-    { "if": "in_residential && !in_green && !in_water", "multiply_by": "0.45" }
+    { "if": "offlead_residential && !offlead_green && !offlead_water", "multiply_by": "0.45" }
   ],
   "speed": [{ "if": "true", "limit_to": "foot_average_speed" }]
 }

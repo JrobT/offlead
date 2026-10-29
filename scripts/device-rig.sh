@@ -106,7 +106,9 @@ fi
 # Files are named by a hash, so no region name appears in a path, log or prompt.
 KEY=rig-$(printf '%s' "$URL" | shasum | cut -c1-8)
 PBF=$TOOLS/osm/$KEY.osm.pbf
-GRAPH=$TOOLS/gh/graph-$KEY
+# "-ev": the areas are encoded values in the graph (services/graphhopper/ext); a graph
+# built before that cannot be served with the service's config, so it is not reused.
+GRAPH=$TOOLS/gh/graph-$KEY-ev
 AREAS=$TOOLS/gh/areas-$KEY
 mkdir -p "$RIGDIR" "$TOOLS/osm" "$TOOLS/gh"
 # router-setup.sh keeps its work files under <this checkout>/pipeline/out/tools;
@@ -139,11 +141,12 @@ build_graph() {
   say "importing the graph (heap $heap)"
   rm -rf "$GRAPH"
   local t1=$SECONDS
+  # The service's import: the areas become encoded values (offlead_green ...).
   (cd "$ROOT/services/graphhopper" && "$JAVA_HOME/bin/java" -Xmx$heap -Xms1g \
     -Ddw.graphhopper.datareader.file="$PBF" \
     -Ddw.graphhopper.graph.location="$GRAPH" \
-    -Ddw.graphhopper.custom_areas.directory="$AREAS" \
-    -jar "$GH_JAR" import config.yml) >"$RIGDIR/import.log" 2>&1 || die "import failed (see $RIGDIR/import.log)"
+    -Ddw.graphhopper.offlead.areas.directory="$AREAS" \
+    -cp "$GH_JAR" ext/OffleadImport.java import config.yml) >"$RIGDIR/import.log" 2>&1 || die "import failed (see $RIGDIR/import.log)"
   say "graph built: $(du -sh "$GRAPH" | cut -f1), import $((SECONDS - t1)) s, all steps $((SECONDS - t0)) s"
 }
 
@@ -156,7 +159,6 @@ say "starting GraphHopper on $GH_PORT"
 (cd "$ROOT/services/graphhopper" && exec "$JAVA_HOME/bin/java" -Xmx3g -Xms512m \
   -Ddw.graphhopper.datareader.file="$PBF" \
   -Ddw.graphhopper.graph.location="$GRAPH" \
-  -Ddw.graphhopper.custom_areas.directory="$AREAS" \
   "-Ddw.server.application_connectors[0].port=$GH_PORT" \
   "-Ddw.server.admin_connectors[0].port=$GH_ADMIN_PORT" \
   -jar "$GH_JAR" server config.yml) >"$RIGDIR/gh.log" 2>&1 &

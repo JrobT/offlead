@@ -183,7 +183,9 @@ export interface GraphHopperConfig {
    * merges a request's model into the profile's, so this is only ever the
    * delta (paths by water, housing estates), never the whole model: sending
    * the full model would apply every rule twice. For a server that has only
-   * `foot_green`.
+   * `foot_green`. It names the areas as the graph's encoded values
+   * (`offlead_water`, set at import by services/graphhopper), not as custom
+   * areas (`in_water`), which GraphHopper 11.1 would rebuild for every request.
    */
   sendCustomModel?: boolean | undefined;
 }

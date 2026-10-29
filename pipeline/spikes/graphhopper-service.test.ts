@@ -76,6 +76,38 @@ describe('services/graphhopper packaging', () => {
     expect(areas).not.toContain('UnaryUnionOp');
   });
 
+  it('stores the areas as encoded values at import and never loads them in the server', () => {
+    // GraphHopper 11.1 rebuilds every custom area for each request: 27 s per UK
+    // round trip (docs/evidence/GH-WEEKLY). The Offlead import sets offlead_<area>
+    // once instead (docs/evidence/GH-EV).
+    const config = service('config.yml');
+    const model = service('models/foot-green-tuned.json');
+    const used = new Set(model.match(/\bofflead_[a-z]+/g));
+    expect([...used].sort()).toEqual([
+      'offlead_busy',
+      'offlead_green',
+      'offlead_residential',
+      'offlead_water',
+    ]);
+    const evs = /^\s*graph\.encoded_values: (.+)$/m.exec(config)?.[1]?.split(/,\s*/) ?? [];
+    for (const ev of used) expect(evs, ev).toContain(ev);
+    expect(model).not.toMatch(/\bin_[a-z]/);
+    expect(config).toMatch(/^\s*offlead\.areas\.directory: /m);
+    expect(config).not.toMatch(/^\s*custom_areas\.directory:/m);
+    // The build imports with OffleadImport (compiled in the image, or from source on a host)
+    // and hands it the areas; neither the smoke server nor the live one gets them.
+    expect(build).toContain('OffleadImport import config.yml');
+    expect(build).toContain('-Ddw.graphhopper.offlead.areas.directory="$A"');
+    expect(dockerfile).toMatch(
+      /javac -cp graphhopper-web\.jar -d import-classes .*OffleadImport\.java/,
+    );
+    for (const [name, script] of [
+      ['build-graph.sh', build],
+      ['serve.sh', service('serve.sh')],
+    ] as const)
+      expect(script, name).not.toContain('custom_areas');
+  });
+
   it('sends the Docker build only what the Dockerfile copies', () => {
     const ignore = service('Dockerfile.dockerignore');
     const copied = [...dockerfile.matchAll(/^COPY (?!--from)(.+)$/gm)]
@@ -155,7 +187,8 @@ case "$1 $2" in
     if [[ $3 == -aq ]]; then [[ $(cat "$state") == absent ]] || echo cid
     else [[ $(cat "$state") == running ]] && echo cid; fi ;;
   'compose stop') echo stopped >"$state"; echo stop >>"$FAKE_DIR/calls" ;;
-  'compose start' | 'compose restart' | 'compose up') echo running >"$state"; echo "$2" >>"$FAKE_DIR/calls" ;;
+  'compose start' | 'compose restart') echo running >"$state"; echo "$2" >>"$FAKE_DIR/calls" ;;
+  'compose up') echo running >"$state"; echo "\${*:2}" >>"$FAKE_DIR/calls" ;;
   'compose run')
     echo "run server=$(cat "$state") limit=$GH_MEM_LIMIT \${*: -1}" >>"$FAKE_DIR/calls"
     [[ \${*: -1} == --rollback ]] || exit "\${FAKE_BUILD_RC:-0}" ;;
@@ -199,10 +232,14 @@ exit 0
     return { status: r.status, out: `${r.stdout}${r.stderr}`, calls, state };
   }
 
+  // After a build the server is a new container from the current image, never a
+  // restart of the old one: an older image cannot read a newer graph (docs/evidence/GH-EV).
+  const recreate = 'up -d --force-recreate graphhopper';
+
   it('stops the live server when it and the build do not fit, builds with the build limit, starts it again', () => {
     const r = update(box);
     expect(r.out).toContain('stopping GraphHopper for the build');
-    expect(r.calls).toEqual(['stop', 'run server=stopped limit=21g build-graph', 'restart']);
+    expect(r.calls).toEqual(['stop', 'run server=stopped limit=21g build-graph', recreate]);
     expect(r.state).toBe('running');
     expect(r.status).toBe(0);
   });
@@ -221,16 +258,16 @@ exit 0
     expect(r.calls).toEqual([
       'stop',
       'run server=stopped limit=21g build-graph',
-      'restart',
+      recreate,
       'run server=running limit= --rollback',
-      'restart',
+      recreate,
     ]);
     expect(r.status).not.toBe(0);
   });
 
   it('keeps the server up when both fit, or when told to', () => {
     const fits = update(box, { HOST_MEM: '48g' });
-    expect(fits.calls).toEqual(['run server=running limit=21g build-graph', 'restart']);
+    expect(fits.calls).toEqual(['run server=running limit=21g build-graph', recreate]);
     expect(fits.status).toBe(0);
     const told = update([...box, 'BUILD_STOPS_SERVER=0']);
     expect(told.calls[0]).toBe('run server=running limit=21g build-graph');
@@ -241,7 +278,7 @@ exit 0
 
   it('builds the first graph with the build limit and then creates the server', () => {
     const r = update(box, {}, 'absent');
-    expect(r.calls).toEqual(['run server=absent limit=21g build-graph', 'up']);
+    expect(r.calls).toEqual(['run server=absent limit=21g build-graph', recreate]);
     expect(r.state).toBe('running');
     expect(r.status).toBe(0);
   });

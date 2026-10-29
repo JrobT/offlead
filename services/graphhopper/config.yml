@@ -11,12 +11,18 @@
 graphhopper:
   datareader.file: great-britain-latest.osm.pbf
   graph.location: graph
-  # Profiles' custom models (copies of the spike's, kept equal by a Worker test).
+  # Profiles' custom models (the spike's, with in_<area> written offlead_<area>;
+  # a Worker test keeps them equal).
   custom_models.directory: models
-  # GeoJSON areas the models refer to: green.geojson (in_green), busy.geojson
-  # (in_busy), water.geojson (in_water), residential.geojson (in_residential).
-  # Built from the same OSM extract (see README.md); the import fails without them.
-  custom_areas.directory: areas
+  # The areas, as encoded values: offlead_green, offlead_busy, offlead_water and
+  # offlead_residential (graph.encoded_values below) are set at import from
+  # green.geojson, busy.geojson, water.geojson and residential.geojson in this
+  # folder, built from the same OSM extract (see README.md). Only the Offlead
+  # import (ext/OffleadImport.java) reads this key, and the import fails without
+  # the files; the server never loads an area. No custom_areas.directory:
+  # GraphHopper 11.1 would test those areas again on every request
+  # (docs/evidence/GH-EV).
+  offlead.areas.directory: areas
 
   profiles:
     # The only profile: the loop profile the Worker asks for
@@ -33,8 +39,9 @@ graphhopper:
   profiles_ch: []
   profiles_lm: []
 
-  # What the profiles' rules and the Worker's `details` need.
-  graph.encoded_values: foot_access, foot_priority, foot_average_speed, foot_road_access, foot_network, hike_rating, mtb_rating, road_class, footway, country
+  # What the profiles' rules and the Worker's `details` need; the offlead_* are
+  # the areas, set by the Offlead import (the stock import refuses them).
+  graph.encoded_values: foot_access, foot_priority, foot_average_speed, foot_road_access, foot_network, hike_rating, mtb_rating, road_class, footway, country, offlead_green, offlead_busy, offlead_water, offlead_residential
 
   prepare.min_network_size: 200
   # The box's 4 cores. GraphHopper 11.1 runs one subnetwork job per profile,

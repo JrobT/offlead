@@ -82,7 +82,7 @@ else host_mb=$(awk '/^MemTotal:/ { printf "%d\n", $2 / 1024 }' /proc/meminfo 2>/
 
 # Each heap the build runs (one at a time) needs room in the build's container
 # for the JVM around it: 1 GB at least. Unset heaps are build-graph.sh's UK defaults.
-for pair in "IMPORT_XMX=$(setting IMPORT_XMX 16g)" "AREAS_XMX=$(setting AREAS_XMX 12g)" "SMOKE_XMX=$(setting SMOKE_XMX 14g)"; do
+for pair in "IMPORT_XMX=$(setting IMPORT_XMX 8g)" "AREAS_XMX=$(setting AREAS_XMX 12g)" "SMOKE_XMX=$(setting SMOKE_XMX 3g)"; do
   heap_mb=$(size_mb "${pair%%=*}" "${pair#*=}")
   ((heap_mb + 1024 <= build_mb)) ||
     die "${pair} does not fit in GH_BUILD_MEM_LIMIT=$BUILD_LIMIT (the heap plus 1 GB for the JVM): raise the limit or lower the heap"
@@ -130,20 +130,22 @@ if ! GH_MEM_LIMIT=$BUILD_LIMIT docker compose run --rm graphhopper build-graph "
   die "the build failed; the live graph is unchanged"
 fi
 
+# A new container, not a restart: the server must run the image that built the
+# graph (the models and the graph's encoded values go together; a container made
+# from an older image cannot read a graph from a newer one, docs/evidence/GH-EV).
 if [[ -n $(docker compose ps -aq graphhopper) ]]; then
-  say "restarting GraphHopper on it"
-  docker compose restart graphhopper
+  say "restarting GraphHopper on it (a new container from the current image)"
 else
   say "starting GraphHopper on it (the first graph; then 'docker compose up -d' for Caddy)"
-  docker compose up -d graphhopper
 fi
+docker compose up -d --force-recreate graphhopper
 STOPPED=0 # running again: from here on a failure is a rollback, not a restart
 if healthy; then
   say "healthy: update done"
 else
   say "NOT healthy after the restart: rolling back"
   docker compose run --rm graphhopper build-graph --rollback
-  docker compose restart graphhopper
+  docker compose up -d --force-recreate graphhopper
   healthy || say "still not healthy: look at 'docker compose logs graphhopper'"
   exit 1
 fi

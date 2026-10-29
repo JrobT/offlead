@@ -9,4 +9,5 @@
 !services/graphhopper/build-graph.sh
 !services/graphhopper/entrypoint.sh
 !services/graphhopper/models/*.json
+!services/graphhopper/ext/OffleadImport.java
 !pipeline/spikes/graphhopper/areas.java

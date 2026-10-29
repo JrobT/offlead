@@ -830,22 +830,32 @@ describe('GraphHopper tuning delta', () => {
   type Rule = { if?: string; else_if?: string; multiply_by: number | string };
   const priority = (tuningDelta as { priority: Rule[] }).priority;
   const factor = (rule: Rule) => Number(rule.multiply_by);
+  // The spike's models test the areas on every request (`in_green`: stock GraphHopper
+  // with custom areas). The service stores them in the graph at import, as encoded
+  // values (`offlead_green`, docs/evidence/GH-EV); otherwise the models are the same.
+  const asEncodedValues = <T>(model: T): T =>
+    JSON.parse(
+      JSON.stringify(model).replace(/\bin_(green|busy|water|residential)\b/g, 'offlead_$1'),
+    ) as T;
 
   it('is the spike delta, and is exactly the tuned profile\u2019s last two rules', () => {
-    expect(tuningDelta).toEqual(spikeDelta);
-    const tuned = (tunedProfile as { priority: Rule[] }).priority;
+    expect(tuningDelta).toEqual(asEncodedValues(spikeDelta));
+    const tuned = asEncodedValues(tunedProfile as { priority: Rule[] }).priority;
     expect(tuned.slice(-priority.length)).toEqual(priority);
   });
 
-  it('the service folder keeps the same model as the spike', () => {
+  it('the service folder keeps the same model as the spike, with the areas as encoded values', () => {
     // The service serves only foot_green_tuned (docs/evidence/GH-WEEKLY).
-    expect(serviceTuned).toEqual(tunedProfile);
+    expect(serviceTuned).toEqual(asEncodedValues(tunedProfile));
+    // No area is tested per request: GraphHopper 11.1 rebuilds every area for each one.
+    expect(JSON.stringify(serviceTuned)).not.toMatch(/\bin_[a-z]/);
+    expect(JSON.stringify(tuningDelta)).not.toMatch(/\bin_[a-z]/);
   });
 
   it('only adjusts paths by water and housing estates', () => {
     expect(priority.map((r) => r.if)).toEqual([
-      expect.stringContaining('in_water'),
-      expect.stringContaining('in_residential'),
+      expect.stringContaining('offlead_water'),
+      expect.stringContaining('offlead_residential'),
     ]);
   });
 

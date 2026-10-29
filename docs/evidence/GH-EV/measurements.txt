@@ -1,0 +1,171 @@
+# GH-EV raw measurements (M-series Mac, 18 cores, 64 GB, macOS, Java 21, GraphHopper 11.1 / JTS 1.20)
+# 'main' = the stock import and server with main's config (d03f689: in_<area>, custom_areas.directory);
+# 'ev'   = this commit (OffleadImport, offlead_<area>, the stock server with no areas).
+# Import lines: rc, peak resident (/usr/bin/time -l), most heap in use after a collection (-Xlog:gc), wall.
+# Other jobs used the machine at times (load 2 to 19), so wall times vary by up to 1.5x between runs.
+
+## London areas (build-graph.sh, file:// extract; byte-identical to round 2's 'new' areas)
+green: read 51834, kept 13220, simplify 5.0 m, min 1000.0 m2, 9156 pieces, 141573 vertices, 2095 ms
+busy: read 153286, kept 55778, simplify 1.6698 m, min 0.0 m2, 1095 pieces, 117500 vertices, 3265 ms
+water: read 13731, kept 11925, simplify 5.0 m, min 1000.0 m2, 2477 pieces, 68017 vertices, 9132 ms
+residential: read 18857, kept 18857, simplify 5.0 m, min 1000.0 m2, 19264 pieces, 215947 vertices, 3154 ms
+(the files hold a few empty pieces, [[]]: green 5, busy 5, water 19, residential 4; GraphHopper reads them as empty polygons, and so does OffleadImport)
+
+## London imports, -Xmx3g
+import main london-main xmx=3g rc=0 rss_mb=1643 max_heap_after_gc_mb=570 wall=111.65
+  foot_green_tuned - Found 192476 subnetworks (186117 single edges and 6359 components ...), took: 91.919395s
+  foot_green_tuned - Marked 192473 subnetworks ... total marked edges: 18254, took: 6.611094s
+import ev london-ev xmx=3g rc=0 rss_mb=1696 max_heap_after_gc_mb=295 wall=9.73
+  offlead_green: 9156 pieces, 141573 points, read in 0.1 s; 120033 of 1187400 edges in the area, tested in 0.3 s
+  offlead_busy: 1095 pieces, 117500 points, read in 0.1 s; 464378 of 1187400 edges in the area, tested in 0.1 s
+  offlead_water: 2477 pieces, 68017 points, read in 0.0 s; 83987 of 1187400 edges in the area, tested in 0.1 s
+  offlead_residential: 19264 pieces, 215947 points, read in 0.1 s; 410364 of 1187400 edges in the area, tested in 0.1 s
+  areas as encoded values (offlead_green, offlead_busy, offlead_water, offlead_residential) in 0.8 s, 18 threads
+  foot_green_tuned - Found 192476 subnetworks (...), took: 0.6485732s
+  foot_green_tuned - Marked 192473 subnetworks ... total marked edges: 18254, took: 0.044746917s
+graph files main vs ev: edgekv_keys, edgekv_vals, geometry, location_index, nodes identical; edges differs (the four new bits); properties differs
+build-graph.sh, London, end to end (host, source launcher): 35.67 s real, 2,354 MB peak resident; with compiled classes (the image's layout), twice: 30.11 s and 30.07 s
+
+## London: stored values against GraphHopper's own in() (EvCheck, every edge, 12 threads)
+offlead_green: 9156 polygons, 141573 points; 1187400 edges tested, 120033 in the area, 0 mismatches; stock test 13.8 us per edge per thread
+offlead_busy: 1095 polygons, 117500 points; 1187400 edges tested, 464378 in the area, 0 mismatches; stock test 11.0 us per edge per thread
+offlead_water: 2477 polygons, 68017 points; 1187400 edges tested, 83987 in the area, 0 mismatches; stock test 9.5 us per edge per thread
+offlead_residential: 19264 polygons, 215947 points; 1187400 edges tested, 410364 in the area, 0 mismatches; stock test 13.3 us per edge per thread
+
+## London: main's graph against the ev graph (GraphDiff: every shared encoded value, both directions)
+edges 1187400 / 1187400, nodes 943205 / 943205; only in ev: offlead_busy, offlead_green, offlead_residential, offlead_water
+foot_access, foot_priority, foot_average_speed, foot_road_access, foot_network, hike_rating, mtb_rating, road_class, footway,
+country, road_environment, roundabout, car_access, road_class_link, max_speed, ferry_speed, foot_green_tuned_subnetwork:
+  0 differing edge-directions of 2374800 each
+edge geometry differs on 0 edges; node coordinates differ on 0 nodes
+
+## London round trips (quality.mts: 12 places x targets 3 and 6 km x seeds 1-5, the Worker's request shape; A main, B ev)
+96 identical; 20 same path, other weight; 4 other path; 0 failed (of 120)
+mean green share  A 53.39%  B 53.46%  (B - A 0.07 points)
+mean road share   A 24.40%  B 24.29%  (B - A -0.11 points)
+mean park path    A 49.68%  B 49.75%
+mean length       A 4.968 km  B 4.964 km
+  Victoria Park 3 km seed 5: green 73.0 -> 75.0%, road 25.4 -> 17.6%, 3.07 -> 3.62 km
+  Battersea Park 3 km seed 4: green 66.8 -> 70.7%, road 23.0 -> 16.9%, 2.90 -> 2.74 km
+  Battersea Park 6 km seed 5: green 29.6 -> 30.2%, road 31.0 -> 31.6%, 5.70 -> 5.59 km
+  Wimbledon Common 3 km seed 3: green 72.7 -> 74.6%, road 24.8 -> 24.7%, 4.45 -> 3.69 km
+Each server gives the same answer to the same request every time (repeat.py, 4 times each, two trips).
+With details ["weight", "edge_id"] (whydiff.py) GraphHopper keeps every edge's points in the answer, so it
+counts finer: 93 identical, 22 same path other weight, 5 other path. Differing weights, examples:
+  Tooting Common 6 km seed 1: [228,229] 411.72 -> 1172.77 (edge 736510; x 2.85 = 1 / 0.35, busy)
+  Clapham Common 6 km seed 2: [139,140] 36.28 -> 79.98 (edge 605949; x 2.2, about 1 / 0.45: residential)
+  Battersea Park 3 km seed 3: [97,98] 3.13 -> 8.87 (edge 610122), [150,151] 33.31 -> 94.54 (edge 601634); both x 2.84, busy
+  Greenwich Park 3 km seed 1: [112,116] 250.47 -> 713.47
+EdgeInfo (ev graph; per segment: does that one segment meet the area):
+  edge 736510: 3 points, 142.7 m: (51.4285062,-0.1596445), (51.4282748,-0.1593754), (51.4274315,-0.1585219)
+    busy stored true, whole edge true, per segment 10; residential true, 11
+  edge 605949: 3 points, 26.2 m; residential stored true, whole edge true, per segment 10
+  edge 610122: 3 points, 22.0 m; busy stored true, whole edge true, per segment 10
+  edge 601634: 2 points, 32.8 m; busy stored true, whole edge true, per segment 1 (the band ends inside the segment)
+around.py, Tooting Common 6 km seed 1 (main's answer): points 228 (51.427432,-0.158522) = the edge's far tower node,
+  229 (51.427918,-0.159015) = inside its second segment (a virtual node), 230 = its pillar node, 231 = its first
+  tower node = snapped waypoint 3; edge_id [228,229] 736510, [229,231] 736510
+
+## London latency (bench.py; Trafalgar Square; 1 at a time = 5 requests; 'N at once' = 3 batches, batch wall time)
+London area-based (main) 1 at a time: 0.65, 0.55, 0.54, 0.53, 0.54 s (median 0.54)
+London area-based (main) 8 at once: batch 0.90, 0.82, 0.87 s; median request 0.78, 0.76, 0.80 s
+London area-based (main) 12 at once: batch 1.12, 1.06, 1.16 s; median request 0.92, 0.94, 0.95 s
+London encoded values 1 at a time: 0.01, 0.00, 0.00, 0.01, 0.00 s
+London encoded values 8 at once: batch 0.01, 0.01, 0.01 s
+London encoded values 12 at once: batch 0.01, 0.01, 0.01 s
+London area-based (main) 3 km 1 at a time: 0.61, 0.65, 0.91, 0.58, 0.68 s; 8 at once: batch 1.02, 2.04, 1.30 s
+London encoded values 3 km 1 at a time: 0.01, 0.00, 0.01, 0.00, 0.01 s; 8 at once: batch 0.01, 0.02, 0.01 s
+(first request on the ev server, before the JIT: 0.11 s)
+heap (jcmd GC.heap_info, then GC.run): main rss 2344 MB, used 712992K before / 211462K after a full GC; most after a GC under load 1678M
+                                       ev   rss  630 MB, used 265351K before / 165899K after a full GC; most after a GC under load 173M
+The real serve.sh on a build-graph.sh release: /route 200 in 0.071 s; with graphhopper-delta.json as the request's
+custom model: 200 in 0.026 s; the server log has no custom areas.
+
+## UK imports (gb.osm.pbf, round 2's 5 m / 1,000 m2 areas)
+import ev gb-ev xmx=16g rc=0 rss_mb=10077 max_heap_after_gc_mb=6230 wall=167.47   (18 threads)
+  pass1 31.47s; pass2 1min 20s; sorting 17,505,880 edges 5.71s, 14,381,430 nodes 1.95s
+  offlead_green: 814689 pieces, 14081553 points, read in 2.8 s; 2338481 of 17505880 edges in the area, tested in 4.6 s
+  offlead_busy: 84468 pieces, 4508421 points, read in 1.8 s; 4704466 of 17505880 edges in the area, tested in 2.4 s
+  offlead_water: 334556 pieces, 11726098 points, read in 5.8 s; 1745768 of 17505880 edges in the area, tested in 4.1 s
+  offlead_residential: 412401 pieces, 4978600 points, read in 1.3 s; 6584204 of 17505880 edges in the area, tested in 4.4 s
+  areas as encoded values (...) in 27.2 s, 18 threads
+  foot_green_tuned - Found 2864888 subnetworks (2770812 single edges and 94076 components with more than one edge, total nodes: 35011760), took: 10.602666s
+  foot_green_tuned - Marked 2864862 subnetworks (biggest: 382 edges) -> 26 components(s) remain (smallest: 400, biggest: 31727021 edges), total marked edges: 248266, took: 0.27281532s
+  Finished finding and marking subnetworks for 1 jobs, took: 11.222398s
+  flushing graph: edges 17,505,880 (652MB), nodes 14,381,430 (165MB), geo 225MB; graph directory 1.1 GB
+import ev gb-ev-8g-4cpu xmx=8g -XX:ActiveProcessorCount=4 rc=0 rss_mb=7894 max_heap_after_gc_mb=5146 wall=183.35 full_gcs=0
+  areas as encoded values in 34.1 s, 4 threads (green 2.9 + 8.3 s, busy 2.4 + 6.0, water 5.6 + 4.2, residential 0.9 + 3.8: read + test)
+  subnetworks: found 6.90 s, marked 0.16 s, total 7.28 s; marked edges 248266
+import ev gb-ev-6g-4cpu xmx=6g -XX:ActiveProcessorCount=4 rc=0 rss_mb=6516 max_heap_after_gc_mb=5680 wall=125.99 full_gcs=0
+  areas in 23.1 s, 4 threads; subnetworks 6.97 s
+import ev gb-ev-5g-4cpu xmx=5g -XX:ActiveProcessorCount=4 rc=0 rss_mb=5450 max_heap_after_gc_mb=5117 wall=182.75 full_gcs=4
+  areas in 39.3 s, 4 threads; subnetworks 12.19 s
+gb-ev (18 threads, 16g) vs gb-ev-8g-4cpu: edges, nodes, geometry, location_index, edgekv_keys, edgekv_vals byte-identical
+round 2 for comparison (stock import with the areas, -Xmx16g): rc=0 rss_mb=16033 max_heap_after_gc_mb=13134 wall=3936.65;
+  found 3421.85 s, marked 147.97 s, 3570.05 s in all
+
+## UK: stored values against GraphHopper's own in() (EvCheck, every edge, 16 threads; 181 s, 16.6 GB resident)
+offlead_green: 814689 polygons, 14081553 points; 17505880 edges tested, 2338481 in the area, 0 mismatches; stock test 56.0 us per edge per thread
+offlead_busy: 84468 polygons, 4508421 points; 17505880 edges tested, 4704466 in the area, 0 mismatches; stock test 30.7 us per edge per thread
+offlead_water: 334556 polygons, 11726098 points; 17505880 edges tested, 1745768 in the area, 0 mismatches; stock test 37.3 us per edge per thread
+offlead_residential: 412401 polygons, 4978600 points; 17505880 edges tested, 6584204 in the area, 0 mismatches; stock test 31.1 us per edge per thread
+
+## UK: round 2's graph (stock import, areas) against the ev graph (GraphDiff)
+edges 17505880 / 17505880, nodes 14381430 / 14381430; only in ev: the four offlead_*
+all 17 shared encoded values (as for London, foot_green_tuned_subnetwork included): 0 differing edge-directions of 35011760 each
+edge geometry differs on 0 edges; node coordinates differ on 0 nodes
+
+## UK server, -Xmx6g -Xms6g -XX:+AlwaysPreTouch -XX:+ExitOnOutOfMemoryError (the box's options; 4 MB regions by itself)
+healthy about 1 s after launch (a restart, timed: "healthy after 1.0 s"); round 2: 38 s
+at rest: rss 6447 MB; used 1652736K before / 1214398K after a full GC (region size 4096K)
+uk-bench.sh (round_trip.distance 1500 and 2250 = targets 2 and 3 km; 1 at a time = 5; 8 and 12 at once = 3 batches each):
+Trafalgar_Square 2 km 1 at a time: 0.08, 0.02, 0.01, 0.01, 0.01 s (median 0.01); failed 0
+Trafalgar_Square 2 km 8 at once: batch 0.02, 0.02, 0.02 s; median request 0.02, 0.01, 0.01 s; failed 0
+Trafalgar_Square 2 km 12 at once: batch 0.02, 0.01, 0.02 s; median request 0.02, 0.01, 0.01 s; failed 0
+Trafalgar_Square 3 km 1 at a time: 0.02, 0.01, 0.01, 0.01, 0.01 s (median 0.01); failed 0
+Trafalgar_Square 3 km 8 at once: batch 0.01, 0.03, 0.02 s; median request 0.01, 0.01, 0.01 s; failed 0
+Trafalgar_Square 3 km 12 at once: batch 0.01, 0.02, 0.02 s; median request 0.01, 0.01, 0.01 s; failed 0
+Edinburgh_Castle 2 km 1 at a time: 0.02, 0.01, 0.01, 0.01, 0.01 s (median 0.01); failed 0
+Edinburgh_Castle 2 km 8 at once: batch 0.01, 0.01, 0.01 s; median request 0.01, 0.01, 0.01 s; failed 0
+Edinburgh_Castle 2 km 12 at once: batch 0.01, 0.01, 0.01 s; median request 0.01, 0.01, 0.01 s; failed 0
+Edinburgh_Castle 3 km 1 at a time: 0.02, 0.00, 0.01, 0.01, 0.00 s (median 0.01); failed 0
+Edinburgh_Castle 3 km 8 at once: batch 0.01, 0.01, 0.01 s; median request 0.01, 0.01, 0.01 s; failed 0
+Edinburgh_Castle 3 km 12 at once: batch 0.01, 0.01, 0.01 s; median request 0.01, 0.01, 0.01 s; failed 0
+Cardiff_Castle 2 km 1 at a time: 0.02, 0.01, 0.01, 0.01, 0.01 s (median 0.01); failed 0
+Cardiff_Castle 2 km 8 at once: batch 0.01, 0.01, 0.01 s; median request 0.01, 0.01, 0.00 s; failed 0
+Cardiff_Castle 2 km 12 at once: batch 0.01, 0.01, 0.01 s; median request 0.01, 0.00, 0.00 s; failed 0
+Cardiff_Castle 3 km 1 at a time: 0.02, 0.00, 0.01, 0.01, 0.01 s (median 0.01); failed 0
+Cardiff_Castle 3 km 8 at once: batch 0.01, 0.01, 0.01 s; median request 0.01, 0.01, 0.00 s; failed 0
+Cardiff_Castle 3 km 12 at once: batch 0.01, 0.01, 0.01 s; median request 0.01, 0.01, 0.01 s; failed 0
+Trafalgar_Square 6 km 1 at a time: 0.01, 0.01, 0.01, 0.00, 0.01 s; 12 at once: batch 0.01, 0.01, 0.03 s
+Trafalgar_Square 12 km 1 at a time: 0.02, 0.02, 0.02, 0.02, 0.02 s; 12 at once: batch 0.03, 0.03, 0.03 s
+Edinburgh_Castle 12 km 1 at a time: 0.02, 0.01, 0.01, 0.01, 0.01 s; 12 at once: batch 0.01, 0.02, 0.02 s
+one answer, Trafalgar Square 2 km seed 7: distance 2042.7 m, 111 points, 27 road_class intervals, took 3 ms
+after the tests: rss 6492 MB; used 1392210K before / 1215686K after a full GC; most after a GC (gc log) 1566M
+round 2 for comparison (-Xmx14g, areas): 1 round trip 27.26 s and 27.46 s; 8 at once out of heap after 22 s (and of 32g after 52 s)
+
+## UK server at -Xmx3g: G1 region size
+-Xmx3g -Xms512m (region size 2048K): healthy after 0.9 s; Trafalgar 3 km 1/8/12 at once and 12 km 12 at once x5: all 200, batches 0.01-0.07 s
+  used 2952553K before / 2411227K after a full GC; most after a GC 3065M; 5 full collections
+  gc log: Pause Young (G1 Humongous Allocation) (Evacuation Failure) ... Pause Full (G1 Compaction Pause) 3065M->2380M(3072M)
+-Xmx3g -Xms512m -XX:G1HeapRegionSize=4m: healthy after 1.0 s; Trafalgar 12 km 12 at once x5: batches 0.03-0.06 s
+  rss 2542 MB; used 2254181K before / 1215363K after a full GC; most after a GC 1669M; 1 full collection (the jcmd one)
+
+## Failure modes
+OffleadImport with an empty areas directory: rc=1 after reading the extract,
+  java.io.UncheckedIOException: cannot read the area .../green.geojson
+the stock import with the new config: java.lang.IllegalArgumentException: Unknown encoded value: offlead_green
+the stock server, new config, main's graph: Could not create weighting for profile: 'foot_green_tuned'.
+  Error: Cannot compile expression: priority entry invalid condition "offlead_busy && !offlead_green": 'offlead_busy' not available
+
+## build-graph.sh end to end on the GB extract (file:// copy, md5 checked; AREAS_CLASSES and IMPORT_CLASSES set, as in the image)
+[graphhopper] extract 2172 MB; heaps: areas 12g, import 8g, smoke server 3g
+green: read 1966974, kept 1131647, simplify 5.0 m, min 1000.0 m2, 814689 pieces, 14081553 vertices, 163988 ms
+busy: read 2353583, kept 653566, simplify 1.6698 m, min 0.0 m2, 84468 pieces, 4508421 vertices, 47121 ms
+water: read 1120464, kept 1006354, simplify 5.0 m, min 1000.0 m2, 334556 pieces, 11726098 vertices, 636077 ms
+residential: read 419598, kept 419598, simplify 5.0 m, min 1000.0 m2, 412401 pieces, 4978600 vertices, 42702 ms
+[graphhopper] graph built in 111 s: 1.1G   (areas as encoded values in 14.9 s, 18 threads; subnetworks 6.73 s)
+[graphhopper] smoke test passed
+[graphhopper] current -> 20261029T205038Z (previous: none)
+1106.86 real, 1800.93 user; maximum resident set size 13396901888 (the water step at -Xmx12g)
+the four area files: byte-identical to round 2's; graph files (all but properties): byte-identical to gb-ev above

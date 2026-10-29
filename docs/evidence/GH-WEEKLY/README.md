@@ -226,6 +226,9 @@ step 1, but still builds a `PreparedPolygon` per request); (c) per-region
 graphs, each with its own small areas. (a) also cuts the import's 57 min
 subnetwork step to minutes.
 
+**Done (2026-10-29): (a), in [`../GH-EV/`](../GH-EV/README.md).** The areas
+are encoded values set at import; the server loads no area.
+
 ### Is it the same walk? London, 120 round trips
 
 12 public places (Hyde Park, Regent's Park, Victoria Park, Clapham Common,
