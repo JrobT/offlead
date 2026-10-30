@@ -1,5 +1,6 @@
 import type { Goal, LatLng } from '@offlead/core';
 import { GearSix } from '@phosphor-icons/react/dist/csr/GearSix';
+import { LockSimple } from '@phosphor-icons/react/dist/csr/LockSimple';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Capacitor } from '@capacitor/core';
@@ -13,6 +14,8 @@ import { Segmented } from '../../ui/Segmented';
 import { Teemo } from '../../ui/teemo/Teemo';
 import { LOOPS_PATH, type LoopQuery, type StartSource } from '../loops/contract';
 import { Field } from './Field';
+import { HomeMap } from './HomeMap';
+import { postcodeStartChosen } from './intro';
 import {
   goalValue,
   isPreset,
@@ -41,8 +44,9 @@ const KIND_OPTIONS = [
 ];
 
 /**
- * Walk home (SPEC J1). Nothing but the greeting and the goal choice shows at
- * first. Choosing a goal asks for a start point: a position fix if location
+ * Walk home (SPEC J1). Nothing but Teemo on the illustrated map, the greeting
+ * and the goal choice shows at first; the map takes the height the controls
+ * leave (T34). Choosing a goal asks for a start point: a position fix if location
  * is allowed, an explainer first time, a postcode when it isn't. Then it
  * hands a `LoopQuery` to the loops screen.
  */
@@ -134,7 +138,8 @@ export function GoalScreen() {
     const permission = await geo.permission().catch(() => 'prompt' as const);
     if (mine !== attempt.current) return;
     if (permission === 'granted') return void locate(goal);
-    if (permission === 'denied') {
+    // Refused, or "Type a postcode instead" in the intro this session: no second ask.
+    if (permission === 'denied' || postcodeStartChosen()) {
       return setPhase({ step: 'postcode', goal, intro: strings.location.refused });
     }
     setPhase({ step: 'explain', goal });
@@ -183,8 +188,8 @@ export function GoalScreen() {
       : undefined;
 
   return (
-    <Screen>
-      <div className="flex min-h-touch justify-end">
+    <Screen className="flex min-h-full flex-col">
+      <div className="flex min-h-touch shrink-0 justify-end">
         <Link
           to="/settings"
           aria-label={strings.nav.settings}
@@ -193,14 +198,14 @@ export function GoalScreen() {
           <GearSix size={24} weight="regular" aria-hidden />
         </Link>
       </div>
-      <div className="mt-space-4 flex flex-col items-start gap-space-4">
-        <Teemo pose="idle" size={120} />
-        <h1 className="font-display text-title font-black text-balance min-[480px]:text-display-l">
-          {strings.home.greeting}
-        </h1>
-      </div>
+      <HomeMap className="mt-space-2 max-h-[360px] min-h-[176px] flex-1 shrink-0">
+        <Teemo pose="idle" size={120} className="absolute bottom-space-2 left-space-2" />
+      </HomeMap>
+      <h1 className="mt-space-4 font-display text-title font-black text-balance min-[480px]:text-display-l">
+        {strings.home.greeting}
+      </h1>
 
-      <div className="mt-space-5 flex flex-col gap-space-3">
+      <div className="mt-space-4 flex flex-col gap-space-3">
         <Segmented
           aria-label={t.toggleLabel}
           options={KIND_OPTIONS}
@@ -212,17 +217,17 @@ export function GoalScreen() {
             <Chip
               key={value}
               id={String(value)}
+              className="grow"
               aria-label={kind === 'steps' ? t.stepsAria(value) : undefined}
               onPress={() => pickPreset(value)}
             >
               {kind === 'time' ? t.minutes(value) : t.steps(value)}
             </Chip>
           ))}
-          <Chip id="custom" onPress={openCustom}>
+          <Chip id="custom" className="grow" onPress={openCustom}>
             {t.custom}
           </Chip>
         </ChipGroup>
-
         {customOpen && (
           <div className="@container">
             <form
@@ -250,7 +255,13 @@ export function GoalScreen() {
         )}
       </div>
 
-      <div className="mt-space-5" aria-live="polite">
+      {phase.step === 'idle' && (
+        <p className="mt-space-4 flex items-start gap-space-2 font-body text-small text-text-muted">
+          <LockSimple size={20} aria-hidden className="mt-[2px] shrink-0" />
+          {strings.home.privacy}
+        </p>
+      )}
+      <div className="mt-space-4" aria-live="polite">
         {phase.step === 'locating' && (
           <p className="font-body text-body text-text-muted">{t.locating}</p>
         )}

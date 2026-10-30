@@ -8,6 +8,7 @@ import { strings } from '../../strings';
 import { LOOPS_PATH } from '../loops/contract';
 import { currentSettings, resetSettingsStoreForTests } from '../../lib/settings';
 import { GoalScreen } from './GoalScreen';
+import { choosePostcodeStart, resetIntroChoiceForTests } from './intro';
 
 const geoMock = vi.hoisted(() => ({
   permission: vi.fn<() => Promise<GeoPermission>>(),
@@ -50,6 +51,7 @@ beforeEach(() => {
   geoMock.currentPosition.mockReset();
   nativeMock.openLocationSettings.mockClear();
   platform.native = false;
+  resetIntroChoiceForTests();
 });
 afterEach(() => {
   cleanup();
@@ -57,6 +59,28 @@ afterEach(() => {
 });
 
 describe('GoalScreen', () => {
+  it('shows Teemo on the illustrated map and the privacy line until a goal is chosen (T34)', async () => {
+    geoMock.permission.mockResolvedValue('prompt');
+    mount();
+    const map = screen.getByTestId('home-map');
+    expect(map.contains(screen.getByTestId('teemo'))).toBe(true);
+    expect(map.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByText(strings.home.privacy)).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: t.minutes(20) }));
+    await screen.findByText(t.explainerBody);
+    expect(screen.queryByText(strings.home.privacy)).toBeNull();
+  });
+
+  it('after "Type a postcode instead" in the intro, a chip opens the postcode field at once', async () => {
+    geoMock.permission.mockResolvedValue('prompt');
+    choosePostcodeStart();
+    mount();
+    fireEvent.click(screen.getByRole('radio', { name: t.minutes(40) }));
+    await screen.findByText(strings.location.refused);
+    expect(screen.getByRole('textbox', { name: t.postcodeLabel })).toBeTruthy();
+    expect(screen.queryByText(t.explainerTitle)).toBeNull();
+  });
+
   it('shows no form before a goal is chosen', () => {
     mount();
     expect(screen.queryByRole('textbox')).toBeNull();

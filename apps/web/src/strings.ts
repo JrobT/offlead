@@ -24,6 +24,21 @@ export const strings = {
   home: {
     greeting: 'Morning! How long have you got?',
     start: 'Start walk',
+    /** Under the chips while nothing is chosen (T34; decision 67). */
+    privacy: 'Loops are planned round a ~500 m square. Your walks stay on this phone.',
+  },
+
+  /** The first-run intro (T34, SPEC J1 step 1). Step 3 reuses `goal.explainer*`. */
+  intro: {
+    skip: 'Skip',
+    next: 'Next',
+    step: (n: number, of: number) => `Step ${n} of ${of}`,
+    whatTitle: 'Walks that fit your morning',
+    whatBody:
+      "Say how long you've got. Teemo sniffs out three loops near you, through parks and green paths, with water and bins on the way.",
+    privacyTitle: 'Where you are stays with you',
+    privacyBody:
+      'To find loops, our server only sees a map square about 500 m across, and roughly how far you want to go. Your exact spot and your walks stay on this phone.',
   },
 
   goal: {

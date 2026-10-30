@@ -83,6 +83,36 @@
   }
 }
 
+/* The illustrated map's loop drawing itself (paths with pathLength="1"; T34). */
+@keyframes ol-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* A step of the first-run intro: slide 24px and fade (DESIGN.md §5, screens); reduced motion fades. */
+@keyframes ol-enter {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ol-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;

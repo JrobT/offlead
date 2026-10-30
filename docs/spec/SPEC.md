@@ -246,11 +246,37 @@ that can be uploaded unchanged in release 2.
 
 ### J1: Find a loop (first visit to "got value")
 
-1. Open Offlead. Teemo greets you: "Morning! How long have you got?"
-   - Time chips: 20 / 40 / 60 / custom.
+1. Open Offlead.
+   - **First run only: a short intro** (`/welcome`, full screen, no tab
+     bar; T34). Three steps, each with "Skip" and a "1 of 3" marker:
+     1. What Offlead does: "Walks that fit your morning", Teemo on the
+        illustrated map with a loop drawing itself.
+     2. The privacy line (decision 67): the server only sees a ~500 m
+        square and a distance bucket; your exact spot and your walks stay
+        on the phone. The map shows one grid square picked out.
+     3. The location explainer of step 2, so the system prompt comes with
+        its reason. "Use my location" asks once, then goes home; "Type a
+        postcode instead" goes home, and a chip then opens the postcode
+        field straight away.
+   - Skip or the last step lands on Walk and the intro never shows again
+     (a `localStorage` flag, `offlead.introSeen`; "Delete all data" clears
+     it with the other `offlead.` keys). Android Back on the intro leaves the
+     app, as on Walk. Deep links (a loop link, Settings) skip it.
+   - **Walk (home).** Teemo stands on an illustrated map (a drawing in the
+     map style's colours: park, wood, water, roads and a berry loop; not a
+     real map, because nothing is known about where you are yet, and no
+     tiles are fetched). The map fills the height the controls leave, so the
+     screen is never empty and the controls sit lower, nearer the thumb;
+     it never shrinks below 176 px, and the page scrolls instead.
+   - Teemo greets you: "Morning! How long have you got?"
+   - Time chips: 20 / 40 / 60 / custom. They share the row's width and
+     wrap at large text sizes.
    - A Time / Steps toggle.
    - The last goal is preselected on later visits.
-2. **First run only:** a location request with a one-line reason. If you
+   - Under the chips, while nothing is chosen, a quiet privacy line: "Loops
+     are planned round a ~500 m square. Your walks stay on this phone."
+2. **First run only:** a location request with a one-line reason (in the
+   intro, or on Walk after a chip if the intro was skipped). If you
    refuse, a postcode field appears ("No problem. Type a postcode and we'll
    start from there.").
 3. Tap a chip. Teemo sniffs ("Teemo's sniffing out loops near you…") and
@@ -543,6 +569,7 @@ my phone in my pocket._
 an icon on Walk.
 
 ```
+Welcome (first run only) ─▶ Walk
 Walk (home: goal) ─▶ Route options ─▶ Walking ─▶ Summary ─▶ Share composer
 Walks (history + favourites) ─▶ Walk detail ─▶ (Walk this loop again ─▶ Walking)
 Stats
@@ -552,7 +579,8 @@ Landing page (web only, static)
 
 | Screen         | Shows / does                                                             | Empty, loading and error states                                                                                                                   |
 | -------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Walk (home)    | Teemo greeting, time chips, Time/Steps toggle, start point               | First run: location explainer. Refused: postcode entry.                                                                                           |
+| Welcome        | First run: what Offlead does, the privacy line, the location explainer   | Shown once; Skip on every step. Location refused or postcode chosen: Walk, then postcode entry after a chip.                                      |
+| Walk (home)    | Teemo on an illustrated map, greeting, chips, toggle, privacy line       | First run: location explainer (unless given in Welcome). Refused: postcode entry.                                                                 |
 | Route options  | Map + 3 swipeable loop cards, shuffle                                    | Loading: Teemo sniffs, ≤ 10 s. Fewer than 3: show and explain. No signal: Retry banner. Limit hit: "Busy morning…". No dog data: notice on cards. |
 | Walking        | Map, walked-part fill, progress, time and distance, pause/end, nudges    | Weak GPS banner; permission revoked; battery saver warning; offline (keeps recording).                                                            |
 | Summary        | Teemo celebration, stats, off-lead question, save, share                 | Under 5 min: "Save anyway?"                                                                                                                       |

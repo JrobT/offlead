@@ -1,7 +1,8 @@
 import type { LatLng } from '@offlead/core';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
+import { cx } from '../../ui/cx';
 import { Field } from './Field';
 import { lookupPostcode, type PostcodeResult } from './startPointApi';
 
@@ -11,22 +12,44 @@ const t = strings.goal;
 export function LocationExplainer({
   onAllow,
   onPostcode,
+  heading,
+  busy = false,
+  className,
 }: {
   onAllow: () => void;
   onPostcode: () => void;
+  /**
+   * The intro's last step (T34) draws its own h1 and moves focus there itself; on Walk the
+   * explainer has an h2 and takes focus on its first button.
+   */
+  heading?: ReactNode;
+  /** "Use my location" waits for the system prompt. */
+  busy?: boolean;
+  className?: string;
 }) {
   const allowRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => allowRef.current?.focus(), []);
+  const own = heading === undefined;
+  useEffect(() => {
+    if (own) allowRef.current?.focus();
+  }, [own]);
   return (
-    <section aria-labelledby="goal-explainer" className="flex flex-col gap-space-3">
+    <section
+      aria-labelledby="goal-explainer"
+      className={cx('flex flex-col gap-space-3', className)}
+    >
       <div className="flex flex-col gap-space-1">
-        <h2 id="goal-explainer" className="font-display text-title font-extrabold">
-          {t.explainerTitle}
-        </h2>
+        {own ? (
+          <h2 id="goal-explainer" className="font-display text-title font-extrabold">
+            {t.explainerTitle}
+          </h2>
+        ) : (
+          heading
+        )}
         <p className="font-body text-body text-text-muted">{t.explainerBody}</p>
       </div>
-      <div className="flex flex-col items-stretch gap-space-2">
-        <Button ref={allowRef} onPress={onAllow}>
+      {/* mt-auto: in the intro the section fills the screen and the buttons sit at the bottom. */}
+      <div className="mt-auto flex flex-col items-stretch gap-space-2">
+        <Button ref={allowRef} onPress={onAllow} isLoading={busy}>
           {t.explainerAllow}
         </Button>
         <Button variant="quiet" onPress={onPostcode}>

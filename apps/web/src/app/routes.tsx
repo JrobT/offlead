@@ -6,6 +6,8 @@ import '../features/loops/bootSearch';
 import { LOOPS_PATH } from '../features/loops/contract';
 import { PRIVACY_PATH, TERMS_PATH } from '../features/settings/paths';
 import { SUMMARY_PATH, WALKING_PATH } from '../features/walking/paths';
+import { INTRO_PATH } from '../features/walk/intro';
+import { IntroScreen } from '../features/walk/IntroScreen';
 import { WalkScreen } from '../features/walk/WalkScreen';
 import { LazyOutlet } from './LazyOutlet';
 import { NotFound } from './NotFound';
@@ -67,6 +69,8 @@ export function AppRoutes() {
         <Route path="walks" element={<WalksScreen />} />
         <Route path="stats" element={<StatsScreen />} />
       </Route>
+      {/* First run only (SPEC J1 step 1); eager, because a first visit opens on it. */}
+      <Route path={INTRO_PATH} element={<IntroScreen />} />
       <Route element={<LazyOutlet />}>
         <Route path="settings" element={<SettingsScreen />} />
         {/* Also built as plain static pages (vite.site.ts), so the Play listing link needs no JS. */}
