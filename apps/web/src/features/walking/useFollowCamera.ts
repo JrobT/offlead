@@ -10,6 +10,8 @@ export interface FollowCamera {
   /** The map is following the walker. A drag turns it off; `recentre` turns it on. */
   following: boolean;
   recentre: () => void;
+  /** Stops following, as a drag does, so the map can show somewhere else (the nearest bin). */
+  release: () => void;
 }
 
 /**
@@ -73,6 +75,7 @@ export function useFollowCamera(
 
   return {
     following,
+    release: () => setFollowing(false),
     recentre: () => {
       const { position: here, reducedMotion } = latest.current;
       setFollowing(true);
