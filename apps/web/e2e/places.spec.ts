@@ -186,6 +186,20 @@ test.describe('on a walk', () => {
     return { x: box.x + at[0]!, y: box.y + at[1]! };
   }
 
+  /**
+   * Taps the pin until its dialog opens. A tap while the style is being swapped (the theme
+   * change just before) finds no layer yet and does nothing, and the map's `idle` count can still
+   * read the old pin: so each try reads where the pin is now, taps, and lets the page's clock run.
+   */
+  async function tapPin(page: Page) {
+    await expect(async () => {
+      const pin = await pinAt(page);
+      await page.mouse.click(pin.x, pin.y);
+      await page.clock.runFor(250);
+      await expect(dialog(page)).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+  }
+
   test('drops a place at my position, shows it, renames it and deletes it', async ({
     page,
   }, testInfo) => {
@@ -248,9 +262,7 @@ test.describe('on a walk', () => {
     await pinsDrawn(page, 1);
 
     // -- tap it to change it --
-    const pin = await pinAt(page);
-    await page.mouse.click(pin.x, pin.y);
-    await expect(dialog(page)).toBeVisible();
+    await tapPin(page);
     await expect(page.getByRole('heading', { name: d.editTitle })).toBeVisible();
     await expect(page.getByTestId('place-label')).toHaveValue('Good bin');
     await page.getByTestId('place-label').fill('Bin with bags');
@@ -260,8 +272,7 @@ test.describe('on a walk', () => {
     await expect(page.getByTestId('place-live')).toHaveText('Place changed.');
 
     // -- delete it, after asking --
-    await page.mouse.click(pin.x, pin.y);
-    await expect(dialog(page)).toBeVisible();
+    await tapPin(page);
     await shot(page, testInfo, 'dialog-edit-light', true);
     await page.getByRole('button', { name: d.delete }).click();
     await expect(page.getByText(d.confirmDelete)).toBeVisible();
