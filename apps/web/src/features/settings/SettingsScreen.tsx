@@ -8,6 +8,7 @@ import { useGoBack } from '../../app/back';
 import { updateSettings, useSettings, useTheme, type ThemeChoice } from '../../lib/settings';
 import { setUsageCounts } from '../../lib/telemetry';
 import { Button } from '../../ui/Button';
+import { MadeBy } from '../../ui/PropaAppsMark';
 import { Segmented } from '../../ui/Segmented';
 import { MapCredits } from '../loops/MapCredits';
 import { ConfirmDialog } from '../walking/ConfirmDialog';
@@ -343,6 +344,9 @@ export function SettingsScreen() {
               </Link>
             </section>
           )}
+          <footer className="mt-space-6">
+            <MadeBy />
+          </footer>
         </Screen>
       </main>
       <ConfirmDialog

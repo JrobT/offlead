@@ -1,7 +1,7 @@
 import type { Plugin } from 'vite';
 import { PUBLIC_PATHS, SITE_URL } from './site.config';
 import { foundersPlaceholders, legalDocuments } from './src/legal/content';
-import { escapeHtml, renderLegalArticle } from './src/legal/renderHtml';
+import { escapeHtml, renderLegalArticle, renderMadeBy } from './src/legal/renderHtml';
 import { robotsTxt, sitemapXml } from './src/site/seo';
 
 /**
@@ -10,6 +10,7 @@ import { robotsTxt, sitemapXml } from './src/site/seo';
  * `index.html`. This plugin
  *  - fills in `%SITE_URL%` (site.config.ts) in their canonical and Open Graph tags,
  *  - renders the legal article into the two legal pages from src/legal/content.ts,
+ *  - puts the "Offlead is made by PropaApps" line (inline SVG mark) into every page's footer,
  *  - writes `sitemap.xml` and `robots.txt`, in the build and in the dev server,
  *  - warns at build time while `[OWNER: ...]` placeholders remain.
  * No headers or CSP here: T31 owns `_headers`.
@@ -29,7 +30,7 @@ export function siteFiles(): Plugin {
       order: 'pre',
       handler(html, ctx) {
         const page = /^\/(privacy|terms)\//.exec(ctx.path)?.[1] as 'privacy' | 'terms' | undefined;
-        let out = html.replaceAll('%SITE_URL%', SITE_URL);
+        let out = html.replaceAll('%SITE_URL%', SITE_URL).replace('<!--MADE_BY-->', renderMadeBy());
         if (page) {
           const doc = legalDocuments[page];
           out = out

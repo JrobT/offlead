@@ -469,6 +469,23 @@ a:hover {
   max-width: 40rem;
 }
 
+/*
+ * "Offlead is made by" + the PropaApps mark (DESIGN.md section 6). Quiet: the footer's muted
+ * text colour, the mark drawn in currentColor, 20px high (rem, so it grows with the text).
+ */
+.foot .made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ol-space-1) var(--ol-space-2);
+  margin-top: var(--ol-space-3);
+}
+.propaapps {
+  height: 1.25rem;
+  width: auto;
+  flex: none;
+}
+
 /* Legal pages */
 .legal {
   max-width: 65ch;

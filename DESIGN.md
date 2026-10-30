@@ -476,6 +476,41 @@ never removed.
 | **Map control** (recentre, layers)  | 48px circle, `bg`, `text` icon                                                                          | `surface`                               | scale 0.97 (`ol-press`)                        | —                                             | Placed above the sheet, safe-area aware                                                                                           |
 | **Empty state**                     | Teemo pose (120px), `subtitle` line, `body` line, optional one button                                   | —                                       | —                                              | —                                             | Always says what will appear and how to get it                                                                                    |
 
+### PropaApps mark (B1)
+
+The maker's mark. The owner trades as PropaApps; the app is **Offlead**, and its name is never
+replaced or paired with the maker's. The mark is a quiet signature, read after you have read the
+page.
+
+- **What it is:** a 24-unit rounded-square tile (radius 6) with a "P" knocked out of it, then
+  "PropaApps" in mixed case. Both are outlines of Nunito at weight 700 (the display font; the
+  "offlead" wordmark is 900 lower case), so it belongs to the family but is lighter and looks
+  different. Capitals are 13.5 of the 24 units, so at the default 20px the name is as large as
+  16px Nunito. The shape is path data in `src/ui/propaAppsMarkArt.ts`, the only place a
+  redraw touches. It never waits on a font and is the same on the static pages (inline SVG,
+  no script).
+- **Colour:** one colour, `currentColor`, and it is always **`text-muted`**: `#4D5C52` on `bg`
+  in light (7.1:1; 6.6 on `surface`) and `#A2B3A8` in dark (8.5:1; 7.6 on `surface`), so the
+  name is text-contrast at 4.5:1 or better in both themes and in forced-colours modes. Never
+  `primary` (that is Offlead's), never `accent`, never a fill behind it.
+- **Sizes** (heights, in rem so they follow the system text size, tested at 130% and 200%):
+  **16px** (`sm`, the smallest it is drawn), **20px** (`md`, the default in Settings and the
+  footers), **24px** (`lg`, the largest in the product UI), **48px** (`xl`, for store art and
+  the docs only). Width follows: about 5.5 times the height.
+- **Clear space:** half its height on every side (10px at the default size), and at least
+  `space-5` (32px) between it and the last section above it in a footer.
+- **Where it appears:** after the line "Offlead is made by" (`small`, `text-muted`) at the
+  bottom of Settings; in the footer of the in-app Privacy and Terms pages; and in the footer of
+  the static landing, privacy and terms pages (`site.css` `.made`). Nowhere else: not on
+  Walk, the walking screen, the summary, share cards, the tab bar, the first-run intro, the
+  launcher icon or the header.
+- **Never competes with "offlead":** never beside the "offlead" wordmark or in a header, never
+  over 24px in the product, never animated, never a link (it
+  goes nowhere), and Offlead's name, colour and Teemo come first on every page it is on.
+- **Accessibility:** it is an image named "PropaApps", so the line reads "Offlead is made by
+  PropaApps" once. Where visible text beside it already says "PropaApps" it is decorative
+  (`decorative`, `aria-hidden`), never both.
+
 ---
 
 ## 7. Iconography and imagery

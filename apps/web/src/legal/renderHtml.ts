@@ -5,6 +5,7 @@ import {
   type Block,
   type LegalDocument,
 } from './content';
+import { MADE_BY, propaAppsMarkSvg } from '../ui/propaAppsMarkArt';
 import { legalStrings } from './legalStrings';
 
 const ESCAPES: Record<string, string> = {
@@ -17,6 +18,14 @@ const ESCAPES: Record<string, string> = {
 
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
+}
+
+/**
+ * "Offlead is made by" and the PropaApps mark, for the footer of the static pages (landing,
+ * privacy, terms). Inline SVG, no script, no request. The same line as `MadeBy` in the app.
+ */
+export function renderMadeBy(): string {
+  return `<p class="made"><span>${escapeHtml(MADE_BY)}</span>${propaAppsMarkSvg()}</p>`;
 }
 
 function inline(text: string): string {
