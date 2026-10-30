@@ -16,8 +16,7 @@ detail.
 
 ## The owner, any time
 
-- [ ] Create the two Cloudflare tokens and set them (runbook, "Automatic
-      deploys")
+- [ ] Calendar reminder for 23 October 2027: renew both Cloudflare tokens (runbook, "Automatic deploys", step 2; they expire 30 October 2027)
 - [ ] Optional: search the UK IPO register for "off lead" and "offleash" too ("offlead" is done: no clash in software classes, see `docs/audits/trademark.md`)
 
 ## Parked: Android on Play

@@ -65,11 +65,7 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
 
 ## 5. Post-release
 
-- **The owner's tokens** (runbook, "Automatic deploys"): `offlead-ci-production`
-  into environment `production` and `offlead-ci-analytics` into `data-prod`.
-  Then automatic deploys (`deploy.yml`), the weekly parks refresh and the
-  daily R2 usage check start. GitHub Free is fine (only the owner pushes).
-  The weekly dog-data publish needs a third token, only if wanted.
+- **Cloudflare tokens** are set (2026-10-30) and expire 2027-10-30: renew them a week before (runbook, "Automatic deploys", step 2). Automatic deploys, the weekly parks refresh and the daily R2 check are live. The weekly dog-data publish needs a third token, only if wanted.
 - **Name:** an iOS app called "offlead" (dog fields, UK) already exists
   (`docs/audits/trademark.md`). The UK IPO register search for "offlead" is
   done: no clash in software classes; "Off-Lead" exists in class 18 (no
