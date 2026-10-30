@@ -76,3 +76,10 @@ The owner searched the register and pasted page 1 of 3 (26 marks; pages 2 and 3 
 - No "Offlead" (one word) on page 1.
 
 **Still to do:** read pages 2 and 3 (16 marks), search "off lead" and "offleash" as separate queries, and run the "similar to" option. If the owner wants certainty before a domain and any ads, one hour with a trade mark attorney is the fix. For a free web app with no marketing, the risk is that of a takedown request, not damages.
+
+Page 2 of 3 (same search, same day):
+
+- **OFFLODE** (UK00004346702), Registered 27 February 2026, **classes 9 and 42**, and a second application **OFFLODE** (UK00004466151), filed 27 October 2026, classes 35, 38, 42, in examination. This is the closest mark in our own classes (software): one vowel from "Offlead". It reads as a coined word, ours as the ordinary dog phrase "off lead", and the two sound different, so a clash is unlikely, but it is a bigger flag than OFFLOAD because it is newer and in 9 and 42. If it ever matters, the evidence is that "off lead" is a common dog term.
+- **offland** (UK00003304216), Registered, classes 18, 25, 41: not our field.
+- Everything else on the page is OFFLOAD or OFFLOAD IT variants in classes 35, 36, 39, 41, 42 or 44, or Dead: not our field.
+- Pages 1 and 2 together: **no one-word "Offlead", no "Off Lead" in classes 9, 42, 31 or 45.** Page 3 (6 marks) is still unseen.
