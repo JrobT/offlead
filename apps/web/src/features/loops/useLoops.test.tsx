@@ -294,6 +294,87 @@ describe('useLoops', () => {
     );
   });
 
+  it('asks a top-up for a shorter length when the loops received ran long (decision 70)', async () => {
+    // Nine loops at 1.3 times the target, all out of the window: ask for 1 / 1.3, in 5% steps.
+    const long = (seed: number) => {
+      const [x, y] = goodAt[seed % goodAt.length]!;
+      const side = (TARGET * 1.3) / 4;
+      const coordinates: Line = [
+        m(x, y),
+        m(x + side, y),
+        m(x + side, y + side),
+        m(x, y + side),
+        m(x, y),
+      ];
+      const distanceMeters = lineLengthMeters(coordinates);
+      return { seed, distanceMeters, durationSeconds: distanceMeters / 1.2, coordinates };
+    };
+    replies.push({ candidates: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(long) });
+    replies.push({ candidates: [good(9, 0), good(10, 1), good(11, 2)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(state.status).toBe('ready');
+    expect(requests).toHaveLength(2);
+    expect(requests[0]!.body.lengthPercent).toBeUndefined();
+    expect(requests[1]!.body.lengthPercent).toBe(75);
+    expect(LoopsRequestSchema.safeParse(requests[1]!.body).success).toBe(true);
+  });
+
+  it('tops up while fewer than 3 clear the usual bars, then drops the loop that only filled a gap', async () => {
+    // A green loop 55% on roads: shown only to fill a gap (decision 70).
+    const roady = (seed: number): LoopCandidate => {
+      const [x, y] = goodAt[3];
+      const corners: [number, number][] = [
+        [x, y],
+        [x + 360, y],
+        [x + 360, y + 360],
+        [x, y + 360],
+        [x, y],
+      ];
+      const coordinates: Line = [];
+      for (let i = 0; i < 4; i++) {
+        const [ax, ay] = corners[i]!;
+        const [bx, by] = corners[i + 1]!;
+        for (let k = 0; k < 5; k++)
+          coordinates.push(m(ax + ((bx - ax) * k) / 5, ay + ((by - ay) * k) / 5));
+      }
+      coordinates.push(m(x, y));
+      const distanceMeters = lineLengthMeters(coordinates);
+      return {
+        seed,
+        distanceMeters,
+        durationSeconds: distanceMeters / 1.2,
+        coordinates,
+        wayKinds: [
+          [0, 11, 'road'],
+          [11, 20, 'path'],
+        ],
+      };
+    };
+    replies.push({ candidates: [good(0, 0), good(1, 1), roady(2)] });
+    replies.push({ candidates: [good(3, 2)] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    const state = await settle(result);
+    expect(requests).toHaveLength(2);
+    expect(state.status).toBe('ready');
+    if (state.status !== 'ready') return;
+    expect(state.loops.map((l) => l.seed).sort()).toEqual([0, 1, 3]);
+
+    // When the top-ups find nothing better, it fills the gap, last.
+    replies.push({ candidates: [good(10, 0), good(11, 1), roady(12)] });
+    replies.push({ candidates: [grey(13)] });
+    replies.push({ candidates: [grey(14)] });
+    const again = renderHook(() => useLoops({ ...QUERY, goal: { kind: 'time', minutes: 21 } }));
+    const filled = await settle(again.result);
+    expect(requests).toHaveLength(5);
+    expect(filled.status).toBe('ready');
+    if (filled.status !== 'ready') return;
+    expect(filled.loops.map((l) => l.seed)).toEqual([
+      ...filled.loops.slice(0, 2).map((l) => l.seed),
+      12,
+    ]);
+  });
+
   it('is ready when the top-up finds the third loop', async () => {
     replies.push({ candidates: [good(0), good(1), grey(2)] });
     replies.push({ candidates: [good(3, 2)] });

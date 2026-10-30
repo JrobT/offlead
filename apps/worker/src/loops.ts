@@ -141,10 +141,11 @@ class BlockStore implements CandidateStore {
     private readonly router: RouterId,
     private readonly cell: GridCell,
     private readonly bucket: number,
+    private readonly lengthPercent: number,
   ) {}
 
   private key(block: number): Request {
-    return blockKey(this.router, this.cell, this.bucket, block);
+    return blockKey(this.router, this.cell, this.bucket, block, this.lengthPercent);
   }
 
   async read(seeds: readonly number[]) {
@@ -204,13 +205,14 @@ async function fanOut(
   bucket: number,
   seeds: readonly number[],
   timeoutMs: number,
+  lengthScale: number,
 ): Promise<FanOut> {
   const abort = new AbortController();
   const breaker = breakerFor(router.id);
   const results = await Promise.allSettled(
     seeds.map((seed) =>
       router
-        .loop(start, bucket, seed, { signal: abort.signal, timeoutMs })
+        .loop(start, bucket, seed, { signal: abort.signal, timeoutMs, lengthScale })
         .catch((err: unknown) => {
           // ORS: a 429 or 403 means "slow down" or "quota gone": stop the siblings too.
           if (
@@ -282,7 +284,14 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
 
   const body = await readBody(c, LoopsRequestSchema);
   if ('response' in body) return body.response;
-  const { cell, targetMeters, excludeSeeds = [], seedsFrom = 0, requestId } = body.data;
+  const {
+    cell,
+    targetMeters,
+    excludeSeeds = [],
+    seedsFrom = 0,
+    lengthPercent = 100,
+    requestId,
+  } = body.data;
   const count = body.data.count ?? DEFAULT_COUNT;
   const bucket = targetBucket(targetMeters);
   const cacheBypass = excludeSeeds.length > 0 || seedsFrom > 0;
@@ -317,6 +326,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       fallback: state.fallback,
       budgetExhausted: state.budgetExhausted,
       pool: state.pool,
+      lengthPercent,
       charged: state.charged,
       cacheReads: state.cacheReads,
       cacheWrites: state.cacheWrites,
@@ -398,7 +408,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       router.id === 'ors' && hasGraphHopper ? missing.slice(0, ORS_FALLBACK_MAX_CALLS) : missing;
     const store: CandidateStore =
       router.id === 'graphhopper'
-        ? new BlockStore(router.id, cell, bucket)
+        ? new BlockStore(router.id, cell, bucket, lengthPercent)
         : new SeedStore(router.id, cell, bucket);
     stores.push(store);
     const cachedRead = await store.read(reach);
@@ -431,6 +441,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       bucket,
       seeds,
       callTimeout(router.id, hasFallback, deadline),
+      // Decision 70: a top-up's length scale goes to GraphHopper only; ORS keeps its calibration.
+      router.id === 'graphhopper' ? lengthPercent / 100 : 1,
     );
     fetchedBy.add(router.id);
     upstreamStatuses.push(...result.statuses);

@@ -1,0 +1,47 @@
+place,targetMin,call,scale,median_usual,inWindow_usual,loops_usual,median_scaled,inWindow_scaled,loops_scaled,usable_usual,usable_scaled
+Clapham Common,20,1,0.76,1.30,0,26,1.22,6,24,0,6
+Clapham Common,20,2,0.69,1.27,1,24,1.06,2,22,1,2
+Clapham Common,40,1,0.86,1.16,8,30,1.07,12,30,7,11
+Bristol Harbourside,20,1,0.86,1.22,5,29,1.01,13,28,3,10
+Bristol Harbourside,20,2,0.86,1.19,6,28,1.04,8,28,3,7
+Bristol Harbourside,40,1,0.90,1.10,11,28,1.03,6,28,9,5
+Bristol Harbourside,40,2,0.90,-,0,0,1.00,10,30,0,6
+Bath Abbey,40,1,0.76,1.32,4,29,0.81,7,27,4,7
+Cambridge Market,20,1,0.69,1.26,0,16,0.64,1,8,0,0
+Cambridge Market,20,2,0.90,1.26,0,16,0.92,3,16,0,0
+Liverpool Pier Head,20,1,0.90,1.13,8,30,1.03,10,28,0,0
+Liverpool Pier Head,20,2,0.90,1.07,9,28,1.00,8,29,0,0
+Liverpool Pier Head,60,1,0.84,1.13,8,23,1.09,5,22,7,3
+Sheffield Peace Gardens,40,2,1.10,0.90,12,24,1.01,14,19,10,7
+Birmingham New Street,20,1,0.86,1.15,5,27,0.99,5,28,0,0
+Birmingham New Street,20,2,0.86,1.13,6,27,1.00,7,27,0,0
+Brighton Pier,20,1,1.14,0.86,0,30,1.12,3,12,0,0
+Brighton Pier,20,2,1.14,0.86,0,30,0.86,1,15,0,0
+Swansea Marina,20,1,0.90,0.95,3,20,0.82,3,25,3,3
+Swansea Marina,20,2,1.00,0.95,2,22,0.95,2,22,2,2
+Swansea Marina,40,1,0.69,1.46,4,29,0.88,2,16,4,2
+Swansea Marina,40,2,0.76,-,0,0,1.17,5,24,0,5
+Aberdeen Union Street,20,1,1.10,0.97,4,20,1.01,8,21,2,5
+Aberdeen Union Street,20,2,1.10,0.97,7,20,0.99,9,23,3,5
+Aberdeen Union Street,40,1,0.90,1.11,8,29,0.92,4,28,6,4
+Inverness Castle,20,1,0.69,1.53,0,23,1.01,6,15,0,6
+Inverness Castle,20,2,0.69,1.28,0,22,1.12,4,16,0,4
+Inverness Castle,40,1,0.90,1.07,11,29,1.01,14,26,11,14
+Inverness Castle,40,2,0.90,1.12,10,29,1.00,12,28,10,12
+Inverness Castle,60,1,0.84,1.22,9,29,0.96,16,29,9,16
+Belfast City Hall,60,1,1.09,0.94,12,23,1.04,18,25,11,15
+Ambleside,20,1,0.90,1.13,2,9,1.13,4,10,2,3
+Ambleside,20,2,0.90,1.17,1,9,1.03,4,11,1,3
+Ambleside,40,1,0.60,1.60,0,25,1.00,8,14,0,8
+Ambleside,40,2,0.60,1.59,1,21,1.05,7,12,1,7
+Ambleside,60,1,0.66,1.45,4,23,1.06,12,25,4,12
+Hebden Bridge,20,1,0.90,1.01,4,26,0.90,3,24,3,1
+Hebden Bridge,40,1,0.76,1.28,2,23,1.08,10,23,2,10
+Totnes,40,1,0.76,1.08,9,23,0.85,3,21,8,3
+Totnes,40,2,0.79,1.24,9,25,0.98,4,22,7,3
+Totnes,60,1,0.75,1.41,1,24,0.99,8,18,1,8
+Ludlow,20,1,0.79,1.23,4,29,1.05,7,28,3,6
+Ludlow,20,2,0.79,1.27,4,30,1.05,8,26,3,7
+Ludlow,40,1,0.79,1.22,8,26,0.84,9,29,8,7
+Ludlow,40,2,0.90,1.40,5,25,1.02,12,28,4,11
+Ludlow,60,1,0.84,1.12,9,27,1.04,11,25,9,11

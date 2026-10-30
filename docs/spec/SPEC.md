@@ -376,11 +376,16 @@ _As a walker, I want three good loops, not "go to the nearest park"._
     (decision 57).
 - **Quality bar:** a loop that is mostly retraced (≥ 25% of its length walked
   over again, in any direction, after dead-end spurs are trimmed) or barely green (< 15%) is **never shown**, even if that means
-  fewer than 3 loops (decision 42).
+  fewer than 3 loops (decision 42; 10% for walks up to 45 minutes, decision 48).
+  Where the ground within 500 m of the start is less green than that, the bar
+  is that share, never under 3%, and loops up to 60% on roads may fill a gap;
+  loops that clear the usual bars are always picked first (decision 70).
 - The best 3 within ±10% of the target that pass the bar are shown. If fewer
-  than 3 pass, the client requests one top-up batch of fresh seeds before
-  showing fewer. It then shows what passed and says why, including a "no good
-  loops from here" state with alternatives.
+  than 3 clear the usual bars, the client requests top-up batches of fresh
+  seeds (two up to 45 minutes, one above), each at the length that centres the
+  loops already received on the target (decision 70), before showing fewer. It
+  then shows what passed and says why, including a "no good loops from here"
+  state with alternatives.
 - p90 time from tap to cards shown is < 10 s on the reference phone.
 - **Shuffle** requests new seeds and excludes the loops already shown.
 - Each loop gets an auto-name from the parks it passes ("Common & Pond
@@ -1006,6 +1011,7 @@ describe('goalToDistance', () => {
 | 67  | No personal data on the server: loops requested by ~500 m grid square (loop starts at its point nearest the walker), postcode lookup and way home on the phone, no install hash or IP use, plain counters, Sentry off (supersedes 53)                                                                                                                                                                                                                                                                                                                                                                                                                                           | Owner, 2026-10-29: avoid processing personal data, and so the ICO fee; confirm with the ICO's self-assessment before release.                                                                                                                                                        |
 | 68  | Release 1 has no contact address and no closed test, so the operator holds no personal information and owes no ICO fee (privacy audit, last section). Without a closed test a new personal Play account can't publish, so release 1 is the web app; Play waits                                                                                                                                                                                                                                                                                                                                                                                                                  | Owner, 2026-10-29: "I'm not doing the testers and I can cut the contact email completely"; the owner's view is that a host seeing IPs to deliver traffic isn't the operator using personal data                                                                                      |
 | 69  | GraphHopper is hosted on Oracle Cloud Always Free, region UK London (one Ampere A1 VM: 4 OCPU, 24 GB), behind Caddy with a bearer token and no logs, under a free `<ip>.sslip.io` hostname until the app has a domain (then a hostname on it). Guardrails: the tenancy quota `always-free-only` (4 A1 OCPU, 24 GB, 200 GB, no other compute shape) and the budget `offlead-any-spend` (1 a month, emails at the first penny); the account is never upgraded to Pay As You Go; the JVM's pre-touched heap keeps the instance from looking idle. openrouteservice stays the fallback. It receives only a square's centre and the rounded walk length, so decisions 67 and 68 hold | Set up 2026-10-29 in the owner's Oracle tenancy `ProperApps` (the option `services/graphhopper/README.md` recommended); the privacy policy names Oracle and London, and the DPIA was re-run (`docs/audits/dpia.md` §9). Operations: `docs/runbook.md`; spend: `docs/audits/spend.md` |
+| 70  | Fewer empty searches: where the ground within 500 m of the start is less green than the usual bar (15%, 10% up to 45 min), the green bar is that share, never under 3%; while fewer than 3 loops clear every usual bar, loops up to 60% road (57: 50%) may fill the gap, always after those that clear them, and the app keeps topping up; a top-up asks GraphHopper for the length that centres the loops already received on the target (`lengthPercent`, from the square's loops, never a position: 67 holds). Refines 42, 48, 57                                                                                                                                            | Owner, 2026-10-30: fewer searches with 0 or 1 loops, no bad loops; decide, don't ask. 90 searches, production Worker: none 22% to 8%, 3 loops 54% to 78% (docs/evidence/FEWER-EMPTY).                                                                                                |
 
 **Note on 67 (2026-10-29):** the ICO's self-assessment still says a fee is due (tier 1, £52): Cloudflare processes visitors' IP addresses for us as our processor, and the contact mailbox and closed test hold personal data. 67 stands for privacy; the fee is an owner decision (`docs/audits/privacy.md`, "ICO data protection fee").
 

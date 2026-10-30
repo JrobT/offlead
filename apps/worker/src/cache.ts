@@ -93,10 +93,20 @@ export function blockOf(seed: number): number {
  * One block's cache key: like `candidateKey`, by router, grid square, distance bucket and
  * seeds (a block of them), never a position. Its own path, so a block is never read as a
  * single loop. v6: GraphHopper requests carry the ferry rule (`GRAPHHOPPER_REQUEST_MODEL`).
+ * A top-up with a length scale (`lengthPercent` other than 100) has its own entries.
  */
-export function blockKey(router: RouterId, cell: GridCell, bucket: number, block: number): Request {
+export function blockKey(
+  router: RouterId,
+  cell: GridCell,
+  bucket: number,
+  block: number,
+  lengthPercent = 100,
+): Request {
+  // A top-up's length scale (decision 70) asks GraphHopper for other loops: their own entry.
+  // The usual length keeps the key it had, so nothing cached is lost.
+  const scale = lengthPercent === 100 ? '' : `&s=${lengthPercent}`;
   return new Request(
-    `https://cache.offlead.invalid/loops/v6-block${SEED_BLOCK}?r=${router}&cell=${cellKey(cell)}&d=${bucket}&block=${block}`,
+    `https://cache.offlead.invalid/loops/v6-block${SEED_BLOCK}?r=${router}&cell=${cellKey(cell)}&d=${bucket}&block=${block}${scale}`,
   );
 }
 

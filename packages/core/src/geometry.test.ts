@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   GREEN_EDGE_MIN_AREA_M2,
   GREEN_EDGE_TOLERANCE_M,
+  greenAround,
   greenShare,
   lineLengthMeters,
   nearShare,
@@ -177,6 +178,32 @@ describe('greenShare', () => {
         2,
       );
     }
+  });
+});
+
+describe('greenAround', () => {
+  const centre = (() => {
+    const [lng, lat] = m(0, 0);
+    return { lat: lat!, lng: lng! };
+  })();
+
+  it('is 1 inside a park bigger than the circle and 0 with no green', () => {
+    expect(greenAround([rect(-1000, -1000, 1000, 1000)], centre, 500)).toBe(1);
+    expect(greenAround([], centre, 500)).toBe(0);
+    expect(greenAround([rect(2000, 2000, 2500, 2500)], centre, 500)).toBe(0);
+  });
+
+  it('is about half for a park covering the east half of the circle', () => {
+    expect(greenAround([rect(0, -1000, 1000, 1000)], centre, 500)).toBeCloseTo(0.5, 1);
+  });
+
+  it('is about the area ratio for a small park inside the circle', () => {
+    // 200 x 200 m in a circle of radius 400 m: 40,000 / 502,655 = 0.08.
+    expect(greenAround([rect(-100, -100, 100, 100)], centre, 400)).toBeCloseTo(0.08, 1);
+  });
+
+  it('is 0 for a radius of 0', () => {
+    expect(greenAround([rect(-1000, -1000, 1000, 1000)], centre, 0)).toBe(0);
   });
 });
 

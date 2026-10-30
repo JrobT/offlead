@@ -388,9 +388,33 @@ export const SHORT_WALK_MIN_GREEN_SHARE = 0.1;
  */
 export const SHORT_WALK_MAX_METERS = 45 * DEFAULT_PACE.metresPerMinute;
 
-/** The green bar for a target length. */
-export function minGreenShareFor(targetMeters: number): number {
-  return targetMeters <= SHORT_WALK_MAX_METERS ? SHORT_WALK_MIN_GREEN_SHARE : MIN_GREEN_SHARE;
+/**
+ * Where the ground within GREEN_AROUND_RADIUS_M of the start is less green than
+ * the usual bar, the bar comes down to that share, but never below this
+ * (decision 70, docs/evidence/FEWER-EMPTY): city centres such as Leeds,
+ * Manchester or Birmingham have 1 to 4% green within 500 m, and few routed
+ * loops there reach 10 or 15%. A loop must then be at least as green as the
+ * ground round it. The loops this lets through in city centres are mostly
+ * canal and riverside paths (Birmingham New Street, 40 minutes: 4% green, 2%
+ * road, 95% path); a 5% floor showed nothing in one more search of 90.
+ */
+export const SPARSE_GREEN_MIN_SHARE = 0.03;
+/** The radius `greenAround` is measured over for the green bar (m). */
+export const GREEN_AROUND_RADIUS_M = 500;
+
+/**
+ * The green bar for a target length: MIN_GREEN_SHARE, or
+ * SHORT_WALK_MIN_GREEN_SHARE for short walks (decision 48). With `greenAround`
+ * (the share of the ground within GREEN_AROUND_RADIUS_M of the start that is
+ * green, see `greenAround`), it is that share when that is lower, and at least
+ * SPARSE_GREEN_MIN_SHARE (decision 70). `pickBest` still takes greener loops
+ * first (`loopTier`).
+ */
+export function minGreenShareFor(targetMeters: number, greenAround?: number): number {
+  const usual =
+    targetMeters <= SHORT_WALK_MAX_METERS ? SHORT_WALK_MIN_GREEN_SHARE : MIN_GREEN_SHARE;
+  if (greenAround === undefined || !Number.isFinite(greenAround)) return usual;
+  return Math.min(usual, Math.max(SPARSE_GREEN_MIN_SHARE, greenAround));
 }
 
 /** Strict bar: more self-touches than this is a messy shape. */
@@ -399,9 +423,50 @@ export const STRICT_MAX_SELF_TOUCHES = 2;
 /**
  * Strict bar: more road than this (with way kinds) is mostly roads. Decision
  * 57: "hide loops more than 50% on roads". The test is strictly greater, so a
- * loop at exactly 50% road is kept.
+ * loop at exactly 50% road is kept. Loops between this and
+ * FILL_MAX_ROAD_SHARE may still fill a gap (decision 70, see `pickBest`).
  */
 export const STRICT_MAX_ROAD_SHARE = 0.5;
+
+/**
+ * Decision 70 (docs/evidence/FEWER-EMPTY): when fewer than three loops clear
+ * every usual bar, loops up to this share of road may fill the gap. STRICT-LIVE
+ * found the 50 to 60% band much like the 40 to 50% one that is kept (median
+ * 21% green, 16% on park paths); above 60% they are streets with a sliver of
+ * green.
+ */
+export const FILL_MAX_ROAD_SHARE = 0.6;
+
+/**
+ * Whether a loop clears every usual bar for its target: the green bar of
+ * decisions 42 and 48 (`minGreenShareFor` without the green round the start)
+ * and the road limit of decision 57. The app stops topping up once three of
+ * its picks do; loops that clear only the lowered bars of decision 70 fill the
+ * gaps that are left.
+ */
+export function clearsUsualBar(loop: ScoredLoop): boolean {
+  const road = loop.metrics.roadShare;
+  return (
+    loop.metrics.greenShare >= minGreenShareFor(loop.metrics.targetMeters) &&
+    (road === undefined || road <= STRICT_MAX_ROAD_SHARE)
+  );
+}
+
+/**
+ * Which band a loop is in, best first: 0 clears MIN_GREEN_SHARE, 1 clears
+ * SHORT_WALK_MIN_GREEN_SHARE (both within the usual road limit), 2 is
+ * everything a lowered bar lets through (less green, or 50 to 60% road).
+ * `pickBest` takes a band only when the better ones could not fill the picks,
+ * so a lowered bar never puts a loop above one that cleared the usual bars
+ * (C6: "so long as we're favouring the higher number ones"). With
+ * `roadLimit` false (the strict bar off, spikes only) road plays no part.
+ */
+export function loopTier(loop: ScoredLoop, roadLimit = true): 0 | 1 | 2 {
+  const road = loop.metrics.roadShare;
+  if (roadLimit && road !== undefined && road > STRICT_MAX_ROAD_SHARE) return 2;
+  if (loop.metrics.greenShare >= MIN_GREEN_SHARE) return 0;
+  return loop.metrics.greenShare >= SHORT_WALK_MIN_GREEN_SHARE ? 1 : 2;
+}
 
 export function isMostlyOutAndBack(loop: ScoredLoop): boolean {
   return loop.metrics.retraced >= MOSTLY_OUT_AND_BACK;
@@ -414,10 +479,15 @@ export interface QualityBarOptions {
    */
   minGreenShare?: number;
   /**
+   * The road limit of the strict bar (default STRICT_MAX_ROAD_SHARE). Above
+   * it, the loops that clear it are still picked first (see `pickBest`).
+   */
+  maxRoadShare?: number;
+  /**
    * The strict shape bar (default on, decision 57): also hide loops with more
-   * than STRICT_MAX_SELF_TOUCHES self-touches, or more than
-   * STRICT_MAX_ROAD_SHARE on roads when the router sent way kinds. Pass
-   * `false` only to measure what the bar hides (the pipeline spikes do).
+   * than STRICT_MAX_SELF_TOUCHES self-touches, or more than `maxRoadShare` on
+   * roads when the router sent way kinds. Pass `false` only to measure what
+   * the bar hides (the pipeline spikes do).
    */
   strictShape?: boolean;
 }
@@ -443,7 +513,9 @@ export function qualityBarReason(
   if (options.strictShape === false) return null;
   if (loop.metrics.selfTouches > STRICT_MAX_SELF_TOUCHES) return 'messy_shape';
   const road = loop.metrics.roadShare;
-  if (road !== undefined && road > STRICT_MAX_ROAD_SHARE) return 'mostly_roads';
+  if (road !== undefined && road > (options.maxRoadShare ?? STRICT_MAX_ROAD_SHARE)) {
+    return 'mostly_roads';
+  }
   return null;
 }
 
@@ -562,10 +634,10 @@ export function pickBest(
   const picks: ScoredLoop[] = [];
   const dropped: DroppedLoop[] = [];
 
-  // With a lowered green bar, loops that clear the usual bar come first and
-  // the less green ones only fill what's left.
-  const lowered = (options.minGreenShare ?? MIN_GREEN_SHARE) < MIN_GREEN_SHARE;
-  const tier = (loop: ScoredLoop) => (lowered && loop.metrics.greenShare < MIN_GREEN_SHARE ? 1 : 0);
+  // With a lowered bar, loops that clear the usual bars come first, the
+  // greenest band first, and the rest only fill what's left (`loopTier`).
+  const roadLimit = options.strictShape !== false;
+  const tier = (loop: ScoredLoop) => loopTier(loop, roadLimit);
   const ordered = [...candidates].sort((a, b) => tier(a) - tier(b) || byScore(a, b));
   let inWindowCount = 0;
   for (const loop of ordered) {

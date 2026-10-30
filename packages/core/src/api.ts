@@ -60,6 +60,14 @@ export const LoopsRequestSchema = z.object({
    */
   count: z.number().int().min(1).max(8).optional(),
   /**
+   * Top-ups only (decision 70): the share of GraphHopper's usual round-trip length to ask
+   * for, in percent, from the loops this load already received (`loopsLengthScale`: 60 to
+   * 140 in steps of 5; 100 or left out is the usual length). It is computed from the
+   * square's loops, never the walker's position. ORS ignores it. Optional; older Workers
+   * ignore it.
+   */
+  lengthPercent: z.number().int().min(60).max(140).multipleOf(5).optional(),
+  /**
    * One id per load or shuffle (`crypto.randomUUID()`, lower case), sent on
    * its first call and on its top-ups. It identifies the load, never the
    * install. The Worker's global daily caps charge the first call only: up to LOOPS_CALLS_PER_REQUEST calls with one id cost one

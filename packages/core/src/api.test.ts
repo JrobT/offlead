@@ -106,3 +106,18 @@ describe('event dims', () => {
     expect(EventSchema.safeParse({ name: 'app_open', dim: '514638' }).success).toBe(false);
   });
 });
+
+describe('LoopsRequestSchema lengthPercent (decision 70)', () => {
+  const base = { cell: { x: 1, y: 2 }, targetMeters: 2900 };
+  it('accepts 60 to 140 in steps of 5, and leaving it out', () => {
+    for (const lengthPercent of [60, 75, 100, 115, 140]) {
+      expect(LoopsRequestSchema.safeParse({ ...base, lengthPercent }).success).toBe(true);
+    }
+    expect(LoopsRequestSchema.safeParse(base).success).toBe(true);
+  });
+  it('rejects anything else', () => {
+    for (const lengthPercent of [55, 145, 82, 99.5, '80']) {
+      expect(LoopsRequestSchema.safeParse({ ...base, lengthPercent }).success).toBe(false);
+    }
+  });
+});

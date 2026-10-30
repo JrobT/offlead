@@ -334,6 +334,37 @@ export class PreparedAreas {
   }
 }
 
+/** Sample points across the radius in `greenAround` (a grid of about 0.8 x this squared). */
+const GREEN_AROUND_STEPS = 16;
+
+/**
+ * The share of the ground within `radiusMeters` of `centre` that is inside a
+ * green polygon (0-1): points on a square grid, 2 x GREEN_AROUND_STEPS across,
+ * tested with `contains` (about 800 points, a millisecond or two). It is how
+ * much green a walk from here could reach, not the green of any one loop.
+ */
+export function greenAround(
+  areas: PreparedAreas | readonly AreaInput[],
+  centre: { lat: number; lng: number },
+  radiusMeters: number,
+): number {
+  const prepared = areas instanceof PreparedAreas ? areas : new PreparedAreas(areas);
+  if (prepared.size === 0 || radiusMeters <= 0) return 0;
+  const step = radiusMeters / GREEN_AROUND_STEPS;
+  const dLat = step / METRES_PER_DEGREE;
+  const dLng = dLat / Math.cos(centre.lat * RAD);
+  let inside = 0;
+  let total = 0;
+  for (let i = -GREEN_AROUND_STEPS; i <= GREEN_AROUND_STEPS; i++) {
+    for (let j = -GREEN_AROUND_STEPS; j <= GREEN_AROUND_STEPS; j++) {
+      if (i * i + j * j > GREEN_AROUND_STEPS * GREEN_AROUND_STEPS) continue;
+      total++;
+      if (prepared.contains(centre.lng + j * dLng, centre.lat + i * dLat)) inside++;
+    }
+  }
+  return inside / total;
+}
+
 /** Indexes polygons once for repeated `greenShare` calls. */
 export function prepareAreas(
   areas: readonly AreaInput[],
