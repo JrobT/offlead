@@ -47,9 +47,14 @@ function archive(tiles: { z: number; x: number; y: number; data: Uint8Array }[])
   );
 }
 
+/** The pipeline's pins archive holds z12 to z14 (the map draws pins from z13); dog data reads z14. */
+const PIN_ZOOMS = [12, 13, 14] as const;
+
 /**
- * A pins archive (z14, gzip MVT, layers `pins` and `rules`). Like tippecanoe's tiles, every tile a
- * rule touches holds it (unclipped: tiles may carry coordinates outside their extent).
+ * A pins archive (z12 to z14 like the real one, gzip MVT, layers `pins` and `rules`). Pins are in
+ * every zoom, so the map draws them wherever the camera settles; rules only at z14, where dog
+ * data reads them. Like tippecanoe's tiles, every tile a rule touches holds it (unclipped: tiles
+ * may carry coordinates outside their extent).
  */
 export function buildPinsArchive(
   pins: readonly PinSpec[],
@@ -57,22 +62,24 @@ export function buildPinsArchive(
 ): Uint8Array {
   const byTile = new Map<string, { tile: TileId; pins: MvtFeature[]; rules: MvtFeature[] }>();
   const entry = (tile: TileId) => {
-    const key = `${tile.x}/${tile.y}`;
+    const key = `${tile.z}/${tile.x}/${tile.y}`;
     const found = byTile.get(key) ?? { tile, pins: [], rules: [] };
     byTile.set(key, found);
     return found;
   };
   for (const p of pins) {
     const [lng, lat] = p.at;
-    entry(lngLatToTile(lng, lat, 14)).pins.push({
-      geometry: { type: 'Point', coordinates: p.at },
-      properties: {
-        id: p.id,
-        type: p.type,
-        source: 'osm',
-        ...(p.name ? { name: p.name } : {}),
-      },
-    });
+    for (const z of PIN_ZOOMS) {
+      entry(lngLatToTile(lng, lat, z)).pins.push({
+        geometry: { type: 'Point', coordinates: p.at },
+        properties: {
+          id: p.id,
+          type: p.type,
+          source: 'osm',
+          ...(p.name ? { name: p.name } : {}),
+        },
+      });
+    }
   }
   for (const r of rules) {
     const points = 'ring' in r.shape ? r.shape.ring : r.shape.line;
