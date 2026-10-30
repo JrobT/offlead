@@ -736,3 +736,92 @@ that allows only that path.
       under 10 GB, 1M and 10M.
    2. Go to Manage Account → **Billing** → **Billable Usage**. It should
       show $0.00.
+
+## openrouteservice terms (checked 2026-10-30)
+
+Checked for decision 66 (the commercial-terms question, moved to post-release).
+Read: HeiGIT's [Terms of Service](https://account.heigit.org/info/tos) and
+[Plans](https://account.heigit.org/info/plans) (both on the current account
+site; the old `openrouteservice.org/terms-of-service/` and `/plans/` pages now
+return 404), plus the ask.openrouteservice.org announcements on the move to
+`api.heigit.org`. **Not checked:** the account FAQ and the dashboard, which
+may say more. Nothing here is legal advice.
+
+**Verdict: allowed as it is used today (free Standard plan, fallback only),
+with one required fix: add the ORS attribution line.**
+
+1. **Free plan, free consumer app.** Allowed on what is published.
+   - Plans: the Standard plan is "Free to use for everyone" at 0 €, with
+     Directions V2 at **2,000 a day and 40 a minute**. This matches the limits
+     in this file.
+   - No "no commercial use" clause appears on the Plans page or in the Terms
+     now. The Collaborative plan (10,000 a day) is for "humanitarian,
+     academic, governmental, or not-for-profit" users; Offlead doesn't need it.
+   - Older sources (a forum thread, third-party plan listings, an old
+     "Commercial use not allowed" line on the plans page) conflict with this.
+     The current pages are the authority, and they can change at any moment:
+     "We reserve the right to modify these Terms at any time".
+   - Usage rules we must keep: no use that could "damage or overburden" the
+     service; one account per person; and "Transmit personal data (apart from
+     the data required by the HeiGIT account management)" is prohibited. We
+     send only a 500 m grid-square centre and a rounded length, never a
+     person's position, from Cloudflare's address (privacy policy says the
+     same), so this holds.
+2. **Caching (24 h per square, shared between users).** The Terms are
+   **silent**: no clause allows or forbids storing results. The only related
+   text is that results "are licensed under CC-BY-SA 4.0", a licence that
+   permits copying and sharing with attribution. A 24 h shared cache also
+   cuts load on ORS. Low risk. No clause needs to be quoted against it.
+3. **Attribution (required, not shown today).**
+   - ORS: "© openrouteservice by HeiGIT | Data from OpenStreetMap", "displayed
+     in the map image itself or elsewhere", in the app or site.
+   - OSM/ODbL: "© OpenStreetMap contributors" with a link to the
+     [copyright page](https://www.openstreetmap.org/copyright), also required
+     by the Terms (they pass the OSMF Terms of Use through).
+   - **Today:** `apps/web/src/features/loops/MapCredits.tsx` lists only
+     OpenStreetMap contributors, OpenFreeMap and OpenMapTiles. The landing
+     page footer is the same. The privacy policy
+     (`apps/web/src/legal/content.ts`, lines 197, 229, 245) names
+     openrouteservice/HeiGIT as a processor, which is **not** attribution.
+     So **OSM is covered; ORS attribution is missing.**
+4. **If Offlead earns money.** The published Terms and Plans don't change at
+   that point: nothing separates commercial from non-commercial use. But the
+   Standard plan is limited ("Restrictions apply") and is offered without
+   support or a service level; HeiGIT may change the terms at any time, and
+   older sources say commercial users should contact enquiry@openrouteservice.org.
+   Before income, re-read the Terms and Plans, and ask HeiGIT in writing
+   whether fallback use in a monetised app is fine on Standard. Keep the
+   fallback optional: GraphHopper stays primary, and the app already works
+   when ORS is refused ("busy").
+5. **Anything else.**
+   - **CC-BY-SA 4.0 on results** (share-alike). Route lines we cache and
+     return are, in their terms, ShareAlike material. We don't publish a route
+     dataset, and attribution is the practical duty; but do not offer the
+     cached ORS loops as a bulk download or API, and note this in any future
+     data-licence review.
+   - **Key sharing:** not mentioned in the Terms; the key is only in Worker
+     secrets, one account, which fits "one single account".
+   - **Server-side use:** not restricted.
+   - **Repeated limit hits** can lead to a block or account removal; the
+     1,800-a-day budget and per-minute fail-open cap (above) already keep us
+     under 2,000 and 40.
+   - **Safety disclaimer:** ORS says not to use it as the sole source for
+     "crucial" routing; a dog-walk loop is not that, and the app's terms
+     should keep their usual "routes may be wrong" wording.
+   - **URL:** `api.openrouteservice.org` was deprecated on 2026-04-28 and cut
+     to 10% quota on 2026-08-27; the forum gives shutoff dates of 2026-09-28
+     and later 2026-11-02 to 06. We already use `api.heigit.org`, so nothing
+     to do. The comment in `apps/worker/src/router/ors.ts` says November 2026;
+     it is close enough.
+
+**Required action (code, not done here):**
+
+- Add `© openrouteservice by HeiGIT` (link to https://openrouteservice.org) to
+  the `CREDITS` list in `MapCredits.tsx`, with a test update in
+  `MapCredits.test.tsx` and the e2e specs that read the credits. Simplest:
+  show it always. If it should show only for routes that came from ORS, the
+  loops response must carry the router id (it does not today).
+- Optional: the same line in the landing page footer
+  (`apps/web/landing/index.html`) and a sentence in the legal credits text
+  (`content.ts`, around line 331).
+- Re-check these two pages before release and before any income (T27).

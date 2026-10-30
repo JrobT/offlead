@@ -6,7 +6,8 @@ import { cx, focusRing } from '../../ui/cx';
  * The map's credits, compact: a 48 px "i" button that opens the credit line in a small panel.
  * OpenStreetMap's attribution guidance allows this on small screens, and a three-line credit
  * box at 130% text covered the route and, at the full snap, the Back button (Checkpoint C, C3).
- * Same text and links as the credit line the map draws along its own bottom edge.
+ * Same text and links as the credit line the map draws along its own bottom edge, plus the
+ * routing credit openrouteservice's terms ask for (it is the fallback router; spend audit).
  *
  * The root is a plain block, right-aligned, so the caller places it: on the map's top-right
  * corner (clear of Back and of the sheet), or in a sheet's `aboveEdge` slot, where the panel
@@ -17,6 +18,7 @@ const CREDITS = [
   { name: 'OpenStreetMap', href: 'https://www.openstreetmap.org/copyright', before: '© ' },
   { name: 'OpenFreeMap', href: 'https://openfreemap.org', before: '' },
   { name: 'OpenMapTiles', href: 'https://openmaptiles.org', before: '' },
+  { name: 'openrouteservice by HeiGIT', href: 'https://openrouteservice.org', before: '© ' },
 ] as const;
 
 export interface MapCreditsProps {

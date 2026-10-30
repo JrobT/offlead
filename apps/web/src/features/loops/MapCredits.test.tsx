@@ -19,7 +19,9 @@ describe('<MapCredits>, the compact attribution', () => {
     fireEvent.click(button());
     expect(button().getAttribute('aria-expanded')).toBe('true');
     const panel = screen.getByTestId('credits-panel');
-    expect(panel.textContent).toBe('© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles');
+    expect(panel.textContent).toBe(
+      '© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles · © openrouteservice by HeiGIT',
+    );
     expect(screen.getByRole('link', { name: 'OpenStreetMap' }).getAttribute('href')).toBe(
       'https://www.openstreetmap.org/copyright',
     );
