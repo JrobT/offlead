@@ -53,6 +53,40 @@ export const loopStrings = {
   detailsTitle: 'About this loop',
   /** The map's re-centre button, once the loop has been panned out of view. */
   recentre: 'Re-centre on this loop',
+
+  /**
+   * Loop options (T39). Worded for what the data can say: lighting and surfaces are only as
+   * good as the map ("paved where possible", never "mud-free"), and nobody counts dogs
+   * ("fewer likely meeting points", never "quiet").
+   */
+  modes: {
+    label: 'Choose loop options',
+    lit: 'Well-lit',
+    paved: 'Paved where possible',
+    hot: 'Hot day',
+    quiet: 'Fewer likely meeting points',
+  },
+  /** The map button that opens the options (its accessible name), with how many are on. */
+  modesToggle: (on: number) => (on === 0 ? 'Loop options' : `Loop options, ${on} on`),
+  /** The first line of the options panel. */
+  modesIntro: 'Choose any. Loops are found again with them.',
+  /** What each option does, in the full sheet when it is on. */
+  modesHelp: {
+    lit: 'Well-lit favours streets and paths mapped as lit. Many lit ways aren’t mapped, so a dark stretch is still possible.',
+    paved: 'Paved where possible: some stretches may still be grass, mud or gravel.',
+    hot: 'Hot day: more shade and green, and mapped drinking water about every 1.5 km where there is some.',
+    quiet:
+      'Fewer likely meeting points: paths and quiet streets, away from dog parks, playgrounds and schools.',
+  },
+  /** On the card when the loop came from the backup router, which can't use the options. */
+  modesIgnored: 'Your loop options couldn’t be used for this loop.',
+  /** Advice only: the map shows farmland and pasture, not where the animals are. */
+  livestock:
+    'Crosses farmland or pasture. Livestock may be about: keep your dog on a lead near animals.',
+  /** Hot day: the longest stretch between mapped drinking water on the loop. */
+  waterEvery: (distance: string) => `Mapped drinking water about every ${distance}.`,
+  waterSparse: (distance: string) => `Up to ${distance} between mapped drinking water. Bring some.`,
+  waterNone: 'No mapped drinking water on this loop. Bring some.',
 } as const;
 
 function list(items: string[]): string {

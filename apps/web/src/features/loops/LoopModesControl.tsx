@@ -1,0 +1,104 @@
+import { SlidersHorizontal } from '@phosphor-icons/react/dist/csr/SlidersHorizontal';
+import { LOOP_MODES, type LoopMode } from '@offlead/core';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Chip } from '../../ui/Chip';
+import { cx, focusRing } from '../../ui/cx';
+import { loopStrings } from './loopStrings';
+
+export interface LoopModesControlProps {
+  modes: readonly LoopMode[];
+  onChange: (modes: LoopMode[]) => void;
+  className?: string;
+}
+
+/**
+ * The loop options (T39) as a map control beside Back: a 48 px button (with how many are on)
+ * that opens the four toggle chips in a small panel over the map. On the map, not in the sheet,
+ * so the half sheet keeps its height: the loop's strip of map, its framing at 130% text and the
+ * pins' zoom stay as they were. Each press is a new load with the options as flags (never a
+ * position, decision 67). Pressing the button again, Escape or anywhere else closes the panel.
+ */
+export function LoopModesControl({ modes, onChange, className }: LoopModesControlProps) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const on = modes.length;
+  return (
+    <div ref={root} data-testid="loop-modes-control" className={className ?? 'relative'}>
+      <button
+        ref={button}
+        type="button"
+        aria-label={loopStrings.modesToggle(on)}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        data-testid="loop-modes-toggle"
+        onClick={() => setOpen((o) => !o)}
+        className={cx(
+          'relative flex size-touch cursor-pointer items-center justify-center rounded-pill',
+          on > 0 ? 'bg-primary text-on-primary' : 'bg-bg text-text hover:bg-surface',
+          'active:scale-95 motion-reduce:transition-none',
+          focusRing,
+        )}
+      >
+        <SlidersHorizontal size={24} weight="regular" aria-hidden />
+        {on > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -right-space-1 -top-space-1 flex min-w-[20px] items-center justify-center rounded-pill bg-bg px-[5px] font-body text-[12px] leading-[18px] font-bold text-primary tabular-nums shadow-sheet"
+          >
+            {on}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div
+          id={panelId}
+          role="group"
+          aria-label={loopStrings.modes.label}
+          data-testid="loop-modes"
+          className={cx(
+            'absolute -left-[56px] top-full mt-space-2 flex w-[min(22rem,calc(100vw-var(--ol-space-5)))] flex-wrap gap-space-2',
+            'max-h-[calc(100dvh-var(--ol-inset-top)-160px)] overflow-y-auto',
+            'rounded-md bg-bg p-space-3 shadow-sheet',
+          )}
+        >
+          <p className="m-0 w-full text-small text-text-muted">{loopStrings.modesIntro}</p>
+          {LOOP_MODES.map((mode) => (
+            <Chip
+              key={mode}
+              // A label that wraps at large text grows the chip instead of spilling out of it.
+              className="h-auto! min-h-chip py-space-1 text-center"
+              data-testid={`loop-mode-${mode}`}
+              isSelected={modes.includes(mode)}
+              onChange={(pressed) =>
+                onChange(pressed ? [...modes, mode] : modes.filter((m) => m !== mode))
+              }
+            >
+              {loopStrings.modes[mode]}
+            </Chip>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

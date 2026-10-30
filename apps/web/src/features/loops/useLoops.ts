@@ -62,6 +62,7 @@ import {
   type LatLng,
   type Line,
   type LoopCandidate,
+  type LoopMode,
   type LoopsRequest,
   type LoopsResponse,
   type Pace,
@@ -74,6 +75,7 @@ import type { OffleadDB } from '../../lib/db/schema';
 import { loadSettings } from '../../lib/settings';
 import { strings } from '../../strings';
 import type { LoopsState, UseLoops, UseLoopsResult } from './contract';
+import { normalizeLoopModes } from './loopModes';
 import { withParkScores } from './parkScores';
 import { rankLoops, type ShownLoop } from './rankLoops';
 import { trackLoopsShown } from '../../lib/telemetry';
@@ -111,6 +113,8 @@ interface Session {
 interface LoopsQuery {
   goal: Goal;
   start: LatLng;
+  /** Loop options (T39), normalised; none is the usual loops. */
+  modes: LoopMode[];
 }
 
 interface View {
@@ -121,14 +125,30 @@ interface View {
 
 const LOADING: LoopsState = { status: 'loading' };
 
-/** A new goal or position is a new load: the loops start at the walker, wherever they are. */
-function queryKey(goal: Goal, start: LatLng): string {
-  return JSON.stringify({ goal, start: { lat: start.lat, lng: start.lng } });
+/**
+ * A new goal, position or set of loop options is a new load: the loops start at the walker,
+ * wherever they are, and an option changes the loops the router finds.
+ */
+function queryKey(goal: Goal, start: LatLng, modes: readonly LoopMode[] = []): string {
+  const q: LoopsQuery = {
+    goal,
+    start: { lat: start.lat, lng: start.lng },
+    modes: normalizeLoopModes(modes),
+  };
+  return JSON.stringify(q);
 }
 
-/** Seeds and shown loops are kept per square and distance bucket: what the Worker plans for. */
-export function sessionKey(start: LatLng, targetMeters: number): string {
-  return `${cellKey(cellOf(start))}:${targetBucket(targetMeters)}`;
+/**
+ * Seeds and shown loops are kept per square, distance bucket and loop options: what the Worker
+ * plans for (a seed gives another loop with other options).
+ */
+export function sessionKey(
+  start: LatLng,
+  targetMeters: number,
+  modes: readonly LoopMode[] = [],
+): string {
+  const options = modes.length > 0 ? `:${modes.join('.')}` : '';
+  return `${cellKey(cellOf(start))}:${targetBucket(targetMeters)}${options}`;
 }
 
 /** The square's south-west and north-east corners, as a line for `bboxOfLines`. */
@@ -193,7 +213,7 @@ function checkAborted(signal: AbortSignal) {
 /**
  * The body of `POST /loops`: the walker's grid square, never their position, the distance bucket,
  * never their own target, and no install id (decision 67, privacy audit PRIV-07). `requestId`
- * names the load, not the install.
+ * names the load, not the install. Loop options (T39) go as flags, only when there are some.
  */
 export function loopsRequestBody(
   start: LatLng,
@@ -201,6 +221,7 @@ export function loopsRequestBody(
   exclude: Iterable<number>,
   requestId: string,
   lengthScale = 1,
+  modes: readonly LoopMode[] = [],
 ): LoopsRequest {
   const sorted = [...exclude].sort((a, b) => a - b);
   const excludeSeeds = sorted.slice(-MAX_EXCLUDED_SEEDS);
@@ -217,6 +238,7 @@ export function loopsRequestBody(
   // A top-up's length scale (decision 70): from the square's loops, never the position.
   const lengthPercent = Math.round(lengthScale * 100);
   if (lengthPercent !== 100) body.lengthPercent = lengthPercent;
+  if (modes.length > 0) body.modes = [...modes];
   return body;
 }
 
@@ -227,8 +249,9 @@ async function requestCandidates(
   requestId: string,
   signal: AbortSignal,
   lengthScale = 1,
+  modes: readonly LoopMode[] = [],
 ): Promise<LoopsResponse> {
-  const body = loopsRequestBody(start, targetMeters, exclude, requestId, lengthScale);
+  const body = loopsRequestBody(start, targetMeters, exclude, requestId, lengthScale, modes);
   return postJson('/loops', body, LoopsResponseSchema, { signal });
 }
 
@@ -271,7 +294,7 @@ function targetFor(goal: Goal, pace: Pace): number {
 }
 
 async function runQuery(
-  { goal, start }: LoopsQuery,
+  { goal, start, modes }: LoopsQuery,
   kind: RunKind,
   sessions: { current: Session | null },
   signal: AbortSignal,
@@ -290,7 +313,7 @@ async function runQuery(
   const now = Date.now();
   // One id for this load's calls.
   const requestId = crypto.randomUUID();
-  const key = sessionKey(start, targetMeters);
+  const key = sessionKey(start, targetMeters, modes);
   let session = sessions.current;
   if (session?.key !== key) {
     session = { key, seeds: new Set(), shown: [] };
@@ -325,6 +348,8 @@ async function runQuery(
     kind === 'shuffle' ? session.seeds : [],
     requestId,
     signal,
+    1,
+    modes,
   );
   checkAborted(signal);
   received(first);
@@ -348,6 +373,7 @@ async function runQuery(
       shown: session.shown,
       pace,
       now,
+      modes,
     });
   };
 
@@ -371,6 +397,7 @@ async function runQuery(
         requestId,
         signal,
         lengthScale,
+        modes,
       );
       checkAborted(signal);
       const more = received(reply);
@@ -413,7 +440,7 @@ async function runQuery(
 }
 
 export const useLoops: UseLoops = (query) => {
-  const key = query ? queryKey(query.goal, query.start) : null;
+  const key = query ? queryKey(query.goal, query.start, query.modes) : null;
   const [view, setView] = useState<View>({ key: null, state: LOADING, shuffling: false });
   const [request, setRequest] = useState<{ n: number; kind: RunKind | 'retry' }>({
     n: 0,

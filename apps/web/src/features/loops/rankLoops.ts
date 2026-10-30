@@ -31,14 +31,21 @@ import {
   type DogData,
   type LatLng,
   type Line,
-  type Loop,
   type LoopCandidate,
+  type LoopMode,
   type OffLeadScore,
   type Pace,
   type ScoredLoop,
   type Shortfall,
 } from '@offlead/core';
 import { strings } from '../../strings';
+import {
+  LIVESTOCK_NOTICE_M,
+  waterBonus,
+  waterStops,
+  type NotedLoop,
+  type WaterStops,
+} from './loopNotes';
 import { startNearest } from './startNearest';
 
 /** Loops shown at once (SPEC F3). */
@@ -68,11 +75,16 @@ export interface RankInput {
   shown: readonly ShownLoop[];
   pace: Pace;
   now: number;
+  /**
+   * Loop options (T39). The router applies them; here only `hot` counts: loops with mapped
+   * drinking water about every 1.5 km rank higher, and each loop says how far apart it is.
+   */
+  modes?: readonly LoopMode[] | undefined;
 }
 
 export interface Ranked {
-  /** Best first, at most LOOPS_SHOWN. */
-  loops: Loop[];
+  /** Best first, at most LOOPS_SHOWN, with their notes (livestock, water). */
+  loops: NotedLoop[];
   /** Null when LOOPS_SHOWN loops passed. */
   shortfall: Shortfall | null;
   /**
@@ -92,6 +104,19 @@ export interface Ranked {
 }
 
 const round = (v: number, places: number) => Math.round(v * 10 ** places) / 10 ** places;
+
+/** The card's notes for a candidate (only the ones that apply). */
+function notesFor(candidate: LoopCandidate, water: WaterStops | undefined): Partial<NotedLoop> {
+  const notes: Partial<NotedLoop> = {};
+  const livestock = candidate.livestockMeters ?? 0;
+  if (livestock >= LIVESTOCK_NOTICE_M) notes.livestockM = Math.round(livestock);
+  if (water) {
+    notes.waterGapM = Math.round(water.gapM);
+    notes.waterStops = water.stops;
+  }
+  if (candidate.modesIgnored) notes.modesIgnored = true;
+  return notes;
+}
 
 export function rankLoops(input: RankInput): Ranked {
   const { start, area } = input;
@@ -126,7 +151,18 @@ export function rankLoops(input: RankInput): Ranked {
     offLeadEstimate: (c) => estimateFor(c).score,
     pinCount: (c) => pinsNearLine(c.coordinates as Line, dog.pins).length,
   });
-  const { kept, repeats } = excludeShown(scored, input.shown);
+  const { kept: unlifted, repeats } = excludeShown(scored, input.shown);
+  // Hot day: water about every 1.5 km lifts a loop (the gap is measured on the loop as routed).
+  const hot = input.modes?.includes('hot') ?? false;
+  const waterPins = hot ? dog.pins.filter((p) => p.type === 'water') : [];
+  const water = new Map<number, WaterStops>();
+  const kept = hot
+    ? unlifted.map((s) => {
+        const stops = waterStops(s.candidate.coordinates as Line, waterPins);
+        water.set(s.candidate.seed, stops);
+        return { ...s, score: { ...s.score, total: s.score.total + waterBonus(stops.gapM) } };
+      })
+    : unlifted;
   // Decision 70: where the ground round the start is barely green, so is the bar (never under 5%),
   // and loops up to 60% road may fill a gap; loops that clear the usual bars still come first.
   const around = greenAround(green, start, GREEN_AROUND_RADIUS_M);
@@ -160,7 +196,7 @@ export function rankLoops(input: RankInput): Ranked {
   });
   const names = nameLoops(described, strings.loops.naming);
 
-  const loops = described.map(({ pick, line, passed }, i): Loop => {
+  const loops = described.map(({ pick, line, passed }, i): NotedLoop => {
     const geometry = encodePolyline(line);
     // The loop's own length: starting it elsewhere does not change it.
     const distanceM = Math.round(pick.candidate.distanceMeters);
@@ -179,6 +215,7 @@ export function rankLoops(input: RankInput): Ranked {
       seed: pick.candidate.seed,
       start: { lat: start.lat, lng: start.lng },
       createdAt: input.now,
+      ...notesFor(pick.candidate, water.get(pick.candidate.seed)),
     };
   });
 
