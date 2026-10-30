@@ -16,7 +16,8 @@ import { useWindow } from './useWindow';
 
 const ESTIMATES = { header: 48, walk: 88 };
 const rowClass = cx(
-  'block rounded-lg bg-surface px-space-3 py-space-2 text-text no-underline',
+  // A list row presses to 0.985 (DESIGN.md §5, M4).
+  'ol-press ol-press-card block rounded-lg bg-surface px-space-3 py-space-2 text-text no-underline',
   'hov:bg-primary-soft',
   focusRing,
 );

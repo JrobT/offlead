@@ -117,8 +117,11 @@ test('primary button transition respects reduced motion', async ({ page }, testI
       true,
     );
   } else {
-    expect(t.property).not.toBe('none');
-    expect(parseFloat(t.duration.split(',')[0] ?? '0')).toBeCloseTo(0.1, 2);
+    // `ol-press` (DESIGN.md §5): let go on spring-press (250ms), colours over dur-instant.
+    const props = t.property.split(',').map((p) => p.trim());
+    const durations = t.duration.split(',').map((d) => parseFloat(d));
+    expect(durations[props.indexOf('translate')]).toBeCloseTo(0.25, 2);
+    expect(durations[props.indexOf('background-color')]).toBeCloseTo(0.1, 2);
   }
 });
 
@@ -293,6 +296,7 @@ test('segmented thumb uses segment-thumb fill and a 1.5px border-strong border',
   if (testInfo.project.name === 'mobile-reduced-motion') {
     expect(style.property === 'none' || parseFloat(style.transition) === 0).toBe(true);
   } else {
-    expect(parseFloat(style.transition)).toBeCloseTo(0.2, 2);
+    // `ol-glide`: spring-glide, 280ms (DESIGN.md §5).
+    expect(parseFloat(style.transition)).toBeCloseTo(0.28, 2);
   }
 });

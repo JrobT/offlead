@@ -194,6 +194,178 @@
   --ol-dur-screen: 300ms;
   --ol-ease-out: cubic-bezier(0.2, 0, 0, 1);
   --ol-ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
+
+  /*
+   * Motion pass, level "more" (DESIGN.md §5). Exits only: a dialog or panel dismissed leaves at
+   * once and speeds away.
+   */
+  --ol-ease-away: cubic-bezier(0.33, 0.17, 0.67, 0.5);
+  /* Every reduced-motion crossfade: opacity only. */
+  --ol-dur-reduced: 150ms;
+  /*
+   * Springs as "<duration> <easing>", for `transition: scale var(--ol-spring-press)` or
+   * `animation: name var(--ol-spring-pop) both`. Each is the linear() curve of the spring in
+   * src/ui/motion/tokens.ts (stiffness/damping, mass 1), cut where it is within 0.5% of rest;
+   * motionTokens.test.ts regenerates them and fails if these drift. None is over dur-screen.
+   */
+  /* 800/38: ~6% overshoot, 90% in 90ms. A press let go. */
+  --ol-spring-press: 250ms
+    linear(
+      0,
+      0.025,
+      0.089,
+      0.179,
+      0.284,
+      0.394,
+      0.503,
+      0.606,
+      0.7,
+      0.782,
+      0.852,
+      0.911,
+      0.957,
+      0.994,
+      1.02,
+      1.039,
+      1.05,
+      1.056,
+      1.058,
+      1.056,
+      1.053,
+      1.047,
+      1.041,
+      1.035,
+      1.029,
+      1.023,
+      1.017,
+      1.013,
+      1.009,
+      1.005,
+      1
+    );
+  /* 1000/38: ~9% overshoot, 90% in 75ms. Small marks: a chip's fill and tick, pins, badges. */
+  --ol-spring-pop: 300ms
+    linear(
+      0,
+      0.044,
+      0.153,
+      0.297,
+      0.454,
+      0.606,
+      0.743,
+      0.857,
+      0.948,
+      1.014,
+      1.058,
+      1.083,
+      1.093,
+      1.093,
+      1.085,
+      1.072,
+      1.058,
+      1.043,
+      1.03,
+      1.018,
+      1.008,
+      1.001,
+      0.996,
+      0.993,
+      0.991,
+      0.991,
+      0.992,
+      0.993,
+      0.994,
+      0.995,
+      1
+    );
+  /* 700/42: ~2% overshoot, 90% in 112ms. A selection moving: segmented thumb, tab pill, dots. */
+  --ol-spring-glide: 280ms
+    linear(
+      0,
+      0.027,
+      0.094,
+      0.184,
+      0.287,
+      0.391,
+      0.493,
+      0.587,
+      0.671,
+      0.745,
+      0.807,
+      0.859,
+      0.901,
+      0.934,
+      0.96,
+      0.98,
+      0.994,
+      1.004,
+      1.01,
+      1.014,
+      1.016,
+      1.017,
+      1.016,
+      1.015,
+      1.013,
+      1.012,
+      1.01,
+      1.008,
+      1.007,
+      1.005,
+      1
+    );
+  /* 600/36: ~3% overshoot, 90% in 113ms. Something arriving: notices, rows, cards, panels. */
+  --ol-spring-enter: 300ms
+    linear(
+      0,
+      0.027,
+      0.094,
+      0.186,
+      0.292,
+      0.401,
+      0.507,
+      0.605,
+      0.694,
+      0.771,
+      0.837,
+      0.89,
+      0.933,
+      0.967,
+      0.992,
+      1.009,
+      1.021,
+      1.029,
+      1.032,
+      1.033,
+      1.032,
+      1.03,
+      1.027,
+      1.023,
+      1.02,
+      1.016,
+      1.013,
+      1.01,
+      1.007,
+      1.005,
+      1
+    );
+  --ol-stagger: 40ms;
+  --ol-rise: 8px;
+  --ol-blur: 4px;
+  --ol-press-scale: 0.97;
+  --ol-press-scale-card: 0.985;
+}
+
+/*
+ * Reduced motion (DESIGN.md §5): nothing moves. The travel tokens go to nothing, so whatever is
+ * built on them only fades; components also swap their durations for --ol-dur-reduced.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ol-rise: 0px;
+    --ol-blur: 0px;
+    --ol-press-scale: 1;
+    --ol-press-scale-card: 1;
+  }
 }
 
 /*

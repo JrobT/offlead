@@ -48,7 +48,7 @@ export function PlacesSection() {
                   aria-label={t.edit(place.label)}
                   className={cx(
                     'flex size-touch shrink-0 cursor-pointer items-center justify-center rounded-pill text-primary',
-                    'hover:bg-surface active:scale-95 motion-reduce:transition-none',
+                    'hover:bg-surface ol-press',
                     focusRing,
                   )}
                 >

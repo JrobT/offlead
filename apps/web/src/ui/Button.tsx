@@ -21,17 +21,19 @@ export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'style'
 const base =
   'relative inline-flex items-center justify-center font-body font-semibold text-body ' +
   'select-none cursor-pointer data-[disabled]:cursor-not-allowed ' +
-  'transition-[translate,scale,box-shadow,background-color,color] duration-100 ease-out ' +
-  'motion-reduce:transition-none';
+  // Press (DESIGN.md §5, M4): styles/motion.css. Held, it scales to 0.97 (primary: drops 4px
+  // instead) and lets go on spring-press; colours change over dur-instant. Reduced motion: no
+  // scale and no transitions.
+  'ol-press';
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    'min-h-control px-space-4 rounded-md bg-primary text-on-primary shadow-lip-lg ' +
+    'ol-press-lip min-h-control px-space-4 rounded-md bg-primary text-on-primary shadow-lip-lg ' +
     'hov:bg-primary-hover press:translate-y-space-1 press:shadow-none ' +
     'data-[disabled]:bg-surface data-[disabled]:text-text-disabled data-[disabled]:shadow-none',
   secondary:
     'min-h-control px-space-4 rounded-md bg-primary-soft text-primary ' +
-    'hov:bg-primary-soft-hover press:scale-[0.98] ' +
+    'hov:bg-primary-soft-hover ' +
     'data-[disabled]:bg-surface data-[disabled]:text-text-disabled',
   quiet:
     'min-h-touch px-space-3 rounded-md bg-transparent text-primary ' +

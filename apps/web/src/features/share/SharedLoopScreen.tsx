@@ -109,7 +109,7 @@ function Opened({ shared }: { shared: SharedLoop }) {
           className={cx(
             'absolute left-[max(var(--ol-space-3),var(--ol-inset-left))] top-[calc(var(--ol-inset-top)+var(--ol-space-3))] z-20',
             'flex size-touch cursor-pointer items-center justify-center rounded-pill bg-bg text-text',
-            'hover:bg-surface active:scale-95 motion-reduce:transition-none',
+            'hover:bg-surface ol-press',
             focusRing,
           )}
         >

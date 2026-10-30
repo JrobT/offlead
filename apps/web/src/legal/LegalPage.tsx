@@ -67,7 +67,7 @@ export function LegalPage({ doc }: { doc: LegalDocument }) {
         <button
           type="button"
           onClick={goBack}
-          className="-ml-space-2 flex min-h-touch items-center gap-space-1 rounded-md px-space-2 font-body text-body font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-accent"
+          className="ol-press -ml-space-2 flex min-h-touch items-center gap-space-1 rounded-md px-space-2 font-body text-body font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-accent"
         >
           <CaretLeft size={20} aria-hidden="true" />
           {t.back}

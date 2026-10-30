@@ -47,12 +47,12 @@ export default defineConfig({
     { name: 'mobile-light', use: { ...devices['Pixel 7'], colorScheme: 'light' } },
     {
       name: 'mobile-dark',
-      testMatch: /(dev-ui|goal|j3-summary|onboarding)\.spec\.ts/,
+      testMatch: /(dev-ui|goal|j3-summary|motion|onboarding)\.spec\.ts/,
       use: { ...devices['Pixel 7'], colorScheme: 'dark' },
     },
     {
       name: 'mobile-reduced-motion',
-      testMatch: /(dev-ui|j1-find-loop|j2-off-route|j3-summary)\.spec\.ts/,
+      testMatch: /(dev-ui|j1-find-loop|j2-off-route|j3-summary|motion)\.spec\.ts/,
       // Only the tests whose behaviour changes under reduced motion.
       grep: /reduced motion|confetti/i,
       use: { ...devices['Pixel 7'], contextOptions: { reducedMotion: 'reduce' } },

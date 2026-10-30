@@ -56,7 +56,7 @@ export function LoopModesControl({ modes, onChange, className }: LoopModesContro
         className={cx(
           'relative flex size-touch cursor-pointer items-center justify-center rounded-pill',
           on > 0 ? 'bg-primary text-on-primary' : 'bg-bg text-text hover:bg-surface',
-          'active:scale-95 motion-reduce:transition-none',
+          'ol-press',
           focusRing,
         )}
       >
@@ -89,6 +89,8 @@ export function LoopModesControl({ modes, onChange, className }: LoopModesContro
               // A label that wraps at large text grows the chip instead of spilling out of it.
               className="h-auto! min-h-chip py-space-1 text-center"
               data-testid={`loop-mode-${mode}`}
+              // Each option toggles on its own: a tick pops in as it turns on (DESIGN.md §5, M4).
+              tick
               isSelected={modes.includes(mode)}
               onChange={(pressed) =>
                 onChange(pressed ? [...modes, mode] : modes.filter((m) => m !== mode))

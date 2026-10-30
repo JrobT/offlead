@@ -1,0 +1,170 @@
+/*
+ * Shared motion classes (DESIGN.md §5, "Shared pieces"). CSS only, so they cost no first-load
+ * JS; the values are the tokens in tokens.css. Transform, opacity and (for Presence) grid rows.
+ *
+ * In the components layer: a Tailwind utility on the same element wins, so an element with one
+ * of these classes carries no `transition-*` utility of its own.
+ */
+
+@layer components {
+  /*
+   * Press. `ol-press` on anything pressable scales it to 0.97 while it is held, and lets go on
+   * spring-press (a small overshoot). `ol-press-card` (cards, list rows) presses to 0.985;
+   * `ol-press-lip` keeps the scale at 1 for the primary button, whose press is its 4px drop.
+   * Held: :active (plain buttons, links) or react-aria's data-pressed (also set by the keys).
+   */
+  .ol-press {
+    --ol-press-to: var(--ol-press-scale);
+    transition:
+      scale var(--ol-spring-press),
+      translate var(--ol-spring-press),
+      background-color var(--ol-dur-instant) var(--ol-ease-out),
+      color var(--ol-dur-instant) var(--ol-ease-out),
+      box-shadow var(--ol-dur-instant) var(--ol-ease-out);
+  }
+  .ol-press-card {
+    --ol-press-to: var(--ol-press-scale-card);
+  }
+  .ol-press-lip {
+    --ol-press-to: 1;
+  }
+  .ol-press:is(:active, [data-pressed], [data-demo~='pressed']):not(
+      :disabled,
+      [data-disabled],
+      [aria-disabled='true']
+    ) {
+    scale: var(--ol-press-to);
+    transition-duration: var(--ol-dur-instant);
+    transition-timing-function: var(--ol-ease-out);
+  }
+
+  /* Glide: a selection indicator moving between items (the segmented thumb, the tab pill). */
+  .ol-glide {
+    transition:
+      transform var(--ol-spring-glide),
+      translate var(--ol-spring-glide);
+  }
+
+  /*
+   * Pop: a small mark that pops in when it turns on (`data-on`) and shrinks out quicker when it
+   * turns off. Starts from --ol-pop-from (0.5; a chip's fill uses 0.7). Only a change animates:
+   * a mark already on when it mounts shows at rest.
+   */
+  .ol-pop {
+    scale: var(--ol-pop-from, 0.5);
+    opacity: 0;
+    transition:
+      scale var(--ol-dur-quick) var(--ol-ease-out),
+      opacity var(--ol-dur-quick) var(--ol-ease-out);
+  }
+  .ol-pop[data-on] {
+    scale: 1;
+    opacity: 1;
+    transition:
+      scale var(--ol-spring-pop),
+      opacity var(--ol-dur-instant) var(--ol-ease-out);
+  }
+
+  /*
+   * Reveal across: an inline slot whose width opens when it turns on (`data-on`), so a tick
+   * making room in a chip pushes the label over instead of jumping it. Its one child clips.
+   */
+  .ol-reveal-x {
+    display: inline-grid;
+    grid-template-columns: 0fr;
+    transition: grid-template-columns var(--ol-dur-quick) var(--ol-ease-out);
+  }
+  .ol-reveal-x[data-on] {
+    grid-template-columns: 1fr;
+    transition-duration: var(--ol-dur-base);
+  }
+  .ol-reveal-x > * {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /*
+   * Presence (ui/motion/Presence.tsx renders this; see there). Enter: the content fades in and
+   * rises --ol-rise on spring-enter, after its stagger delay (--ol-delay). With data-grow its
+   * space opens too (an item added later). Exit: it fades and its space closes on dur-quick, so
+   * nothing below jumps. data-motion says where it is: entering, exiting or settled.
+   */
+  .ol-presence {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows var(--ol-dur-base) var(--ol-ease-out);
+  }
+  .ol-presence > .ol-presence-inner {
+    min-height: 0;
+    transition:
+      opacity var(--ol-dur-base) var(--ol-ease-out) var(--ol-delay, 0ms),
+      translate var(--ol-spring-enter) var(--ol-delay, 0ms);
+  }
+  .ol-presence[data-motion='entering'][data-grow] > .ol-presence-inner,
+  .ol-presence[data-motion='exiting'] > .ol-presence-inner {
+    overflow: hidden;
+  }
+  .ol-presence[data-motion='exiting'] {
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--ol-dur-quick) var(--ol-ease-out);
+  }
+  .ol-presence[data-motion='exiting'][data-collapse='false'] {
+    grid-template-rows: 1fr;
+  }
+  .ol-presence[data-motion='exiting'] > .ol-presence-inner {
+    opacity: 0;
+    transition: opacity var(--ol-dur-quick) var(--ol-ease-out);
+  }
+  @starting-style {
+    .ol-presence[data-motion='entering'] > .ol-presence-inner {
+      opacity: 0;
+      translate: 0 var(--ol-rise);
+    }
+    .ol-presence[data-motion='entering'][data-grow] {
+      grid-template-rows: 0fr;
+    }
+  }
+}
+
+/* Reduced motion: nothing moves; what appears or goes fades over dur-reduced. */
+@media (prefers-reduced-motion: reduce) {
+  @layer components {
+    .ol-press,
+    .ol-glide,
+    .ol-reveal-x,
+    .ol-reveal-x[data-on] {
+      transition: none;
+    }
+    .ol-press:is(:active, [data-pressed], [data-demo~='pressed']):not(
+        :disabled,
+        [data-disabled],
+        [aria-disabled='true']
+      ) {
+      scale: none;
+      transition: none;
+    }
+    .ol-pop,
+    .ol-pop[data-on] {
+      scale: none;
+      transition: opacity var(--ol-dur-reduced) linear;
+    }
+    .ol-presence {
+      transition: none;
+    }
+    .ol-presence > .ol-presence-inner {
+      transition: opacity var(--ol-dur-reduced) linear;
+    }
+    /* The space closes at once, after the fade. */
+    .ol-presence[data-motion='exiting'] {
+      transition: grid-template-rows 0s linear var(--ol-dur-reduced);
+    }
+    .ol-presence[data-motion='exiting'] > .ol-presence-inner {
+      transition: opacity var(--ol-dur-reduced) linear;
+    }
+    @starting-style {
+      .ol-presence[data-motion='entering'][data-grow] {
+        grid-template-rows: 1fr;
+      }
+    }
+  }
+}

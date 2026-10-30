@@ -76,7 +76,7 @@ class MapBoundary extends Component<BoundaryProps, { failed: boolean; attempt: n
         <button
           type="button"
           onClick={this.retry}
-          className="min-h-touch cursor-pointer rounded-md bg-transparent px-space-3 font-body text-body font-semibold text-primary underline underline-offset-4 outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
+          className="ol-press min-h-touch cursor-pointer rounded-md bg-transparent px-space-3 font-body text-body font-semibold text-primary underline underline-offset-4 outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
         >
           Try again
         </button>
