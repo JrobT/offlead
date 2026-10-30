@@ -67,6 +67,7 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
 - Buy a domain; point Pages, the Worker, GraphHopper's hostname and
   `SITE_URL` at it (steps in `services/graphhopper/README.md`).
 - Any company set-up.
+- **Ideas, all free:** [`docs/ideas.md`](../docs/ideas.md) (nearest bin, fix-the-map link, private pins, more OSM pins, lit and paved loops, open access land). Pick from it when people ask.
 - Release 2 (SPEC §6): accounts with upload of local walks, synced history,
   public walk links, dog data for more countries. Re-run the ICO
   self-assessment first: accounts hold personal data.

@@ -28,4 +28,5 @@ detail.
 
 - [ ] Buy a domain; move Pages, the Worker and GraphHopper to it
 - [ ] Company set-up, if any
+- [ ] Pick from the free ideas (`docs/ideas.md`) once people have tried it
 - [ ] Release 2 items (SPEC §6), after re-running the ICO self-assessment
