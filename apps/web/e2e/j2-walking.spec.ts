@@ -592,10 +592,18 @@ test('following the walker eases the map along, and a drag stops it until "Centr
   await emitNow(page, { lat: first!.lat, lng: first!.lng, accuracy: 5 });
   await page.clock.runFor(300);
   await emitNow(page, { lat: second!.lat, lng: second!.lng, accuracy: 5 });
-  await page.clock.runFor(400);
   await expect(screen(page)).toHaveAttribute('data-following', 'true');
-  const moves = Number(await attr(page, 'data-map-moves'));
-  expect(moves).toBeGreaterThan(0);
+  // Run the clock in small steps until the eased move has registered: a loaded runner draws
+  // fewer frames per simulated second, so a fixed amount was sometimes not enough.
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(200);
+        return Number(await attr(page, 'data-map-moves'));
+      },
+      { timeout: 20_000 },
+    )
+    .toBeGreaterThan(0);
   // The walker pans the map away: following stops and the control appears.
   const box = (await page.getByTestId('walk-map').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
