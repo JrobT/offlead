@@ -154,8 +154,8 @@ test.describe('sending a loop', () => {
     expect(closed.violations).toEqual([]);
     await page.getByTestId('send-loop').click();
     await expect(page.getByTestId('send-loop-panel')).toBeVisible();
-    // axe reads colour through opacity: check the dialog once it has finished fading in.
-    await settled(page.getByTestId('send-loop-panel'));
+    // axe reads colour through opacity: check once the dialog and its scrim have finished fading in.
+    await settled(page.locator('body'));
     const open = await new AxeBuilder({ page }).analyze();
     expect(open.violations).toEqual([]);
   });

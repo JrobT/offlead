@@ -194,7 +194,7 @@ test('options are remembered on the phone; the full sheet explains them, in ligh
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shot(page, testInfo, 'options-on-dark');
   // axe reads colour through opacity: check the panel once it has finished growing in.
-  await settled(page.getByTestId('loop-modes'));
+  await settled(page.locator('body'));
   const axe = await new AxeBuilder({ page })
     .include('[data-testid="loop-modes"]')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

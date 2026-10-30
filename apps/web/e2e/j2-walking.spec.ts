@@ -533,8 +533,8 @@ test('pause stops the clock and the distance, resume carries on; End early asks 
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(walkingStrings.confirmEnd.title);
   await shot(page, testInfo, 'walking-confirm-end');
-  // axe reads colour through opacity: check the dialog once it has finished fading in.
-  await settled(dialog);
+  // axe reads colour through opacity: check once the dialog and its scrim have finished fading in.
+  await settled(page.locator('body'));
   await noAxeViolations(page);
   await dialog.getByRole('button', { name: walkingStrings.confirmEnd.keep }).click();
   await expect(dialog).toHaveCount(0);
