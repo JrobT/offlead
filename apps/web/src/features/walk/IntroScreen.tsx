@@ -103,7 +103,7 @@ export function IntroScreen() {
       <Screen
         as="main"
         insetTop
-        className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto"
+        className="relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto"
       >
         <div className="flex min-h-touch shrink-0 items-center justify-between gap-space-3">
           <p className="flex items-center gap-space-2" data-testid="intro-step">

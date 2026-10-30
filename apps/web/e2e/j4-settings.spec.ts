@@ -143,3 +143,20 @@ test('walking pace shows mph and inches in miles, and metres in kilometres', asy
   await page.getByText(t.units.km, { exact: true }).click();
   await expect(page.getByLabel(t.perMinuteLabel.km)).toHaveValue('80.4672');
 });
+
+// The tab screens scroll inside <main>; the page itself never does. When it did (screen-reader-only
+// text placed against the page), a swipe past the end of Settings slid the screen up over blank space.
+test('the page itself never scrolls on the tab screens and Settings, only their content', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  for (const path of ['/', '/walks', '/stats', '/settings']) {
+    await page.goto(path);
+    await expect(page.locator('main').first()).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), {
+        message: path,
+      })
+      .toBeLessThanOrEqual(0);
+  }
+});

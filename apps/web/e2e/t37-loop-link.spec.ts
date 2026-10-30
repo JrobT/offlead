@@ -25,6 +25,7 @@ import { WALKING_PATH } from '../src/features/walking/paths';
 import { strings } from '../src/strings';
 import { evidence } from './evidence';
 import { stubBasemap } from './map-support';
+import { settled } from './motion-support';
 
 const LONDON = { latitude: 51.4618, longitude: -0.1384 };
 test.use({ geolocation: LONDON, permissions: ['geolocation'] });
@@ -153,6 +154,8 @@ test.describe('sending a loop', () => {
     expect(closed.violations).toEqual([]);
     await page.getByTestId('send-loop').click();
     await expect(page.getByTestId('send-loop-panel')).toBeVisible();
+    // axe reads colour through opacity: check the dialog once it has finished fading in.
+    await settled(page.getByTestId('send-loop-panel'));
     const open = await new AxeBuilder({ page }).analyze();
     expect(open.violations).toEqual([]);
   });

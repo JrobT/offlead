@@ -10,7 +10,7 @@ import { Outlet } from 'react-router';
 export function DevLayout() {
   return (
     <div className="flex h-dvh flex-col bg-bg pt-[var(--ol-inset-top)] pb-[var(--ol-inset-bottom)] text-text">
-      <main className="min-h-0 flex-1 overflow-y-auto">
+      <main className="relative min-h-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
     </div>

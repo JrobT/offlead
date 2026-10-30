@@ -145,7 +145,7 @@ function Opened({ shared }: { shared: SharedLoop }) {
           role={scrolls ? 'region' : undefined}
           aria-label={scrolls ? t.bodyLabel : undefined}
           className={cx(
-            'flex min-h-0 flex-1 flex-col gap-space-3 overflow-y-auto pt-space-3',
+            'relative flex min-h-0 flex-1 flex-col gap-space-3 overflow-y-auto pt-space-3',
             'px-[max(var(--ol-space-3),var(--ol-inset-left))]',
           )}
         >
