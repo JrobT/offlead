@@ -24,6 +24,7 @@ import {
   pickBest,
   pinsNearLine,
   placesPassed,
+  SCORE_WEIGHTS,
   prepareAreas,
   scoreCandidates,
   type AreaContext,
@@ -105,6 +106,9 @@ export interface Ranked {
 
 const round = (v: number, places: number) => Math.round(v * 10 ** places) / 10 ** places;
 
+/** Hot day: green (shade, grass underfoot) counts half as much again as usual. */
+export const HOT_WEIGHTS = { ...SCORE_WEIGHTS, green: SCORE_WEIGHTS.green * 1.5 };
+
 /** The card's notes for a candidate (only the ones that apply). */
 function notesFor(candidate: LoopCandidate, water: WaterStops | undefined): Partial<NotedLoop> {
   const notes: Partial<NotedLoop> = {};
@@ -143,7 +147,12 @@ export function rankLoops(input: RankInput): Ranked {
     return o;
   };
 
+  // Hot day: GraphHopper is asked for more green, but a round trip's shape is mostly its
+  // waypoints (x 2.5 on green moved London loops by about one point, docs/evidence/T39), so the
+  // phone also counts green for more when it picks from the Worker's 30.
+  const hot = input.modes?.includes('hot') ?? false;
   const scored = scoreCandidates(input.candidates, {
+    ...(hot ? { weights: HOT_WEIGHTS } : {}),
     targetMeters: input.targetMeters,
     green,
     recentTracks: input.recentTracks,
@@ -153,7 +162,6 @@ export function rankLoops(input: RankInput): Ranked {
   });
   const { kept: unlifted, repeats } = excludeShown(scored, input.shown);
   // Hot day: water about every 1.5 km lifts a loop (the gap is measured on the loop as routed).
-  const hot = input.modes?.includes('hot') ?? false;
   const waterPins = hot ? dog.pins.filter((p) => p.type === 'water') : [];
   const water = new Map<number, WaterStops>();
   const kept = hot

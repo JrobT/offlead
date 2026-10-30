@@ -15,7 +15,7 @@ import { loopStrings } from './loopStrings';
 import { waterLine } from './LoopCard';
 import { LOOP_MODES_KEY, normalizeLoopModes, readLoopModes, useLoopModes } from './loopModes';
 import { LIVESTOCK_NOTICE_M, waterBonus, waterStops, WATER_EVERY_M } from './loopNotes';
-import { rankLoops, type RankInput } from './rankLoops';
+import { HOT_WEIGHTS, rankLoops, type RankInput } from './rankLoops';
 import { loopsRequestBody, sessionKey } from './useLoops';
 
 // A start on Clapham Common, a public place; nothing here is anyone's walk.
@@ -139,6 +139,15 @@ describe('water stops on a hot day (T39)', () => {
     expect(hot.loops[0]!.waterGapM).toBeLessThan(1_500);
     // Without the option, no water note at all.
     expect(plain.loops.every((l) => l.waterGapM === undefined)).toBe(true);
+  });
+
+  it('counts green for more on a hot day', () => {
+    const plain = rankLoops(input());
+    const hot = rankLoops(input({ modes: ['hot'] }));
+    const part = (r: typeof plain) => r.scored[0]!.score.parts.green;
+    expect(part(plain)).toBeGreaterThan(0);
+    expect(part(hot)).toBeCloseTo(part(plain) * HOT_WEIGHTS.green);
+    expect(HOT_WEIGHTS.green).toBe(1.5);
   });
 
   it('words the card line by the gap', () => {

@@ -22,7 +22,7 @@
     ]
   },
   "hot": {
-    "priority": [{ "if": "offlead_green", "multiply_by": "1.6" }]
+    "priority": [{ "if": "offlead_green", "multiply_by": "2.5" }]
   },
   "quiet": {
     "priority": [
