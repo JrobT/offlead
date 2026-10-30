@@ -1706,6 +1706,31 @@ const miscStates: AuditState[] = [
     },
   },
   {
+    // B1: the "Offlead is made by" line and the PropaApps mark close Settings and the legal pages.
+    id: 'privacy-in-app',
+    screen: 'Privacy policy',
+    title: 'Privacy policy (the in-app page, ending with the PropaApps mark)',
+    geo: 'none',
+    open: async (page) => {
+      await seedDb(page, {});
+      await page.goto('/privacy');
+      await expect(heading1(page, 'Privacy policy')).toBeVisible();
+      await expect(page.getByRole('img', { name: 'PropaApps' })).toBeVisible();
+    },
+  },
+  {
+    id: 'terms-in-app',
+    screen: 'Terms of use',
+    title: 'Terms of use (the in-app page, ending with the PropaApps mark)',
+    geo: 'none',
+    open: async (page) => {
+      await seedDb(page, {});
+      await page.goto('/terms');
+      await expect(heading1(page, 'Terms of use')).toBeVisible();
+      await expect(page.getByRole('img', { name: 'PropaApps' })).toBeVisible();
+    },
+  },
+  {
     id: 'settings-pace-manual',
     screen: 'Settings',
     title: 'Settings: manual pace with an error',

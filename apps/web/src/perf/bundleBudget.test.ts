@@ -33,6 +33,9 @@ const LAZY_MARKERS: Record<string, string> = {
   // Motion's animation engine (T25 put it in the first load; Teemo loads it lazily). The shell
   // may keep only <MotionConfig>.
   Motion: 'data-framer-appear-id',
+  // The PropaApps mark (B1) is in Settings and the legal pages, both lazy; its outlines are about
+  // 5 KB of path data that no first screen needs. "Offlead is made by" sits in the same file.
+  'the PropaApps mark': 'Offlead is made by',
 };
 
 beforeAll(async () => {
@@ -88,7 +91,7 @@ describe('app shell bundle budget (SPEC §13)', () => {
     ).toBeLessThanOrEqual(SHELL_BUDGET_BYTES);
   });
 
-  it('keeps the map, Dexie, zod, Motion and the share renderer out of the first load', () => {
+  it('keeps the map, Dexie, zod, Motion, the share renderer and the PropaApps mark out of the first load', () => {
     const shell = shellChunks(dist);
     const lazy = allChunks(dist).filter((c) => !shell.some((s) => s.file === c.file));
     const read = (file: string) => readFileSync(path.join(dist, 'assets', file), 'utf8');

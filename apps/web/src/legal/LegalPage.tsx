@@ -2,6 +2,7 @@ import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { Fragment } from 'react';
 import { useGoBack } from '../app/back';
 import { Screen, useDocumentTitle } from '../app/Screen';
+import { MadeBy } from '../ui/PropaAppsMark';
 import { EFFECTIVE_DATE, legalIsDraft, privacy, splitInline, terms, type Block } from './content';
 import type { LegalDocument } from './content';
 import { legalStrings as t } from './legalStrings';
@@ -94,6 +95,9 @@ export function LegalPage({ doc }: { doc: LegalDocument }) {
             ))}
           </section>
         ))}
+        <footer className="mt-space-6">
+          <MadeBy />
+        </footer>
       </Screen>
     </main>
   );

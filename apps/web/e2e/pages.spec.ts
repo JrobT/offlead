@@ -89,3 +89,66 @@ test('the landing page has one h1, valid structured data and working internal li
     expect((await page.request.get(href)).status(), href).toBe(200);
   }
 });
+
+// B1: "Offlead is made by" and the PropaApps mark close Settings, the in-app legal pages and the
+// three static pages. The mark is one image named PropaApps (so a screen reader says it once),
+// quiet (not a link), drawn in rem so it follows the text size, and asks for nothing.
+const MAKER_PAGES = ['/landing/', '/privacy/', '/terms/', '/privacy', '/terms', '/settings'];
+
+test('the maker line closes every public page and Settings, naming PropaApps once', async ({
+  page,
+}) => {
+  for (const path of MAKER_PAGES) {
+    await page.goto(path);
+    const mark = page.getByRole('img', { name: 'PropaApps' });
+    await expect(mark, path).toHaveCount(1);
+    await mark.scrollIntoViewIfNeeded();
+    await expect(mark, path).toBeVisible();
+    await expect(mark.locator('xpath=..'), path).toHaveText('Offlead is made by');
+    await expect(page.locator('a:has([aria-label="PropaApps"])'), path).toHaveCount(0);
+    const box = await mark.boundingBox();
+    expect(box?.height, path).toBeCloseTo(20, 0);
+  }
+});
+
+test('the mark grows with the text size, to 130% and 200%', async ({ page }) => {
+  for (const path of ['/landing/', '/privacy', '/settings']) {
+    for (const [percent, height] of [
+      [130, 26],
+      [200, 40],
+    ] as const) {
+      await page.goto(path);
+      await page.addStyleTag({ content: `html { font-size: ${percent}% !important; }` });
+      const mark = page.getByRole('img', { name: 'PropaApps' });
+      await mark.scrollIntoViewIfNeeded();
+      const box = await mark.boundingBox();
+      expect(box?.height, `${path} at ${percent}%`).toBeCloseTo(height, 0);
+      // Nothing scrolls sideways at the larger sizes.
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+        `${path} at ${percent}%`,
+      ).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test('the static pages ask for nothing from another origin, mark included', async ({
+  page,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin;
+  const foreign: string[] = [];
+  page.on('request', (request) => {
+    const url = request.url();
+    if (!url.startsWith(origin) && !url.startsWith('data:') && !url.startsWith('blob:')) {
+      foreign.push(url);
+    }
+  });
+  for (const path of ['/landing/', '/privacy/', '/terms/']) {
+    await page.goto(path);
+    await expect(page.getByRole('img', { name: 'PropaApps' })).toHaveCount(1);
+  }
+  expect(foreign).toEqual([]);
+});

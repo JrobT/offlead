@@ -354,6 +354,19 @@ describe('SettingsScreen', () => {
     expect(screen.getByRole('link', { name: t.terms }).getAttribute('href')).toBe('/terms');
   });
 
+  it('ends with "Offlead is made by" and the PropaApps mark, quiet and not a link (B1)', async () => {
+    await open();
+    const main = screen.getByRole('main');
+    const footer = main.querySelector('footer')!;
+    expect(footer.textContent).toBe('Offlead is made by');
+    expect(footer.querySelector('p')!.className).toContain('text-text-muted');
+    expect(footer.querySelector('a')).toBeNull();
+    // One image, named once; nothing else on the screen says PropaApps.
+    expect(screen.getAllByRole('img', { name: 'PropaApps' })).toHaveLength(1);
+    expect(footer.querySelector('svg[role="img"]')).toBeTruthy();
+    expect(footer.parentElement!.lastElementChild).toBe(footer);
+  });
+
   it('exports every walk as one GPX file', async () => {
     const appDb = await open();
     await appDb.walks.bulkPut([walk(1, 80), walk(2, 80)]);
