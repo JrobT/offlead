@@ -48,7 +48,17 @@ test('the share dev page has no axe violations', async ({ page }, testInfo) => {
   await shot(page, testInfo, 'share-dev');
 });
 
-test('arrow keys and swipes move between the three layouts', async ({ page }, testInfo) => {
+/** The pixel at (4, 4) of the card that is showing. */
+const cornerOf = (page: Page) =>
+  preview(page).evaluate((el) => {
+    const layout = el.getAttribute('data-layout');
+    const c = el.querySelector<HTMLCanvasElement>(`canvas[data-layout="${layout}"]`);
+    return [...(c?.getContext('2d')?.getImageData(4, 4, 1, 1).data ?? [])];
+  });
+
+test('arrow keys, swipes and the dots move between the three layouts', async ({
+  page,
+}, testInfo) => {
   const slider = preview(page);
   await slider.focus();
   await expect(slider).toHaveAttribute('aria-valuetext', 'Route layout, 1 of 3');
@@ -62,9 +72,13 @@ test('arrow keys and swipes move between the three layouts', async ({ page }, te
   await page.keyboard.press('ArrowLeft');
   await expect(slider).toHaveAttribute('data-layout', 'stats');
   await expect(slider).toHaveAttribute('data-drawing', 'false');
+  // The card shown is the one scrolled into view.
+  await expect
+    .poll(() => slider.evaluate((el) => Math.round(el.scrollLeft / el.clientWidth)))
+    .toBe(1);
   await shot(composer(page), testInfo, 'composer-stats');
 
-  // Swipe left to go forward, right to go back.
+  // A mouse drag left goes forward, right goes back (a touch swipe is the scroller's own).
   const box = await slider.boundingBox();
   if (!box) throw new Error('no preview box');
   const y = box.y + box.height / 2;
@@ -79,61 +93,62 @@ test('arrow keys and swipes move between the three layouts', async ({ page }, te
   await page.mouse.up();
   await expect(slider).toHaveAttribute('data-layout', 'stats');
 
-  // The chips do the same.
-  await composer(page).getByRole('radio', { name: 'Route' }).click();
+  // The dots do the same, and say which is current.
+  const routeDot = composer(page).getByRole('button', { name: 'Route layout' });
+  await routeDot.click();
   await expect(slider).toHaveAttribute('data-layout', 'route');
+  await expect(routeDot).toHaveAttribute('aria-current', 'true');
 });
 
 test('the preview is drawn from the card, not the page', async ({ page }) => {
-  // The preview canvas is 1080 x 1920 and pine in the corner (graphic style).
-  const info = await preview(page)
+  // Each layout is its own 1080 x 1920 canvas, pine in the corner (graphic style).
+  const sizes = await preview(page)
     .locator('canvas')
-    .evaluate((c: HTMLCanvasElement) => {
-      const px = c.getContext('2d')?.getImageData(4, 4, 1, 1).data ?? [];
-      return { w: c.width, h: c.height, px: [...px] };
-    });
-  expect(info).toEqual({ w: 1080, h: 1920, px: [0x14, 0x53, 0x2d, 255] });
+    .evaluateAll((cs: HTMLCanvasElement[]) => cs.map((c) => [c.width, c.height]));
+  expect(sizes).toEqual([
+    [1080, 1920],
+    [1080, 1920],
+    [1080, 1920],
+  ]);
+  expect(await cornerOf(page)).toEqual([0x14, 0x53, 0x2d, 255]);
 });
 
-test("the photo style takes the user's photo from the picker", async ({ page }, testInfo) => {
+test("Add a photo puts the user's photo behind the card; Remove photo takes it away", async ({
+  page,
+}, testInfo) => {
   const c = composer(page);
-  await expect(c.getByRole('button', { name: 'Choose photo' })).toHaveCount(0);
-  await c.locator('label', { hasText: /^Photo$/ }).click();
-  await expect(c.getByRole('button', { name: 'Choose photo' })).toBeVisible();
-  await expect(c.getByText('Pick a photo to use as the background.')).toBeVisible();
   const input = c.getByTestId('photo-input');
   await expect(input).toHaveAttribute('accept', 'image/*');
   await expect(input).toHaveAttribute('type', 'file');
+  await expect(c.getByRole('button', { name: 'Add a photo' })).toBeVisible();
   await input.setInputFiles(photoPath);
   await expect(c.getByRole('button', { name: 'Change photo' })).toBeVisible();
   await expect(preview(page)).toHaveAttribute('data-style', 'photo');
   await expect(preview(page)).toHaveAttribute('data-drawing', 'false');
   // The picture is on the canvas: the top-left corner is no longer pine.
-  const px = await preview(page)
-    .locator('canvas')
-    .evaluate((el: HTMLCanvasElement) => [
-      ...(el.getContext('2d')?.getImageData(4, 4, 1, 1).data ?? []),
-    ]);
-  expect(px.slice(0, 3)).not.toEqual([0x14, 0x53, 0x2d]);
+  expect((await cornerOf(page)).slice(0, 3)).not.toEqual([0x14, 0x53, 0x2d]);
   await shot(c, testInfo, 'composer-photo');
+  await c.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(preview(page)).toHaveAttribute('data-style', 'graphic');
+  await expect(preview(page)).toHaveAttribute('data-drawing', 'false');
+  expect(await cornerOf(page)).toEqual([0x14, 0x53, 0x2d, 255]);
 });
 
 test('a file that is not a picture is reported, and the graphic card still works', async ({
   page,
 }) => {
   const c = composer(page);
-  await c.locator('label', { hasText: /^Photo$/ }).click();
   await c.getByTestId('photo-input').setInputFiles({
     name: 'notes.jpg',
     mimeType: 'image/jpeg',
     buffer: Buffer.from('not an image'),
   });
   await expect(c.getByRole('alert')).toHaveText("Couldn't open that photo. Try another one.");
-  await c.locator('label', { hasText: /^Graphic$/ }).click();
   await expect(preview(page)).toHaveAttribute('data-style', 'graphic');
+  await expect(c.getByRole('button', { name: 'Save image' })).toBeEnabled();
 });
 
-test('when photo access is refused only the graphic style is offered', async ({
+test('when photo access is refused only the graphic card is offered', async ({
   page,
 }, testInfo) => {
   const c = refusedComposer(page);
@@ -142,8 +157,6 @@ test('when photo access is refused only the graphic style is offered', async ({
       hasText: 'No photo access. The graphic card works without one.',
     }),
   ).toBeVisible();
-  await expect(c.getByRole('radio', { name: 'Photo' })).toHaveCount(0);
-  await expect(c.getByRole('radio', { name: 'Graphic' })).toHaveCount(0);
   await expect(c.getByTestId('photo-input')).toHaveCount(0);
   await expect(c.getByRole('button', { name: /photo/i })).toHaveCount(0);
   const slider = c.getByRole('slider', { name: 'Card preview' });
@@ -171,9 +184,7 @@ test('Save image downloads a 1080 x 1920 PNG named for the walk date', async ({ 
   await expect(c.getByText('Image saved.')).toBeVisible();
 });
 
-test('the preview is described for screen readers and named apart from the chips', async ({
-  page,
-}) => {
+test('the card is described for screen readers and named apart from the dots', async ({ page }) => {
   const c = composer(page);
   const slider = preview(page);
   const describedBy = await slider.getAttribute('aria-describedby');
@@ -181,33 +192,20 @@ test('the preview is described for screen readers and named apart from the chips
   await expect(page.locator(`[id="${describedBy}"]`).first()).toHaveText(
     'Your route share card: 41 min, 2.9 km, 4,512 steps, 62% green.',
   );
-  await expect(c.getByRole('radiogroup', { name: 'Card layouts' })).toBeVisible();
+  await expect(c.getByRole('group', { name: 'Card layouts' })).toBeVisible();
   await expect(c.getByRole('slider', { name: 'Card preview' })).toBeVisible();
+  // The cards not showing are hidden from screen readers.
+  await expect(slider.locator('[aria-hidden="true"] canvas')).toHaveCount(2);
 });
 
-test('Save image waits for a photo when the photo style is chosen', async ({ page }) => {
-  const c = composer(page);
-  const save = c.getByRole('button', { name: 'Save image' });
-  await expect(save).toBeEnabled();
-  await c.locator('label', { hasText: /^Photo$/ }).click();
-  await expect(save).toBeDisabled();
-  await c.getByTestId('photo-input').setInputFiles(photoPath);
-  await expect(save).toBeEnabled();
-});
-
-test('closing the picker without a photo turns the composer to the graphic-only path', async ({
+test('closing the picker without a photo keeps the option and says the card works without', async ({
   page,
 }) => {
   const c = composer(page);
-  await c.locator('label', { hasText: /^Photo$/ }).click();
   // What the browser fires when the file dialog is closed with nothing chosen.
   await c.getByTestId('photo-input').dispatchEvent('cancel');
-  await expect(
-    c.locator('p:not([role=status])', {
-      hasText: 'No photo access. The graphic card works without one.',
-    }),
-  ).toBeVisible();
-  await expect(c.getByRole('radio', { name: 'Photo' })).toHaveCount(0);
+  await expect(c.getByRole('status').filter({ hasText: 'No photo picked.' })).toBeVisible();
+  await expect(c.getByRole('button', { name: 'Add a photo' })).toBeVisible();
   await expect(preview(page)).toHaveAttribute('data-style', 'graphic');
   await expect(c.getByRole('button', { name: 'Save image' })).toBeEnabled();
 });

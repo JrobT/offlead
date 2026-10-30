@@ -12,7 +12,7 @@ export type SummaryState =
       loop: Loop | undefined;
       units: Settings['units'];
       saved: boolean;
-      /** The cleaned track as lng/lat segments, for the route preview. */
+      /** The cleaned track as lng/lat segments, for the card's route. */
       segments: [number, number][][];
     };
 
@@ -102,5 +102,20 @@ export function useWalkSummary(walkId: string, injectedDb?: OffleadDB) {
     }
   }, [state, injectedDb]);
 
-  return { state, save, saveError };
+  /** Takes the walked loop out of favourites again (the heart pressed twice). */
+  const unsave = useCallback(async (): Promise<boolean> => {
+    if (state.status !== 'ready' || !state.walk.loopId) return false;
+    try {
+      const db = injectedDb ?? (await import('../../lib/db/schema')).db;
+      await db.favourites.delete(state.walk.loopId);
+      setSaveError(false);
+      setState((s) => (s.status === 'ready' ? { ...s, saved: false } : s));
+      return true;
+    } catch {
+      setSaveError(true);
+      return false;
+    }
+  }, [state, injectedDb]);
+
+  return { state, save, unsave, saveError };
 }

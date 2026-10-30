@@ -315,22 +315,32 @@ that can be uploaded unchanged in release 2.
 
 ### J3: Summary, off-lead report and share
 
-1. Teemo celebrates and confetti fires once (static pose with reduced
-   motion).
-2. **Stats:** time, distance, estimated steps, % green, parks passed, and
-   any new parks discovered. Walks under 5 minutes ask "Save anyway?"
-3. **Optional, one park at a time:** "Was off-lead OK in [park]?"
+The summary is the share card (S1, decision 72): the screen is for looking back
+at the walk and sharing it.
+
+1. The walk is saved before anything else (it is finished as the walk ends).
+   Teemo celebrates and confetti fires once (static pose and no confetti with
+   reduced motion). A close (X) at the top goes back to Walk.
+2. **The card leads:** the live story-sized share card, drawn by the share
+   renderer and scaled to fit (the same pixels that are shared). Its route
+   draws in and its numbers count up. Swipe between its 3 layouts (or tap the
+   dots, or use the arrow keys).
+   - **Add a photo** on the card puts the walker's own photo behind it (the
+     photo style); **Remove photo** goes back to the graphic card.
+   - **Heart** on the card saves the loop to favourites, and takes it out
+     again. Walks under 5 minutes ask "Save anyway?" first. A free walk (no
+     loop) has no heart.
+3. **Achievement chips** under the card: at most 3, worked out on the phone
+   from its own walks (no server), and only when true: "First walk",
+   "3 new parks", "Longest walk this month", "Greenest walk this week". A
+   short line under them gives the parks passed and says steps are estimated.
+4. **Share to stories** (the one primary action) opens the system share sheet
+   with the story-sized card (Instagram, WhatsApp and the rest appear in it).
+   On Android this is `@capacitor/share`; on the web it uses Web Share with
+   files, or downloads the image. **Save image** saves the card to the device.
+5. **Optional, one park at a time:** "Was off-lead OK in [park]?"
    (Yes / No / Not sure), sent as an anonymous report. Then: "Thanks, that
    helps the next walker."
-4. **Save** marks the loop as a favourite. **Share** opens the composer:
-   - **Graphic or photo:** the user can pick a photo from the gallery or
-     camera.
-   - **Layouts:** swipe between 3.
-   - **Share:** opens the system share sheet with the story-sized card
-     (Instagram, WhatsApp and the rest appear in it). On Android this is
-     `@capacitor/share`; on the web it uses Web Share with files, or
-     downloads the image.
-   - **Save image:** saves the card to the device.
 
 ### J4: History and stats
 
@@ -456,8 +466,23 @@ my phone in my pocket._
 
 ### F6. Summary and off-lead report
 
-- The summary shows time, distance, estimated steps, % green, parks passed
-  and new parks (first visit by this install).
+- The summary leads with the share card (F7), which shows time, distance,
+  estimated steps and % green. Under it, achievement chips and a line with the
+  parks passed (and "steps are estimated").
+- **Achievement chips** (S1) come from the phone's own Dexie data, never a
+  server, and show only when true; at most 3, in this order:
+  - **First walk:** no other finished walk on this phone started before it, and
+    no park was first seen before it.
+  - **New parks:** "1 new park" or "3 new parks", the walk's `newParks` (first
+    visit by this install).
+  - **Longest walk this month:** at least one other finished walk started in
+    the same calendar month, and this one is longer than each of them at the
+    shown precision (0.1 km or mi).
+  - **Greenest walk this week:** the green share was measured (not 0), at least
+    one other walk in the same Monday-to-Sunday week has a measured share, and
+    this one is greener than each of them in whole percent.
+  - Weeks and months are the walker's local ones. The walks are read once,
+    after the card has started to draw, so the summary never waits for them.
 - The off-lead question appears once per park per walk and is skippable.
 - `POST /reports {parkId, answer}` carries nothing about the sender. The app
   asks once per park per day, and the Worker caps each park at 20 reports a
@@ -466,10 +491,17 @@ my phone in my pocket._
 - A park's score uses reports only once it has at least 3. Below that, the
   estimate is shown.
 
-### F7. Share composer
+### F7. Share card
 
 - Cards are rendered with Canvas 2D at 1080×1920 after fonts load, in
   3 layouts × 2 styles (graphic / photo).
+- **On the summary** the live card is the preview: each layout is rendered
+  once per style or photo change (the one shown first, the others when the
+  phone is idle) and the same canvas is what Share and Save image export. The
+  opening draw-in renders the card once without its route and numbers, then
+  animates only those on top of it. The controls on the card (heart, Add a
+  photo) are page elements over its empty top and bottom bands, never part of
+  the image.
 - **Android:**
   - `@capacitor/share` opens the system share sheet with the full 1080×1920
     card PNG. There is no Instagram-specific intent (decision 49).
@@ -570,25 +602,24 @@ an icon on Walk.
 
 ```
 Welcome (first run only) ─▶ Walk
-Walk (home: goal) ─▶ Route options ─▶ Walking ─▶ Summary ─▶ Share composer
+Walk (home: goal) ─▶ Route options ─▶ Walking ─▶ Summary (the share card)
 Walks (history + favourites) ─▶ Walk detail ─▶ (Walk this loop again ─▶ Walking)
 Stats
 Settings ─▶ Privacy · Terms · Map credits
 Landing page (web only, static)
 ```
 
-| Screen         | Shows / does                                                             | Empty, loading and error states                                                                                                                   |
-| -------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Welcome        | First run: what Offlead does, the privacy line, the location explainer   | Shown once; Skip on every step. Location refused or postcode chosen: Walk, then postcode entry after a chip.                                      |
-| Walk (home)    | Teemo on an illustrated map, greeting, chips, toggle, privacy line       | First run: location explainer (unless given in Welcome). Refused: postcode entry.                                                                 |
-| Route options  | Map + 3 swipeable loop cards, shuffle                                    | Loading: Teemo sniffs, ≤ 10 s. Fewer than 3: show and explain. No signal: Retry banner. Limit hit: "Busy morning…". No dog data: notice on cards. |
-| Walking        | Map, walked-part fill, progress, time and distance, pause/end, nudges    | Weak GPS banner; permission revoked; battery saver warning; offline (keeps recording).                                                            |
-| Summary        | Teemo celebration, stats, off-lead question, save, share                 | Under 5 min: "Save anyway?"                                                                                                                       |
-| Share composer | Style, layouts, photo picker, Share, Save image                          | Web without file sharing: download. Photo permission refused: graphic style only.                                                                 |
-| Walks          | Favourites, history by month                                             | Empty: Teemo + "Find a walk".                                                                                                                     |
-| Walk detail    | Track map, stats, Walk this loop again, delete walk                      | —                                                                                                                                                 |
-| Stats          | Period totals and averages, map of all walks, favourite spots, new parks | Empty until the first walk.                                                                                                                       |
-| Settings       | Units, theme, pace, privacy, delete all, credits, legal                  | —                                                                                                                                                 |
+| Screen        | Shows / does                                                             | Empty, loading and error states                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Welcome       | First run: what Offlead does, the privacy line, the location explainer   | Shown once; Skip on every step. Location refused or postcode chosen: Walk, then postcode entry after a chip.                                      |
+| Walk (home)   | Teemo on an illustrated map, greeting, chips, toggle, privacy line       | First run: location explainer (unless given in Welcome). Refused: postcode entry.                                                                 |
+| Route options | Map + 3 swipeable loop cards, shuffle                                    | Loading: Teemo sniffs, ≤ 10 s. Fewer than 3: show and explain. No signal: Retry banner. Limit hit: "Busy morning…". No dog data: notice on cards. |
+| Walking       | Map, walked-part fill, progress, time and distance, pause/end, nudges    | Weak GPS banner; permission revoked; battery saver warning; offline (keeps recording).                                                            |
+| Summary       | The share card (3 layouts, a photo, heart), chips, Share to stories      | Under 5 min: "Save anyway?" Web without file sharing: download. Photo access refused: graphic card only.                                          |
+| Walks         | Favourites, history by month                                             | Empty: Teemo + "Find a walk".                                                                                                                     |
+| Walk detail   | Track map, stats, Walk this loop again, delete walk                      | —                                                                                                                                                 |
+| Stats         | Period totals and averages, map of all walks, favourite spots, new parks | Empty until the first walk.                                                                                                                       |
+| Settings      | Units, theme, pace, privacy, delete all, credits, legal                  | —                                                                                                                                                 |
 
 ---
 
@@ -1043,6 +1074,7 @@ describe('goalToDistance', () => {
 | 69  | GraphHopper is hosted on Oracle Cloud Always Free, region UK London (one Ampere A1 VM: 4 OCPU, 24 GB), behind Caddy with a bearer token and no logs, under a free `<ip>.sslip.io` hostname until the app has a domain (then a hostname on it). Guardrails: the tenancy quota `always-free-only` (4 A1 OCPU, 24 GB, 200 GB, no other compute shape) and the budget `offlead-any-spend` (1 a month, emails at the first penny); the account is never upgraded to Pay As You Go; the JVM's pre-touched heap keeps the instance from looking idle. openrouteservice stays the fallback. It receives only a square's centre and the rounded walk length, so decisions 67 and 68 hold | Set up 2026-10-29 in the owner's Oracle tenancy `ProperApps` (the option `services/graphhopper/README.md` recommended); the privacy policy names Oracle and London, and the DPIA was re-run (`docs/audits/dpia.md` §9). Operations: `docs/runbook.md`; spend: `docs/audits/spend.md` |
 | 70  | Fewer empty searches: where the ground within 500 m of the start is less green than the usual bar (15%, 10% up to 45 min), the green bar is that share, never under 3%; while fewer than 3 loops clear every usual bar, loops up to 60% road (57: 50%) may fill the gap, always after those that clear them, and the app keeps topping up; a top-up asks GraphHopper for the length that centres the loops already received on the target (`lengthPercent`, from the square's loops, never a position: 67 holds). Refines 42, 48, 57                                                                                                                                            | Owner, 2026-10-30: fewer searches with 0 or 1 loops, no bad loops; decide, don't ask. 90 searches, production Worker: none 22% to 8%, 3 loops 54% to 78% (docs/evidence/FEWER-EMPTY).                                                                                                |
 | 71  | Free additions are planned in `tasks/plan.md` §3; first picks are on-phone and OSM-based (nearest bin, fix-the-map link, private pins). Community reports, if built, are anonymous place reports (decision 67 rules); reports about individual dogs or people are not done                                                                                                                                                                                                                                                                                                                                                                                                      | Owner, 2026-10-30, after a friend's feedback (poo bins, Waze-style reports, XL bullies). Bins are already in the data. OSM edits reach everyone with no moderation and no server cost.                                                                                               |
+| 72  | The walk summary is the share card (S1): the live story card leads (3 layouts, a photo), with one primary action, "Share to stories", then "Save image"; a heart on the card replaces "Save loop" and a close (X) replaces "Done". Up to 3 achievement chips, worked out on the phone only                                                                                                                                                                                                                                                                                                                                                                                      | Owner, 2026-10-30: the old summary (grey tiles, a route in a box, three stacked buttons) looked boring and said nothing about sharing, while the cards were the best visuals in the app                                                                                              |
 
 **Note on 67 (2026-10-29):** the ICO's self-assessment still says a fee is due (tier 1, £52): Cloudflare processes visitors' IP addresses for us as our processor, and the contact mailbox and closed test hold personal data. 67 stands for privacy; the fee is an owner decision (`docs/audits/privacy.md`, "ICO data protection fee").
 

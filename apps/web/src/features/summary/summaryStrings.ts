@@ -9,25 +9,31 @@ export const summaryStrings = {
   /** DESIGN.md §9, "Walk done": the one dog joke on this screen. */
   line: (minutes: number, distance: string) =>
     `${minutes} ${plural(minutes, 'minute', 'minutes')}, ${distance}, and one very happy dog.`,
-  statsLabel: 'Walk stats',
+  /** The route picture on a walk's detail (RoutePreview). */
   routeLabel: 'Your route',
-  stats: {
-    time: 'Time',
-    distance: 'Distance',
-    steps: 'Steps (estimated)',
-    green: 'Green',
-    parks: 'Parks passed',
-    newParks: 'New parks',
-  },
+  /** The X at the top, which replaced "Done": back to Walk. */
+  close: 'Close',
+  /** The heart on the card (a toggle). */
   save: 'Save loop',
   saved: 'Saved to favourites.',
-  savedButton: 'Saved',
+  removed: 'Removed from favourites.',
   saveFailed: "Couldn't save that loop. Try again.",
   saveAnywayTitle: 'Save anyway?',
   saveAnywayBody: 'That was a short walk. Save the loop to your favourites anyway?',
   saveAnyway: 'Save anyway',
   notNow: 'Not now',
-  done: 'Done',
+  highlightsLabel: 'Highlights',
+  highlights: {
+    first: 'First walk',
+    newParks: (n: number) => `${n} new ${plural(n, 'park', 'parks')}`,
+    longestMonth: 'Longest walk this month',
+    greenestWeek: 'Greenest walk this week',
+  },
+  /** Under the chips: what the card does not show, and the steps' caveat. */
+  statsLine: (parks: number) =>
+    parks > 0
+      ? `Passed ${parks} ${plural(parks, 'park', 'parks')} · steps are estimated`
+      : 'Steps are estimated from your pace.',
   loading: 'Counting up your walk…',
   missingTitle: "We can't find that walk.",
   missingBody: 'It may have been deleted. Your other walks are in Walks.',
