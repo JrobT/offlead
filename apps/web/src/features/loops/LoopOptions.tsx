@@ -489,7 +489,12 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
               onActiveChange={(i) => setPick({ key: loopsKey, index: i })}
             />
             {selected && (
-              <SendLoop key={selected.id} loop={selected} units={units} className="px-space-3" />
+              <SendLoop
+                key={`send-${selected.id}`}
+                loop={selected}
+                units={units}
+                className="px-space-3"
+              />
             )}
           </>
         ) : (
