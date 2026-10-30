@@ -3,6 +3,7 @@ import { LOOP_MODES, type LoopMode } from '@offlead/core';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Chip } from '../../ui/Chip';
 import { cx, focusRing } from '../../ui/cx';
+import { GrowPanel } from './GrowPanel';
 import { loopStrings } from './loopStrings';
 
 export interface LoopModesControlProps {
@@ -70,37 +71,38 @@ export function LoopModesControl({ modes, onChange, className }: LoopModesContro
           </span>
         )}
       </button>
-      {open && (
-        <div
-          id={panelId}
-          role="group"
-          aria-label={loopStrings.modes.label}
-          data-testid="loop-modes"
-          className={cx(
-            'absolute -left-[56px] top-full mt-space-2 flex w-[min(22rem,calc(100vw-var(--ol-space-5)))] flex-wrap gap-space-2',
-            'max-h-[calc(100dvh-var(--ol-inset-top)-160px)] overflow-y-auto',
-            'rounded-md bg-bg p-space-3 shadow-sheet',
-          )}
-        >
-          <p className="m-0 w-full text-small text-text-muted">{loopStrings.modesIntro}</p>
-          {LOOP_MODES.map((mode) => (
-            <Chip
-              key={mode}
-              // A label that wraps at large text grows the chip instead of spilling out of it.
-              className="h-auto! min-h-chip py-space-1 text-center"
-              data-testid={`loop-mode-${mode}`}
-              // Each option toggles on its own: a tick pops in as it turns on (DESIGN.md §5, M4).
-              tick
-              isSelected={modes.includes(mode)}
-              onChange={(pressed) =>
-                onChange(pressed ? [...modes, mode] : modes.filter((m) => m !== mode))
-              }
-            >
-              {loopStrings.modes[mode]}
-            </Chip>
-          ))}
-        </div>
-      )}
+      <GrowPanel
+        open={open}
+        // The panel grows from the middle of its button, which sits above its left end.
+        origin="calc(56px + var(--ol-touch) / 2) calc(-1 * (var(--ol-space-2) + var(--ol-touch) / 2))"
+        id={panelId}
+        role="group"
+        aria-label={loopStrings.modes.label}
+        data-testid="loop-modes"
+        className={cx(
+          'absolute -left-[56px] top-full mt-space-2 flex w-[min(22rem,calc(100vw-var(--ol-space-5)))] flex-wrap gap-space-2',
+          'max-h-[calc(100dvh-var(--ol-inset-top)-160px)] overflow-y-auto',
+          'rounded-md bg-bg p-space-3 shadow-sheet',
+        )}
+      >
+        <p className="m-0 w-full text-small text-text-muted">{loopStrings.modesIntro}</p>
+        {LOOP_MODES.map((mode) => (
+          <Chip
+            key={mode}
+            // A label that wraps at large text grows the chip instead of spilling out of it.
+            className="h-auto! min-h-chip py-space-1 text-center"
+            data-testid={`loop-mode-${mode}`}
+            // Each option toggles on its own: a tick pops in as it turns on (DESIGN.md §5, M4).
+            tick
+            isSelected={modes.includes(mode)}
+            onChange={(pressed) =>
+              onChange(pressed ? [...modes, mode] : modes.filter((m) => m !== mode))
+            }
+          >
+            {loopStrings.modes[mode]}
+          </Chip>
+        ))}
+      </GrowPanel>
     </div>
   );
 }

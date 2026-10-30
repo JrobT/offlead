@@ -13,6 +13,7 @@ import { deletePlace, renamePlace, savePlace } from '../../lib/places';
 import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Chip';
 import { cx, focusRing } from '../../ui/cx';
+import { useHeld } from '../../ui/useHeld';
 import { placeStrings } from './placeStrings';
 
 const t = placeStrings.dialog;
@@ -36,18 +37,20 @@ export interface PlaceDialogProps {
  * never covers it. Deleting asks once more, inside the dialog. Nothing leaves the phone.
  */
 export function PlaceDialog({ target, onClose, onDone }: PlaceDialogProps) {
+  // The form stays as it was while the dialog leaves (M2), after the target has been cleared.
+  const shown = useHeld(target);
   return (
     <ModalOverlay
       isOpen={target !== null}
       onOpenChange={(open) => !open && onClose()}
       isDismissable
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-text/40 p-space-3 pt-[max(var(--ol-space-3),var(--ol-inset-top))]"
+      className="ol-scrim fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-text/40 p-space-3 pt-[max(var(--ol-space-3),var(--ol-inset-top))]"
     >
-      <Modal className="my-auto w-full max-w-[420px]">
-        {target && (
+      <Modal className="ol-dialog my-auto w-full max-w-[420px]">
+        {shown && (
           <PlaceForm
-            key={target.kind === 'edit' ? target.place.id : 'new'}
-            target={target}
+            key={shown.kind === 'edit' ? shown.place.id : 'new'}
+            target={shown}
             onClose={onClose}
             onDone={onDone}
           />

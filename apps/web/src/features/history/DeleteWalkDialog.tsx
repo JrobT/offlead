@@ -19,9 +19,9 @@ export function DeleteWalkDialog({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       isDismissable
-      className="fixed inset-0 z-50 flex items-end justify-center bg-text/40 p-space-3 min-[600px]:items-center"
+      className="ol-scrim fixed inset-0 z-50 flex items-end justify-center bg-text/40 p-space-3 min-[600px]:items-center"
     >
-      <Modal className="w-full max-w-[420px] rounded-lg bg-bg p-space-4 text-text">
+      <Modal className="ol-dialog w-full max-w-[420px] rounded-lg bg-bg p-space-4 text-text">
         <Dialog
           role="alertdialog"
           aria-describedby="delete-walk-body"

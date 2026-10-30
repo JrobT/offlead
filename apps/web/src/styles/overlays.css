@@ -1,0 +1,113 @@
+/*
+ * Dialogs and panels (DESIGN.md §5, "Dialogs and panels (M2)"). CSS only, so they cost no
+ * first-load JS; the values are the tokens in tokens.css. Transform and opacity only.
+ *
+ * - `ol-scrim` on a react-aria ModalOverlay and `ol-dialog` on its Modal: react-aria sets
+ *   `data-entering` while they enter and `data-exiting` while they leave, and keeps them mounted
+ *   until their animations end. The scrim fades its colour, not its opacity (the panel is inside
+ *   it and must not fade with it). A dialog that is leaving takes no pointer events, so what is
+ *   under it is usable at once.
+ * - `ol-grow` with `data-state` on a panel that opens from its button (the loop options, the
+ *   credits): it grows from `transform-origin` (set on the panel, at its trigger). GrowPanel
+ *   (features/loops/GrowPanel.tsx) keeps it mounted while it leaves.
+ */
+
+@keyframes ol-scrim-in {
+  from {
+    background-color: transparent;
+  }
+}
+@keyframes ol-scrim-out {
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes ol-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ol-dialog-scale-in {
+  from {
+    scale: 0.96;
+  }
+}
+@keyframes ol-dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+@keyframes ol-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@layer components {
+  .ol-scrim[data-entering] {
+    animation: ol-scrim-in var(--ol-dur-base) var(--ol-ease-out) both;
+  }
+  .ol-scrim[data-exiting] {
+    animation: ol-scrim-out var(--ol-dur-quick) var(--ol-ease-away) both;
+    pointer-events: none;
+  }
+  .ol-dialog[data-entering] {
+    animation:
+      ol-dialog-scale-in var(--ol-spring-enter) both,
+      ol-fade-in var(--ol-dur-base) var(--ol-ease-out) both;
+  }
+  .ol-dialog[data-exiting] {
+    animation: ol-dialog-out var(--ol-dur-quick) var(--ol-ease-away) both;
+  }
+
+  .ol-grow {
+    scale: 0.95;
+    opacity: 0;
+    transition:
+      scale var(--ol-dur-quick) var(--ol-ease-away),
+      opacity var(--ol-dur-quick) var(--ol-ease-away);
+  }
+  .ol-grow[data-state='open'] {
+    scale: 1;
+    opacity: 1;
+    transition:
+      scale var(--ol-spring-enter),
+      opacity var(--ol-dur-base) var(--ol-ease-out);
+  }
+  @starting-style {
+    .ol-grow[data-state='open'] {
+      scale: 0.9;
+      opacity: 0;
+    }
+  }
+}
+
+/* Reduced motion: nothing moves; the scrim and the panel fade over dur-reduced. */
+@media (prefers-reduced-motion: reduce) {
+  @layer components {
+    .ol-scrim[data-entering] {
+      animation: ol-scrim-in var(--ol-dur-reduced) linear both;
+    }
+    .ol-scrim[data-exiting] {
+      animation: ol-scrim-out var(--ol-dur-reduced) linear both;
+    }
+    .ol-dialog[data-entering] {
+      animation: ol-fade-in var(--ol-dur-reduced) linear both;
+    }
+    .ol-dialog[data-exiting] {
+      animation: ol-fade-out var(--ol-dur-reduced) linear both;
+    }
+    .ol-grow,
+    .ol-grow[data-state='open'] {
+      scale: none;
+      transition: opacity var(--ol-dur-reduced) linear;
+    }
+    @starting-style {
+      .ol-grow[data-state='open'] {
+        scale: none;
+        opacity: 0;
+      }
+    }
+  }
+}
