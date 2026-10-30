@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { historyStrings as t } from '../src/features/history/historyStrings';
 import { fixtureFinished, fixtureLoop } from '../src/features/summary/fixtures';
 import { strings } from '../src/strings';
+import { settled } from './motion-support';
 
 // J4: the Walks tab and the walk detail. London fixtures go into Dexie with raw
 // IndexedDB once the app has created its database.
@@ -73,6 +74,8 @@ test.describe('J4 walks', () => {
     await page.goto('/walks');
     await expect(page.getByTestId('walk-row')).toHaveCount(2);
     await expect(page.getByRole('heading', { level: 2, name: /August 2026/ })).toBeVisible();
+    // Axe reads colours through opacity: let the rows finish rising in first.
+    await settled(page.getByTestId('walk-list'));
 
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

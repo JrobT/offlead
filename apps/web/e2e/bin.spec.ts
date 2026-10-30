@@ -178,6 +178,55 @@ test('Bin shows the nearest dog bin, not a nearer plain bin: distance, direction
   expect(seen.other).toEqual([]);
 });
 
+/** Holds the page's clock (4 s ahead: a slow runner's round trips must not overtake it). */
+const holdClock = async (page: Page) =>
+  page.clock.pauseAt((await page.evaluate(() => Date.now())) + 4_000);
+
+test('the line to the bin draws towards it, and fades out on "Hide bin"', async ({
+  page,
+}, testInfo) => {
+  await stubData(page, DOG_AND_PLAIN);
+  await openWalking(page);
+  const map = page.getByTestId('walk-map');
+  await expect(map).toHaveAttribute('data-connector-motion', 'settled');
+  // Hold the page's clock: the line's frames are the clock's (M8), so they can be stepped.
+  await holdClock(page);
+  await binButton(page).click();
+  await expect(note(page)).toHaveAttribute('data-bin-status', 'found');
+  await expect(map).toHaveAttribute('data-connector-motion', 'entering');
+  await page.clock.runFor(300);
+  await expect(map).toHaveAttribute('data-connector-motion', 'entering');
+  await shot(page, testInfo, 'bin-line-drawing');
+  await page.clock.runFor(400);
+  await expect(map).toHaveAttribute('data-connector-motion', 'settled');
+  await shot(page, testInfo, 'bin-line-drawn');
+
+  await binButton(page).click();
+  await expect(map).toHaveAttribute('data-connector-motion', 'exiting');
+  await page.clock.runFor(100);
+  await expect(map).toHaveAttribute('data-connector-motion', 'exiting');
+  await shot(page, testInfo, 'bin-line-fading');
+  await page.clock.runFor(200);
+  await expect(map).toHaveAttribute('data-connector-motion', 'settled');
+  await expect(note(page)).toHaveAttribute('data-bin-status', 'idle');
+});
+
+test('reduced motion: the line to the bin fades in whole, and out', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await stubData(page, DOG_AND_PLAIN);
+  await openWalking(page);
+  const map = page.getByTestId('walk-map');
+  await holdClock(page);
+  await binButton(page).click();
+  await expect(map).toHaveAttribute('data-connector-motion', 'entering');
+  await page.clock.runFor(200);
+  await expect(map).toHaveAttribute('data-connector-motion', 'settled');
+  await binButton(page).click();
+  await expect(map).toHaveAttribute('data-connector-motion', 'exiting');
+  await page.clock.runFor(200);
+  await expect(map).toHaveAttribute('data-connector-motion', 'settled');
+});
+
 test('with no dog bin mapped, the nearest plain bin stands in and says so', async ({ page }) => {
   await stubData(page, [{ id: 'osm:n1', type: 'bin', at: m(0, -300) }]);
   await openWalking(page);

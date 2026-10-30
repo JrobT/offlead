@@ -1,13 +1,16 @@
 import type { Walk } from '@offlead/core';
 
+/** What a row of the list needs of a walk (a deleted walk's row is kept from this much). */
+export type WalkRowData = Pick<Walk, 'id' | 'startedAt' | 'loopId' | 'distanceM' | 'durationSec'>;
+
 export type ListItem =
   | { kind: 'header'; key: string; label: string; count: number }
-  | { kind: 'walk'; key: string; walk: Walk };
+  | { kind: 'walk'; key: string; walk: WalkRowData };
 
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
 
 /** Newest-first walks as a flat list: a month header, then that month's walks. */
-export function groupByMonth(walks: readonly Walk[]): ListItem[] {
+export function groupByMonth(walks: readonly WalkRowData[]): ListItem[] {
   const items: ListItem[] = [];
   let current = '';
   let header: Extract<ListItem, { kind: 'header' }> | undefined;

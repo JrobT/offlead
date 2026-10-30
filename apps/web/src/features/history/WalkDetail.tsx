@@ -6,13 +6,15 @@ import { useNavigate, useParams } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
+import { Handover } from '../../ui/Handover';
 import { RoutePreview } from '../summary/RoutePreview';
 import { WALKING_PATH, type WalkingRouteState } from '../walking/paths';
 import { DeleteWalkDialog } from './DeleteWalkDialog';
+import { rememberDeletedWalk } from './deletedWalk';
 import { distanceText, durationText, whenText } from './format';
 import { exportWalk } from './gpxExport';
 import { historyStrings } from './historyStrings';
-import { useWalkDetail } from './useWalkDetail';
+import { useWalkDetail, type DetailState } from './useWalkDetail';
 
 const t = historyStrings.detail;
 
@@ -21,33 +23,60 @@ export function WalkDetail() {
   const { walkId = '' } = useParams();
   const navigate = useNavigate();
   const { state, remove, deleteFailed } = useWalkDetail(walkId);
+  const toWalks = () => void navigate('/walks', { replace: true });
+
+  // The screen around it is the same in every state, so loading hands over to what was loaded
+  // with a crossfade and a light blur (M9) instead of one screen replacing another.
+  return (
+    <Screen as="main" insetTop>
+      <Handover
+        loading={state.status === 'loading'}
+        fallback={
+          <p role="status" className="text-body text-text-muted">
+            {t.loading}
+          </p>
+        }
+      >
+        {state.status === 'missing' && (
+          <EmptyState
+            as="h1"
+            pose="oops"
+            title={t.missingTitle}
+            body={t.missingBody}
+            action={<Button onPress={toWalks}>{t.missingAction}</Button>}
+          />
+        )}
+        {state.status === 'ready' && (
+          <Detail
+            state={state}
+            walkId={walkId}
+            remove={remove}
+            deleteFailed={deleteFailed}
+            toWalks={toWalks}
+          />
+        )}
+      </Handover>
+    </Screen>
+  );
+}
+
+function Detail({
+  state,
+  walkId,
+  remove,
+  deleteFailed,
+  toWalks,
+}: {
+  state: Extract<DetailState, { status: 'ready' }>;
+  walkId: string;
+  remove: () => Promise<boolean>;
+  deleteFailed: boolean;
+  toWalks: () => void;
+}) {
+  const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
-  const toWalks = () => void navigate('/walks', { replace: true });
-
-  if (state.status === 'loading') {
-    return (
-      <Screen as="main" insetTop>
-        <p role="status" className="text-body text-text-muted">
-          {t.loading}
-        </p>
-      </Screen>
-    );
-  }
-  if (state.status === 'missing') {
-    return (
-      <Screen as="main" insetTop>
-        <EmptyState
-          as="h1"
-          pose="oops"
-          title={t.missingTitle}
-          body={t.missingBody}
-          action={<Button onPress={toWalks}>{t.missingAction}</Button>}
-        />
-      </Screen>
-    );
-  }
 
   const { walk, loop, units, segments } = state;
   const name = loop?.autoName || historyStrings.freeWalk;
@@ -82,11 +111,15 @@ export function WalkDetail() {
   };
   const confirmDelete = async () => {
     setConfirming(false);
-    if (await remove()) toWalks();
+    if (await remove()) {
+      // The data is gone; the list this returns to shows the row collapsing away (M7).
+      rememberDeletedWalk(walk);
+      toWalks();
+    }
   };
 
   return (
-    <Screen as="main" insetTop className="flex flex-col gap-space-4">
+    <div className="flex flex-col gap-space-4">
       <Button variant="quiet" className="self-start" onPress={toWalks}>
         {t.back}
       </Button>
@@ -145,6 +178,6 @@ export function WalkDetail() {
         onOpenChange={setConfirming}
         onConfirm={() => void confirmDelete()}
       />
-    </Screen>
+    </div>
   );
 }

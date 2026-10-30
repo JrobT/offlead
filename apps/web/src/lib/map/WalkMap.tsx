@@ -35,6 +35,7 @@ import { prefersReducedMotion, resolveReducedMotion } from './motion';
 import { PinsController, type PinsState } from './pinsLayer';
 import { readPlaceTokens } from './placeImage';
 import { PlacesController } from './placesLayer';
+import type { ConnectorMotionState } from './connectorMotion';
 import { RouteController, type SetRouteOptions } from './routeLayer';
 import {
   readPinTokens,
@@ -95,6 +96,11 @@ export interface WalkMapProps {
    * starts some way off: decision 67). Framed with the route, so both are in view.
    */
   connector?: LineInput | null;
+  /**
+   * The connector is the bin line (walking screen): it draws from the walker towards the bin when
+   * it appears and fades out when it goes (M8). Off for the loops screen's connector.
+   */
+  drawConnector?: boolean;
   /** Where to look until there is a route. */
   initialView?: { center: [number, number]; zoom: number };
   /**
@@ -157,6 +163,7 @@ export default function WalkMap({
   position = null,
   track = null,
   connector = null,
+  drawConnector = false,
   initialView = DEFAULT_VIEW,
   padding = DEFAULT_PADDING,
   fallback = null,
@@ -183,6 +190,7 @@ export default function WalkMap({
   const [theme, setTheme] = useState<ResolvedTheme>(() => resolveTheme());
   const [attribution, setAttribution] = useState(() => primaryStyle(resolveTheme()).attribution);
   const [routeState, setRouteState] = useState<'idle' | 'drawing' | 'drawn'>('idle');
+  const [connectorMotion, setConnectorMotion] = useState<ConnectorMotionState>('settled');
   const [loaded, setLoaded] = useState(false);
   const [pins, setPins] = useState<{ state: PinsState; rendered: number }>({
     state: 'idle',
@@ -210,6 +218,7 @@ export default function WalkMap({
     extraHosts,
     pinsUrl,
     connector,
+    drawConnector,
     places,
     onPlacePress,
     onPlaceLongPress,
@@ -228,6 +237,7 @@ export default function WalkMap({
       extraHosts,
       pinsUrl,
       connector,
+      drawConnector,
       places,
       onPlacePress,
       onPlaceLongPress,
@@ -331,6 +341,8 @@ export default function WalkMap({
       tokens: () => readRouteTokens(),
       reducedMotion: isReduced,
       onState: setRouteState,
+      connectorMotion: () => live.current.drawConnector,
+      onConnectorMotion: setConnectorMotion,
     });
     controllerRef.current = controller;
     registerRouteController(map, controller);
@@ -633,6 +645,7 @@ export default function WalkMap({
       data-basemap={status}
       data-theme-resolved={theme}
       data-route-state={routeState}
+      data-connector-motion={connectorMotion}
       data-map-loaded={loaded ? 'true' : 'false'}
       data-pins={pins.state}
       data-pins-rendered={pins.rendered}

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../../lib/db/schema';
-import { loadPlaces, resetPlaces, usePlaces } from '../../lib/places';
+import { loadPlaces, resetPlaces, savePlace, usePlaces } from '../../lib/places';
 import { PlaceDialog, type PlaceOutcome, type PlaceTarget } from './PlaceDialog';
 import { placeStrings } from './placeStrings';
 import { PlacesSection } from './PlacesSection';
@@ -204,5 +204,19 @@ describe('PlacesSection (Settings)', () => {
     );
     await waitFor(() => expect(screen.getByTestId('places-count').textContent).toBe('1 place'));
     expect(await db.places.count()).toBe(1);
+  });
+
+  it('opens a place that is added later, but not the ones that were there', async () => {
+    await db.places.put({ id: 'p1', lat: 51.46, lng: -0.14, label: 'Good bin', createdAt: 1 });
+    render(<PlacesSection />);
+    const list = await screen.findByRole('list', { name: placeStrings.settings.listLabel });
+    expect(list.querySelector('li')?.hasAttribute('data-grow')).toBe(false);
+    await act(async () => {
+      await savePlace({ lat: 51.47, lng: -0.15, label: 'Gate sticks' });
+    });
+    const rows = await within(list).findAllByRole('listitem');
+    expect(rows.map((li) => li.textContent)).toEqual(['Good bin', 'Gate sticks']);
+    expect(rows[0]!.hasAttribute('data-grow')).toBe(false);
+    expect(rows[1]!.hasAttribute('data-grow')).toBe(true);
   });
 });

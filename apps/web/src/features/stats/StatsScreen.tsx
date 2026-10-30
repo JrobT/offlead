@@ -18,6 +18,8 @@ import { useSettings } from '../../lib/settings';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
+import { Handover } from '../../ui/Handover';
+import { RiseItem, useFirstBatch } from '../../ui/riseIn';
 import { Segmented } from '../../ui/Segmented';
 import { AllWalksMap } from './AllWalksMap';
 import { statsStrings as t } from './statsStrings';
@@ -34,29 +36,34 @@ export function StatsScreen() {
   return (
     <Screen>
       <h1 className="font-display text-display-l font-black">{strings.stats.title}</h1>
-      {state.status === 'loading' && (
-        <p role="status" className="mt-space-6 text-body text-text-muted">
-          {t.loading}
-        </p>
-      )}
-      {state.status === 'error' && (
-        <p role="alert" className="mt-space-6 text-body">
-          {t.loadFailed}
-        </p>
-      )}
-      {state.status === 'ready' && state.walks.length === 0 && (
-        <EmptyState
-          className="mt-space-6"
-          title={strings.stats.emptyTitle}
-          body={strings.stats.emptyBody}
-          action={
-            <Button onPress={() => navigate('/', { replace: true })}>
-              {strings.stats.emptyAction}
-            </Button>
-          }
-        />
-      )}
-      {state.status === 'ready' && state.walks.length > 0 && <Dashboard walks={state.walks} />}
+      {/* Loading hands over to the content with a crossfade and a light blur (M9). */}
+      <Handover
+        loading={state.status === 'loading'}
+        fallback={
+          <p role="status" className="mt-space-6 text-body text-text-muted">
+            {t.loading}
+          </p>
+        }
+      >
+        {state.status === 'error' && (
+          <p role="alert" className="mt-space-6 text-body">
+            {t.loadFailed}
+          </p>
+        )}
+        {state.status === 'ready' && state.walks.length === 0 && (
+          <EmptyState
+            className="mt-space-6"
+            title={strings.stats.emptyTitle}
+            body={strings.stats.emptyBody}
+            action={
+              <Button onPress={() => navigate('/', { replace: true })}>
+                {strings.stats.emptyAction}
+              </Button>
+            }
+          />
+        )}
+        {state.status === 'ready' && state.walks.length > 0 && <Dashboard walks={state.walks} />}
+      </Handover>
     </Screen>
   );
 }
@@ -67,6 +74,8 @@ export function Dashboard({ walks, now }: { walks: Walk[]; now?: number }) {
   const [period, setPeriod] = useState<Period>('week');
   const [offset, setOffset] = useState(0);
   const [clock] = useState(() => now ?? Date.now());
+  // Tiles and rows rise in, staggered across the page, on the first batch only (M7).
+  const batch = useFirstBatch();
 
   const range = useMemo(
     () => shiftPeriod(periodOf(clock, period), offset),
@@ -138,8 +147,8 @@ export function Dashboard({ walks, now }: { walks: Walk[]; now?: number }) {
           aria-label={t.totalsLabel(label)}
           className="m-0 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-space-3"
         >
-          {tiles.map((tile) => (
-            <Tile key={tile.id} {...tile} />
+          {tiles.map((tile, i) => (
+            <Tile key={tile.id} {...tile} index={i} firstBatch={batch.current} />
           ))}
         </dl>
         {stats.walks === 0 ? (
@@ -151,8 +160,16 @@ export function Dashboard({ walks, now }: { walks: Walk[]; now?: number }) {
               aria-label={t.averagesLabel}
               className="m-0 grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-space-3"
             >
-              {averages.map((a) => (
-                <Tile key={a.id} small id={`avg-${a.id}`} label={a.label} value={a.value} />
+              {averages.map((a, i) => (
+                <Tile
+                  key={a.id}
+                  small
+                  id={`avg-${a.id}`}
+                  label={a.label}
+                  value={a.value}
+                  index={tiles.length + i}
+                  firstBatch={batch.current}
+                />
               ))}
             </dl>
           </>
@@ -172,14 +189,16 @@ export function Dashboard({ walks, now }: { walks: Walk[]; now?: number }) {
           <p className="text-body text-text-muted">{t.newParksNone}</p>
         ) : (
           <ol data-testid="favourites" className="m-0 flex list-none flex-col gap-space-2 p-0">
-            {favourites.map((f) => (
-              <li
+            {favourites.map((f, i) => (
+              <RiseItem
                 key={f.parkId}
+                index={tiles.length + averages.length + i}
+                firstBatch={batch.current}
                 className="flex items-baseline justify-between gap-space-3 rounded-md bg-surface px-space-3 py-space-2"
               >
                 <span className="text-body font-semibold">{parkName(f.parkId)}</span>
                 <span className="text-body tabular-nums text-text-muted">{t.visits(f.visits)}</span>
-              </li>
+              </RiseItem>
             ))}
           </ol>
         )}
@@ -194,10 +213,15 @@ export function Dashboard({ walks, now }: { walks: Walk[]; now?: number }) {
         </p>
         {newParks.length > 0 && (
           <ul data-testid="new-parks" className="m-0 flex list-none flex-col gap-space-2 p-0">
-            {newParks.map((p) => (
-              <li key={p.parkId} className="rounded-md bg-surface px-space-3 py-space-2 text-body">
+            {newParks.map((p, i) => (
+              <RiseItem
+                key={p.parkId}
+                index={tiles.length + averages.length + i}
+                firstBatch={batch.current}
+                className="rounded-md bg-surface px-space-3 py-space-2 text-body"
+              >
                 {parkName(p.parkId)}
-              </li>
+              </RiseItem>
             ))}
           </ul>
         )}
@@ -210,15 +234,26 @@ function Tile({
   id,
   label,
   value,
+  index,
+  firstBatch,
   small = false,
 }: {
   id: string;
   label: string;
   value: string;
+  index: number;
+  firstBatch: boolean;
   small?: boolean;
 }) {
+  // The tile itself is the `dl` group (a wrapper `div` would break the list's structure), so it
+  // rises in with a CSS enter rather than <Presence>.
   return (
-    <div className="flex flex-col gap-space-1 rounded-lg bg-surface p-space-3">
+    <RiseItem
+      as="div"
+      index={index}
+      firstBatch={firstBatch}
+      className="flex flex-col gap-space-1 rounded-lg bg-surface p-space-3"
+    >
       <dt className="text-small text-text-muted">{label}</dt>
       <dd
         data-testid={`stat-${id}`}
@@ -226,6 +261,6 @@ function Tile({
       >
         {value}
       </dd>
-    </div>
+    </RiseItem>
   );
 }
