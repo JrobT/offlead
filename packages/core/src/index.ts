@@ -8,6 +8,7 @@ export * from './goal';
 export * from './grid';
 export * from './ids';
 export * from './naming';
+export * from './nearestBin';
 export * from './offLead';
 export * from './offRoute';
 export * from './pace';

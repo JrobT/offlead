@@ -1,5 +1,5 @@
 import { Info } from '@phosphor-icons/react/dist/csr/Info';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { cx, focusRing } from '../../ui/cx';
 
 /**
@@ -27,12 +27,18 @@ export interface MapCreditsProps {
   /** The button's accessible name. */
   label?: string;
   className?: string;
+  /** Which edge of the button the panel lines up with: `left` when the button is at the screen's left. */
+  align?: 'left' | 'right';
+  /** More for the panel, under the credit line (the walking screen's "Fix the map" help). */
+  children?: ReactNode;
 }
 
 export function MapCredits({
   placement = 'above',
   label = 'Map credits',
   className,
+  align = 'right',
+  children,
 }: MapCreditsProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -87,31 +93,38 @@ export function MapCredits({
           </span>
         </button>
         {open && (
-          <p
+          <div
             id={panelId}
             data-testid="credits-panel"
             className={cx(
-              'pointer-events-auto absolute right-0 m-0 w-max max-w-[min(22rem,calc(100vw-var(--ol-space-5)))]',
+              'pointer-events-auto absolute m-0 w-max max-w-[min(22rem,calc(100vw-var(--ol-space-5)))]',
               'rounded-md bg-bg px-space-3 py-space-2 text-left font-body text-small text-text-muted shadow-sheet',
+              align === 'left' ? 'left-0' : 'right-0',
               placement === 'above' ? 'bottom-full' : 'top-full',
+              // More than the credit line (the walking screen's "Fix the map" help): at large text
+              // it scrolls inside the map instead of running off its top.
+              Boolean(children) && 'max-h-[50dvh] overflow-y-auto overscroll-contain',
             )}
           >
-            {CREDITS.map(({ name, href, before }, i) => (
-              <span key={name}>
-                {i === 0 ? '' : ' · '}
-                {before}
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-2"
-                >
-                  {name}
-                </a>
-                {i === 0 ? ' contributors' : ''}
-              </span>
-            ))}
-          </p>
+            <p className="m-0">
+              {CREDITS.map(({ name, href, before }, i) => (
+                <span key={name}>
+                  {i === 0 ? '' : ' · '}
+                  {before}
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-2"
+                  >
+                    {name}
+                  </a>
+                  {i === 0 ? ' contributors' : ''}
+                </span>
+              ))}
+            </p>
+            {children}
+          </div>
         )}
       </div>
     </div>

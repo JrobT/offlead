@@ -18,6 +18,9 @@ import { useMapSignals } from '../loops/useMapSignals';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MapZoom } from '../../lib/map/MapZoom';
 import { MapCredits } from '../loops/MapCredits';
+import { FixTheMapHelp } from './FixTheMap';
+import { BinButton, BinNote } from './NearestBin';
+import { useNearestBin } from './useNearestBin';
 import { nudgeVisible, OffRouteNudge } from './OffRouteNudge';
 import { shownOffRoute } from './offRouteShown';
 import { offRouteStrings } from './offRouteStrings';
@@ -73,6 +76,33 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
   const [statsRef, statsScroll] = useScrollable<HTMLDivElement>();
   const [noticesRef, noticesScroll] = useScrollable<HTMLDivElement>();
   useDocumentTitle(loop?.autoName ?? t.title);
+
+  // -- the nearest bin, from the pins on the phone ----------------------------------------------
+  // A line from the walker to it on the map (the map's dashed connector); if it is off the
+  // screen, the camera lets go of the walker and frames both.
+  const bin = useNearestBin(view.position, view.locationLost, (line) => {
+    const map = mapRef.current?.map;
+    if (!map) return;
+    // In sight means clear of the notices along the top (their height changes with the text
+    // size) and the controls along the bottom.
+    const { x, y } = map.project(line[1]);
+    const { clientWidth: w, clientHeight: h } = map.getContainer();
+    const notices = document.querySelector('[data-testid=walk-notices]');
+    const top = Math.max(
+      72,
+      notices
+        ? notices.getBoundingClientRect().bottom - map.getContainer().getBoundingClientRect().top
+        : 0,
+    );
+    // The notices scroll inside the map, so their box is never taller than the map itself.
+    const clearTop = Math.min(top + 24, h / 3);
+    if (x > 40 && x < w - 40 && y > clearTop && y < h - 70) return;
+    follow.release();
+    mapRef.current?.fitLine(line, {
+      padding: { top: clearTop, bottom: 70, left: 40, right: 40 },
+      maxZoom: 17.5,
+    });
+  });
 
   // -- the way home replaces the remaining loop --------------------------------------
   const wayHomeCoordinates =
@@ -198,6 +228,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
     : loop
       ? t.mapDescription(formatDistance(loop.distanceM, units), percent)
       : undefined;
+  const fixAt = view.position ?? home;
   const noticeText = wakeLock === 'held' ? t.screenOn.body : t.screenOn.unsupported;
   // Nothing is said about the loop on the way out to it or back from it (decision 67).
   const offRoute = shownOffRoute(view);
@@ -334,6 +365,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
                     : ''}
               </p>
             </div>
+            <BinNote bin={bin} units={units} />
           </div>
 
           {view.failure === 'save' ? (
@@ -376,6 +408,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           {/* A free walk has no loop to stray from, so nothing offers the way home: this quiet
               button does, once the walker is some way from where they began, and hides it again.
               It stays in place while the way is shown, so focus stays on it. */}
+          {view.failure !== 'save' && <BinButton bin={bin} />}
           {freeWayHome && view.failure !== 'save' && (
             <Button
               variant="quiet"
@@ -397,6 +430,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           className="size-full"
           aria-label={t.mapLabel}
           description={mapDescription}
+          connector={bin.view.status === 'found' ? bin.view.line : null}
           zoomControls
           route={routeLine}
           pinsUrl={configuredDogData()?.pins ?? null}
@@ -477,8 +511,13 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
 
         <MapCredits
           placement="above"
+          align="left"
           className="absolute bottom-space-2 left-[max(var(--ol-space-3),var(--ol-inset-left))] z-20 md:hidden"
-        />
+        >
+          {/* "Fix the map" lives with the credits: the map is OpenStreetMap's, so a missing bin
+              or tap is added there. Nothing is sent to our server. */}
+          {fixAt && <FixTheMapHelp at={fixAt} />}
+        </MapCredits>
         {/* Bottom right: zoom (a phone's pair, side by side) and "Centre on me". Opposite the credits
             "i", clear of the notices above and of the panel below. */}
         <div className="pointer-events-none absolute right-[max(var(--ol-space-3),var(--ol-inset-right))] bottom-space-2 z-20 flex items-center gap-space-2 md:bottom-space-6">
