@@ -68,7 +68,7 @@ export const strings = {
     offLeadBadge: 'Off-lead likely',
     estimate: 'Estimate',
     offLeadTooltip: "Based on park size and distance from roads. Walkers' reports make it better.",
-    noDogData: "Dog spots aren't mapped here yet. Loops still work.",
+    noDogData: 'No dog spots mapped along this loop yet.',
     // T10: states the DESIGN.md §9 table doesn't cover. Offline and busy reuse
     // `errors.noSignal` and `errors.routingBusy`.
     /** A failure that isn't offline or busy (a Worker 5xx, a bad answer). */

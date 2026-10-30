@@ -1,4 +1,4 @@
-// T23: dog pins on the loops map, "N dog spots" on the cards, and the "not mapped here yet" note.
+// T23: dog pins on the loops map, "N dog spots" on the cards, and the "no dog spots mapped along this loop yet" note.
 //
 // Everything is local: the dog-data archives are built in memory (src/lib/dogData/fixture.ts) and
 // served by the page's own routes at /__e2e-data__, the Worker's /loops is stubbed, the basemap is
@@ -8,7 +8,7 @@
 // 1. London, real loops hook: three loops on Clapham Common with pins on them; each card says how
 //    many dog spots, the map draws the pins in the light theme and again in the dark one.
 // 2. Paris (fake loops hook, so the loops are there whatever the tiles hold): the loops render and
-//    each card says dog spots aren't mapped here yet; the map draws no pins and nothing fails.
+//    each card says no dog spots are mapped along the loop yet; the map draws no pins and nothing fails.
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -184,7 +184,7 @@ test.describe('London', () => {
 test.describe('Paris', () => {
   test.use({ geolocation: PARIS, permissions: ['geolocation'] });
 
-  test('loops still render, and every card says dog spots are not mapped here yet', async ({
+  test('loops still render, and every card says no dog spots are mapped along the loop yet', async ({
     page,
   }, testInfo) => {
     const seen = await stubDogData(page);
@@ -198,7 +198,7 @@ test.describe('Paris', () => {
     await expect(cards(page)).toHaveCount(3);
     const notes = page.getByTestId('loop-no-pins');
     await expect(notes).toHaveCount(3);
-    await expect(notes.first()).toContainText("Dog spots aren't mapped here yet.");
+    await expect(notes.first()).toContainText('No dog spots mapped along this loop yet.');
     await expect(page.getByText(/^\d+ dog spots?$/)).toHaveCount(0);
 
     await expect(map(page)).toHaveAttribute('data-map-loaded', 'true');

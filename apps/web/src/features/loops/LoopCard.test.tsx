@@ -114,7 +114,7 @@ describe('LoopCard', () => {
     const none = card(loop({ pins: [] }));
     expect(within(none).queryByText(/^\d+ dog spot/)).toBeNull();
     expect(within(none).getByTestId('loop-no-pins').textContent).toBe(
-      "Dog spots aren't mapped here yet. Loops still work.",
+      'No dog spots mapped along this loop yet.',
     );
     cleanup();
     const pin = { id: 'a', type: 'water' as const, lat: 51.46, lng: -0.14 };

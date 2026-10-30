@@ -384,7 +384,7 @@ never removed.
 | End a walk early     | "End the walk early?" "You're 30% of the way round. Ending now saves the walk as it is." with "Keep walking" / "End walk"                   |
 | Screen stays on      | "Keep this screen on. Your browser can't record with the screen off, so we'll keep it awake while you walk." (web only)                     |
 | Empty history        | "Your walks will live here." with the button "Find a walk"                                                                                  |
-| Dog spots not mapped | "Dog spots aren't mapped here yet. Loops still work."                                                                                       |
+| Dog spots not mapped | "No dog spots mapped along this loop yet." (true whether the area has no data or this loop passes none; 2026-10-30)                         |
 | Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                        |
 | Updated, recording   | "Offlead was updated. Tap to reload." (a banner, shown only while a walk is recording; the app never reloads under a walker)                |
 | Screen did not load  | "That screen didn't load." "Offlead may have been updated. Reload to get the latest." with "Reload"                                         |
