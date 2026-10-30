@@ -96,6 +96,10 @@ name = "offlead-worker-production"
   ROUTING_SERVING = "on"
   REPORTS_SERVING = "on"
   EVENTS_SERVING = "on"
+  # ON since 2026-10-30: the Oracle graph has T39's values (release 20261030T164214Z,
+  # check-endpoint passed, a request with the options and the livestock detail answered 200).
+  # Remove it (or set anything but "on") before serving a graph built without them.
+  GRAPHHOPPER_LOOP_OPTIONS = "on"
 
   [[env.production.r2_buckets]]
   binding = "DATA"
