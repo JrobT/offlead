@@ -28,8 +28,6 @@ detail.
 
 ## Post-release
 
-- [ ] Fewer empty results in city centres (green bar, or 60% road limit)
-- [ ] Watch Worker CPU after the 30-candidate change
 - [ ] Buy a domain; move Pages, the Worker and GraphHopper to it
 - [ ] Company set-up, if any
 - [ ] Release 2 items (SPEC §6), after re-running the ICO self-assessment

@@ -75,15 +75,7 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
 - **Name:** an iOS app called "offlead" (dog fields, UK) already exists
   (`docs/audits/trademark.md`). Search the UK IPO register by hand before
   filing; consider coexistence or a rename.
-- **Thin results:** after 30 GraphHopper candidates a call, 54% of searches
-  show 3 loops and 22% none (`docs/evidence/MORE-LOOPS/`). The rest is the
-  green bar and the length window, mostly in city centres: next levers are
-  a lower green bar in dense areas, or the 60% road limit
-  (`docs/evidence/STRICT-LIVE/`).
-- **Watch Worker CPU** (Free plan, 10 ms nominal): /loops ran at 14 ms p50
-  on the first calls after the change, with 0 errors (yesterday 4 ms p50,
-  59 ms p99.9, also 0 errors). If "exceeded CPU" errors appear, lower
-  `GRAPHHOPPER_POOL` in `apps/worker/src/select.ts`.
+- **Worker CPU** (Free plan, 10 ms nominal): 4 ms p50, 35 ms p99, 0 errors on 2026-10-30. If "exceeded CPU" errors ever appear, lower `GRAPHHOPPER_POOL` in `apps/worker/src/select.ts`.
 - Buy a domain; point Pages, the Worker, GraphHopper's hostname and
   `SITE_URL` at it (steps in `services/graphhopper/README.md`).
 - Any company set-up.
