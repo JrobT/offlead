@@ -510,6 +510,9 @@ test('pause stops the clock and the distance, resume carries on; End early asks 
   await page.getByRole('button', { name: walkingStrings.pause }).click();
   await expect(screen(page)).toHaveAttribute('data-status', 'paused');
   await expect(page.getByTestId('walk-status')).toHaveText(walkingStrings.paused);
+  // The page clock runs on in real time between steps, so the pause may land a second after the
+  // last tick the screen drew: let one tick show the paused time before reading it.
+  await page.clock.runFor(1100);
   const elapsed = await text(page, 'walk-elapsed');
   const distance = await attr(page, 'data-distance-m');
   const count = await attr(page, 'data-fix-count');
