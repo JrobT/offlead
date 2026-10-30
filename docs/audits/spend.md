@@ -550,7 +550,8 @@ Oracle" steps. Never respond by upgrading.
 ## Sentry
 
 - **Removed (decision 67).** The app has no crash reporting and no Sentry SDK,
-  DSN or ingest host, so it costs $0 and there is no quota to guard.
+  DSN or ingest host, so it costs $0 and there is no quota to guard. The
+  `properapps/offlead` project was deleted by the owner on 2026-10-30.
 
 ## Kill switches
 

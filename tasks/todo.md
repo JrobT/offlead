@@ -18,7 +18,6 @@ detail.
 
 - [ ] Create the two Cloudflare tokens and set them (runbook, "Automatic
       deploys")
-- [ ] Delete the Sentry project `properapps/offlead`
 - [ ] Check the UK IPO register for "Offlead" (`docs/audits/trademark.md`)
 
 ## Parked: Android on Play

@@ -70,8 +70,6 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
   Then automatic deploys (`deploy.yml`), the weekly parks refresh and the
   daily R2 usage check start. GitHub Free is fine (only the owner pushes).
   The weekly dog-data publish needs a third token, only if wanted.
-- **Delete the Sentry project** `properapps/offlead` (the owner: Settings →
-  Projects → offlead → General → Remove Project).
 - **Name:** an iOS app called "offlead" (dog fields, UK) already exists
   (`docs/audits/trademark.md`). Search the UK IPO register by hand before
   filing; consider coexistence or a rename.
