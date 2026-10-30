@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
 import { INTRO_PATH } from '../features/walk/intro';
+import { navigateAs } from './navTransition';
 
 export type BackAction = 'minimize' | 'back' | 'home';
 
@@ -28,11 +29,14 @@ export function currentHistoryIndex(): number {
   return 0;
 }
 
-/** Same rule as the Android button, for an on-screen Back control. */
+/**
+ * Same rule as the Android button, for an on-screen Back control. Going to Walk in place of an
+ * earlier entry still plays as Back (the screen comes in from the left, M1).
+ */
 export function useGoBack(): () => void {
   const navigate = useNavigate();
   return useCallback(() => {
-    if (currentHistoryIndex() > 0) navigate(-1);
-    else navigate('/', { replace: true });
+    if (currentHistoryIndex() > 0) void navigate(-1);
+    else navigateAs('back', () => void navigate('/', { replace: true }));
   }, [navigate]);
 }

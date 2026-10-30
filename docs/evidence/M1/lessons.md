@@ -1,0 +1,11 @@
+# M1 lessons
+
+| What went wrong / what we learned | Rule from now on |
+| --- | --- |
+| React Router's `viewTransition` (on links and `navigate`) only works with a data router; with `<BrowserRouter>` it does nothing. | In declarative mode, start View Transitions in the router's history listener (`app/TransitionRouter.tsx`), not at each link. |
+| `React.lazy` suspends on its first render even when its chunk has already loaded, so a View Transition's new frame would hold the empty Suspense fallback. | Lazy screens are `lazyScreen()`s. The router awaits `prepareRoute(path)` before starting a transition. |
+| While a View Transition runs, Chromium hit-tests only `<html>`. `pointer-events: none` on `::view-transition` and its children doesn't change that, so a tap during the 300 ms was lost. Playwright's `click()` hides this by retrying until the target is hittable. | End the transition on `pointerdown` and pass the click on to the control under the point. Test it with `page.touchscreen.tap` / `page.mouse`, not `locator.click()`. |
+| A tab switch as one root crossfade showed two pills: the old snapshot's and the live, gliding one. | Give the tab bar its own `view-transition-name` during tab switches only. Hide its old picture and show the live one without animation. |
+| Asymmetric fades (old out in 200 ms, new in over 300 ms) with the default `plus-lighter` blending dip in brightness, and the backdrop under them is the canvas. | Use `mix-blend-mode: normal` on the root pair, and give `<html>` the page's `bg`. |
+| A test that holds transitions with a page-wide "pause the next one" flag also froze the navigation a tap started, so `release()` waited forever. Leaving the walking screen mid-walk starts a second navigation (`RecoveryGate`), which the flag froze too. | Clear the hold before any action that navigates on its own, and take evidence of Back from a screen that doesn't redirect. |
+| The view-transition animations (`::view-transition-*`) show in `document.getAnimations()` and run on the document timeline, so they finish on a paused Playwright clock. | Wait on `<html data-nav>` going away (or `settled()`), never on time. Hold frames with `vt.ready` → `pause()` + `currentTime`. |

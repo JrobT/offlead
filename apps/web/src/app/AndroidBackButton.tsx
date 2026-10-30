@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { backAction, currentHistoryIndex } from './back';
+import { navigateAs } from './navTransition';
 
 /**
  * Wires the Android hardware/gesture back button to the router (see
@@ -25,8 +26,8 @@ export function AndroidBackButton() {
         const { navigate: go, pathname: here } = latest.current;
         const action = backAction(here, currentHistoryIndex());
         if (action === 'minimize') void App.minimizeApp();
-        else if (action === 'back') go(-1);
-        else go('/', { replace: true });
+        else if (action === 'back') void go(-1);
+        else navigateAs('back', () => void go('/', { replace: true }));
       });
       if (disposed) void handle.remove();
       else remove = () => handle.remove();

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { devStrings } from '../src/app/dev/devStrings';
 import { strings } from '../src/strings';
 import { evidence } from './evidence';
+import { settled } from './motion-support';
 
 // Hex values live here (and only here) to prove the tokens resolve to the
 // DESIGN.md colours; components never contain them.
@@ -240,7 +241,24 @@ test.describe('tab bar (DESIGN.md §6)', () => {
 
     const active = await style('Walks');
     expect(active.active).toBe(true);
-    expect(parseRgb(active.pillBg)).toEqual(rgb(want.soft));
+    // The primary-soft pill is one shape that glides behind the active item (M1): it sits exactly
+    // on the active item's box.
+    const indicator = await page.getByTestId('tab-indicator').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const on = document
+        .querySelector('[data-testid="tab-pill"][data-active="true"]')
+        ?.getBoundingClientRect();
+      return {
+        bg: getComputedStyle(el).backgroundColor,
+        radius: getComputedStyle(el).borderTopLeftRadius,
+        offBy: on
+          ? Math.max(Math.abs(r.x - on.x), Math.abs(r.y - on.y), Math.abs(r.width - on.width))
+          : 99,
+      };
+    });
+    expect(parseRgb(indicator.bg)).toEqual(rgb(want.soft));
+    expect(indicator.radius).toBe('999px');
+    expect(indicator.offBy).toBeLessThanOrEqual(0.5);
     expect(parseRgb(active.labelColour)).toEqual(rgb(want.primary));
     expect(parseRgb(active.iconColour)).toEqual(rgb(want.primary));
     expect(active.iconWeight).toBe('fill');
@@ -286,8 +304,10 @@ test.describe('tab bar (DESIGN.md §6)', () => {
 
     await closeUp(tabBar(page), testInfo, 'tabbar-walks-active');
     await tab(page, 'Stats').click();
+    await settled(tabBar(page));
     await closeUp(tabBar(page), testInfo, 'tabbar-stats-active');
     await tab(page, 'Walk').click();
+    await settled(tabBar(page));
     await closeUp(tabBar(page), testInfo, 'tabbar-walk-active');
   });
 

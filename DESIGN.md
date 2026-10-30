@@ -327,11 +327,15 @@ reduced-motion form (reduced: "fade" is opacity over `dur-reduced`).
 - **Screens (M1).** A route change slides 24px and fades over `dur-screen` on
   `ease-out`: forward from the right, Back from the left; the old screen
   fades out over `dur-quick`. A tab switch crossfades only. The walking screen
-  rises 24px from the bottom. View Transitions (`viewTransition` on React
-  Router links and navigations, types for forward, back, tab and walking), so
-  no JS in the first load; browsers without them cut, as before. The tab bar's
-  active pill glides between tabs on `spring-glide` (`ol-glide`). Reduced: a
-  crossfade over `dur-reduced`; the pill jumps.
+  rises 24px from the bottom. View Transitions, started by the router for
+  every navigation (`app/TransitionRouter.tsx`; the kind, forward, back, tab
+  or walking, is named on `<html data-nav>` while one runs, and
+  `styles/screens.css` animates it), so no animation JS in the first load;
+  browsers without them cut, as before. A lazy screen's chunk is fetched
+  before its transition starts, so the new frame is never empty. During a
+  tab switch the tab bar stays still and its active pill glides on
+  `spring-glide` (`ol-glide`). A tap during a transition ends it and reaches
+  its control. Reduced: a crossfade over `dur-reduced`; the pill jumps.
 - **Dialogs and panels (M2).** The four dialogs (place, end walk, delete walk,
   send loop): the scrim fades in over `dur-base`; the panel fades and scales
   from 0.96 on `spring-enter`. Exit: panel and scrim fade, the panel to 0.98,

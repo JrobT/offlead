@@ -1,5 +1,4 @@
-import { lazy } from 'react';
-import { Route, Routes } from 'react-router';
+import { matchPath, Route, Routes } from 'react-router';
 import { WALK_DETAIL_PATH } from '../features/history/paths';
 // Read at load, before the router moves on: the lazy loops chunk would see the query too late.
 import '../features/loops/bootSearch';
@@ -10,6 +9,7 @@ import { SUMMARY_PATH, WALKING_PATH } from '../features/walking/paths';
 import { INTRO_PATH } from '../features/walk/intro';
 import { IntroScreen } from '../features/walk/IntroScreen';
 import { WalkScreen } from '../features/walk/WalkScreen';
+import { lazyScreen, type LazyScreen } from './lazyScreen';
 import { LazyOutlet } from './LazyOutlet';
 import { NotFound } from './NotFound';
 import { guardImport } from './staleChunk';
@@ -22,7 +22,8 @@ import { devPagesEnabled } from './dev/registry';
 /**
  * Only the Walk screen (home) is in the first load: the app shell budget is
  * 150 KB gzip (SPEC §13), so every other screen is a chunk of its own, fetched
- * on first visit. Each loader is kept so `preloadScreens` can warm the same chunk.
+ * on first visit, or ahead of it: `preloadScreens` warms the likely next ones and `prepareRoute`
+ * the one a navigation is going to.
  */
 const loadWalks = () => guardImport(() => import('../features/history/WalksScreen'));
 const loadStats = () => guardImport(() => import('../features/stats/StatsScreen'));
@@ -34,16 +35,40 @@ const loadWalkDetail = () => guardImport(() => import('../features/history/WalkD
 const loadShared = () => guardImport(() => import('../features/share/SharedLoopScreen'));
 const loadLegal = () => guardImport(() => import('../legal/LegalPage'));
 
-const WalksScreen = lazy(() => loadWalks().then((m) => ({ default: m.WalksScreen })));
-const StatsScreen = lazy(() => loadStats().then((m) => ({ default: m.StatsScreen })));
-const SettingsScreen = lazy(() => loadSettings().then((m) => ({ default: m.SettingsScreen })));
-const LoopOptions = lazy(() => loadLoops().then((m) => ({ default: m.LoopOptions })));
-const WalkingScreen = lazy(() => loadWalking().then((m) => ({ default: m.WalkingScreen })));
-const SummaryScreen = lazy(() => loadSummary().then((m) => ({ default: m.SummaryScreen })));
-const WalkDetail = lazy(() => loadWalkDetail().then((m) => ({ default: m.WalkDetail })));
-const SharedLoopScreen = lazy(() => loadShared().then((m) => ({ default: m.SharedLoopScreen })));
-const PrivacyPage = lazy(() => loadLegal().then((m) => ({ default: m.PrivacyPage })));
-const TermsPage = lazy(() => loadLegal().then((m) => ({ default: m.TermsPage })));
+const WalksScreen = lazyScreen(() => loadWalks().then((m) => m.WalksScreen));
+const StatsScreen = lazyScreen(() => loadStats().then((m) => m.StatsScreen));
+const SettingsScreen = lazyScreen(() => loadSettings().then((m) => m.SettingsScreen));
+const LoopOptions = lazyScreen(() => loadLoops().then((m) => m.LoopOptions));
+const WalkingScreen = lazyScreen(() => loadWalking().then((m) => m.WalkingScreen));
+const SummaryScreen = lazyScreen(() => loadSummary().then((m) => m.SummaryScreen));
+const WalkDetail = lazyScreen(() => loadWalkDetail().then((m) => m.WalkDetail));
+const SharedLoopScreen = lazyScreen(() => loadShared().then((m) => m.SharedLoopScreen));
+const PrivacyPage = lazyScreen(() => loadLegal().then((m) => m.PrivacyPage));
+const TermsPage = lazyScreen(() => loadLegal().then((m) => m.TermsPage));
+
+/** Each lazy screen by its route's path (the patterns in AppRoutes below). */
+const lazyRoutes: [path: string, screen: LazyScreen][] = [
+  ['/walks', WalksScreen],
+  ['/stats', StatsScreen],
+  ['/settings', SettingsScreen],
+  [PRIVACY_PATH, PrivacyPage],
+  [TERMS_PATH, TermsPage],
+  [LOOPS_PATH, LoopOptions],
+  [SHARED_LOOP_PATH, SharedLoopScreen],
+  [WALKING_PATH, WalkingScreen],
+  [SUMMARY_PATH, SummaryScreen],
+  [WALK_DETAIL_PATH, WalkDetail],
+];
+
+/**
+ * Fetches the chunk of the screen at `pathname` if it is not in yet, so a screen transition's new
+ * frame shows the screen rather than an empty Suspense fallback (M1). Undefined when there is
+ * nothing to wait for (an eager screen, a chunk already in, no match).
+ */
+export function prepareRoute(pathname: string): Promise<unknown> | undefined {
+  const screen = lazyRoutes.find(([path]) => matchPath(path, pathname))?.[1];
+  return screen && !screen.loaded() ? screen.preload() : undefined;
+}
 
 /**
  * Once the first screen is up and the browser is idle, fetches the chunks a
@@ -54,7 +79,8 @@ const TermsPage = lazy(() => loadLegal().then((m) => ({ default: m.TermsPage }))
 export function preloadScreens(): void {
   if (typeof requestIdleCallback !== 'function') return;
   requestIdleCallback(() => {
-    for (const load of [loadLoops, loadWalks, loadStats]) void load().catch(() => undefined);
+    for (const screen of [LoopOptions, WalksScreen, StatsScreen])
+      void screen.preload().catch(() => undefined);
   });
 }
 
