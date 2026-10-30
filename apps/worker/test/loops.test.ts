@@ -31,6 +31,7 @@ import {
 } from '../src/select';
 import { orsRequestLength } from '../src/router/ors';
 import {
+  GRAPHHOPPER_BASE_DETAILS,
   GRAPHHOPPER_DETAILS,
   GRAPHHOPPER_KEEP_LENGTH,
   GRAPHHOPPER_MODE_MODELS,
@@ -316,8 +317,9 @@ describe('POST /loops with GraphHopper', () => {
       'ch.disable': true,
       points_encoded: false,
       instructions: false,
-      // Only details among the graph's encoded values: GraphHopper would answer 400.
-      details: ['road_class', 'road_environment', 'offlead_livestock'],
+      // Only details among the graph's encoded values: GraphHopper would answer 400. The
+      // livestock detail (T39) needs GRAPHHOPPER_LOOP_OPTIONS (the loop options block).
+      details: ['road_class', 'road_environment'],
       // [lng, lat]: the square's centre, never the walker's position.
       points: [[CELL_CENTRE.lng, CELL_CENTRE.lat]],
     });
@@ -1804,12 +1806,14 @@ describe('POST /loops secrets and privacy', () => {
 });
 
 describe('POST /loops loop options (T39)', () => {
+  // The graph has T39's values: the options' rules and the livestock detail are sent.
+  const optionsEnv = () => ghEnv({ GRAPHHOPPER_LOOP_OPTIONS: 'on' });
   type Rule = { if?: string; else_if?: string; multiply_by: string };
   const rulesOf = (call: { body: Record<string, unknown> }) =>
     (call.body.custom_model as { priority: Rule[] }).priority;
 
   it('adds each option’s rules after the ferry rule, once each, in a fixed order', async () => {
-    await post({ ...ghBody, count: 1, modes: ['quiet', 'lit', 'quiet'] }, ghEnv());
+    await post({ ...ghBody, count: 1, modes: ['quiet', 'lit', 'quiet'] }, optionsEnv());
     const [call] = h.callsOf('graphhopper');
     expect(rulesOf(call!)).toEqual([
       ...GRAPHHOPPER_REQUEST_MODEL.priority,
@@ -1823,29 +1827,29 @@ describe('POST /loops loop options (T39)', () => {
   });
 
   it('sends no option rules and logs "none" without options', async () => {
-    await post({ ...ghBody, count: 1, modes: [] }, ghEnv());
+    await post({ ...ghBody, count: 1, modes: [] }, optionsEnv());
     expect(rulesOf(h.callsOf('graphhopper')[0]!)).toEqual(GRAPHHOPPER_REQUEST_MODEL.priority);
     const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
     expect(line.modes).toBe('none');
   });
 
   it('refuses an unknown option', async () => {
-    const res = await post({ ...ghBody, modes: ['unlit'] }, ghEnv());
+    const res = await post({ ...ghBody, modes: ['unlit'] }, optionsEnv());
     expect(res.status).toBe(400);
     expect(ApiErrorSchema.parse(await res.json()).error).toBe('invalid_request');
     expect(h.callsOf('graphhopper')).toHaveLength(0);
   });
 
   it('caches GraphHopper loops per set of options, and the usual ones apart', async () => {
-    await post({ ...ghBody, count: 2, modes: ['hot'] }, ghEnv());
+    await post({ ...ghBody, count: 2, modes: ['hot'] }, optionsEnv());
     expect(h.callsOf('graphhopper')).toHaveLength(2);
     // The same options again: from the cache.
-    await post({ ...ghBody, count: 2, modes: ['hot'] }, ghEnv());
+    await post({ ...ghBody, count: 2, modes: ['hot'] }, optionsEnv());
     expect(h.callsOf('graphhopper')).toHaveLength(2);
     // Other options, or none, are other loops: routed afresh.
-    await post({ ...ghBody, count: 2, modes: ['hot', 'paved'] }, ghEnv());
+    await post({ ...ghBody, count: 2, modes: ['hot', 'paved'] }, optionsEnv());
     expect(h.callsOf('graphhopper')).toHaveLength(4);
-    await post({ ...ghBody, count: 2 }, ghEnv());
+    await post({ ...ghBody, count: 2 }, optionsEnv());
     expect(h.callsOf('graphhopper')).toHaveLength(6);
     expect(blockKey('graphhopper', CELL, 3300, 0, 100, ['hot', 'paved']).url).toContain(
       '&m=hot.paved',
@@ -1855,13 +1859,13 @@ describe('POST /loops loop options (T39)', () => {
 
   it('marks ORS loops when options were asked for, since ORS ignores them', async () => {
     h.mock({ graphhopper: () => new Response('boom', { status: 500 }) });
-    const res = await post({ ...ghBody, count: 8, modes: ['lit'] }, ghEnv());
+    const res = await post({ ...ghBody, count: 8, modes: ['lit'] }, optionsEnv());
     const out = LoopsResponseSchema.parse(await res.json());
     expect(out.candidates.length).toBeGreaterThan(0);
     expect(out.candidates.every((c) => c.modesIgnored === true)).toBe(true);
     // Without options, ORS loops carry no mark (and what was cached carries none either).
     const plain = LoopsResponseSchema.parse(
-      await (await post({ ...ghBody, count: 8 }, ghEnv())).json(),
+      await (await post({ ...ghBody, count: 8 }, optionsEnv())).json(),
     );
     expect(plain.candidates.length).toBeGreaterThan(0);
     expect(plain.candidates.some((c) => 'modesIgnored' in c)).toBe(false);
@@ -1881,7 +1885,7 @@ describe('POST /loops loop options (T39)', () => {
         return Response.json(reply);
       },
     });
-    const res = await post({ ...ghBody, count: 1 }, ghEnv());
+    const res = await post({ ...ghBody, count: 1 }, optionsEnv());
     const [loop] = LoopsResponseSchema.parse(await res.json()).candidates;
     const c = loop!.coordinates as [number, number][];
     let expected = 0;
@@ -1891,7 +1895,7 @@ describe('POST /loops loop options (T39)', () => {
   });
 
   it('leaves livestockMeters out when the loop crosses none', async () => {
-    const res = await post({ ...ghBody, count: 1 }, ghEnv());
+    const res = await post({ ...ghBody, count: 1 }, optionsEnv());
     const [loop] = LoopsResponseSchema.parse(await res.json()).candidates;
     expect(loop).not.toHaveProperty('livestockMeters');
     expect(metersWhereTrue([[0, 0]], [[0, 1, true]])).toBe(0);
@@ -1918,6 +1922,23 @@ describe('POST /loops loop options (T39)', () => {
     }
     // No area is tested per request (GraphHopper 11.1 rebuilds every area for each one).
     expect(JSON.stringify(GRAPHHOPPER_MODE_MODELS)).not.toMatch(/\bin_[a-z]/);
+  });
+  it('sends neither the options nor the livestock detail to a graph built before T39 (switch off)', async () => {
+    // A graph built before T39 answers both with a 400, which would send every load to ORS.
+    const res = await post({ ...ghBody, count: 2, modes: ['lit', 'hot'] }, ghEnv());
+    const calls = h.callsOf('graphhopper');
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(rulesOf(call)).toEqual(GRAPHHOPPER_REQUEST_MODEL.priority);
+      expect(call.body.details).toEqual([...GRAPHHOPPER_BASE_DETAILS]);
+    }
+    // The loops are GraphHopper's, and say the options were not applied.
+    const out = LoopsResponseSchema.parse(await res.json());
+    expect(out.candidates.length).toBeGreaterThan(0);
+    expect(out.candidates.every((c) => c.modesIgnored === true)).toBe(true);
+    // They are the usual loops, so they share the usual loops' cache.
+    await post({ ...ghBody, count: 2 }, ghEnv());
+    expect(h.callsOf('graphhopper')).toHaveLength(2);
   });
 });
 

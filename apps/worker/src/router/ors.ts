@@ -97,6 +97,7 @@ function parseFeature(
 
 export class OrsRouter implements LoopRouter {
   readonly id = 'ors' as const;
+  readonly appliesModes = false;
 
   constructor(
     private readonly apiKey: string,

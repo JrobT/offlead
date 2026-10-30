@@ -24,6 +24,8 @@ export interface RequestOptions {
 
 export interface LoopRouter {
   readonly id: RouterId;
+  /** Whether `options.modes` changes this router's loops (T39); when false they are ignored. */
+  readonly appliesModes: boolean;
   /**
    * One round-trip walking loop of about `targetMeters` (the length the user
    * wants; the router applies its own overshoot calibration).

@@ -23,6 +23,9 @@ EVENTS_SERVING = "on"
 #   GRAPHHOPPER_URL       base URL of the self-hosted GraphHopper (https, or localhost); unset = ORS only
 #   GRAPHHOPPER_PROFILE   loop profile, default "foot_green_tuned"
 #   GRAPHHOPPER_CUSTOM_MODEL   "true" sends only the delta in src/router/graphhopper-delta.json (server without the tuned profile)
+#   GRAPHHOPPER_LOOP_OPTIONS   "on" once the GraphHopper graph has T39's values: sends the loop
+#                         options' rules and asks for the livestock detail. Unset: neither (a graph
+#                         built before T39 answers them with a 400), and loops say options were ignored
 #   REPORTS_RETENTION_DAYS  reports older than this are deleted by the daily cron, default 90
 # Daily caps (UTC day), all global: no limit counts a person, an install or an
 # address (decision 67), so abuse can cost availability, never money. They can

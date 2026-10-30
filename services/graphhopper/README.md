@@ -91,9 +91,13 @@ longer for the same request; the app's top-ups re-centre the length (decision 70
 and the app shows advice on a loop with 100 m or more of farmland or pasture.
 
 **Deploy order.** A request that names `offlead_lit`, `surface` or the
-`offlead_livestock` detail gets a 400 from a graph built before T39, so build
-the new graph first and the Worker second (the old Worker works on the new
-graph). The web app may go at any time: an older Worker ignores `modes`.
+`offlead_livestock` detail gets a 400 from a graph built before T39, so the
+Worker sends them only when `GRAPHHOPPER_LOOP_OPTIONS = "on"`. Until then it
+sends the pre-T39 request, and loops asked with options carry `modesIgnored`
+(the app says the options were not applied). So the Worker and the web app may
+go at any time; build the new graph, check it serves, then set
+`GRAPHHOPPER_LOOP_OPTIONS = "on"` in the Worker's production vars and deploy
+the Worker (the old Worker works on the new graph too).
 
 ## Packaging
 

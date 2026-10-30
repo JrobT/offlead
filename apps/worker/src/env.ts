@@ -24,6 +24,12 @@ export interface Env {
   /** `true` sends only the tuning delta in `router/graphhopper-delta.json` with every loop request (for a server without the tuned profile). Off by default. */
   GRAPHHOPPER_CUSTOM_MODEL?: string;
   /**
+   * `on` once the GraphHopper graph has T39's values: the loop options' rules and the livestock
+   * detail are sent. Unset: neither (a graph built before T39 answers them with a 400), and
+   * loops asked with options say the options were not applied.
+   */
+  GRAPHHOPPER_LOOP_OPTIONS?: string;
+  /**
    * Secret for the HMAC of a loops request id in D1 (`wrangler secret put
    * LIMITS_SECRET`). Without it a load's top-ups are charged as new loads.
    */

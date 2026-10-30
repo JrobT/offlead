@@ -396,9 +396,12 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
   /** Seeds a router answered without a usable loop: the client adds them to `excludeSeeds`. */
   const emptySeeds = new Set<number>();
   const wanted = Math.min(MIN_CANDIDATES, count);
-  /** ORS ignores the loop options: its loops say so when options were asked for (not cached). */
-  const mark = (router: RouterId, cand: LoopCandidate): LoopCandidate =>
-    router === 'ors' && modes.length > 0 ? { ...cand, modesIgnored: true } : cand;
+  /**
+   * ORS ignores the loop options, and so does GraphHopper until its graph has T39's values
+   * (`GRAPHHOPPER_LOOP_OPTIONS`): their loops say so when options were asked for (not cached).
+   */
+  const mark = (router: LoopRouter, cand: LoopCandidate): LoopCandidate =>
+    !router.appliesModes && modes.length > 0 ? { ...cand, modesIgnored: true } : cand;
   const upstreamStatuses: number[] = [];
   const fetchedBy = new Set<RouterId>();
   const stores: CandidateStore[] = [];
@@ -419,11 +422,11 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     // ORS ignores the loop options, so its loops are cached (and shared) whatever was asked.
     const store: CandidateStore =
       router.id === 'graphhopper'
-        ? new BlockStore(router.id, cell, bucket, lengthPercent, modes)
+        ? new BlockStore(router.id, cell, bucket, lengthPercent, router.appliesModes ? modes : [])
         : new SeedStore(router.id, cell, bucket);
     stores.push(store);
     const cachedRead = await store.read(reach);
-    cachedRead.hits.forEach((hit) => found.set(hit.seed, mark(router.id, hit)));
+    cachedRead.hits.forEach((hit) => found.set(hit.seed, mark(router, hit)));
     // Seeds this router is known to answer without a usable loop are not asked of it again
     // (a fallback router may still have one).
     const noLoop = new Set(cachedRead.empty);
@@ -467,7 +470,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     if (result.fresh.length === 0) continue; // empty or failed: try the next router
 
     freshBy.add(router.id);
-    result.fresh.forEach((cand) => found.set(cand.seed, mark(router.id, cand)));
+    result.fresh.forEach((cand) => found.set(cand.seed, mark(router, cand)));
     missing = missing.filter((seed) => !found.has(seed));
   }
   state.empty = emptySeeds.size;

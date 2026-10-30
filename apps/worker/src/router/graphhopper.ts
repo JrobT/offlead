@@ -126,9 +126,12 @@ export function normalizeModes(modes: readonly LoopMode[] = []): LoopMode[] {
 
 /**
  * The details asked of GraphHopper: way kinds come from `road_class`, the livestock notice from
- * `offlead_livestock` (the graph must have it: GraphHopper answers 400 for a detail it does not have).
+ * `offlead_livestock` (the graph must have it: GraphHopper answers 400 for a detail it does not have,
+ * so it is asked for only with loop options on, `GRAPHHOPPER_LOOP_OPTIONS`).
  */
 export const GRAPHHOPPER_DETAILS = ['road_class', 'road_environment', 'offlead_livestock'] as const;
+/** The details a graph built before T39 has. */
+export const GRAPHHOPPER_BASE_DETAILS = ['road_class', 'road_environment'] as const;
 
 export interface LoopBodyInput {
   profile: string;
@@ -140,10 +143,16 @@ export interface LoopBodyInput {
   sendCustomModel?: boolean | undefined;
   /** Loop options (T39); their rules follow the ferry rule and the tuning delta. */
   modes?: readonly LoopMode[] | undefined;
+  /**
+   * False for a graph built before T39: no option rules and no livestock detail, which such a
+   * graph answers with a 400. True when absent.
+   */
+  loopOptions?: boolean | undefined;
 }
 
 /** The `/route` body for one round-trip loop. Shared with the calibration spike. */
 export function graphHopperLoopBody(input: LoopBodyInput): Record<string, unknown> {
+  const loopOptions = input.loopOptions !== false;
   return {
     profile: input.profile,
     points: [[input.start.lng, input.start.lat]],
@@ -157,10 +166,12 @@ export function graphHopperLoopBody(input: LoopBodyInput): Record<string, unknow
       priority: [
         ...GRAPHHOPPER_REQUEST_MODEL.priority,
         ...(input.sendCustomModel ? tuningDelta.priority : []),
-        ...normalizeModes(input.modes).flatMap((mode) => GRAPHHOPPER_MODE_MODELS[mode].priority),
+        ...(loopOptions ? normalizeModes(input.modes) : []).flatMap(
+          (mode) => GRAPHHOPPER_MODE_MODELS[mode].priority,
+        ),
       ],
     },
-    details: [...GRAPHHOPPER_DETAILS],
+    details: loopOptions ? [...GRAPHHOPPER_DETAILS] : [...GRAPHHOPPER_BASE_DETAILS],
     points_encoded: false,
     instructions: false,
     elevation: false,
@@ -284,10 +295,19 @@ export interface GraphHopperConfig {
    * areas (`in_water`), which GraphHopper 11.1 would rebuild for every request.
    */
   sendCustomModel?: boolean | undefined;
+  /**
+   * The server's graph has T39's encoded values (`offlead_lit`, `surface`, `offlead_meet`,
+   * `offlead_livestock`): send the loop options' rules and ask for the livestock detail. Off by
+   * default, because a graph built before T39 answers both with a 400, which would send every
+   * load to the fallback. Turned on with `GRAPHHOPPER_LOOP_OPTIONS = "on"` once the new graph
+   * serves (services/graphhopper/README.md, "Deploy order").
+   */
+  loopOptions?: boolean | undefined;
 }
 
 export class GraphHopperRouter implements LoopRouter {
   readonly id = 'graphhopper' as const;
+  readonly appliesModes: boolean;
   private readonly endpoint: string;
   private readonly headers: Record<string, string>;
   private readonly profile: string;
@@ -301,6 +321,7 @@ export class GraphHopperRouter implements LoopRouter {
     this.headers = token ? { Authorization: `Bearer ${token}` } : {};
     this.profile = config.profile || DEFAULT_LOOP_PROFILE;
     this.sendCustomModel = config.sendCustomModel === true;
+    this.appliesModes = config.loopOptions === true;
   }
 
   /**
@@ -328,6 +349,7 @@ export class GraphHopperRouter implements LoopRouter {
         points: GRAPHHOPPER_ROUND_TRIP_POINTS,
         sendCustomModel: this.sendCustomModel,
         modes: options.modes,
+        loopOptions: this.appliesModes,
       }),
       options.timeoutMs ?? GRAPHHOPPER_TIMEOUT_MS,
       options.signal,

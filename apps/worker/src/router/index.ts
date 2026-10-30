@@ -22,6 +22,7 @@ export function createRouters(env: Env): LoopRouter[] {
           token: env.GRAPHHOPPER_TOKEN,
           profile: env.GRAPHHOPPER_PROFILE,
           sendCustomModel: env.GRAPHHOPPER_CUSTOM_MODEL === 'true',
+          loopOptions: env.GRAPHHOPPER_LOOP_OPTIONS === 'on',
         }),
       );
     } else {

@@ -105,9 +105,16 @@ describe('GraphHopper profiles and custom model', () => {
     await new GraphHopperRouter({ url: GH_URL }).loop(LONDON, 3000, 0);
     const [plain] = h.callsOf('graphhopper');
     expect(plain!.body.custom_model).toEqual(GRAPHHOPPER_REQUEST_MODEL);
-    // offlead_livestock is set by the Offlead import (T39); GraphHopper answers 400 for a detail
-    // the graph does not have (services/graphhopper config.yml, checked in loops.test.ts).
-    expect(plain!.body.details).toEqual(['road_class', 'road_environment', 'offlead_livestock']);
+    // offlead_livestock is set by the Offlead import (T39), and GraphHopper answers 400 for a
+    // detail the graph does not have, so it is asked for only with loop options on.
+    expect(plain!.body.details).toEqual(['road_class', 'road_environment']);
+    h.calls.length = 0;
+    await new GraphHopperRouter({ url: GH_URL, loopOptions: true }).loop(LONDON, 3000, 0);
+    expect(h.callsOf('graphhopper')[0]!.body.details).toEqual([
+      'road_class',
+      'road_environment',
+      'offlead_livestock',
+    ]);
     h.calls.length = 0;
     await new GraphHopperRouter({ url: GH_URL, sendCustomModel: true }).loop(LONDON, 3000, 0);
     // Only the ferry rule and the delta: the profile on the server has the rest.
