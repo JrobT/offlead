@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'motion/react';
 import { App } from './app/App';
 import { preloadScreens } from './app/routes';
+import { openIntroOnFirstVisit } from './features/walk/intro';
 import { installStaleChunkHandler } from './app/staleChunk';
 import { purgeStaleLoopsOnStart } from './lib/db/loops';
 import { syncThemeChrome } from './lib/platform/themeChrome';
@@ -32,6 +33,8 @@ void initSettings().then(async (settings) => {
 startTelemetry();
 // The Android bars' icon colours follow the theme from the first frame too.
 syncThemeChrome(readStoredTheme());
+// A first visit opens on the intro (SPEC J1 step 1), before the router reads the address.
+openIntroOnFirstVisit();
 
 createRoot(root).render(
   <StrictMode>

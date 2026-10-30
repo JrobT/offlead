@@ -303,7 +303,8 @@ never removed.
     a deep, square muzzle as long as the skull; ears that hang close and are
     set rather far back; a short-coupled body; the thick, tapering otter
     tail. He faces right in a slight quarter turn, with one eye showing.
-  - **Where:** home greeting `idle` (120px); loading loops `sniff` and loop
+  - **Where:** home greeting `idle` (120px, standing on the illustrated
+    map); the first-run intro `idle` (120px, steps 1 and 3); loading loops `sniff` and loop
     errors `oops` (96px); summary `celebrate` (96px); empty states `rest`
     and not found / missing walk `oops` (120px); share cards `celebrate`
     as a sticker. Always decorative next to text that says the same thing.
@@ -321,6 +322,19 @@ never removed.
   allows this on small screens). The wide layout keeps the line.
 - **Re-centre** (`lib/map/RecenterButton`): a Map control at the top right of
   the map, shown only once the loop (or the walker) has left the view.
+- **Illustrated map** (`features/walk/HomeMap`, T34): the hero of Walk and of
+  the first-run intro. An inline SVG drawn only in the map tokens
+  (`map-land` ground, `map-park`, `map-wood` and `map-water` shapes, `map-road`
+  roads on `map-road-casing`) with the route style on top: a berry `route` loop
+  on its `route-casing`, a `primary` start dot, and two dog pins (water, bin)
+  as in the map style. It sits in a `radius-lg` box with no border or shadow,
+  fills it edge to edge (cropped, never stretched), and is decorative
+  (`aria-hidden`). The loop draws itself once over 1.6s (`ease-in-out`);
+  reduced motion shows it drawn. Variants: `loop` (home, intro step 1),
+  `square` (intro step 2: a faint ~500 m grid with one square picked out in a
+  3px `accent` outline, no fill, since the accent is never a large fill) and `start` (intro step 3: the
+  `route` position dot in the middle, ringed, no loop). It is not a real map: no
+  tiles, no location.
 
 ---
 
@@ -488,6 +502,30 @@ buttons "Open location settings" / "Try again" / "Back" in the app (coming back 
 settings tries again by itself). A browser can't open the phone's settings, so the web says
 "Offlead needs it to record your walk. Switch Location on in your phone's settings, then try
 again." with "Try again" / "Back".
+
+**First-run intro and the fuller Walk screen** (T34; needs founder sign-off): three steps
+on a full screen (no tab bar), each with the illustrated map above the words (two thirds of
+the spare height, 176 to 360px, as on Walk: taller crops the drawing; the buttons sit at the bottom), a quiet "Skip"
+at the top right and a "1 of 3" marker (dots, with "Step 1 of 3" for screen readers). A step
+slides in 24px and fades over `dur-screen` (reduced motion: a 150ms fade), and focus moves to
+its heading.
+
+- **Step 1:** "Walks that fit your morning" · "Say how long you've got. Teemo sniffs out
+  three loops near you, through parks and green paths, with water and bins on the way." ·
+  "Next".
+- **Step 2:** "Where you are stays with you" · "To find loops, our server only sees a map
+  square about 500 m across, and roughly how far you want to go. Your exact spot and your
+  walks stay on this phone." · "Next". (Decision 67; the policy says the same at length.)
+- **Step 3:** the location explainer as on Walk: "Where are you starting from?" · "Offlead
+  uses your location once, to find loops that start near you." · "Use my location" /
+  "Type a postcode instead".
+- **Walk, privacy line:** under the chips, in `small` `text-muted` with a Phosphor
+  `LockSimple` (20px): "Loops are planned round a ~500 m square. Your walks stay on this
+  phone." It hides while the explainer or postcode field is open.
+- **Walk layout:** the illustrated map (with Teemo standing on it, bottom left) takes the
+  height the controls leave, at least 176px and at most 360px; then the greeting
+  (`title` on phones, `display-l` from 480px, as before), the toggle, the chips and the privacy line, 24px apart. The chips share
+  the row's width and wrap when the text is large.
 
 **Do:** use verbs on buttons ("Start walk", "Save image"); give numbers with
 units; say what happens next.

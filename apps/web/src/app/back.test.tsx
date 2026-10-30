@@ -28,6 +28,9 @@ describe('backAction', () => {
     expect(backAction('/', 0)).toBe('minimize');
     expect(backAction('/', 3)).toBe('minimize');
   });
+  it('minimizes from the first-run intro too, which stands in for Walk (T34)', () => {
+    expect(backAction('/welcome', 0)).toBe('minimize');
+  });
   it('goes back through history elsewhere', () => {
     expect(backAction('/stats', 1)).toBe('back');
     expect(backAction('/settings', 2)).toBe('back');

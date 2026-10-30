@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { INTRO_SEEN_KEY } from '../features/walk/intro';
 import { strings } from '../strings';
 import { AppRoutes } from './routes';
 
@@ -12,7 +13,12 @@ function at(path: string) {
   );
 }
 
-afterEach(cleanup);
+// A return visit: the first-run intro (T34) has been seen. Its own test below clears this.
+beforeEach(() => localStorage.setItem(INTRO_SEEN_KEY, '1'));
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 describe('routes', () => {
   it.each([
@@ -93,5 +99,22 @@ describe('strings', () => {
       'Walk done. 41 minutes, 2.9 km, and one very happy dog.',
     );
     expect(strings.summary.done(1, '0.1')).toContain('1 minute,');
+  });
+
+  it('a first visit to Walk opens the intro, and the intro has no tab bar', async () => {
+    localStorage.removeItem(INTRO_SEEN_KEY);
+    at('/');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: strings.intro.whatTitle }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: strings.nav.label })).toBeNull();
+  });
+
+  it('other screens never wait for the intro', async () => {
+    localStorage.removeItem(INTRO_SEEN_KEY);
+    at('/walks');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: strings.walks.title }),
+    ).toBeTruthy();
   });
 });

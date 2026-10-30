@@ -9,6 +9,13 @@ const baseURL = `http://localhost:${port}`;
 // docs/evidence/CI-E2E/README.md.
 const ci = Boolean(process.env.CI);
 
+// Every test but the first-run ones starts as a return visit: the intro (SPEC J1 step 1, T34) has
+// been seen. e2e/onboarding.spec.ts clears this to test a first visit.
+const returnVisit = {
+  cookies: [],
+  origins: [{ origin: baseURL, localStorage: [{ name: 'offlead.introSeen', value: '1' }] }],
+};
+
 export default defineConfig({
   testDir: 'e2e',
   // Four workers share the runner's two cores, so every test ran 5-10x slower than on a
@@ -26,11 +33,12 @@ export default defineConfig({
   use: ci
     ? {
         baseURL,
+        storageState: returnVisit,
         video: 'retain-on-failure',
         trace: 'retain-on-failure',
         screenshot: 'only-on-failure',
       }
-    : { baseURL, video: 'on', trace: 'on', screenshot: 'on' },
+    : { baseURL, storageState: returnVisit, video: 'on', trace: 'on', screenshot: 'on' },
   // Every spec runs once on mobile-light. The other projects repeat only the specs where
   // their difference shows (552 tests across all four no longer fit CI's 30-minute job, nor
   // did 407 on 2026-10-29): dark for the goal, summary and gallery screens with axe, reduced
@@ -39,7 +47,7 @@ export default defineConfig({
     { name: 'mobile-light', use: { ...devices['Pixel 7'], colorScheme: 'light' } },
     {
       name: 'mobile-dark',
-      testMatch: /(dev-ui|goal|j3-summary)\.spec\.ts/,
+      testMatch: /(dev-ui|goal|j3-summary|onboarding)\.spec\.ts/,
       use: { ...devices['Pixel 7'], colorScheme: 'dark' },
     },
     {

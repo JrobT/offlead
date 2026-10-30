@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
+import { INTRO_PATH } from '../features/walk/intro';
 
 export type BackAction = 'minimize' | 'back' | 'home';
 
@@ -12,7 +13,8 @@ export type BackAction = 'minimize' | 'back' | 'home';
  * to Walk instead of leaving.
  */
 export function backAction(pathname: string, historyIndex: number): BackAction {
-  if (pathname === '/') return 'minimize';
+  // The first-run intro stands in for Walk until it is done (SPEC J1 step 1).
+  if (pathname === '/' || pathname === INTRO_PATH) return 'minimize';
   return historyIndex > 0 ? 'back' : 'home';
 }
 
