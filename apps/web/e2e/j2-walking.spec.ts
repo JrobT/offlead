@@ -577,9 +577,10 @@ test('following the walker eases the map along, and a drag stops it until "Centr
 }, testInfo) => {
   test.skip(isReduced(testInfo), 'Under reduced motion the map jumps; the other tests cover it.');
   await openWalking(page);
-  // Three fixes a second apart: the first jumps to street level, the next two ease along.
-  // (A few seconds only: every eased second is about 55 software-rendered frames.)
-  for (const fix of walk.fixes.slice(0, 3)) {
+  // Two fixes a second apart: the first jumps to street level, the second eases along.
+  // (As few seconds as it takes: every eased second is about 55 software-rendered frames, and on
+  // CI's 2 vCPUs one simulated second took 7 to 21 s; three fixes ran past the 60 s timeout.)
+  for (const fix of walk.fixes.slice(0, 2)) {
     await page.clock.runFor(1000);
     await emitNow(page, { lat: fix.lat, lng: fix.lng, accuracy: 5 });
   }
