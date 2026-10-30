@@ -133,7 +133,8 @@ call.
 | `EVENTS_SERVING`  | `POST /events`                                   | Keeps its counters and retries an hour later             |
 
 The Worker has no `/geocode` or `/route-home` any more (decision 67): the app
-asks postcodes.io itself and finds the way home on the phone.
+looks postcodes up on the phone from our own files (see "Postcode data") and
+finds the way home on the phone.
 
 `wrangler.toml` sets all three to `on`, locally and in `[env.production]`.
 
@@ -538,9 +539,12 @@ in place ("Automatic deploys" below). These are the same steps by hand.
     is pending, so deploy that one by hand, apply the migration, then
     re-run the `deploy` workflow.
 - **Web (Pages, classic project `offlead`):** `https://offlead.pages.dev`
-  - `scripts/build-web-release.sh` (sets `VITE_API_BASE` and
-    `VITE_DATA_BASE` below, builds, and checks `dist/_headers`). By hand it
-    is `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev VITE_DATA_BASE=https://offlead-worker-production.offlead-worker.workers.dev/data npx vite build`
+  - `scripts/build-web-release.sh` (builds the postcode files, sets
+    `VITE_API_BASE` and `VITE_DATA_BASE` below, builds, and checks
+    `dist/_headers` and `dist/pc/`). By hand it is
+    `pnpm --filter @offlead/pipeline postcodes:build` (see "Postcode data";
+    a production build refuses to run without the files), then
+    `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev VITE_DATA_BASE=https://offlead-worker-production.offlead-worker.workers.dev/data npx vite build`
   - `VITE_DATA_BASE` turns on dog pins and green areas in the app (since
     2026-10-30). Leave it out and the app shows "Dog spots aren't mapped
     here yet" and sends no data request, whatever `DATA_SERVING` says.
@@ -690,3 +694,60 @@ gh run watch --repo JrobT/offlead "$(gh run list --workflow deploy.yml --repo Jr
 
 The run should end with both smoke checks `ok`. The parks refresh first
 runs on the next Monday's `dog-data` run (or run that workflow on `main`).
+
+## Postcode data
+
+A typed postcode never leaves the phone. The app fetches the file for its
+area (the letters: `SW`, `EH`, `BT`) from our own site,
+`/pc/<release>/<AREA>.json`, and looks the postcode up in it
+(`apps/web/src/features/walk/startPointApi.ts`; the file format is
+`packages/core/src/postcodes.ts`). The Android app has the files built in.
+
+**Build** (before every web or Android build; about 10 s and a 15 MB
+download, cached in `pipeline/out/downloads/` by md5):
+
+```sh
+pnpm --filter @offlead/pipeline postcodes:build
+```
+
+It writes `apps/web/public/pc/<release>/` (git-ignored): one file per area,
+121 in all, about 16 MB (6 MB gzipped; the largest, `B`, about 380 KB, 140 KB
+gzipped), plus `index.json`. Vite copies them into `dist/pc/`, and
+`vite.postcodes.ts` tells the app the release and which areas exist. A
+production `vite build` refuses to run without them (`OFFLEAD_LOCAL_BUILD=1`
+builds and the dev server run without them; the lookup then answers "couldn't
+look that up"). The release name is the Code-Point version plus a hash of the
+files, so `_headers` caches `/pc/*` for a year. The build fails if there are
+fewer than 1.6 million postcodes or 121 areas, if a file is over Pages' 25 MiB
+limit, or if three public landmarks (Buckingham Palace, 10 Downing Street,
+central Edinburgh) come out in the wrong place. The per-area sizes are in
+`pipeline/out/postcodes-report.txt`.
+
+**Sources and licences.**
+
+- Great Britain: **OS Code-Point Open**, from the OS Downloads API (no key or
+  account), under the **Open Government Licence v3.0**. Attribution, in the
+  terms ("Open data we use", `apps/web/src/legal/content.ts`): "Contains OS
+  data © Crown copyright and database right 2026. Contains Royal Mail data ©
+  Royal Mail copyright and database right 2026. Contains National Statistics
+  data © Crown copyright and database right 2026." The year follows the
+  release's `Doc/licence.txt`: update the terms when it changes.
+- Northern Ireland: Code-Point Open has no BT postcodes, and the full NI
+  lists are not open (ONSPD's NI rows need a Land and Property Services
+  licence for commercial use; LPS's Central Postcode Directory is sold; OS's
+  NI postcode units are for PSGA members). So BT postcodes are found by
+  their **sector** ("BT7 1"), or their district when the sector is missing:
+  the median of OpenStreetMap's tagged addresses, under the **Open Database
+  Licence** ("© OpenStreetMap contributors", in the terms). The BT file is
+  public at `/pc/<release>/BT.json`, which is how we share the derived
+  database under the ODbL. The input is the committed
+  `pipeline/data/bt-sectors.json` (219 sectors, 80 districts from 13,057
+  addresses, OSM of 2026-10-28). Refresh it now and then (sectors rarely
+  change), which downloads the 420 MB Ireland extract and needs `osmium`:
+  `pnpm --filter @offlead/pipeline postcodes:bt`, then commit the file.
+- The Channel Islands and the Isle of Man have no open postcode data: the
+  app says it can't look those up and suggests the walker's location.
+
+**Refresh:** OS updates Code-Point Open quarterly (February, May, August,
+November). Every build fetches the current release, so a redeploy picks it
+up; nothing to do by hand except the attribution year.

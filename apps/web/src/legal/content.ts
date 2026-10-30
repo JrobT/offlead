@@ -42,8 +42,11 @@ const ul = (...items: string[]): Block => ({ kind: 'ul', items });
 /** Decision 51: temporary, until the app has a domain of its own. */
 /** A personal project: Jack Trute, trading under the made-up name ProperApps (not a company). */
 export const OWNER_NAME = 'Jack Trute, trading as ProperApps';
-/** The first public release (29 October 2026). Change it whenever the policy or terms change. */
-export const EFFECTIVE_DATE = '29 October 2026';
+/**
+ * When the policy or terms last changed (first release 29 October 2026; postcodes looked up on
+ * the phone from 30 October 2026). Change it whenever the policy or terms change.
+ */
+export const EFFECTIVE_DATE = '30 October 2026';
 
 const PLACEHOLDER = /\[OWNER:[^\]]*\]/g;
 
@@ -103,7 +106,7 @@ export const privacy: LegalDocument = {
         ul(
           'Your walks, routes, history, settings and exported GPX files stay on your phone or in your browser. We never see them.',
           'To find loops, the app sends only the map square you are in. The squares are a fixed grid, about 500 m across, and are the same for everyone. Your exact position never leaves the phone: everything the app asks our server for is worked out from the square, never from where you stand, and nothing sent with it identifies you or your phone.',
-          'A postcode you type goes straight from your phone to postcodes.io, not to us.',
+          'A postcode you type is looked up on your phone and never leaves it. The app downloads the list of postcodes for its area (for "SW4 0AA", the "SW" list) from our own website and finds it there.',
           'Routes are drawn by our own server in London (UK), hosted by Oracle Cloud. It receives only the centre of that square and the rounded walk length, and keeps no logs.',
           '"Find a way home" is worked out on your phone.',
           'There are no accounts, no adverts, no tracking cookies, no crash reporting, and no install id or any other identifier.',
@@ -158,7 +161,7 @@ export const privacy: LegalDocument = {
           "Walkers' off-lead scores, to our server: the app asks for the scores of parks in a box built from your map square: around the centre of the square, as wide as the walk is long, then widened outwards to a fixed grid of about 1 km. It is built from the square and the rounded length only, never from your position, so everyone in the same square asking for the same length of walk sends the same box. Nothing else is sent with it.",
           'Off-lead answers, to our server, only when you answer "Was off-lead OK?": the park, and your answer (yes, no or not sure). Nothing about you, your phone or your IP address is stored with it. We store the park, the answer and the day, add it to that park’s running totals, and delete the individual answer after 90 days. The totals per park, which hold nothing about anyone, are kept. Your phone, not our server, stops a second answer for the same park on the same day.',
           'Usage counts, to our server, unless you switch them off: see the next section.',
-          'A postcode you type goes straight from your phone to postcodes.io, a free UK postcode service maintained by Ideal Postcodes. It sees the postcode and your phone’s IP address, under its own terms. Our server never sees the postcode.',
+          'A postcode you type is looked up on your phone and is never sent anywhere. To find it, the app downloads the list of postcodes for its area, the letters at the start (for "SW4 0AA", the "SW" list, which covers a large part of south-west London), from our own website; the Android app has these lists built in. So all our website can see is the area, and we keep no record of it. No postcode service is involved, and our server never sees the postcode.',
           'Map tiles and map fonts come straight to your phone from OpenFreeMap, run by Hyperknot Software in Hungary. Like any map service, it sees your IP address and which part of the map you are looking at. Its privacy policy says its logs leave out IP addresses unless it is dealing with an attack, and are deleted after 7 days.',
           'Dog spots and green-space data, when we switch them on: the app reads parts of map data files from our server. To score loops, the parts it reads are worked out from your map square and the loops our server sent, never from your position. To show dog spots on the map, they follow the map on screen, much like map tiles. Our server code does not log which parts.',
           '"Find a way home" sends nothing: it is worked out on your phone from the loop on screen.',
@@ -193,7 +196,7 @@ export const privacy: LegalDocument = {
         ul(
           'Our server code never reads, uses or stores it. Our limits against abuse are daily totals for the whole service, not per person or per address.',
           'Cloudflare, which hosts our website and server, sees it to deliver the traffic and protect its network. It handles it under its own terms and its data processing agreement with us. We have not switched on Cloudflare’s request logs, so we keep no record of addresses.',
-          'postcodes.io and OpenFreeMap see it when your phone asks them for a postcode or for map tiles (see above).',
+          'OpenFreeMap sees it when your phone asks it for map tiles (see above).',
           'Our routing server (at Oracle) and openrouteservice never see it: they are called by our server, so what they see is the address of Cloudflare’s network, never yours.',
         ),
         p(
@@ -227,7 +230,7 @@ export const privacy: LegalDocument = {
           'Cloudflare (US company, worldwide network): hosts the website, our server and our database, with its backups. It acts for us under its data processing agreement.',
           'Oracle Cloud Infrastructure (Oracle is a US company; our server is in its London data centre, in the UK): hosts our own GraphHopper routing server, which draws walking routes. It receives, from our server only, the centre of a map square and the rounded walk length. It receives nothing from your phone, and the server keeps no logs of what it is asked. Oracle acts for us as the host, under its data processing terms.',
           'openrouteservice, run by HeiGIT in Germany: draws walking routes when our own routing server is down, from the same map-square centre and rounded walk length that our server sends. It receives nothing from your phone.',
-          'postcodes.io (Ideal Postcodes, UK) and OpenFreeMap (Hyperknot Software, Hungary): your phone talks to them directly, as described above, under their own terms.',
+          'OpenFreeMap (Hyperknot Software, Hungary): your phone talks to it directly for map tiles, as described above, under its own terms.',
           'Google Play: if you install the Android app from Google Play, Google handles the download, updates and anything Play itself collects, under its own policy.',
         ),
       ],
@@ -328,7 +331,18 @@ export const terms: LegalDocument = {
         ul(
           'Do not try to break, overload or scrape the service, or to get round its limits.',
           'Answer "Was off-lead OK?" only for a place you have visited, and only truthfully.',
-          "The open map data we use belongs to its owners; the credits are in the app's map information.",
+          "The open map data we use belongs to its owners; the credits are in the app's map information and below.",
+        ),
+      ],
+    },
+    {
+      id: 'credits',
+      title: 'Open data we use',
+      blocks: [
+        ul(
+          'Postcode positions in Great Britain come from OS Code-Point Open, under the Open Government Licence. Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026. Contains National Statistics data © Crown copyright and database right 2026.',
+          'Postcode positions in Northern Ireland are the middle of each postcode sector, worked out from addresses in OpenStreetMap: © OpenStreetMap contributors, under the Open Database Licence. That list is on our website (the BT file under /pc/) under the same licence.',
+          'Maps and routes: © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles, and openrouteservice by HeiGIT.',
         ),
       ],
     },

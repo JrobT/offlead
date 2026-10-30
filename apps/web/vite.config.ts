@@ -6,6 +6,7 @@ import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { productionBuildChecks } from './src/security/buildChecks';
 import { inlineScripts, pagesHeaders, scriptHash } from './src/security/securityHeaders';
+import { postcodeData } from './vite.postcodes';
 import { siteFiles } from './vite.site';
 
 const port = Number(process.env.PORT ?? 5173);
@@ -49,7 +50,14 @@ function securityHeaders(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), siteFiles(), securityHeaders(), productionBuildChecks()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    siteFiles(),
+    postcodeData(),
+    securityHeaders(),
+    productionBuildChecks(),
+  ],
   // The app is index.html; the landing and legal pages are plain static entries (vite.site.ts).
   build: {
     rollupOptions: {

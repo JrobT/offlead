@@ -26,3 +26,6 @@ pipeline/out/
 
 # Agent worktrees and local Claude state
 .claude/
+
+# Postcode area files, built by `pnpm --filter @offlead/pipeline postcodes:build` before `vite build`
+apps/web/public/pc/

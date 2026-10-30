@@ -7,7 +7,6 @@ import styleLight from '../lib/map/style-light.json';
 import {
   DEFAULT_API_BASE,
   MAP_ORIGINS,
-  POSTCODE_ORIGINS,
   connectOrigin,
   contentSecurityPolicy,
   inlineScripts,
@@ -55,22 +54,20 @@ describe('contentSecurityPolicy', () => {
     expect(directive(csp, 'frame-ancestors')).toEqual(["'none'"]);
   });
 
-  it('connects to our origin, the Worker, the basemap host and postcodes.io only', () => {
+  it('connects to our origin, the Worker and the basemap host only', () => {
     const csp = contentSecurityPolicy(PROD);
     expect(directive(csp, 'connect-src')).toEqual([
       "'self'",
       ...MAP_ORIGINS,
-      ...POSTCODE_ORIGINS,
       'https://api.offlead.example',
     ]);
     expect(directive(csp, 'upgrade-insecure-requests')).toEqual([]);
     expect(csp).toContain('upgrade-insecure-requests');
   });
 
-  it('lets the app reach postcodes.io directly (decision 67) and has no crash-report host', () => {
-    expect(POSTCODE_ORIGINS).toEqual(['https://api.postcodes.io']);
+  it('has no postcode service and no crash-report host: postcodes are looked up from our own files', () => {
     const csp = contentSecurityPolicy(PROD);
-    expect(directive(csp, 'connect-src')).toContain('https://api.postcodes.io');
+    expect(csp).not.toMatch(/postcodes\.io/);
     expect(csp).not.toMatch(/sentry/i);
   });
 
@@ -82,7 +79,7 @@ describe('contentSecurityPolicy', () => {
 
   it('ignores an unsafe API base rather than allowing it', () => {
     const csp = contentSecurityPolicy({ ...PROD, apiBase: 'http://api.offlead.example' });
-    expect(directive(csp, 'connect-src')).toEqual(["'self'", ...MAP_ORIGINS, ...POSTCODE_ORIGINS]);
+    expect(directive(csp, 'connect-src')).toEqual(["'self'", ...MAP_ORIGINS]);
   });
 
   it('covers every remote origin the basemap styles fetch from', () => {
@@ -154,6 +151,8 @@ describe('pagesHeaders', () => {
     expect(blocks.get('/')).toEqual(['Cache-Control: no-cache']);
     expect(blocks.get('/index.html')).toEqual(['Cache-Control: no-cache']);
     expect(blocks.get('/assets/*')).toEqual(['Cache-Control: public, max-age=31536000, immutable']);
+    // Postcode files live in a folder named after their data release (vite.postcodes.ts).
+    expect(blocks.get('/pc/*')).toEqual(['Cache-Control: public, max-age=31536000, immutable']);
     // Pages joins a header set by two matching rules, so the catch-all must not set one.
     expect(blocks.get('/*')?.some((l) => l.startsWith('Cache-Control'))).toBe(false);
   });

@@ -10,6 +10,7 @@
     "e2e",
     "vite.config.ts",
     "vite.site.ts",
+    "vite.postcodes.ts",
     "site.config.ts",
     "playwright.config.ts",
     "capacitor.config.ts"

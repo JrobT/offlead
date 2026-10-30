@@ -31,7 +31,7 @@ Nothing at the moment.
 - [ ] `data-prod` secrets for the daily `r2-usage` check (`CLOUDFLARE_ANALYTICS_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`)
 - [ ] Weekly dog-data publish: an upload step that works over 300 MiB (runbook)
 - [ ] Delete the Sentry project `properapps/offlead`
-- [ ] Own outcode lookup instead of postcodes.io (DPIA)
+- [x] Own postcode lookup instead of postcodes.io (DPIA): area files from OS Code-Point Open on our own Pages site (2026-10-30)
 - [ ] Strict loop shape: check loops hidden on live routes
 - [ ] UK IPO trademark search; openrouteservice terms
 - [ ] Company set-up, if any

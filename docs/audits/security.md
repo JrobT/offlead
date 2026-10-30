@@ -24,7 +24,9 @@ derived from either (`3e31dbb`, branch `worktree-agent-af61427a72a8848b1`).
 
 - **Loops** are asked for by a ~500 m grid square, never a position, and
   cached per square. **`/geocode` and `/route-home` are gone** (404): the app
-  asks postcodes.io itself and finds the way home on the phone.
+  asks postcodes.io itself and finds the way home on the phone. (Since
+  2026-10-30 postcodes are looked up on the phone from our own files under
+  `/pc/`; postcodes.io is no longer used.)
 - **No per-IP or per-install limit anywhere:** `cf-connecting-ip` is never
   read; the per-minute Rate Limiting bindings, the per-address daily shares,
   the per-install limits and the report duplicate guard are removed.
@@ -146,7 +148,7 @@ was, with status notes.
   default-src 'self'; script-src 'self' 'sha256-<theme script>';
   style-src 'self' 'sha256-<React Aria pressable style>';
   img-src 'self' data: blob:; font-src 'self';
-  connect-src 'self' https://tiles.openfreemap.org https://api.postcodes.io <VITE_API_BASE origin>;
+  connect-src 'self' https://tiles.openfreemap.org <VITE_API_BASE origin>;
   worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none';
   frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';
   upgrade-insecure-requests   (only when every origin is https)
@@ -167,7 +169,9 @@ was, with status notes.
     - The Protomaps fallback is not configured in production. When it is,
       add its origin to `MAP_ORIGINS`.
   - **Sentry:** removed (decision 67), so no ingest origin is allowed.
-    `api.postcodes.io` is allowed instead, for the postcode lookup.
+    No postcode service is allowed either: since 2026-10-30 the app looks
+    postcodes up in our own area files (`/pc/<release>/<AREA>.json`, same
+    origin, cached for a year by `_headers`).
   - **React Aria** injects one `<style>`. `inlineStyles.test.tsx` renders
     it and fails if a React Aria upgrade changes its hash.
 

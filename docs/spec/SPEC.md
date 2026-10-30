@@ -342,8 +342,11 @@ _As a newcomer, I want loops from where I am, or from an address I type._
 
 - First run explains location use in one line before the system prompt.
 - If permission is refused or fails, a UK postcode field appears and is
-  validated. The app looks it up straight at api.postcodes.io, so the
-  postcode never reaches the Worker (decision 67).
+  validated. The app looks it up on the phone, in the file for its area
+  (`/pc/<release>/SW.json`, from OS Code-Point Open; Northern Ireland by
+  sector, from OpenStreetMap) fetched from our own site or built into the
+  Android app, so the postcode never leaves the phone (decision 67;
+  runbook, "Postcode data").
 - On Android, "Start walk" uses precise location. The goal screen works
   with approximate location.
 
@@ -664,7 +667,7 @@ flowchart LR
   OFM["OpenFreeMap<br/>global basemap tiles"]
   GHA["GitHub Actions (weekly)<br/>Geofabrik + OS Greenspace → PMTiles"]
   IG["Instagram Stories<br/>(ADD_TO_STORY intent)"]
-  PC["api.postcodes.io"]
+  PC["Pages /pc/<release>/AREA.json<br/>(OS Code-Point Open, built by the pipeline)"]
   UI -->|HTTPS| W
   W -->|private network / shared secret| GH
   W -->|API key in secrets, fallback| ORS
@@ -673,7 +676,7 @@ flowchart LR
   UI --> PAGES
   GHA --> R2
   UI --> IG
-  UI -->|postcode lookup| PC
+  UI -->|postcode area file| PC
 ```
 
 ### Loop generation flow
@@ -714,7 +717,7 @@ flowchart LR
 - Cloudflare (Pages, Workers, D1, R2)
 - GitHub (repo, Actions)
 - Google Play Console (existing)
-- api.postcodes.io (postcode lookup, called from the app)
+- OS Code-Point Open (postcode positions, downloaded by the pipeline; no key)
 - Geofabrik and OS Open Greenspace (data downloads)
 
 ---

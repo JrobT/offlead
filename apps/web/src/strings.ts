@@ -55,6 +55,8 @@ export const strings = {
     postcodeInvalid: "That doesn't look like a UK postcode. Check it and try again.",
     postcodeEmpty: 'Type a postcode to start from.',
     postcodeError: "We couldn't look that postcode up. Try again in a minute.",
+    postcodeUnsupported:
+      "We can't look up postcodes there yet. Use your location and we'll start from there.",
   },
 
   loops: {

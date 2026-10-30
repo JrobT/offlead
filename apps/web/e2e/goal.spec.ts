@@ -3,12 +3,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { LOOPS_PATH } from '../src/features/loops/contract';
 import { strings } from '../src/strings';
 import { evidence } from './evidence';
+import { POSTCODE_FILES, POSTCODE_POINT, routePostcodeFiles } from './postcodeFiles';
 
 const t = strings.goal;
 // A London start (never a personal location): Clapham Common.
 const LONDON = { latitude: 51.4618, longitude: -0.1384 };
-// A public landmark postcode (Buckingham Palace), never a personal one.
-const POSTCODE_POINT = { lat: 51.50101, lng: -0.141563 };
 
 const chip = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
 // The query the goal screen sent, read from the router state in history (the loops screen
@@ -27,18 +26,6 @@ async function noAxeViolations(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations).toEqual([]);
-}
-
-/** GET https://api.postcodes.io/postcodes/<postcode>, straight from the app (decision 67). */
-async function routePostcodes(page: Page, status: number, body: unknown) {
-  await page.route('https://api.postcodes.io/postcodes/**', (route) =>
-    route.fulfill({
-      status,
-      contentType: 'application/json',
-      headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify(body),
-    }),
-  );
 }
 
 test.describe('goal screen', () => {
@@ -105,7 +92,8 @@ test.describe('goal screen', () => {
     });
 
     test('an invalid postcode shows an inline error', async ({ page }, testInfo) => {
-      await routePostcodes(page, 404, { status: 404, error: 'Postcode not found' });
+      // ZZ is no postcode area: refused without a request, or (no built data) on a 404.
+      await routePostcodeFiles(page);
       await page.goto('/');
       await chip(page, t.minutes(20)).click();
       await page.getByRole('button', { name: t.explainerPostcode }).click();
@@ -121,7 +109,7 @@ test.describe('goal screen', () => {
 
     test('something that is not a postcode is refused before any request', async ({ page }) => {
       const asked: string[] = [];
-      await page.route('https://api.postcodes.io/**', (route) => {
+      await page.route(POSTCODE_FILES, (route) => {
         asked.push(route.request().url());
         return route.abort();
       });
@@ -134,28 +122,25 @@ test.describe('goal screen', () => {
       expect(asked).toEqual([]);
     });
 
-    test('a valid postcode opens the loops screen', async ({ page }, testInfo) => {
+    test('a valid postcode is looked up on the phone and opens the loops screen', async ({
+      page,
+    }, testInfo) => {
       const asked: string[] = [];
-      page.on('request', (request) => {
-        if (request.url().includes('postcodes.io')) asked.push(request.url());
-      });
-      await routePostcodes(page, 200, {
-        status: 200,
-        result: {
-          postcode: 'SW1A 1AA',
-          latitude: POSTCODE_POINT.lat,
-          longitude: POSTCODE_POINT.lng,
-        },
-      });
+      page.on('request', (request) => asked.push(request.url()));
+      await routePostcodeFiles(page);
       await page.goto('/');
+      const origin = new URL(page.url()).origin;
       await chip(page, t.minutes(60)).click();
       await page.getByRole('button', { name: t.explainerPostcode }).click();
       await page.getByRole('textbox', { name: t.postcodeLabel }).fill('sw1a 1aa');
       await evidence(page, testInfo, 'goal-postcode-filled');
       await page.getByRole('button', { name: t.postcodeGo }).click();
       await expect(page).toHaveURL(new RegExp(`${LOOPS_PATH}$`));
-      // Straight to postcodes.io, in the path, and nowhere else.
-      expect(asked).toEqual(['https://api.postcodes.io/postcodes/SW1A1AA']);
+      // Only the area's file, from our own site: the postcode itself goes nowhere.
+      const files = asked.filter((url) => url.includes('/pc/'));
+      expect(files).toHaveLength(1);
+      expect(files[0]).toMatch(new RegExp(`^${origin}/pc/[^/]+/SW\\.json$`));
+      expect(asked.filter((url) => /1AA|postcodes\.io/i.test(url))).toEqual([]);
       expect(await queryShown(page)).toEqual({
         goal: { kind: 'time', minutes: 60 },
         start: POSTCODE_POINT,

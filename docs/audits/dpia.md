@@ -15,6 +15,9 @@ is no contact address in release 1 (decision 68, which supersedes 51).
 The result is unchanged: nothing new reaches the operator, and no new risk
 falls on walkers.
 
+**Re-run 2026-10-30 for postcode lookup on the phone (§7.1 done):** see §10.
+A typed postcode no longer leaves the phone; R3 is closed.
+
 ---
 
 ## 1. Screening: is a full DPIA required?
@@ -51,7 +54,7 @@ later change could quietly undo.
 | Park-scores box: the square's centre ± the bucket, snapped outwards to 0.01° (~1 km)       | Phone → Worker                                                                                                                                      | Operator: no (built from the square and bucket only, the same URL for everyone in the square; no identifier). Cloudflare: with the IP                                                                                            | Not stored                                                                                 |
 | Off-lead answer: park id, yes / no / unsure                                                | Phone → Worker → D1                                                                                                                                 | Operator: no (park, answer, day only; no id, no IP). Cloudflare: with the IP, for the request                                                                                                                                    | Answer 90 days, totals per park kept; D1 backups 7 more days                               |
 | Usage events: name + small band                                                            | Phone → Worker → D1 daily tallies                                                                                                                   | No: added to per-day totals with no identifier                                                                                                                                                                                   | 13 months, then deleted by the daily cron (decision 52); D1 backups 7 more days            |
-| Postcode (only if the user types one)                                                      | Phone → api.postcodes.io directly                                                                                                                   | Postcodes.io sees postcode + IP. Operator: never receives it                                                                                                                                                                     | Postcodes.io's own practice (not published for postcodes.io itself)                        |
+| Postcode (only if the user types one)                                                      | Stays on the phone. The phone fetches its area's file (`/pc/<release>/SW.json`) from our own Pages site; the Android app has the files built in     | No one receives the postcode. Pages (Cloudflare) sees the area letters (e.g. `SW`) with the IP, as for any page of the site (§10)                                                                                                | Not stored; no request logs are switched on                                                |
 | Map tiles and fonts (z/x/y around the view)                                                | Phone → tiles.openfreemap.org directly                                                                                                              | OpenFreeMap sees IP + map area. Its policy: access logs without IPs by default, all logs deleted after 7 days                                                                                                                    | Its own practice                                                                           |
 | Dog data PMTiles ranges (when `DATA_SERVING` is on)                                        | Phone → Worker → R2 via cache                                                                                                                       | Operator: no (the code logs the file name only; for loop scoring the ranges come from the square, the bucket and the Worker's loops, never the position; the map's dog-spot layer follows the map view). Cloudflare: with the IP | Not stored per request                                                                     |
 | IP address                                                                                 | Every request, at Cloudflare                                                                                                                        | Personal data (§4.2). Our Worker code never reads it; no request logs are switched on                                                                                                                                            | Cloudflare's own terms                                                                     |
@@ -127,14 +130,14 @@ operator that _someone_ was there that day, not who.
 
 ### 4.4 Postcode lookups and map tiles
 
-The phone sends these straight to postcodes.io and OpenFreeMap. The
-operator never receives them, but it decided that the app sends them, so it
-should treat itself as responsible for that choice and disclose it (the
-policy does). A typed postcode is usually a home postcode, sent with the
-phone's IP to a service that publishes no privacy policy of its own
-(postcodes.io is open source, maintained by Ideal Postcodes; Ideal
-Postcodes' other services keep request logs with IPs for up to 28 days).
-This is the largest remaining third-party exposure; see §7.
+Map tiles go straight from the phone to OpenFreeMap. The operator never
+receives them, but it decided that the app sends them, so it should treat
+itself as responsible for that choice and disclose it (the policy does).
+
+Postcodes no longer leave the phone (since 2026-10-30, §10). Until then a
+typed postcode, usually a home postcode, went with the phone's IP to
+postcodes.io, which publishes no privacy policy of its own; that was the
+largest third-party exposure (R3, now closed).
 
 ### 4.5 On the phone
 
@@ -184,7 +187,7 @@ probable; minimal / significant / severe).
 | --- | ---------------------------------------------------------------------------------------------- | ---------- | ----------- | ------- | ------------------------------------------------------------------------------------------------------------------ | -------- |
 | R1  | Someone with access to Cloudflare's traffic links an IP to the squares and parks it asks about | Remote     | Significant | Low     | Square only; no identifier; Worker never reads IPs; request logs off; Cloudflare bound by its DPA                  | Low      |
 | R2  | A sparse rural square effectively points at one household                                      | Possible   | Minimal     | Low     | Nothing stored per request; cache holds loops, not requests; no time of day                                        | Low      |
-| R3  | A home postcode and IP are logged by postcodes.io                                              | Possible   | Significant | Medium  | Only when the user types one (mostly when location is refused); disclosed in the policy                            | Medium   |
+| R3  | (Closed 2026-10-30, §10.) A home postcode and IP were logged by postcodes.io                   | —          | —           | —       | The postcode is looked up on the phone; only its area letters reach our own site                                   | None     |
 | R4  | OpenFreeMap sees an IP with tile areas over time, tracing where someone walks                  | Possible   | Minimal     | Low     | Its policy: no IPs in access logs by default, logs deleted after 7 days; offline tile cache cuts repeats           | Low      |
 | R5  | A lost or seized phone exposes walk history and so a home                                      | Possible   | Significant | Medium  | OS encryption and lock; no cloud backup; "Delete all data". Outside the operator's control                         | Medium   |
 | R6  | A shared GPX file reveals a home (the full track, unlike the share card)                       | Possible   | Significant | Medium  | User-initiated only; share cards trim 200 m at each end                                                            | Medium   |
@@ -192,9 +195,9 @@ probable; minimal / significant / severe).
 | R8  | With very few users, daily tallies describe one person's habits                                | Possible   | Minimal     | Low     | Bands, not values; no identifier; opt-out                                                                          | Low      |
 | R9  | Teen users (13 to 17) share or walk in ways that expose them                                   | Remote     | Significant | Low     | No social features, no public profiles, no location sharing; share cards trimmed                                   | Low      |
 
-**Overall residual risk: low**, with three medium items (R3, R5, R6) that
-are either the user's choice or outside the operator's control, and are
-disclosed. No high residual risk, so no prior consultation with the ICO is
+**Overall residual risk: low**, with two medium items (R5, R6) that are
+either the user's choice or outside the operator's control, and are
+disclosed (R3 was closed on 2026-10-30, §10). No high residual risk, so no prior consultation with the ICO is
 needed (Art. 36).
 
 ---
@@ -203,16 +206,11 @@ needed (Art. 36).
 
 Not made here (no code was changed). In order of value:
 
-1. **Postcode lookup by outward code, from our own data.** Today the full
-   postcode and the phone's IP go to postcodes.io, which publishes no
-   privacy policy (R3). Instead, the app could fetch the list of full
-   postcodes and centroids for one outward code (`SW4`; a few hundred
-   postcodes) as a static file from our Worker or Pages (built from the
-   ONS Postcode Directory, open data) and look up the full postcode on the
-   phone. Our side would then see only the outward code, which covers
-   thousands of homes, and no third party would see anything. If that is
-   too much work for release 1, at least ask Ideal Postcodes how long
-   postcodes.io keeps request logs and add the answer to the policy.
+1. **Done 2026-10-30 (§10): postcode lookup from our own data.** The
+   recommendation was a file per outward code (`SW4`). What was built is
+   coarser still: one file per postcode area (`SW`), from OS Code-Point
+   Open, served by our own Pages site, so our side sees only the area and
+   no third party sees anything.
 2. **A line on GPX export** (R6): "This file has your whole route, including
    where you started and finished." The share card already trims; the GPX
    file cannot.
@@ -238,10 +236,11 @@ Not made here (no code was changed). In order of value:
 | Item                   | Decision                                                |
 | ---------------------- | ------------------------------------------------------- |
 | Measures approved by   | Owner (decision 67, 2026-10-29)                         |
-| Residual risk          | Low; R3, R5 and R6 medium, disclosed                    |
+| Residual risk          | Low; R5 and R6 medium, disclosed (R3 closed, §10)       |
 | ICO prior consultation | Not needed                                              |
 | Review                 | At each change in §7.6, and at least once a year        |
 | GraphHopper on Oracle  | Re-run 2026-10-29 (§9): no new risk; owner, decision 69 |
+| Postcodes on the phone | Re-run 2026-10-30 (§10): R3 closed                      |
 
 ---
 
@@ -315,3 +314,38 @@ location, says what the server receives (the square's centre and the rounded
 walk length) and that it keeps no logs, and calls openrouteservice the
 fallback (`apps/web/src/legal/content.ts`, checked by `legal.test.tsx`). It
 still gives no contact address (decision 68).
+
+---
+
+## 10. Re-run: postcode lookup on the phone (2026-10-30, §7.1)
+
+### 10.1 What changed
+
+The app no longer sends a typed postcode anywhere. The pipeline
+(`pipeline/postcodes.ts`) builds one file per postcode area (the letters:
+`SW`, `EH`, `BT`; 121 files, the largest about 380 KB, 140 KB compressed)
+from OS Code-Point Open, plus Northern Ireland sector positions from
+OpenStreetMap. The files are part of the web build, served by our own
+Cloudflare Pages site under `/pc/<release>/`, and built into the Android
+app. When a walker types `SW4 0AA`, the phone fetches `/pc/<release>/SW.json`
+(once; later searches in the area ask no one) and finds the postcode in it
+(`apps/web/src/features/walk/startPointApi.ts`). A malformed postcode, or an
+area with no file (Channel Islands, Isle of Man), is answered without a
+request. `api.postcodes.io` is gone from the code, the CSP and the policy.
+
+### 10.2 What reaches anyone
+
+| Who                     | What it sees                                                                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Cloudflare Pages (host) | A request for one area's file with the IP, as for any page of the site. An area covers tens of thousands to hundreds of thousands of homes, far coarser than the ~500 m square |
+| The operator            | Nothing: Pages request logs are not switched on, and the Worker is not involved                                                                                                |
+| Any third party         | Nothing. The Android app reads its built-in copy, so nothing leaves the phone at all                                                                                           |
+
+### 10.3 Result
+
+R3 is closed. Nothing new is sent: the area is less than the square that a
+loop request already carries. Lawful basis, transfers and retention are
+unchanged (§5). The policy says this in "The short version" and "What leaves
+your phone" (`apps/web/src/legal/content.ts`, checked by `legal.test.tsx`),
+and the data credits (OGL for OS Code-Point Open, ODbL for OpenStreetMap)
+are in the terms.

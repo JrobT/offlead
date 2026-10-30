@@ -12,6 +12,7 @@ export * from './offLead';
 export * from './offRoute';
 export * from './pace';
 export * from './polyline';
+export * from './postcodes';
 export * from './progress';
 export * from './routeLine';
 export * from './runtime';
