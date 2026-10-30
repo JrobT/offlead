@@ -14,6 +14,7 @@ import { LOOP_MODES_KEY } from '../src/features/loops/loopModes';
 import { loopStrings } from '../src/features/loops/loopStrings';
 import { strings } from '../src/strings';
 import { stubBasemap } from './map-support';
+import { settled } from './motion-support';
 
 const COMMON = { latitude: 51.4588, longitude: -0.1475 };
 const KY = 6_371_008.8 * (Math.PI / 180);
@@ -192,6 +193,8 @@ test('options are remembered on the phone; the full sheet explains them, in ligh
   // The keyboard's focus ring on the handle is not what this picture is about.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shot(page, testInfo, 'options-on-dark');
+  // axe reads colour through opacity: check the panel once it has finished growing in.
+  await settled(page.getByTestId('loop-modes'));
   const axe = await new AxeBuilder({ page })
     .include('[data-testid="loop-modes"]')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
