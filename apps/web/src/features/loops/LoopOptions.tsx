@@ -24,6 +24,7 @@ import { MapCredits } from './MapCredits';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
 import { contains, useMapSignals } from './useMapSignals';
+import { useLoopRuleNote } from './useLoopRuleNote';
 import { useLoops } from './useLoopsSource';
 import { loopsStateCopy } from './useLoops';
 import { trackLoopSelected } from '../../lib/telemetry';
@@ -190,6 +191,8 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
   const [pick, setPick] = useState({ key: loopsKey, index: 0 });
   const index = Math.min(pick.key === loopsKey ? pick.index : 0, Math.max(loops.length - 1, 0));
   const selected = loops[index] ?? null;
+  // What the mapped dog rules say about it (T38): a "mapped rule" line, never the legal position.
+  const ruleNote = useLoopRuleNote(selected);
   const routeLine = selected ? decodeLoopLine(selected.geometry) : null;
   const line = routeLine && routeLine.length >= 2 ? routeLine : null;
   // Where the walker is (their start: GPS or the postcode), as the walking map's position dot.
@@ -408,6 +411,11 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
                   {loopStrings.alsoPasses(selected.alsoPasses)}
                 </p>
               )}
+            {fresh && ruleNote && (
+              <p data-testid="loop-rule-note" className="m-0 text-small text-text-muted">
+                {loopStrings.ruleNote[ruleNote]}
+              </p>
+            )}
             {mapRetry && (
               <div role="alert" className="flex flex-wrap items-center gap-x-space-2">
                 <p className="m-0 text-body">{loopStrings.mapFailed}</p>

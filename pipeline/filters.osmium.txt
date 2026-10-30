@@ -5,10 +5,18 @@
 # Pins
 nwr/amenity=drinking_water
 nwr/amenity=waste_basket
-# dog=* is narrowed to "amenity=pub + dog=yes" in lib/tags.ts
+# dog=* is narrowed in lib/tags.ts: pubs, cafes and restaurants with dog=yes are
+# pins; dog=no and dog=leashed on ground and ways are dog rules (the `rules` layer)
 nwr/dog
+nwr/dog:conditional
+# Vets (T38); `vending=excrement_bags` is a bag dispenser on its own, or the bags on a bin
+nwr/amenity=veterinary
+nwr/vending=excrement_bags
 # Pins and green polygons
 nwr/leisure=dog_park
+# Avoid-areas for quiet mode (T38)
+nwr/leisure=playground
+nwr/amenity=school
 # Green polygons
 nwr/leisure=park,common,nature_reserve,garden
 nwr/landuse=grass,recreation_ground,forest

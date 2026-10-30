@@ -443,6 +443,11 @@ parts: the object API and `wrangler r2 object put` stop at 300 MiB), and
 the baseline last, each checked by size. The bucket already has its
 baseline, so `allow_no_baseline` is no longer needed.
 
+Since T38 `pins-gb.pmtiles` also carries the dog rules (layer `rules`) and the
+vet, cafe and bag-dispenser pins: about 8.0 MB (cap 64 MiB), and still the same
+three objects. Avoid-areas for quiet mode are a local file and are never
+uploaded (`pipeline/README.md`).
+
 The publish guard (`pipeline/lib/publish-guard.ts`, caps in
 `pipeline/publish-files.json`) fails the run before any R2 call if a file is
 unknown or too large.

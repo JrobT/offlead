@@ -1,4 +1,6 @@
 // T23: dog pins on the loops map, "N dog spots" on the cards, and the "no dog spots mapped along this loop yet" note.
+// T38: vets, dog cafes and bag dispensers on the map (never counted as dog spots), the "Mapped rule" line for a
+// lead rule, and a loop through a mapped dog=no area left out.
 //
 // Everything is local: the dog-data archives are built in memory (src/lib/dogData/fixture.ts) and
 // served by the page's own routes at /__e2e-data__, the Worker's /loops is stubbed, the basemap is
@@ -13,8 +15,14 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DATA_BASE_STORAGE_KEY } from '../src/lib/dogData/config';
-import { buildGreenArchive, buildPinsArchive, rangeResponse } from '../src/lib/dogData/fixture';
+import {
+  buildGreenArchive,
+  buildPinsArchive,
+  rangeResponse,
+  type RuleSpec,
+} from '../src/lib/dogData/fixture';
 import { LOOPS_PATH } from '../src/features/loops/contract';
+import { loopStrings } from '../src/features/loops/loopStrings';
 import { strings } from '../src/strings';
 import { stubBasemap } from './map-support';
 
@@ -30,11 +38,15 @@ const m = (x: number, y: number): [number, number] => [
   COMMON.latitude + y / KY,
 ];
 
-/** 360 m squares round the Common: 1,440 m, the 20-minute target, 40 m or more apart. */
+/**
+ * 360 m squares round the Common: 1,440 m, the 20-minute target, 40 m or more apart. The fourth is
+ * the one the mapped dog=no area below covers: it never reaches a card.
+ */
 const SQUARES = [
   [-400, -300],
   [0, -300],
   [-200, 100],
+  [1500, -300],
 ] as const;
 
 function candidates() {
@@ -55,14 +67,40 @@ const PINS = [
   { id: 'osm:n104', type: 'dog_bin', at: m(-200, 460) },
   { id: 'osm:n105', type: 'bin', at: m(-380, -300) },
   { id: 'osm:n106', type: 'dog_pub', at: m(900, 900), name: 'Far Away Arms' },
+  // T38: map-only pins beside the first loop. They are drawn, and never counted as dog spots.
+  { id: 'osm:n107', type: 'vet', at: m(-300, -250), name: 'Common Vets' },
+  { id: 'osm:n108', type: 'dog_cafe', at: m(-100, -330), name: 'The Dog Bowl' },
+  { id: 'osm:n109', type: 'bag_dispenser', at: m(-340, -330) },
 ] as const;
+
+const ring = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [
+  m(x0, y0),
+  m(x1, y0),
+  m(x1, y1),
+  m(x0, y1),
+  m(x0, y0),
+];
+
+/** The mapped rules: dogs on lead over the Common (the first three loops), none on the fourth. */
+const RULES: RuleSpec[] = [
+  {
+    id: 'osm:w901',
+    rule: 'leashed',
+    shape: { ring: ring(-600, -500, 600, 600) },
+    name: 'The Common',
+  },
+  { id: 'osm:w902', rule: 'no', shape: { ring: ring(1400, -400, 2000, 200) } },
+];
 
 const DATA_PATH = '/__e2e-data__';
 
 /** Serves the local archives (with HTTP range support) and stops any request to R2's own hosts. */
 async function stubDogData(page: Page): Promise<{ r2Requests: string[]; dataRequests: string[] }> {
   const archives: Record<string, Uint8Array> = {
-    'pins-gb.pmtiles': buildPinsArchive(PINS.map((p) => ({ ...p, at: [...p.at] }))),
+    'pins-gb.pmtiles': buildPinsArchive(
+      PINS.map((p) => ({ ...p, at: [...p.at] })),
+      RULES,
+    ),
     'green-gb.pmtiles': buildGreenArchive([]),
   };
   const seen = { r2Requests: [] as string[], dataRequests: [] as string[] };
@@ -163,6 +201,17 @@ test.describe('London', () => {
     );
     expect(texts.sort()).toEqual(['1 dog spot', '1 dog spot', '2 dog spots']);
     await expect(page.getByTestId('loop-no-pins')).toHaveCount(0);
+
+    // T38: the fourth square runs through a mapped dog=no area, so it is dropped (and says why);
+    // the lead rule over the Common is a line of text, worded as a mapped rule.
+    const dropped = await page.evaluate(
+      () =>
+        (globalThis as { __loopsDebug?: { dropped: { seed: number; reason: string }[] } })
+          .__loopsDebug?.dropped ?? [],
+    );
+    expect(dropped.filter((d) => d.reason === 'dog_no').map((d) => d.seed)).toEqual([3]);
+    const note = page.getByTestId('loop-rule-note');
+    await expect(note).toHaveText(loopStrings.ruleNote.lead);
 
     await expect(map(page)).toHaveAttribute('data-map-loaded', 'true');
     await expect(map(page)).toHaveAttribute('data-theme-resolved', 'light');

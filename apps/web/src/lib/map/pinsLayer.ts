@@ -1,5 +1,5 @@
-// The dog pins layer (DESIGN.md §7): water, dog bins, dog parks and dog-friendly
-// pubs from the pins PMTiles, as one symbol layer under the route.
+// The dog pins layer (DESIGN.md §7): water, dog bins, dog parks, dog-friendly pubs and
+// cafes, vets and bag dispensers from the pins PMTiles, as one symbol layer under the route.
 //
 // The archive is read over HTTP range requests through the `pmtiles://`
 // protocol, from the URL the app is configured with (lib/dogData/config.ts:
@@ -33,7 +33,15 @@ export const PINS_SOURCE_LAYER = 'pins';
 export const PINS_MIN_ZOOM = 13;
 
 /** Which pin wins a crowded spot: lower first. A dog park beats a bin. */
-const PRIORITY: Record<ShownPinType, number> = { dog_park: 0, water: 1, dog_pub: 2, dog_bin: 3 };
+const PRIORITY: Record<ShownPinType, number> = {
+  dog_park: 0,
+  water: 1,
+  dog_pub: 2,
+  dog_cafe: 3,
+  vet: 4,
+  dog_bin: 5,
+  bag_dispenser: 6,
+};
 
 export type PinsState = 'idle' | 'loading' | 'ready' | 'failed';
 

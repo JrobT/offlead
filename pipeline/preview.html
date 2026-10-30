@@ -51,7 +51,16 @@
       <div><i style="background: #d9531e"></i>dog bin</div>
       <div><i style="background: #8a3ffc"></i>dog park</div>
       <div><i style="background: #b8860b"></i>dog pub</div>
+      <div><i style="background: #0d9488"></i>vet</div>
+      <div><i style="background: #7c2d12"></i>dog cafe or restaurant</div>
+      <div><i style="background: #e11d8f"></i>bag dispenser</div>
       <div><i style="background: #9aa3a0"></i>other bin</div>
+      <div><b style="background: #c0392b"></b>rule: dog=no (line or area)</div>
+      <div><b style="background: #e67e22"></b>rule: dog=leashed</div>
+      <div><b style="background: #2563eb"></b>rule: dog:conditional</div>
+      <div id="avoid-legend" hidden>
+        <b style="background: #6d28d9"></b>avoid-area (playground or school)
+      </div>
       <div><b style="background: #5aa05a"></b>green (OSM)</div>
       <div><b style="background: #d4a017"></b>green (OS only)</div>
     </div>
@@ -78,6 +87,12 @@
       map.on('load', () => {
         map.addSource('green', { type: 'vector', url: `pmtiles:///out/green-${name}.pmtiles` });
         map.addSource('pins', { type: 'vector', url: `pmtiles:///out/pins-${name}.pmtiles` });
+        // ?avoid=1 also draws the avoid-areas, if `tippecanoe -l avoid` was run on
+        // out/avoid-<name>.geojsonseq (see README, "Avoid areas"): they are not in the R2 archives.
+        if (q.get('avoid')) {
+          document.getElementById('avoid-legend').hidden = false;
+          map.addSource('avoid', { type: 'vector', url: `pmtiles:///out/avoid-${name}.pmtiles` });
+        }
         // Under the basemap labels so names stay readable.
         const firstSymbol = map.getStyle().layers.find((l) => l.type === 'symbol')?.id;
         map.addLayer(
@@ -106,6 +121,49 @@
           },
           firstSymbol,
         );
+        if (q.get('avoid')) {
+          map.addLayer({
+            id: 'avoid-fill',
+            type: 'fill',
+            source: 'avoid',
+            'source-layer': 'avoid',
+            filter: ['==', ['geometry-type'], 'Polygon'],
+            paint: { 'fill-color': '#6d28d9', 'fill-opacity': 0.3 },
+          });
+          map.addLayer({
+            id: 'avoid-points',
+            type: 'circle',
+            source: 'avoid',
+            'source-layer': 'avoid',
+            filter: ['==', ['geometry-type'], 'Point'],
+            paint: { 'circle-radius': 5, 'circle-color': '#6d28d9', 'circle-opacity': 0.6 },
+          });
+        }
+        // The dog rules (areas and ways) from the pins archive's `rules` layer.
+        const ruleColour = [
+          'match',
+          ['get', 'rule'],
+          'no',
+          '#c0392b',
+          'leashed',
+          '#e67e22',
+          '#2563eb',
+        ];
+        map.addLayer({
+          id: 'rules-fill',
+          type: 'fill',
+          source: 'pins',
+          'source-layer': 'rules',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'fill-color': ruleColour, 'fill-opacity': 0.18 },
+        });
+        map.addLayer({
+          id: 'rules-line',
+          type: 'line',
+          source: 'pins',
+          'source-layer': 'rules',
+          paint: { 'line-color': ruleColour, 'line-width': 2.5 },
+        });
         map.addLayer({
           id: 'pins',
           type: 'circle',
@@ -126,6 +184,12 @@
               '#8a3ffc',
               'dog_pub',
               '#b8860b',
+              'vet',
+              '#0d9488',
+              'dog_cafe',
+              '#7c2d12',
+              'bag_dispenser',
+              '#e11d8f',
               '#9aa3a0',
             ],
           },

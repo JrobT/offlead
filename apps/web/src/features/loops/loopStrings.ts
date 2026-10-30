@@ -50,6 +50,14 @@ export const loopStrings = {
   noPins: strings.loops.noDogData,
   /** The line under "ready": named places the shown loop passes (owner sign-off, DESIGN.md §9). */
   alsoPasses: (names: string[]) => `Passes ${list(names)}.`,
+  /**
+   * Under "Passes …" (T38; DESIGN.md §9): what OSM's dog tags say about part of the loop. Always
+   * "mapped rule", never the legal position: coverage is patchy and signs on the day win.
+   */
+  ruleNote: {
+    lead: 'Mapped rule: dogs on lead on part of this loop. Check the signs.',
+    conditions: 'Mapped rule: conditions for dogs on part of this loop. Check the signs.',
+  },
   detailsTitle: 'About this loop',
   /** The map's re-centre button, once the loop has been panned out of view. */
   recentre: 'Re-centre on this loop',

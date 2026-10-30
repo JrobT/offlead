@@ -1,4 +1,4 @@
-// A minimal Mapbox Vector Tile writer: points and polygons with string,
+// A minimal Mapbox Vector Tile writer: points, lines and polygons with string,
 // number and boolean properties. For fixtures and tests (a tiny PMTiles of dog
 // pins and green polygons, with no 2 GB extract and no real bucket), not for
 // the app's own data path, which only reads tiles.
@@ -9,9 +9,11 @@ import type { TileId } from './tiles';
 export type MvtProperties = Record<string, string | number | boolean>;
 
 export interface MvtFeature {
-  /** A point, or a polygon (rings of [lng, lat], outer first). */
+  /** A point, a line, or a polygon (rings of [lng, lat], outer first). */
   geometry:
-    { type: 'Point'; coordinates: Position } | { type: 'Polygon'; coordinates: Position[][] };
+    | { type: 'Point'; coordinates: Position }
+    | { type: 'LineString'; coordinates: Position[] }
+    | { type: 'Polygon'; coordinates: Position[][] };
   properties?: MvtProperties;
   id?: number;
 }
@@ -19,6 +21,7 @@ export interface MvtFeature {
 export const MVT_EXTENT = 4096;
 
 const TYPE_POINT = 1;
+const TYPE_LINE = 2;
 const TYPE_POLYGON = 3;
 
 /** [lng, lat] to integer tile coordinates (extent MVT_EXTENT, y down), unclamped. */
@@ -43,6 +46,16 @@ function ringArea(points: [number, number][]): number {
 function pointGeometry(tile: TileId, p: Position): number[] {
   const [x, y] = toTile(tile, p);
   return [(1 & 7) | (1 << 3), zigzag(x), zigzag(y)];
+}
+
+function lineGeometry(tile: TileId, line: Position[]): number[] {
+  const points = line.map((p) => toTile(tile, p));
+  const out: number[] = [(1 & 7) | (1 << 3), zigzag(points[0]![0]), zigzag(points[0]![1])];
+  out.push((2 & 7) | ((points.length - 1) << 3));
+  for (let i = 1; i < points.length; i++) {
+    out.push(zigzag(points[i]![0] - points[i - 1]![0]), zigzag(points[i]![1] - points[i - 1]![1]));
+  }
+  return out;
 }
 
 function polygonGeometry(tile: TileId, rings: Position[][]): number[] {
@@ -99,15 +112,18 @@ export function encodeMvtTile(tile: TileId, layers: Record<string, MvtFeature[]>
           return tags;
         };
         const encoded = features.map((feature) => {
-          const point = feature.geometry.type === 'Point';
+          const g = feature.geometry;
           return {
             id: feature.id,
             tags: tagsOf(feature.properties ?? {}),
-            type: point ? TYPE_POINT : TYPE_POLYGON,
+            type:
+              g.type === 'Point' ? TYPE_POINT : g.type === 'LineString' ? TYPE_LINE : TYPE_POLYGON,
             geometry:
-              feature.geometry.type === 'Point'
-                ? pointGeometry(tile, feature.geometry.coordinates)
-                : polygonGeometry(tile, feature.geometry.coordinates),
+              g.type === 'Point'
+                ? pointGeometry(tile, g.coordinates)
+                : g.type === 'LineString'
+                  ? lineGeometry(tile, g.coordinates)
+                  : polygonGeometry(tile, g.coordinates),
           };
         });
         for (const f of encoded) {

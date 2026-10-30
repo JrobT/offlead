@@ -3,7 +3,9 @@
 //   pnpm pipeline:build -- --country gb                       full GB (CI)
 //   pnpm pipeline:build -- --country gb --region greater-london   local, ~130 MB
 //
-// Flags: --baseline <file> (compare against another baseline),
+// Flags: --pbf <file> (use this extract, read-only: no download, no network for it),
+//        --os-zip <file> (use this OS Open Greenspace zip: no OS Downloads API call),
+//        --baseline <file> (compare against another baseline),
 //        --update-baseline (write this run's counts as the new baseline),
 //        --skip-tiles (stop after the sanity check),
 //        --skip-check (CI: don't compare with a committed baseline; see check.ts).
@@ -23,8 +25,11 @@ import { AliasSelector, OVERLAP_THRESHOLD } from './lib/alias';
 import { GridIndex, areaM2, intersectionArea, type Bbox } from './lib/overlap';
 import {
   ALIAS_KINDS,
+  avoidKindFor,
+  dogRuleFor,
   gardenBigEnough,
   greenKindFor,
+  isLinearWay,
   parkIdFor,
   pinTypeFor,
   type Tags,
@@ -56,6 +61,8 @@ function parseArgs(argv: string[]) {
     country: get('country'),
     region: get('region') ?? process.env.DOG_DATA_REGION,
     baseline: get('baseline'),
+    pbf: get('pbf'),
+    osZip: get('os-zip'),
     updateBaseline: args.includes('--update-baseline'),
     skipTiles: args.includes('--skip-tiles'),
     skipCheck: args.includes('--skip-check'),
@@ -123,8 +130,10 @@ async function buildCountry(
 
   // 1. Download (cached by ETag / Last-Modified).
   console.log('1. download');
-  const pbf = join(OUT, 'downloads', `${key}.osm.pbf`);
-  await downloadCached(source.pbf, pbf, { md5Url: `${source.pbf}.md5` });
+  // --pbf: an extract already on disk, used as it is (never written to, never re-downloaded).
+  const pbf = opts.pbf ? resolve(opts.pbf) : join(OUT, 'downloads', `${key}.osm.pbf`);
+  if (opts.pbf) console.log(`  using ${pbf} (--pbf: no download)`);
+  else await downloadCached(source.pbf, pbf, { md5Url: `${source.pbf}.md5` });
   const osmTimestamp = (
     await capture('osmium', ['fileinfo', '-g', 'header.option.timestamp', pbf])
   ).trim();
@@ -146,7 +155,8 @@ async function buildCountry(
   await run('osmium', [
     'export',
     filtered,
-    '--geometry-types=point,polygon',
+    // Lines only for the dog rules on ways (a footpath marked dog=no); other lines are skipped below.
+    '--geometry-types=point,linestring,polygon',
     '-f',
     'geojsonseq',
     '-x',
@@ -162,10 +172,16 @@ async function buildCountry(
   let osVersion: string | null = null;
   if (cfg.osGreenspace) {
     console.log('3. OS Open Greenspace');
-    const dl = await findOsGreenspace();
-    osVersion = dl.version;
-    const zip = join(OUT, 'downloads', dl.fileName);
-    await downloadCached(dl.url, zip, { md5: dl.md5 });
+    let zip: string;
+    if (opts.osZip) {
+      zip = resolve(opts.osZip);
+      console.log(`  using ${zip} (--os-zip: no download)`);
+    } else {
+      const dl = await findOsGreenspace();
+      osVersion = dl.version;
+      zip = join(OUT, 'downloads', dl.fileName);
+      await downloadCached(dl.url, zip, { md5: dl.md5 });
+    }
     const gpkg = unzip(zip, join(work, 'os'));
     const sites = readOsSites(gpkg, source.bbox);
     console.log(
@@ -217,14 +233,26 @@ async function buildCountry(
   console.log('5. writing pins and green GeoJSON');
   const pinsPath = join(work, 'pins.geojsonseq');
   const greenPath = join(work, 'green.geojsonseq');
+  const rulesPath = join(work, 'rules.geojsonseq');
+  const avoidPath = join(OUT, `avoid-${key}.geojsonseq`);
   const pinsOut = createWriteStream(pinsPath);
   const greenOut = createWriteStream(greenPath);
+  const rulesOut = createWriteStream(rulesPath);
+  const avoidOut = createWriteStream(avoidPath);
   const counts: Counts = {
     water: 0,
     dog_bin: 0,
     dog_park: 0,
     dog_pub: 0,
+    dog_cafe: 0,
+    vet: 0,
+    bag_dispenser: 0,
     bin: 0,
+    avoid_playground: 0,
+    avoid_school: 0,
+    rule_no: 0,
+    rule_leashed: 0,
+    rule_conditional: 0,
     green_osm: 0,
     green_garden: 0, // public gardens: counted here only, so green_osm stays comparable
     green_os: 0,
@@ -237,6 +265,37 @@ async function buildCountry(
     const objectId = parkIdFor(f.id);
     if (!objectId) continue;
     const id = objectId; // same `osm:<type><id>` shape serves as pin id and park_id
+    const gType = f.geometry.type;
+
+    // Dog rules (T38) sit on areas and ways, never on a point. A way that is a path is a line; any
+    // other closed way is the area it encloses (osmium exports a closed way as both).
+    const rule = gType === 'Point' ? null : dogRuleFor(tags);
+    if (rule) {
+      const wantLine = gType === 'LineString' || gType === 'MultiLineString';
+      if (isLinearWay(tags) === wantLine) {
+        const props: Record<string, string> = { id, rule: rule.rule };
+        if (rule.cond) props.cond = rule.cond;
+        if (tags.name) props.name = tags.name;
+        rulesOut.write(
+          JSON.stringify({ type: 'Feature', geometry: f.geometry, properties: props }) + '\n',
+        );
+        counts[`rule_${rule.rule}`]!++;
+      }
+    }
+    // Everything below is for points and areas.
+    if (gType === 'LineString' || gType === 'MultiLineString') continue;
+
+    // Avoid-areas for quiet mode (T38): a point (a school mapped as one) or an area. Not tiled:
+    // see "Avoid areas" in pipeline/README.md.
+    const avoid = avoidKindFor(tags);
+    if (avoid) {
+      const props: Record<string, string> = { id, avoid };
+      if (tags.name) props.name = tags.name;
+      avoidOut.write(
+        JSON.stringify({ type: 'Feature', geometry: f.geometry, properties: props }) + '\n',
+      );
+      counts[`avoid_${avoid}`]!++;
+    }
 
     const pinType = pinTypeFor(tags);
     if (pinType) {
@@ -291,7 +350,9 @@ async function buildCountry(
       counts.green_os!++;
     }
   }
-  await Promise.all([pinsOut, greenOut].map((s) => new Promise((r) => s.end(r))));
+  await Promise.all(
+    [pinsOut, greenOut, rulesOut, avoidOut].map((s) => new Promise((r) => s.end(r))),
+  );
 
   // 5. Sanity check against the committed baseline.
   console.log('6. sanity check');
@@ -351,13 +412,17 @@ async function buildCountry(
   const suffix = regionName ? `${country}-${regionName}` : country;
   const pinsTiles = join(OUT, `pins-${suffix}.pmtiles`);
   const greenTiles = join(OUT, `green-${suffix}.pmtiles`);
-  // Pins: every point kept (no dropping) at z12..z14; the client overzooms past z14.
+  // Pins: every point kept (no dropping) at z12..z14; the client overzooms past z14. The same
+  // archive carries the dog rules (layer `rules`: areas and ways, see lib/tags.ts dogRuleFor),
+  // so the set of files in R2 stays as it was.
   await run('tippecanoe', [
     '-o',
     pinsTiles,
     '--force',
-    '-l',
-    'pins',
+    '-L',
+    `pins:${pinsPath}`,
+    '-L',
+    `rules:${rulesPath}`,
     '-n',
     `pins-${suffix}`,
     '-Z12',
@@ -367,8 +432,7 @@ async function buildCountry(
     '--no-tile-size-limit',
     '-q',
     `--attribution=${OSM_ATTRIBUTION}`,
-    `--description=Offlead dog pins (${key}). ${OSM_ATTRIBUTION}`,
-    pinsPath,
+    `--description=Offlead dog pins and rules (${key}). ${OSM_ATTRIBUTION}`,
   ]);
   // Green: simplified at low zooms, small polygons dropped as tiles fill up, full detail at z15;
   // extend-zooms keeps polygons at z15 (T23 scores there) rather than dropping them.

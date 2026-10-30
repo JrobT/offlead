@@ -59,7 +59,7 @@ function input(candidates: LoopCandidate[]): RankInput {
     shown: [],
     pace: { metresPerMinute: 72, metresPerStep: 0.75 },
     now: 0,
-    dog: { pins: [], green: [park] },
+    dog: { pins: [], green: [park], rules: [] },
   };
 }
 
@@ -117,7 +117,10 @@ describe('rankLoops where the usual bars leave gaps (decision 70)', () => {
         ],
       },
     };
-    const ranked = rankLoops({ ...input([loop]), dog: { pins: [], green: [smallPark] } });
+    const ranked = rankLoops({
+      ...input([loop]),
+      dog: { pins: [], green: [smallPark], rules: [] },
+    });
     const green = ranked.scored[0]!.metrics.greenShare;
     // Under the usual 15% (and the 10% of short walks), over the floor and the ground round it.
     expect(green).toBeGreaterThan(0.03);
@@ -127,7 +130,7 @@ describe('rankLoops where the usual bars leave gaps (decision 70)', () => {
     expect(ranked.usualLoops).toBe(0);
 
     // With no green at all, the 3% floor still hides it.
-    const bare = rankLoops({ ...input([loop]), dog: { pins: [], green: [] } });
+    const bare = rankLoops({ ...input([loop]), dog: { pins: [], green: [], rules: [] } });
     expect(bare.greenAround).toBe(0);
     expect(bare.loops).toHaveLength(0);
   });

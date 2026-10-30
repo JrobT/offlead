@@ -1,0 +1,35 @@
+section,item,old,new,change,cap_or_note
+archive_bytes,pins-gb.pmtiles,6444708,7998554,1553846,cap 67108864 (64 MiB): new is 11.9% of cap
+archive_bytes,green-gb.pmtiles,492182182,492182213,31,cap 1610612736 (1.5 GiB): new is 30.6% of cap
+archive_bytes,counts-gb.json,506,698,192,cap 1048576
+archive_bytes,total uploaded,498627396,500181465,1554069,cap 4294967296 (4 GiB): new is 11.6% of cap
+archive_tiles,pins-gb.pmtiles z12-z14 tiles,25852,28523,2671,average 280 bytes a tile (was 249)
+pins_layer_features,pins (all types incl. plain bins),,92085,,
+pins_layer_features,rules,,4160,,areas and ways: 2351 leashed + 1767 no + 42 conditional
+count,water,2450,2450,0,unchanged (build check)
+count,dog_bin,12811,12811,0,unchanged
+count,dog_park,585,585,0,unchanged
+count,dog_pub,269,269,0,unchanged
+count,bin,72499,72499,0,unchanged (kept in tiles; not drawn)
+count,green_osm,1336876,1336876,0,unchanged
+count,green_garden,34006,34006,0,unchanged
+count,green_os,76372,76372,0,unchanged
+count,green_os_aliased,42831,42831,0,unchanged
+count,vet,,2990,,new: every amenity=veterinary (points and areas)
+count,dog_cafe,,363,,new: amenity=cafe|restaurant with dog=yes
+count,bag_dispenser,,118,,new: vending=excrement_bags not on a waste basket
+count,rule_no,,1767,,new: dog=no on areas and ways (premises left out)
+count,rule_leashed,,2351,,new: dog=leashed on areas and ways
+count,rule_conditional,,42,,new: dog:conditional
+count,avoid_playground,,47647,,new: leisure=playground (not private); local file only
+count,avoid_school,,30967,,new: amenity=school; local file only
+local_file_bytes,avoid-gb.geojsonseq,,35352349,,not tiled and not uploaded to R2
+build,wall time GB (12 min 13 s),,,,same order as before (about 10 min)
+london_region,pins-gb-greater-london.pmtiles,,776988,,London evidence images
+london_region,vet,,336,,
+london_region,dog_cafe,,109,,
+london_region,bag_dispenser,,4,,
+london_region,rule_no,,269,,
+london_region,rule_leashed,,247,,
+london_region,avoid_playground,,4228,,
+london_region,avoid_school,,3835,,

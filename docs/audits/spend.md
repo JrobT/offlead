@@ -726,6 +726,12 @@ files' MD5s):
 | **Total**          | 498,627,396 | (475.5 MiB, 0.50 GB)   | **34**  |
 
 Built 2026-10-28 from OSM of 2026-10-27 and OS Open Greenspace 2026-04.
+**T38 (not published yet):** the same extract with vets, dog cafes, bag
+dispensers and the `rules` layer builds `pins-gb.pmtiles` at 7,998,554 bytes
+(+1,553,846, 12% of its 64 MiB cap), `green-gb.pmtiles` at 492,182,213 (31
+bytes more: its description) and `counts-gb.json` at 698: 500,181,465 bytes in
+all (477.0 MiB), the same three puts and 34 Class A operations, and no new
+object. Details: `docs/evidence/T38/README.md`.
 Cloudflare's object API (and `wrangler r2 object put`) stops at 300 MiB, so
 the green file goes up in parts through a Worker binding (Wrangler's remote
 bindings).

@@ -1,12 +1,21 @@
 {
   "counts": {
-    "water": 559,
-    "dog_bin": 1059,
-    "dog_park": 84,
-    "dog_pub": 66,
-    "bin": 8940,
-    "green_osm": 43511,
-    "green_os": 5938,
-    "green_os_aliased": 3343
+    "water": 608,
+    "dog_bin": 1232,
+    "dog_park": 91,
+    "dog_pub": 69,
+    "dog_cafe": 109,
+    "vet": 336,
+    "bag_dispenser": 4,
+    "bin": 9557,
+    "avoid_playground": 4228,
+    "avoid_school": 3835,
+    "rule_no": 269,
+    "rule_leashed": 247,
+    "rule_conditional": 0,
+    "green_osm": 63668,
+    "green_garden": 1735,
+    "green_os": 5191,
+    "green_os_aliased": 4090
   }
 }

@@ -1,4 +1,4 @@
-// Reads dog pins and green polygons from the PMTiles archives over HTTP range
+// Reads dog pins, dog rules and green polygons from the PMTiles archives over HTTP range
 // requests (the pmtiles library), for the tiles that cover an area, and decodes
 // them with core. Tiles are kept in a small LRU so a shuffle or a top-up over
 // the same area doesn't read them again.
@@ -13,7 +13,7 @@ import {
   isGzip,
   LruCache,
   mergeDogData,
-  pinsFromTile,
+  pinsArchiveFromTile,
   tileKey,
   tilesForBbox,
   type BBox,
@@ -116,7 +116,7 @@ export interface LoadDogDataOptions {
 }
 
 /**
- * The dog pins and green polygons for an area, or no data. Both archives are
+ * The dog pins, dog rules and green polygons for an area, or no data. Both archives are
  * read at once; either may be missing.
  */
 export async function loadDogData(
@@ -134,7 +134,7 @@ export async function loadDogData(
           urls.pins,
           s,
           bbox,
-          (data, tile) => ({ pins: pinsFromTile(data, tile), green: [] }),
+          (data, tile) => ({ ...pinsArchiveFromTile(data, tile), green: [] }),
           signal,
         ),
       )
@@ -145,7 +145,7 @@ export async function loadDogData(
           urls.green,
           s,
           bbox,
-          (data, tile) => ({ pins: [], green: dogGreenFromTile(data, tile) }),
+          (data, tile) => ({ pins: [], green: dogGreenFromTile(data, tile), rules: [] }),
           signal,
         ),
       )

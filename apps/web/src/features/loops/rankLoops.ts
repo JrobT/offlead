@@ -14,9 +14,12 @@ import {
   alsoPasses,
   candidateLoopId,
   clearsUsualBar,
+  crossesDogNo,
+  EMPTY_DOG_DATA,
   FILL_MAX_ROAD_SHARE,
   greenAround,
   GREEN_AROUND_RADIUS_M,
+  isLoopPin,
   loopDirection,
   nameLoops,
   OffLeadEstimator,
@@ -25,6 +28,7 @@ import {
   pinsNearLine,
   placesPassed,
   prepareAreas,
+  ruleExposure,
   scoreCandidates,
   type AreaContext,
   type AreaInput,
@@ -55,10 +59,12 @@ export interface RankInput {
   start: LatLng;
   area: Pick<AreaContext, 'green' | 'roads' | 'places' | 'coverage'>;
   /**
-   * Dog pins and green polygons from the dog-data PMTiles (T23), when there are
+   * Dog pins, dog rules and green polygons from the dog-data PMTiles (T23, T38), when there are
    * any. The green joins the basemap's (a point is green if either has it),
    * dog parks lift the off-lead estimate, and pins within 50 m of a loop are
-   * counted in its score and listed on it.
+   * counted in its score and listed on it. Vets, dog cafes and bag dispensers are map-only and
+   * count for nothing here. A loop that runs through a mapped `dog=no` area or along a `dog=no`
+   * way is dropped before it is scored (see `crossesDogNo`).
    */
   dog?: DogData | undefined;
   /** Tracks of walks from the last 7 days (`recentTracks`). */
@@ -95,7 +101,18 @@ const round = (v: number, places: number) => Math.round(v * 10 ** places) / 10 *
 
 export function rankLoops(input: RankInput): Ranked {
   const { start, area } = input;
-  const dog = input.dog ?? { pins: [], green: [] };
+  const dog = input.dog ?? EMPTY_DOG_DATA;
+  const loopPins = dog.pins.filter(isLoopPin);
+  // A mapped "no dogs" is kept out of the picks, not ranked down: nobody wants to be walked into it.
+  // It is the mapper's word, not the law, and coverage is patchy: the card never says "banned".
+  const noDogs: { seed: number; reason: string; detail: string }[] = [];
+  const candidates = input.candidates.filter((c) => {
+    if (dog.rules.length === 0 || !crossesDogNo(ruleExposure(c.coordinates as Line, dog.rules))) {
+      return true;
+    }
+    noDogs.push({ seed: c.seed, reason: 'dog_no', detail: 'runs through a mapped no-dogs rule' });
+    return false;
+  });
   const greenAreas: AreaInput[] = [...area.green, ...dog.green];
   const green = prepareAreas(greenAreas);
   const estimator = new OffLeadEstimator(
@@ -103,7 +120,7 @@ export function rankLoops(input: RankInput): Ranked {
       green: greenAreas,
       roads: area.roads,
       coverage: area.coverage,
-      dogParks: dog.pins.filter((p) => p.type === 'dog_park').map((p) => [p.lng, p.lat]),
+      dogParks: loopPins.filter((p) => p.type === 'dog_park').map((p) => [p.lng, p.lat]),
     },
     [start.lng, start.lat],
   );
@@ -118,13 +135,13 @@ export function rankLoops(input: RankInput): Ranked {
     return o;
   };
 
-  const scored = scoreCandidates(input.candidates, {
+  const scored = scoreCandidates(candidates, {
     targetMeters: input.targetMeters,
     green,
     recentTracks: input.recentTracks,
     isFavourite: favouriteMatcher(input.favouriteIds),
     offLeadEstimate: (c) => estimateFor(c).score,
-    pinCount: (c) => pinsNearLine(c.coordinates as Line, dog.pins).length,
+    pinCount: (c) => pinsNearLine(c.coordinates as Line, loopPins).length,
   });
   const { kept, repeats } = excludeShown(scored, input.shown);
   // Decision 70: where the ground round the start is barely green, so is the bar (never under 5%),
@@ -172,7 +189,7 @@ export function rankLoops(input: RankInput): Ranked {
       estDurationSec: Math.round((distanceM / input.pace.metresPerMinute) * 60),
       greenShare: round(pick.metrics.greenShare, 3),
       offLead: estimateFor(pick.candidate),
-      pins: pinsNearLine(line, dog.pins),
+      pins: pinsNearLine(line, loopPins),
       parksPassed: [...new Set(passed.flatMap((p) => (p.parkId ? [p.parkId] : [])))],
       ...(also.length > 0 ? { alsoPasses: also } : {}),
       autoName: names[i]!,
@@ -190,6 +207,7 @@ export function rankLoops(input: RankInput): Ranked {
     scored,
     repeats: repeats.length,
     dropped: [
+      ...noDogs,
       ...repeats.map((r) => ({
         seed: r.candidate.seed,
         reason: 'already_shown',

@@ -89,9 +89,41 @@ describe('loadDogData with a stand-in source', () => {
     expect(calls.tile).toBeGreaterThan(0);
   });
 
+  it('reads the new pin types and the dog rules from the pins archive, in one read of each tile', async () => {
+    const calls = { tile: 0, header: 0 };
+    const tile = lngLatToTile(AT[0], AT[1], 14);
+    const data = gzipSync(
+      encodeMvtTile(tile, {
+        pins: [
+          {
+            geometry: { type: 'Point', coordinates: near(10, 10) },
+            properties: { id: 'osm:n7', type: 'vet', name: 'Paws Vets' },
+          },
+        ],
+        rules: [
+          {
+            geometry: {
+              type: 'LineString',
+              coordinates: [near(-50, 0), near(50, 0)],
+            },
+            properties: { id: 'osm:w8', rule: 'leashed' },
+          },
+        ],
+      }),
+    );
+    const only = source([-1, 50, 1, 52], new Map([[`14/${tile.x}/${tile.y}`, data]]), calls);
+    const got = await loadDogData(BBOX, URLS, {
+      open: async (url) => (url === URLS.pins ? only : source([-1, 50, 1, 52], new Map(), calls)),
+    });
+    expect(got.pins.map((p) => [p.id, p.type, p.name])).toEqual([['osm:n7', 'vet', 'Paws Vets']]);
+    expect(got.rules.map((r) => [r.properties.id, r.properties.rule])).toEqual([
+      ['osm:w8', 'leashed'],
+    ]);
+  });
+
   it('reads nothing without a base URL: no requests at all', async () => {
     const open = vi.fn();
-    expect(await loadDogData(BBOX, null, { open })).toEqual({ pins: [], green: [] });
+    expect(await loadDogData(BBOX, null, { open })).toEqual({ pins: [], green: [], rules: [] });
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -100,7 +132,7 @@ describe('loadDogData with a stand-in source', () => {
     const gb: BBox = [-8, 49.8, 2, 61];
     const open = async () => source(gb, new Map(), calls);
     const paris: BBox = [2.28, 48.84, 2.4, 48.9];
-    expect(await loadDogData(paris, URLS, { open })).toEqual({ pins: [], green: [] });
+    expect(await loadDogData(paris, URLS, { open })).toEqual({ pins: [], green: [], rules: [] });
     expect(calls.tile).toBe(0);
     expect(calls.header).toBe(2);
   });
@@ -127,6 +159,7 @@ describe('loadDogData with a stand-in source', () => {
     expect(await loadDogData(BBOX, URLS, { open: async () => broken })).toEqual({
       pins: [],
       green: [],
+      rules: [],
     });
     const badTile: TileSource = {
       header: async () => ({ bounds: [-1, 50, 1, 52], maxZoom: 14 }),
@@ -137,12 +170,14 @@ describe('loadDogData with a stand-in source', () => {
     expect(await loadDogData(BBOX, URLS, { open: async () => badTile })).toEqual({
       pins: [],
       green: [],
+      rules: [],
     });
     expect(
       await loadDogData(BBOX, URLS, { open: async () => Promise.reject(new Error('x')) }),
     ).toEqual({
       pins: [],
       green: [],
+      rules: [],
     });
   });
 

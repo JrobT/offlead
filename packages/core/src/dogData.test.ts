@@ -1,15 +1,25 @@
+import type { LineString, Polygon } from 'geojson';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
+  crossesDogNo,
   DOG_GREEN_KINDS,
+  DOG_NO_MIN_M,
   dogGreenFromTile,
+  isLoopPin,
   mergeDogData,
   PIN_RADIUS_M,
+  pinsArchiveFromTile,
   pinsFromTile,
   pinsNearLine,
+  ruleExposure,
+  ruleNote,
+  rulesFromTile,
+  type DogPin,
+  type DogRuleFeature,
 } from './dogData';
-import type { Position } from './geo';
+import type { Line, Position } from './geo';
 import { encodeMvtTile } from './mvt';
 import { greenShare } from './geometry';
 import { lngLatToTile } from './tiles';
@@ -167,12 +177,172 @@ describe('pinsNearLine', () => {
 describe('mergeDogData', () => {
   it('keeps each pin once by id and joins the green', () => {
     const [lng, lat] = m(0, 0);
-    const a: Pin = { id: 'osm:n1', type: 'water', lat, lng };
+    const a: DogPin = { id: 'osm:n1', type: 'water', lat, lng };
     const merged = mergeDogData([
-      { pins: [a], green: [] },
-      { pins: [a, { ...a, id: 'osm:n2' }], green: [] },
+      { pins: [a], green: [], rules: [] },
+      { pins: [a, { ...a, id: 'osm:n2' }], green: [], rules: [] },
     ]);
     expect(merged.pins.map((p) => p.id)).toEqual(['osm:n1', 'osm:n2']);
+  });
+
+  it('joins the rules of every tile', () => {
+    const rule: DogRuleFeature = {
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: [m(0, 0), m(9, 9)] },
+      properties: { id: 'osm:w1', rule: 'no', tile: 'a' },
+    };
+    const merged = mergeDogData([
+      { pins: [], green: [], rules: [rule] },
+      { pins: [], green: [], rules: [rule] },
+    ]);
+    expect(merged.rules).toHaveLength(2);
+  });
+});
+
+describe('the pins of T38', () => {
+  const data = pinTile([
+    { id: 'osm:n1', type: 'vet', at: [10, 20], name: 'Paws Vets' },
+    { id: 'osm:n2', type: 'dog_cafe', at: [30, 40] },
+    { id: 'osm:n3', type: 'bag_dispenser', at: [50, 60] },
+    { id: 'osm:n4', type: 'dog_bin', at: [70, 80] },
+    { id: 'osm:n5', type: 'playground', at: [90, 100] },
+  ]);
+
+  it('reads vets, dog cafes and bag dispensers, and skips types it does not know', () => {
+    expect(pinsFromTile(data, tile).map((p) => [p.id, p.type])).toEqual([
+      ['osm:n1', 'vet'],
+      ['osm:n2', 'dog_cafe'],
+      ['osm:n3', 'bag_dispenser'],
+      ['osm:n4', 'dog_bin'],
+    ]);
+  });
+
+  it('counts only the original dog spots for a loop (the new pins are map-only)', () => {
+    const pins: DogPin[] = pinsFromTile(data, tile);
+    expect(pins.filter(isLoopPin).map((p) => p.type)).toEqual(['dog_bin']);
+    // The type narrows to what `Loop.pins` holds.
+    const loopPins: Pin[] = pins.filter(isLoopPin);
+    expect(loopPins).toHaveLength(1);
+  });
+});
+
+describe('dog rules', () => {
+  const rule = (
+    id: string,
+    kind: string,
+    geometry: object,
+    extra: Record<string, string> = {},
+  ) => ({
+    geometry,
+    properties: { id, rule: kind, ...extra },
+  });
+  const polygon = (x0: number, y0: number, x1: number, y1: number) => ({
+    type: 'Polygon' as const,
+    coordinates: [ring(x0, y0, x1, y1)],
+  });
+  const data = encodeMvtTile(tile, {
+    pins: [
+      {
+        geometry: { type: 'Point', coordinates: m(5, 5) },
+        properties: { id: 'osm:n1', type: 'vet', source: 'osm' },
+      },
+    ],
+    rules: [
+      rule('osm:w1', 'no', polygon(0, 0, 200, 200), { name: 'The Pond Garden' }),
+      rule('osm:w2', 'leashed', { type: 'LineString', coordinates: [m(300, 0), m(300, 400)] }),
+      rule('osm:w3', 'conditional', polygon(500, 0, 700, 200), { cond: 'leashed @ (Mar-Jul)' }),
+      rule('osm:w4', 'unleashed', polygon(900, 0, 1000, 100)),
+    ] as never,
+  });
+
+  it('reads areas and ways with their kind, name and condition, and skips unknown kinds', () => {
+    const rules = rulesFromTile(data, tile);
+    expect(rules.map((r) => [r.properties.id, r.properties.rule, r.geometry.type])).toEqual([
+      ['osm:w1', 'no', 'Polygon'],
+      ['osm:w2', 'leashed', 'LineString'],
+      ['osm:w3', 'conditional', 'Polygon'],
+    ]);
+    expect(rules[0]!.properties.name).toBe('The Pond Garden');
+    expect(rules[2]!.properties.cond).toBe('leashed @ (Mar-Jul)');
+    expect(rules[1]!.properties.cond).toBeUndefined();
+  });
+
+  it('reads the pins and the rules of one tile together', () => {
+    const both = pinsArchiveFromTile(data, tile);
+    expect(both.pins.map((p) => p.id)).toEqual(['osm:n1']);
+    expect(both.rules).toHaveLength(3);
+  });
+
+  it('is empty for a tile with no rules layer', () => {
+    expect(rulesFromTile(pinTile([]), tile)).toEqual([]);
+    expect(rulesFromTile(new Uint8Array(0), tile)).toEqual([]);
+  });
+
+  describe('ruleExposure', () => {
+    const rules: DogRuleFeature[] = rulesFromTile(data, tile);
+
+    it('measures a loop through a no-dogs area', () => {
+      // 200 m across the area (x 0 to 200), at y = 100.
+      const e = ruleExposure(lineM([-50, 100], [250, 100]), rules);
+      expect(e.no).toBeGreaterThan(195);
+      expect(e.no).toBeLessThan(205);
+      expect(e.leashed).toBeLessThan(0.5);
+      expect(crossesDogNo(e)).toBe(true);
+    });
+
+    it('does not count a corner clipped by a few metres', () => {
+      const e = ruleExposure(lineM([-50, 190], [10, 190], [10, 400]), rules);
+      expect(e.no).toBeLessThan(DOG_NO_MIN_M);
+      expect(crossesDogNo(e)).toBe(false);
+    });
+
+    it('counts a way with a rule when the loop runs along it, and not a crossing', () => {
+      const along = ruleExposure(lineM([302, 20], [302, 220]), rules);
+      expect(along.leashed).toBeGreaterThan(190);
+      expect(ruleNote(along)).toBe('lead');
+      const crossing = ruleExposure(lineM([250, 200], [350, 200]), rules);
+      expect(crossing.leashed).toBeLessThan(20);
+      expect(ruleNote(crossing)).toBeNull();
+    });
+
+    it('says "conditions" for a conditional rule, and leads with lead when both are there', () => {
+      const cond = ruleExposure(lineM([450, 100], [750, 100]), rules);
+      expect(cond.conditional).toBeGreaterThan(190);
+      expect(crossesDogNo(cond)).toBe(false);
+      expect(ruleNote(cond)).toBe('conditions');
+      expect(ruleNote({ no: 0, leashed: 40, conditional: 90 })).toBe('lead');
+    });
+
+    it('counts a stretch under two rules of a kind once', () => {
+      const twice = [...rules, ...rules];
+      const once = ruleExposure(lineM([0, 100], [200, 100]), rules);
+      expect(ruleExposure(lineM([0, 100], [200, 100]), twice).no).toBeCloseTo(once.no, 6);
+    });
+
+    it('leaves a hole in a no-dogs area alone', () => {
+      const withHole: DogRuleFeature = {
+        type: 'Feature',
+        geometry: {
+          type: 'Polygon',
+          coordinates: [ring(0, 0, 400, 400), ring(100, 100, 300, 300)],
+        },
+        properties: { id: 'osm:w9', rule: 'no', tile: 'z' },
+      };
+      const e = ruleExposure(lineM([-50, 200], [450, 200]), [withHole]);
+      // 500 m line: 100 m in the rim on the left, 100 m in the right rim, 200 m in the hole.
+      expect(e.no).toBeGreaterThan(190);
+      expect(e.no).toBeLessThan(210);
+    });
+
+    it('is zero for no rules, no line, or rules far away', () => {
+      expect(ruleExposure(lineM([0, 0], [100, 0]), [])).toEqual({
+        no: 0,
+        leashed: 0,
+        conditional: 0,
+      });
+      expect(ruleExposure([], rules)).toEqual({ no: 0, leashed: 0, conditional: 0 });
+      expect(ruleExposure(lineM([5000, 5000], [5100, 5000]), rules).no).toBe(0);
+    });
   });
 });
 
@@ -213,5 +383,56 @@ describe('a real tile of the live pins archive (Hyde Park)', () => {
     // Loops from W2 2UH run north of the lake: none of this tile's spots is within 50 m.
     const north = [at(-0.0009, 0.004), at(0.0009, 0.004)];
     expect(pinsNearLine(north, pins)).toEqual([]);
+  });
+});
+
+// A tile of the pins archive as built for T38 (schema version 3: layers `pins` and `rules`; the new
+// pin type vet): the z14 tile over Kensington Gardens and Marylebone, from the full GB build of
+// 2026-10-30. If the pipeline's rules or pin schema drifts from what the app reads, this is the
+// test that fails.
+describe('a real tile of the T38 pins archive (Kensington Gardens and Marylebone)', () => {
+  const TILE = { z: 14, x: 8184, y: 5447 };
+  const real = gunzipSync(
+    readFileSync(new URL('../test-fixtures/pins-gb-v3-14-8184-5447.pbf.gz', import.meta.url)),
+  );
+  const { pins, rules } = pinsArchiveFromTile(real, TILE);
+
+  it('reads its three vets and its water, and none of the plain bins', () => {
+    expect(pins.filter((p) => p.type === 'vet').map((p) => p.name)).toEqual([
+      'Hyde Park Veterinary Centre',
+      'London Vet Clinic',
+      'London Vet Clinic',
+    ]);
+    expect(pins.filter((p) => p.type === 'water')).toHaveLength(5);
+    expect(pins).toHaveLength(10);
+    // Vets are on the map only: none counts for a loop.
+    expect(pins.filter(isLoopPin).some((p) => (p.type as string) === 'vet')).toBe(false);
+  });
+
+  it('reads a lead rule on a way and a no-dogs rule on an area, with their names', () => {
+    expect(rules.map((r) => [r.properties.id, r.properties.rule, r.geometry.type])).toEqual([
+      ['osm:w4059417', 'leashed', 'LineString'],
+      ['osm:w27236826', 'no', 'Polygon'],
+    ]);
+    expect(rules.map((r) => r.properties.name)).toEqual([
+      'North Flower Walk',
+      'Broadley Street Gardens',
+    ]);
+  });
+
+  it('measures a loop along the lead way, and keeps one through the garden out', () => {
+    const along = (rules[0]!.geometry as LineString).coordinates as Line;
+    // The tile holds 16 m of this way (it carries on in the next tile): all of it is on lead.
+    expect(ruleExposure(along, rules).leashed).toBeCloseTo(15.9, 0);
+    const garden = (rules[1]!.geometry as Polygon).coordinates[0]!;
+    const mid = (i: 0 | 1) => garden.reduce((sum, p) => sum + p[i]!, 0) / garden.length;
+    const across: Position[] = [
+      [mid(0) - 0.001, mid(1)],
+      [mid(0) + 0.001, mid(1)],
+    ];
+    expect(crossesDogNo(ruleExposure(across, rules))).toBe(true);
+    // The same line 330 m north runs through neither.
+    const north = across.map((p): Position => [p[0], p[1] + 0.003]);
+    expect(crossesDogNo(ruleExposure(north, rules))).toBe(false);
   });
 });
