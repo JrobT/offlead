@@ -2,6 +2,7 @@
   "gb": {
     "pbf": "https://download.geofabrik.de/europe/united-kingdom-latest.osm.pbf",
     "osGreenspace": true,
+    "access": true,
     "regions": {
       "greater-london": {
         "pbf": "https://download.geofabrik.de/europe/united-kingdom/england/greater-london-latest.osm.pbf",

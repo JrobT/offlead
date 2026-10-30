@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ACCESS_FILE,
   configuredDogData,
   DATA_BASE_STORAGE_KEY,
   dogDataUrls,
@@ -22,10 +23,11 @@ describe('dogDataUrls: where the dog data is read from', () => {
     expect(dogDataUrls('   ')).toBeNull();
   });
 
-  it('joins the two archive names to the base, with or without a trailing slash', () => {
+  it('joins the archive names to the base, with or without a trailing slash', () => {
     const urls = {
       pins: `https://data.example.test/dog/${PINS_FILE}`,
       green: `https://data.example.test/dog/${GREEN_FILE}`,
+      access: `https://data.example.test/dog/${ACCESS_FILE}`,
       host: 'data.example.test',
     };
     expect(dogDataUrls('https://data.example.test/dog')).toEqual(urls);
@@ -37,6 +39,7 @@ describe('dogDataUrls: where the dog data is read from', () => {
     expect(dogDataUrls('/dev-data', 'http://localhost:5178/walk/loops')).toEqual({
       pins: `http://localhost:5178/dev-data/${PINS_FILE}`,
       green: `http://localhost:5178/dev-data/${GREEN_FILE}`,
+      access: `http://localhost:5178/dev-data/${ACCESS_FILE}`,
       host: 'localhost:5178',
     });
   });

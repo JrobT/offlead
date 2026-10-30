@@ -1,7 +1,8 @@
 # Dog-data pipeline
 
-Builds `pins-<country>.pmtiles` and `green-<country>.pmtiles` (SPEC F13), and the
-avoid-areas file for quiet mode (below).
+Builds `pins-<country>.pmtiles` and `green-<country>.pmtiles` (SPEC F13), England's open
+access land as `access-<country>.pmtiles` (T41, below), and the avoid-areas file for quiet mode
+(below).
 
 ```sh
 pnpm pipeline:build -- --country gb                          # full GB (CI)
@@ -42,6 +43,35 @@ applies them a budget at a time (10k D1 rows written a run by default, never
 past 60k for the day; `--remote` needs `--i-understand-this-writes-to-production`).
 Weekly: `parks:batches -- --since <last manifest>` loads only what changed. See
 `docs/evidence/PARKS/README.md`.
+
+## Open access land (T41)
+
+`access-gb.pmtiles` is England's open access land: Natural England's CRoW Act 2000 Access Layer
+(Open Government Licence v3.0; Open Country, Registered Common Land and Section 16 dedicated
+land). It is built by the same `pnpm pipeline:build -- --country gb` (the `access` switch in
+`regions.json`), first, so a failed download shows at once. The phone tests a loop's line
+against the polygons (`packages/core/src/accessLand.ts`); nothing about the loop is sent.
+
+```sh
+pnpm --filter @offlead/pipeline data:access                         # download (cached 30 days) and build
+pnpm --filter @offlead/pipeline data:access --zip <file.geojson.zip> # a download you already have, as it is
+pnpm --filter @offlead/pipeline data:access --geojson <file>         # an unzipped GeoJSON, as it is
+pnpm --filter @offlead/pipeline data:access --region greater-london  # a local test file, clipped
+# the full build takes the same switches: --access-zip, --access-geojson, --skip-access
+```
+
+- **Download:** one zipped GeoJSON from the data service (the data.gov.uk record links it), 113 MB,
+  312 MB unzipped, 42,054 features. It is already WGS84 (CRS84), so nothing is reprojected; a
+  file that declares EPSG:27700 is reprojected with the same transform as OS Open Greenspace, any
+  other CRS stops the build, and so does a feature outside England or far too few features.
+  The server sends no ETag, so a copy fetched in the last 30 days is reused (CI starts empty).
+- **Tiles:** layer `access`, polygons only, no properties (the attribute table is dropped), one
+  zoom (z11, tiles about 12 km wide) with `--simplification=2`: the edge is within about 6 m of the
+  source (checked against it: every disagreeing point of 12,000 sampled was within 5.1 m of a
+  boundary, `docs/evidence/T41/accuracy.txt`). The archive is 2.0 MB; the publish cap is 8 MiB.
+- **Credit:** the attribution is in the archive's metadata ("database right" and the data's year,
+  taken from the file's date), the terms' credits and the map's credits panel.
+- Not counted in `counts.json` (the drop check): the build stops on its own checks instead.
 
 ## Pins, dog rules and avoid-areas (T38)
 

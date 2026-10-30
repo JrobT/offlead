@@ -1,0 +1,8 @@
+Haytor Rocks, Dartmoor (Devon)                   tiles with data 1/1  inside  1400 m of 1400  -> BANNER
+Kinder Scout edge, Peak District                 tiles with data 1/1  inside  1400 m of 1400  -> BANNER
+Ashdown Forest, near Pooh Bridge (East Sussex)   tiles with data 1/1  inside   457 m of 1400  -> BANNER
+Box Hill, Surrey                                 tiles with data 1/1  inside   311 m of 1400  -> BANNER
+Hampstead Heath, London                          tiles with data 2/2  inside     0 m of 1400  -> no banner
+Richmond Park, London                            tiles with data 1/1  inside     0 m of 1400  -> no banner
+Clapham Common, London                           tiles with data 0/1  inside     0 m of 1400  -> no banner
+Regent’s Park, London                            tiles with data 1/1  inside     0 m of 1400  -> no banner

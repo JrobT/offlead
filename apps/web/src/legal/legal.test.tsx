@@ -11,6 +11,7 @@ import {
   legalDocuments,
   legalIsDraft,
   privacy,
+  splitInline,
   splitPlaceholders,
   terms,
 } from './content';
@@ -250,5 +251,38 @@ describe('terms credits', () => {
       'contains national statistics data © crown copyright and database right 2026',
     );
     expect(credits).toContain('© openstreetmap contributors, under the open database licence');
+  });
+
+  it('credits the open access land data as the audit gives it, linking the licence (T41)', () => {
+    const items = terms.sections
+      .find((s) => s.id === 'credits')!
+      .blocks.flatMap((b) => (b.kind === 'ul' ? b.items : []));
+    const line = items.find((i) => i.startsWith('Open access land boundaries'))!;
+    expect(line).toBe(
+      'Open access land boundaries come from the CRoW Act 2000 Access Layer, © Natural England copyright, under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Contains OS data © Crown copyright and database right 2026.',
+    );
+    // Beside the postcode line, which comes first.
+    expect(items.findIndex((i) => i.startsWith('Postcode positions in Great Britain'))).toBe(
+      items.indexOf(line) - 1,
+    );
+  });
+
+  it('shows a [label](https://...) as a link in both renderers, and only https', () => {
+    expect(
+      splitInline(
+        'under the [OGL v3.0](https://example.test/ogl). Next [OWNER: x] [no](http://a.test)',
+      ),
+    ).toEqual([
+      { text: 'under the ', placeholder: false },
+      { text: 'OGL v3.0', placeholder: false, href: 'https://example.test/ogl' },
+      { text: '. Next ', placeholder: false },
+      { text: '[OWNER: x]', placeholder: true },
+      { text: ' [no](http://a.test)', placeholder: false },
+    ]);
+    const html = renderLegalArticle(terms);
+    expect(html).toContain(
+      '<a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" rel="noopener noreferrer">Open Government Licence v3.0</a>',
+    );
+    expect(html).not.toContain('](https://');
   });
 });

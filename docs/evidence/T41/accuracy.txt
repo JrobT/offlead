@@ -1,0 +1,6 @@
+source polygons 68024
+{
+  boundary: { n: 6000, inside: 3403, wrong: 296, missed: 171, extra: 125 },
+  'in-box': { n: 6000, inside: 3655, wrong: 532, missed: 383, extra: 149 }
+}
+wrong points: distance to nearest source boundary (m): median 0.4 p90 1.8 p99 3.5 max 5.1 over 10 m: 0 of 828

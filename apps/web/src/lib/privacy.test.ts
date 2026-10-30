@@ -116,9 +116,9 @@ describe('no trackers', () => {
       // Dev pages, spikes and build-time site code (sitemap, landing) make no app requests.
       if (/\/(dev|spike|site)\//.test(file)) continue;
       for (const [, host] of text.matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/gi)) {
-        // Links people tap (credits) are not requests the app makes.
+        // Links people tap (credits, the gov.uk rules for dogs on access land) are not requests the app makes.
         if (
-          /openstreetmap\.org|openfreemap\.org$|openmaptiles\.org|protomaps\.com|^openrouteservice\.org$|w3\.org|sitemaps\.org/.test(
+          /openstreetmap\.org|openfreemap\.org$|openmaptiles\.org|protomaps\.com|^openrouteservice\.org$|^www\.(data\.)?gov\.uk$|w3\.org|sitemaps\.org/.test(
             host!,
           )
         )

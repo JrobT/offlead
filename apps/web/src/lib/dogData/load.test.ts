@@ -19,6 +19,7 @@ const BBOX: BBox = [AT[0] - 0.003, AT[1] - 0.003, AT[0] + 0.003, AT[1] + 0.003];
 const URLS: DogDataUrls = {
   pins: 'https://data.test/dog/pins-gb.pmtiles',
   green: 'https://data.test/dog/green-gb.pmtiles',
+  access: 'https://data.test/dog/access-gb.pmtiles',
   host: 'data.test',
 };
 

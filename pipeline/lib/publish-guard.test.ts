@@ -15,17 +15,26 @@ const MiB = 1024 * 1024;
 const good = [
   { name: 'pins-gb.pmtiles', size: 6.4 * MiB },
   { name: 'green-gb.pmtiles', size: 590 * MiB },
+  // The 2026-10 open access land build (T41): 2,019,789 bytes.
+  { name: 'access-gb.pmtiles', size: 2_019_789 },
   { name: 'counts.json', size: 479 },
   { name: 'counts-gb.table.txt', size: 556 },
 ];
 
 describe('publish-files.json', () => {
-  it('lists the two GB layers (served) and the baseline (never served)', () => {
+  it('lists the three GB layers (served) and the baseline (never served)', () => {
     expect(manifest.files.map((f) => [f.key, f.serve])).toEqual([
       ['pins-gb.pmtiles', true],
       ['green-gb.pmtiles', true],
+      ['access-gb.pmtiles', true],
       ['counts-gb.json', false],
     ]);
+  });
+
+  it('caps the open access land archive at 8 MiB, four times the 2026-10 build', () => {
+    const access = manifest.files.find((f) => f.key === 'access-gb.pmtiles');
+    expect(access?.maxBytes).toBe(8 * MiB);
+    expect(access?.maxBytes).toBeGreaterThan(3 * 2_019_789);
   });
 
   it('keeps everything well inside the 10 GB-month R2 free storage, even with two copies', () => {
@@ -53,6 +62,12 @@ describe('checkPublishDir', () => {
 
   it('fails on a missing or empty file', () => {
     expect(checkPublishDir(good.slice(1), manifest).errors).toEqual(['pins-gb.pmtiles is missing']);
+    expect(
+      checkPublishDir(
+        good.filter((e) => e.name !== 'access-gb.pmtiles'),
+        manifest,
+      ).errors,
+    ).toEqual(['access-gb.pmtiles is missing']);
     const empty = good.map((e) => (e.name === 'counts.json' ? { ...e, size: 0 } : e));
     expect(checkPublishDir(empty, manifest).errors).toEqual(['counts.json is empty']);
   });
@@ -77,6 +92,7 @@ describe('uploadPlan', () => {
     expect(uploadPlan(good, manifest).map((s) => s.key)).toEqual([
       'pins-gb.pmtiles',
       'green-gb.pmtiles',
+      'access-gb.pmtiles',
       'counts-gb.json',
     ]);
   });
@@ -86,7 +102,8 @@ describe('uploadPlan', () => {
     expect(plan[0]).toMatchObject({ parts: 0, classA: 1 });
     // 590 MiB in 16 MiB parts: 37 parts, plus create and complete.
     expect(plan[1]).toMatchObject({ parts: 37, classA: 39 });
-    expect(plan[2]).toMatchObject({ source: 'counts.json', parts: 0, classA: 1 });
+    expect(plan[2]).toMatchObject({ source: 'access-gb.pmtiles', parts: 0, classA: 1 });
+    expect(plan[3]).toMatchObject({ source: 'counts.json', parts: 0, classA: 1 });
   });
 
   it("keeps every part inside the 32 MiB Workers RPC limit and over R2's 5 MiB minimum", () => {

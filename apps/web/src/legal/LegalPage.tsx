@@ -2,26 +2,29 @@ import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { Fragment } from 'react';
 import { useGoBack } from '../app/back';
 import { Screen, useDocumentTitle } from '../app/Screen';
-import {
-  EFFECTIVE_DATE,
-  legalIsDraft,
-  privacy,
-  splitPlaceholders,
-  terms,
-  type Block,
-} from './content';
+import { EFFECTIVE_DATE, legalIsDraft, privacy, splitInline, terms, type Block } from './content';
 import type { LegalDocument } from './content';
 import { legalStrings as t } from './legalStrings';
 
-/** Text with every `[OWNER: ...]` highlighted, so a reviewer cannot miss one. */
+/** Text with every `[OWNER: ...]` highlighted, so a reviewer cannot miss one, and links as links. */
 function Text({ children }: { children: string }) {
   return (
     <>
-      {splitPlaceholders(children).map((part, i) =>
+      {splitInline(children).map((part, i) =>
         part.placeholder ? (
           <mark key={i} className="rounded-sm bg-primary-soft px-1 text-text">
             {part.text}
           </mark>
+        ) : part.href ? (
+          <a
+            key={i}
+            href={part.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary underline underline-offset-2"
+          >
+            {part.text}
+          </a>
         ) : (
           <Fragment key={i}>{part.text}</Fragment>
         ),

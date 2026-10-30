@@ -95,8 +95,8 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
    - **Kill switch.** It serves only when `DATA_SERVING` is `on`. Production
      has it `on` since 2026-10-30 ("R2 is live" below); `off` stops every R2
      read.
-   - **Allow-list.** It serves only `pins-gb.pmtiles` and `green-gb.pmtiles`,
-     from `pipeline/publish-files.json`. It never lists the bucket.
+   - **Allow-list.** It serves only `pins-gb.pmtiles`, `green-gb.pmtiles` and
+     `access-gb.pmtiles` (T41), from `pipeline/publish-files.json`. It never lists the bucket.
    - **One closed range per request,** of at most 2 MiB. It never sends a
      whole file.
    - **Cache first.** Each range is cached for 30 days, keyed by the
@@ -117,9 +117,11 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
      fails the job on:
      - any file that isn't listed;
      - a missing or empty file;
-     - pins over 64 MiB, green over 1.5 GiB or the baseline over 1 MiB;
+     - pins over 64 MiB, green over 1.5 GiB, the open access land archive over
+       8 MiB or the baseline over 1 MiB;
      - a total over 4 GiB.
-   - The job uploads exactly two keys, plus the baseline.
+   - The job uploads exactly three keys (pins, green, open access land), plus
+     the baseline.
 3. **Lifecycle rules**, which the founder runs (step 4 below). Unfinished
    multipart uploads are aborted after 1 day; the default is 7. Anything under
    `builds/` (future versioned builds) is deleted after 35 days.
@@ -135,7 +137,7 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
 - **Class A:** about 4 publishes a month, each a few hundred multipart
   steps at most, plus manual runs. **Under 1M, so $0.**
 - **Storage:**
-  - Each publish overwrites the same 3 keys, capped at 4 GiB in total.
+  - Each publish overwrites the same 4 keys, capped at 4 GiB in total.
     During an overwrite both copies count for that day: at most 8 GiB.
   - A failed upload's parts are gone within 1 day (7 without the rule).
   - **Under 10 GB-month, so $0.**
@@ -732,6 +734,19 @@ dispensers and the `rules` layer builds `pins-gb.pmtiles` at 7,998,554 bytes
 bytes more: its description) and `counts-gb.json` at 698: 500,181,465 bytes in
 all (477.0 MiB), the same three puts and 34 Class A operations, and no new
 object. Details: `docs/evidence/T38/README.md`.
+**T41 (not published yet): open access land.** `access-gb.pmtiles` is a fourth
+object, England's CRoW access land (Natural England, OGL v3.0): measured
+**2,019,789 bytes (1.93 MiB)** from the 2026-10 layer (42,054 features, a 113 MB
+download), 994 z11 tiles, the largest 23 KB. Its cap is **8 MiB** (four times
+the measured size; `publish-files.json`). One put, 1 Class A. With it the
+publish is 502,201,254 bytes in all (478.9 MiB, 0.50 GB) and 35 Class A, against
+the 4 GiB total cap, the 10 GB-month free storage and the 1M free Class A.
+Class B: no new daily limit. The archive is read through the same
+`GET /data/:file` route, so its misses count against the same 3,000-reads-a-day
+budget (a first loop in an area is a header, a directory and 1 to 4 tiles,
+about 6 reads, then cached for 30 days), and the worst case in the table below
+is unchanged. Details: `docs/evidence/T41/README.md`.
+
 Cloudflare's object API (and `wrangler r2 object put`) stops at 300 MiB, so
 the green file goes up in parts through a Worker binding (Wrangler's remote
 bindings).
@@ -741,7 +756,7 @@ Class A, 10M Class B; the r2-usage job alerts at half):
 
 | Measure | Worst case                                                                                     | Share of free | Under the 50% alert?                                                  |
 | ------- | ---------------------------------------------------------------------------------------------- | ------------- | --------------------------------------------------------------------- |
-| Class B | 3,000 a day x 31 = 93,000 from the Worker, plus 4 a publish (baseline read, 3 size checks)     | 0.93%         | Yes, by 54x                                                           |
+| Class B | 3,000 a day x 31 = 93,000 from the Worker, plus 5 a publish (baseline read, 4 size checks)     | 0.93%         | Yes, by 54x                                                           |
 | Class A | 0 from the Worker; 105 a publish at the size caps (34 today); even daily, 31 x 105 = 3,255     | 0.33%         | Yes, by 150x                                                          |
 | Storage | 4 GiB cap (4.29 GB) held all month: 4.3 GB-month; up to 8.6 GB for the minutes of an overwrite | 43%           | Yes; the job's peak-day test (5 GB) would flag such a day, on purpose |
 

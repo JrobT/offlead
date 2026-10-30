@@ -1,11 +1,13 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
+  accessLandSeason,
   distanceMeters,
   formatDistance,
   offLeadVerdict,
   type Loop,
   type Units,
 } from '@offlead/core';
+import { ArrowSquareOut } from '@phosphor-icons/react/dist/csr/ArrowSquareOut';
 import type { Line } from '@offlead/core';
 import { Badge } from '../../ui/Badge';
 import { cx } from '../../ui/cx';
@@ -13,6 +15,7 @@ import { loopNotes, WATER_GAP_OK_M, type LoopNotes } from './loopNotes';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
 import { STARTS_AWAY_M } from './startNearest';
+import { useAccessLand } from './useAccessLand';
 
 /** Whole minutes, at least 1. */
 export function loopMinutes(loop: Loop): number {
@@ -159,14 +162,56 @@ export function waterLine(notes: LoopNotes, units: Units): string | null {
 }
 
 /**
- * The card's notes beyond the badges (T39): the backup router ignored the loop options, the
- * hot-day water stops, and the livestock advice. Plain lines, so they wrap at any text size.
+ * The open access land line (T41): which lead rule is on today, by the phone's own date. On the
+ * card it is the title and the gist, one paragraph about as long as the livestock line it takes
+ * the place of; with `detail` (in "About this loop") it is the full banner from
+ * docs/audits/open-access-land.md and the link to the rules.
+ */
+export function AccessLandNote({
+  now = new Date(),
+  detail = false,
+}: {
+  now?: Date;
+  detail?: boolean;
+}) {
+  const copy = loopStrings.accessLand[accessLandSeason(now)];
+  return (
+    <p
+      data-testid={detail ? 'loop-access-land-detail' : 'loop-access-land'}
+      className={detail ? 'm-0 text-small text-text-muted' : 'm-0 text-small text-text'}
+    >
+      <strong className="font-semibold">{copy.title}.</strong>{' '}
+      {detail ? copy.body : loopStrings.accessLand.short}
+      {detail && (
+        <>
+          {' '}
+          <a
+            href={loopStrings.accessLand.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-primary underline underline-offset-2"
+          >
+            {loopStrings.accessLand.link}
+            <ArrowSquareOut aria-hidden className="ml-[0.25em] inline align-[-0.1em]" size={14} />
+          </a>
+        </>
+      )}
+    </p>
+  );
+}
+
+/**
+ * The card's notes beyond the badges (T39, T41): the backup router ignored the loop options, the
+ * hot-day water stops, and the lead advice. Plain lines, so they wrap at any text size. Open
+ * access land comes first and takes the place of the livestock line, which it already says.
  */
 function LoopNoteLines({ loop, units }: { loop: Loop; units: Units }) {
   const notes = loopNotes(loop);
   const water = waterLine(notes, units);
+  const accessLand = useAccessLand(loop);
   return (
     <>
+      {accessLand && <AccessLandNote />}
       {notes.modesIgnored && (
         <p data-testid="loop-modes-ignored" className="m-0 text-small text-text-muted">
           {loopStrings.modesIgnored}
@@ -177,7 +222,7 @@ function LoopNoteLines({ loop, units }: { loop: Loop; units: Units }) {
           {water}
         </p>
       )}
-      {notes.livestockM !== undefined && (
+      {!accessLand && notes.livestockM !== undefined && (
         <p data-testid="loop-livestock" className="m-0 text-small text-text">
           {loopStrings.livestock}
         </p>

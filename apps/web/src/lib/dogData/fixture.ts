@@ -149,6 +149,37 @@ export function buildGreenArchive(green: readonly GreenSpec[]): Uint8Array {
   );
 }
 
+/** The pipeline's access archive holds one zoom, z11 (pipeline/lib/access-build.ts). */
+const ACCESS_ZOOM = 11;
+
+/**
+ * An open access land archive like the pipeline's (z11 only, gzip MVT, layer `access`, polygons
+ * with no properties). Every tile a polygon touches holds it, unclipped.
+ */
+export function buildAccessArchive(land: readonly { ring: Position[] }[]): Uint8Array {
+  const byTile = new Map<string, { tile: TileId; features: MvtFeature[] }>();
+  for (const { ring } of land) {
+    const lngs = ring.map((p) => p[0]);
+    const lats = ring.map((p) => p[1]);
+    const feature: MvtFeature = { geometry: { type: 'Polygon', coordinates: [ring] } };
+    for (const tile of tilesForBbox(
+      [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)],
+      ACCESS_ZOOM,
+    )) {
+      const key = `${tile.x}/${tile.y}`;
+      const entry = byTile.get(key) ?? { tile, features: [] };
+      entry.features.push(feature);
+      byTile.set(key, entry);
+    }
+  }
+  return archive(
+    [...byTile.values()].map(({ tile, features }) => ({
+      ...tile,
+      data: gzipSync(encodeMvtTile(tile, { access: features })),
+    })),
+  );
+}
+
 /** An HTTP response for a (possibly ranged) request of an archive, as a static file server would send it. */
 export function rangeResponse(
   archive: Uint8Array,

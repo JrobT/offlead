@@ -13,6 +13,7 @@ const AT: [number, number] = [-0.1475, 51.4588];
 const URLS: DogDataUrls = {
   pins: 'https://data.test/pins-gb.pmtiles',
   green: 'https://data.test/green-gb.pmtiles',
+  access: 'https://data.test/access-gb.pmtiles',
   host: 'data.test',
 };
 const GB: BBox = [-8, 49, 2, 61];

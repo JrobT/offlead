@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "data:build": "tsx build.ts",
+    "data:access": "tsx access.ts",
     "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p tsconfig.json",
     "preview": "tsx preview-server.ts",

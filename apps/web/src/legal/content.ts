@@ -64,6 +64,35 @@ export function splitPlaceholders(text: string): { text: string; placeholder: bo
   return parts;
 }
 
+const LINK = /\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
+
+export interface InlinePart {
+  text: string;
+  placeholder: boolean;
+  /** Set for a `[label](https://...)` link: `text` is the label. */
+  href?: string;
+}
+
+/**
+ * Splits text into plain pieces, `[OWNER: ...]` placeholders and `[label](https://...)` links
+ * (https only), so both renderers show the placeholders highlighted and the links as links.
+ */
+export function splitInline(text: string): InlinePart[] {
+  return splitPlaceholders(text).flatMap((part): InlinePart[] => {
+    if (part.placeholder) return [part];
+    const out: InlinePart[] = [];
+    let last = 0;
+    for (const match of part.text.matchAll(LINK)) {
+      const at = match.index;
+      if (at > last) out.push({ text: part.text.slice(last, at), placeholder: false });
+      out.push({ text: match[1]!, placeholder: false, href: match[2]! });
+      last = at + match[0].length;
+    }
+    if (last < part.text.length) out.push({ text: part.text.slice(last), placeholder: false });
+    return out;
+  });
+}
+
 function textsOf(doc: LegalDocument): string[] {
   return [
     doc.intro,
@@ -342,6 +371,7 @@ export const terms: LegalDocument = {
       blocks: [
         ul(
           'Postcode positions in Great Britain come from OS Code-Point Open, under the Open Government Licence. Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026. Contains National Statistics data © Crown copyright and database right 2026.',
+          'Open access land boundaries come from the CRoW Act 2000 Access Layer, © Natural England copyright, under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Contains OS data © Crown copyright and database right 2026.',
           'Postcode positions in Northern Ireland are the middle of each postcode sector, worked out from addresses in OpenStreetMap: © OpenStreetMap contributors, under the Open Database Licence. That list is on our website (the BT file under /pc/) under the same licence.',
           'Maps and routes: © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles, and openrouteservice by HeiGIT.',
         ),
