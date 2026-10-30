@@ -20,7 +20,7 @@ automated release test on the A15
 | D1      | `offlead` (WEUR), migrations 0001–0008 applied; all 28,845 GB parks loaded                                                 |
 | R2      | Dog data live (2026-10-30): GB pins and green in `offlead-data`, `DATA_SERVING` on; budget alerts, daily usage check       |
 | Privacy | Server gets only a ~500 m square and a distance bucket (67); postcodes looked up on the phone; no contact, no ICO fee (68) |
-| Android | Signed release build passes `scripts/release-check.sh`; Play is parked (§3). Keystore `~/.android/offlead-upload.jks`      |
+| Android | Signed release build passes `scripts/release-check.sh`; Play is parked (§4). Keystore `~/.android/offlead-upload.jks`      |
 | Routing | Our GraphHopper on Oracle Always Free, UK London (decision 69); openrouteservice is the fallback                           |
 
 **Read these for detail:** [`docs/runbook.md`](../docs/runbook.md)
@@ -46,7 +46,91 @@ Chrome on the phone, Location on.
 - [ ] "Delete all data" with real walks: walks, caches and exports go.
 - [ ] Then tell people.
 
-## 3. Parked: Android on Google Play
+## 3. Next: free additions (after the real walk)
+
+All free: no new paid service, nothing that can bill. Each keeps decision 67
+(the server sees only a ~500 m square and a distance bucket) and 68. Do them
+in this order; ship each on its own, with the gate, e2e once, and a check on
+the live site. Schema changes, new dependencies and CI changes: ask first.
+
+**On the phone, no server (small):**
+
+- [ ] **Nearest bin.** A "Bin" button on the walk screen: distance and a
+      line to the closest `dog_bin` (else any bin) from the pins already on
+      the phone. Done when it works offline and with Location off shows a calm
+      message.
+- [ ] **Fix the map.** A link that opens OpenStreetMap's editor at the place
+      (`openstreetmap.org/edit?editor=id#map=19/<lat>/<lon>`) so a person can
+      add a missing bin or tap; one line on how, and the OSM credit. Nothing is
+      sent to our server. It reaches everyone in the next weekly build.
+- [ ] **My places.** Private pins ("good bin", "dog-friendly cafe", "gate
+      sticks") stored in Dexie on the phone, shown on the map, written as
+      waypoints in the GPX export, and removed by "Delete all data".
+- [ ] **Send a loop with no server.** Put the loop's line in the link's
+      fragment (`#/loop=...`; fragments are never sent to a server) so a
+      friend opens it in the app. Keep it to a few hundred characters
+      (about 100 points).
+
+**Dog data (one pipeline change, `pipeline/`):**
+
+- [ ] **More pins.** Emergency vets (`amenity=veterinary`), dog-friendly
+      cafes and restaurants (`dog=yes`, like the pubs), bag dispensers
+      (`vending=excrement_bags` on their own), and playgrounds and schools as
+      avoid-areas for quiet mode. Watch the R2 size and read caps (runbook).
+- [ ] **Dog rules from OSM.** `dog=leashed`, `dog=no` and `dog:conditional`:
+      show "dogs on lead here" and keep loops out of `dog=no`. Word it as
+      "mapped rule", never as the legal position (OSM coverage is patchy).
+
+**Routing modes (GraphHopper; measure memory on the full UK import before
+shipping each, the free machine is tight):**
+
+- [ ] **Well-lit loops** for winter evenings: add a `lit` value at import
+      (`OffleadImport.java`, as the area values were) and a toggle that favours
+      lit ways. Check `lit=yes` coverage in a few towns first: untagged is not
+      unlit.
+- [ ] **Paved where possible:** register the built-in `surface` value in
+      `graph.encoded_values` and add a toggle. Say "paved where possible",
+      not "mud-free".
+- [ ] **Hot weather:** a manual toggle: more weight on green, and a water
+      pin about every 1.5 km. No weather service (it would send the position
+      to a third party).
+- [ ] **Quiet mode** (reactive dogs): prefer paths and quiet streets, avoid
+      dog parks, playgrounds and schools. Say "fewer likely meeting points",
+      not "quiet" (no footfall data).
+
+**New data:**
+
+- [ ] **Open access land.** Natural England's CRoW access-land map (free
+      download). On England open access land dogs must be on a lead of at most
+      2 m from 1 March to 31 July, and near livestock all year: show a "lead
+      required" banner on a loop that crosses it, as guidance ("check signs on
+      the day"). First confirm the licence on the dataset's record (the search
+      found Natural England and Ordnance Survey copyright lines but no clear
+      Open Government Licence statement) and keep the attribution. England
+      only.
+- [ ] **Livestock caution** when a loop crosses farmland or pasture
+      (`landuse=farmland`, `meadow=pasture`) or access land. Advice only.
+
+**Only if people ask:**
+
+- [ ] **Anonymous place reports.** Type from a short list (bin missing or
+      full, water tap broken, glass or hazard, livestock in the field, algae,
+      path closed), the place rounded to ~100 m, the day, nothing else. Same
+      rules as park reports (decision 67): no installation id, no IP use, a
+      daily cap per square, the phone stops repeats, shown at 2 or more answers,
+      expires after 30 days, tallies kept 13 months. Needs a D1 migration, a
+      policy and DPIA update, and the owner's OK first.
+- [ ] **Live weather**, only after a privacy decision: it sends the position
+      to a third party (policy, DPIA, spend and legal pages all change).
+- [ ] **Council dog orders and beach bans:** no national open dataset; add
+      one council at a time if one publishes open data. Never scrape.
+
+**Not doing:** reports about individual dogs or people (e.g. "a bully XL
+here"): they target an owner in a real place, invite harassment, go stale in
+minutes and need constant moderation (SPEC, "Not doing"). Quiet mode meets
+the need.
+
+## 4. Parked: Android on Google Play
 
 Every Play store listing must show a developer contact email, and the owner
 has decided on no contact address (decision 68), so Play is parked for that
@@ -59,7 +143,7 @@ then: the 40-minute screen-off walk (Checkpoint D), battery from
 each journey, and Samsung Auto Blocker back on afterwards. Run
 `npx cap sync android` before any release build.
 
-## 4. Post-release
+## 5. Post-release
 
 - **Cloudflare tokens** expire 2027-10-30: renew a week before (runbook, "Automatic deploys", step 2). The weekly dog-data publish needs a third token, only if wanted.
 - **Name:** "Off-Lead" is registered in class 18 (no leads or collars under the name); no clash in software classes (`docs/audits/trademark.md`). Optionally search "off lead" and "offleash" before a domain or marketing.
@@ -67,12 +151,11 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
 - Buy a domain; point Pages, the Worker, GraphHopper's hostname and
   `SITE_URL` at it (steps in `services/graphhopper/README.md`).
 - Any company set-up.
-- **Ideas, all free:** [`docs/ideas.md`](../docs/ideas.md) (nearest bin, fix-the-map link, private pins, more OSM pins, lit and paved loops, open access land). Pick from it when people ask.
 - Release 2 (SPEC §6): accounts with upload of local walks, synced history,
   public walk links, dog data for more countries. Re-run the ICO
   self-assessment first: accounts hold personal data.
 
-## 5. Working rules
+## 6. Working rules
 
 ### Gate and pushes
 

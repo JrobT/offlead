@@ -19,6 +19,18 @@ detail.
 - [ ] Calendar reminder for 23 October 2027: renew both Cloudflare tokens (runbook, "Automatic deploys", step 2; they expire 30 October 2027)
 - [ ] Optional: search the UK IPO register for "off lead" and "offleash" too ("offlead" is done: no clash in software classes, see `docs/audits/trademark.md`)
 
+## Next: free additions (detail in `plan.md` §3)
+
+- [ ] Nearest bin button on the walk screen
+- [ ] "Fix the map" link to the OpenStreetMap editor
+- [ ] My places: private pins, in GPX and "Delete all data"
+- [ ] Send a loop in a link fragment, no server
+- [ ] More pins: vets, dog-friendly cafes, bag dispensers; avoid-areas
+- [ ] Dog rules from OSM (`dog=leashed`, `dog=no`)
+- [ ] Well-lit loops; paved where possible; hot weather; quiet mode
+- [ ] Open access land lead banner (check the licence first); livestock caution
+- [ ] Only if people ask: anonymous place reports, live weather, council orders
+
 ## Parked: Android on Play
 
 - [ ] Only if wanted: Play needs a listing contact email; then re-run the ICO
@@ -28,5 +40,4 @@ detail.
 
 - [ ] Buy a domain; move Pages, the Worker and GraphHopper to it
 - [ ] Company set-up, if any
-- [ ] Pick from the free ideas (`docs/ideas.md`) once people have tried it
 - [ ] Release 2 items (SPEC §6), after re-running the ICO self-assessment
