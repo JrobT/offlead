@@ -28,7 +28,14 @@ import { clearDogDataCache } from '../../lib/dogData/load';
 import { db } from '../../lib/db/schema';
 import { strings } from '../../strings';
 import type { LoopQuery, LoopsState } from './contract';
-import { loopsStateCopy, MAX_EXCLUDED_SEEDS, sessionKey, topUpsFor, useLoops } from './useLoops';
+import {
+  loopsRequestBody,
+  loopsStateCopy,
+  MAX_EXCLUDED_SEEDS,
+  sessionKey,
+  topUpsFor,
+  useLoops,
+} from './useLoops';
 
 // The real OpenFreeMap tile over Clapham Common (London; packages/core/test-fixtures).
 // Every other tile is empty (204), so loops away from it are 0% green.
@@ -251,6 +258,19 @@ describe('useLoops', () => {
     expect(requests[2]!.body.excludeSeeds).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
+  it('excludes the seeds the Worker reports empty, as well as the seeds received', async () => {
+    replies.push({
+      status: 200,
+      body: { candidates: [good(0), grey(1)], cached: false, emptySeeds: [2, 3] },
+    });
+    replies.push({ candidates: [grey(4)] });
+    replies.push({ candidates: [] });
+    const { result } = renderHook(() => useLoops(QUERY));
+    await settle(result);
+    expect(requests[1]!.body.excludeSeeds).toEqual([0, 1, 2, 3]);
+    expect(requests[2]!.body.excludeSeeds).toEqual([0, 1, 2, 3, 4]);
+  });
+
   it('makes two top-ups for a short walk, excluding every seed received, then shows 2 (partial)', async () => {
     replies.push({ candidates: [good(0), good(1), grey(2), grey(3)] });
     replies.push({ candidates: [grey(4), grey(5)] });
@@ -411,6 +431,16 @@ describe('useLoops', () => {
 
   it('caps excludeSeeds at the Worker limit', () => {
     expect(MAX_EXCLUDED_SEEDS).toBe(256);
+  });
+
+  it('past the cap, keeps the newest seeds and tells the Worker to skip everything older', () => {
+    const seeds = Array.from({ length: 300 }, (_, i) => i).filter((s) => s !== 20);
+    const body = loopsRequestBody(START, TARGET, seeds, 'x');
+    expect(body.excludeSeeds).toHaveLength(MAX_EXCLUDED_SEEDS);
+    expect(body.excludeSeeds![0]).toBe(300 - MAX_EXCLUDED_SEEDS);
+    expect(body.seedsFrom).toBe(300 - MAX_EXCLUDED_SEEDS);
+    // Under the cap, nothing is skipped (old Workers ignore the field anyway).
+    expect(loopsRequestBody(START, TARGET, [0, 1, 5], 'x').seedsFrom).toBeUndefined();
   });
 
   it('aborts the request in flight when the query changes, and ignores its answer', async () => {

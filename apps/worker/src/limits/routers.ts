@@ -15,7 +15,8 @@ export interface OrsReservation extends ConsumeResult {
  */
 export const FAIL_OPEN_PER_MINUTE: Readonly<Record<'ors' | 'graphhopper', number>> = {
   ors: 20,
-  graphhopper: 240,
+  // 20 GraphHopper fan-outs of GRAPHHOPPER_POOL (30) a minute per isolate.
+  graphhopper: 600,
 };
 
 const failOpenWindows = new Map<'ors' | 'graphhopper', { minute: number; used: number }>();
@@ -71,7 +72,7 @@ export function graphHopperMetered(env: Env): boolean {
 
 /**
  * Reserves `calls` GraphHopper requests from the global daily budget
- * (GRAPHHOPPER_DAILY_BUDGET, default 30,000). One statement; a refusal
+ * (GRAPHHOPPER_DAILY_BUDGET, default 450,000). One statement; a refusal
  * writes nothing.
  *
  * When D1 cannot be read it **fails open** (FAIL_OPEN_PER_MINUTE per

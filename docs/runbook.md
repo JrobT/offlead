@@ -248,7 +248,7 @@ endpoint under abuse".
 | -------------------------- | ------- | ----------------------------------------------------------- |
 | `LOOPS_DAILY_ROWS`         | 30000   | D1 rows written by loop loads (2,500 to 5,000 loads)        |
 | `ORS_DAILY_BUDGET`         | 1800    | openrouteservice calls (fails open)                         |
-| `GRAPHHOPPER_DAILY_BUDGET` | 30000   | GraphHopper calls (fails open unless `GRAPHHOPPER_METERED`) |
+| `GRAPHHOPPER_DAILY_BUDGET` | 450000  | GraphHopper calls (fails open unless `GRAPHHOPPER_METERED`) |
 | `REPORTS_DAILY_WRITES`     | 7600    | D1 rows for reports (633 reports at 12 rows)                |
 | `EVENTS_DAILY_WRITES`      | 7000    | D1 rows written by usage tallies                            |
 | `PARK_SCORES_DAILY_ROWS`   | 1200000 | D1 rows read for walkers' scores (3,000 calls)              |
@@ -304,7 +304,7 @@ What still works (review M2, 2026-10-28):
 
 - **Loops keep working.** The openrouteservice and
   GraphHopper budgets fail open: each Worker isolate then allows up to 20
-  ORS and 240 GraphHopper calls a minute. Neither can bill (the ORS key has
+  ORS and 600 GraphHopper calls a minute. Neither can bill (the ORS key has
   no payment method; GraphHopper is fixed-price or not chosen). If
   `GRAPHHOPPER_METERED` is `true`, GraphHopper stops and loops use ORS.
 - **Dog data stops** (`503`): its R2 read budget fails closed, because R2

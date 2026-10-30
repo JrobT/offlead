@@ -30,7 +30,7 @@ EVENTS_SERVING = "on"
 # Together they keep D1 under its free 100k rows written a day
 # (docs/audits/spend.md, test/spend.test.ts).
 #   ORS_DAILY_BUDGET      ORS calls, default 1800 (fails open: the key cannot bill)
-#   GRAPHHOPPER_DAILY_BUDGET  GraphHopper calls, default 30000 (fails open,
+#   GRAPHHOPPER_DAILY_BUDGET  GraphHopper calls, default 450000 (fails open,
 #                         or closed when GRAPHHOPPER_METERED = "true": a host that bills per request)
 #   LOOPS_DAILY_ROWS      D1 rows POST /loops may write, default 30000
 #   REPORTS_DAILY_WRITES  D1 rows POST /reports may write, default 7600 (633 reports)

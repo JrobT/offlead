@@ -17,11 +17,15 @@ export const LIMITS = {
   /** ORS calls per UTC day, all callers: the key allows 2,000, this leaves a margin. */
   orsDailyBudget: 1800,
   /**
-   * GraphHopper calls per UTC day, all callers. The host is not chosen yet:
-   * on a fixed-price server this only spreads load, on a metered one it is
-   * what caps the bill (31 x 30k = 930k requests a month at most).
+   * GraphHopper calls per UTC day, all callers. The host is our own
+   * fixed-price server (Oracle Always Free, decision 69), so this only spreads
+   * load: it is sized so that the loops cap, not this, is what stops loads
+   * (`loopsDailyRows` / 2 charged calls of `GRAPHHOPPER_POOL` = 450k; spend.test.ts).
+   * 450k round trips at 10 to 30 ms is about 2 to 4 core-hours a day of the box's
+   * 96, and at about 12 KB each 5 GB a day of Oracle's 10 TB a month free outbound.
+   * On a metered host (GRAPHHOPPER_METERED) lower it with GRAPHHOPPER_DAILY_BUDGET.
    */
-  graphHopperDailyBudget: 30_000,
+  graphHopperDailyBudget: 450_000,
   /**
    * R2 reads (GET /data cache misses and object lookups) per UTC day, all
    * callers; fails closed. Each read writes 1 D1 row (the global counter), so

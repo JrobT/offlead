@@ -3,6 +3,7 @@ import {
   LOOPS_CALLS_PER_REQUEST,
   LoopsRequestSchema,
   cellCentre,
+  type GridCell,
   type LatLng,
   type LoopCandidate,
   type LoopsResponse,
@@ -16,7 +17,18 @@ import {
   breakerFor,
   graphHopperFailed,
 } from './breaker';
-import { candidateKey, readCandidate, targetBucket, writeCandidate } from './cache';
+import {
+  blockKey,
+  blockOf,
+  candidateKey,
+  fitGraphHopperSeeds,
+  readBlock,
+  readCandidate,
+  targetBucket,
+  writeBlock,
+  writeCandidate,
+  type CandidateBlock,
+} from './cache';
 import { NOT_IN_UK_MESSAGE, inUk } from './geo';
 import { apiError, defer, internalError, logLine, readBody, tooManyRequests } from './guards';
 import {
@@ -29,7 +41,7 @@ import {
 } from './limits';
 import { RouterError, createRouters, type LoopRouter, type RouterId } from './router';
 import { GRAPHHOPPER_TIMEOUT_MS } from './router/graphhopper';
-import { poolSize } from './select';
+import { GRAPHHOPPER_POOL, ORS_FALLBACK_MAX_CALLS, poolSize } from './select';
 
 export const DEFAULT_COUNT = 8;
 /** One deadline for the whole request: GraphHopper gets its share, ORS what is left. */
@@ -38,20 +50,19 @@ export const REQUEST_DEADLINE_MS = 8_000;
 const MIN_CALL_MS = 1_000;
 /** Fewer loops than this (or than `count`, if smaller) from one router and the next one tops up. */
 export const MIN_CANDIDATES = 3;
-/** The most ORS calls one request makes when ORS is only the fallback behind GraphHopper. */
-export const ORS_FALLBACK_MAX_CALLS = 4;
+export { ORS_FALLBACK_MAX_CALLS };
 /** Trip the GraphHopper breaker when this share of a fan-out failed (5xx, 429, network, timeout, refused token). */
 export const GRAPHHOPPER_TRIP_SHARE = 0.5;
 
 /**
- * The first `count` non-negative seeds that are not in `exclude`. Starting at
- * 0 keeps a fresh request deterministic (and so cacheable); a shuffle passes
- * every seed already received and gets the next ones.
+ * The first `count` seeds from `from` (default 0) that are not in `exclude`.
+ * Starting at 0 keeps a fresh request deterministic (and so cacheable); a
+ * shuffle passes every seed already received and gets the next ones.
  */
-export function pickSeeds(count: number, exclude: readonly number[] = []): number[] {
+export function pickSeeds(count: number, exclude: readonly number[] = [], from = 0): number[] {
   const skip = new Set(exclude);
   const seeds: number[] = [];
-  for (let seed = 0; seeds.length < count; seed++) {
+  for (let seed = from; seeds.length < count; seed++) {
     if (!skip.has(seed)) seeds.push(seed);
   }
   return seeds;
@@ -71,8 +82,119 @@ export function callTimeout(router: RouterId, hasFallback: boolean, deadline: nu
 
 interface FanOut {
   fresh: LoopCandidate[];
+  /** Seeds the router answered (200) without a usable loop. */
+  empty: number[];
   statuses: number[];
   busy: boolean;
+}
+
+/**
+ * Where one router's loops are cached for a request: one entry per seed (ORS,
+ * a few calls at most) or one per block of seeds (GraphHopper, 30 a call: the
+ * Cache API shares the free plan's 50 subrequests with `fetch`). Both are keyed
+ * by router, grid square, distance bucket and seed, never a position. Counts
+ * its Cache API calls for the log line.
+ */
+interface CandidateStore {
+  /** The cached loops for `seeds`, and the seeds known to give none. */
+  read(seeds: readonly number[]): Promise<{ hits: LoopCandidate[]; empty: number[] }>;
+  /** Stores fresh loops (and seeds that gave none). */
+  write(fresh: readonly LoopCandidate[], empty: readonly number[]): Promise<unknown>;
+  reads: number;
+  writes: number;
+}
+
+/** One cache entry per seed (ORS). Seeds without a loop are not stored. */
+class SeedStore implements CandidateStore {
+  reads = 0;
+  writes = 0;
+  constructor(
+    private readonly router: RouterId,
+    private readonly cell: GridCell,
+    private readonly bucket: number,
+  ) {}
+
+  async read(seeds: readonly number[]) {
+    this.reads += seeds.length;
+    const hits = await Promise.all(
+      seeds.map((seed) => readCandidate(candidateKey(this.router, this.cell, this.bucket, seed))),
+    );
+    return { hits: hits.filter((h): h is LoopCandidate => h !== null), empty: [] };
+  }
+
+  write(fresh: readonly LoopCandidate[]) {
+    this.writes += fresh.length;
+    return Promise.all(
+      fresh.map((cand) =>
+        writeCandidate(candidateKey(this.router, this.cell, this.bucket, cand.seed), cand),
+      ),
+    );
+  }
+}
+
+/** One cache entry per block of `SEED_BLOCK` seeds (GraphHopper): a read and a write per block. */
+class BlockStore implements CandidateStore {
+  reads = 0;
+  writes = 0;
+  private readonly blocks = new Map<number, CandidateBlock | null>();
+  constructor(
+    private readonly router: RouterId,
+    private readonly cell: GridCell,
+    private readonly bucket: number,
+  ) {}
+
+  private key(block: number): Request {
+    return blockKey(this.router, this.cell, this.bucket, block);
+  }
+
+  async read(seeds: readonly number[]) {
+    const wanted = new Set(seeds);
+    const blocks = [...new Set(seeds.map(blockOf))];
+    this.reads += blocks.length;
+    const entries = await Promise.all(blocks.map((b) => readBlock(this.key(b))));
+    const hits: LoopCandidate[] = [];
+    const empty: number[] = [];
+    blocks.forEach((b, i) => {
+      const entry = entries[i] ?? null;
+      this.blocks.set(b, entry);
+      // A block may hold seeds this request excluded: only the ones asked for go back.
+      for (const cand of entry?.candidates ?? []) if (wanted.has(cand.seed)) hits.push(cand);
+      for (const seed of entry?.empty ?? []) if (wanted.has(seed)) empty.push(seed);
+    });
+    return { hits, empty };
+  }
+
+  /** Merges into the blocks as read, so a top-up adds to a block instead of replacing it. */
+  write(fresh: readonly LoopCandidate[], empty: readonly number[]) {
+    const changed = new Map<number, CandidateBlock>();
+    const blockFor = (seed: number) => {
+      const b = blockOf(seed);
+      let entry = changed.get(b);
+      if (!entry) {
+        const old = this.blocks.get(b);
+        entry = { candidates: [...(old?.candidates ?? [])], empty: [...(old?.empty ?? [])] };
+        changed.set(b, entry);
+      }
+      return entry;
+    };
+    for (const cand of fresh) {
+      const entry = blockFor(cand.seed);
+      entry.candidates = entry.candidates.filter((c) => c.seed !== cand.seed);
+      entry.candidates.push(cand);
+    }
+    for (const seed of empty) {
+      const entry = blockFor(seed);
+      if (!entry.empty.includes(seed)) entry.empty.push(seed);
+    }
+    this.writes += changed.size;
+    return Promise.all(
+      [...changed].map(([b, entry]) => {
+        entry.candidates.sort(bySeed);
+        this.blocks.set(b, entry);
+        return writeBlock(this.key(b), entry);
+      }),
+    );
+  }
 }
 
 /** One request per seed, in parallel, through one router. */
@@ -121,11 +243,12 @@ async function fanOut(
         }),
     ),
   );
-  const out: FanOut = { fresh: [], statuses: [], busy: false };
-  for (const r of results) {
+  const out: FanOut = { fresh: [], empty: [], statuses: [], busy: false };
+  for (const [i, r] of results.entries()) {
     if (r.status === 'fulfilled') {
       out.statuses.push(200);
       if (r.value) out.fresh.push(r.value);
+      else out.empty.push(seeds[i]!);
     } else {
       const status = r.reason instanceof RouterError ? r.reason.upstreamStatus : 0;
       out.statuses.push(status);
@@ -159,18 +282,23 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
 
   const body = await readBody(c, LoopsRequestSchema);
   if ('response' in body) return body.response;
-  const { cell, targetMeters, excludeSeeds = [], requestId } = body.data;
+  const { cell, targetMeters, excludeSeeds = [], seedsFrom = 0, requestId } = body.data;
   const count = body.data.count ?? DEFAULT_COUNT;
   const bucket = targetBucket(targetMeters);
-  const cacheBypass = excludeSeeds.length > 0;
+  const cacheBypass = excludeSeeds.length > 0 || seedsFrom > 0;
   const start = cellCentre(cell);
 
   const state = {
     router: 'none' as RouterId | 'mixed' | 'cache' | 'none',
     fallback: false,
     budgetExhausted: false,
-    /** Loops generated per request (more than `count` when GraphHopper oversamples). */
+    /** Seeds asked for (GRAPHHOPPER_POOL with GraphHopper, as its subrequests allow). */
     pool: count,
+    /** Cache API calls (they share the free plan's 50 subrequests with `fetch`). */
+    cacheReads: 0,
+    cacheWrites: 0,
+    /** Seeds answered without a usable loop (cached or fresh). */
+    empty: 0,
     /** Whether this call was charged to the daily cap (false for a request id's follow-up). */
     charged: false,
   };
@@ -190,6 +318,9 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       budgetExhausted: state.budgetExhausted,
       pool: state.pool,
       charged: state.charged,
+      cacheReads: state.cacheReads,
+      cacheWrites: state.cacheWrites,
+      empty: state.empty,
       ...f,
       latencyMs: Date.now() - startedAt,
     });
@@ -225,20 +356,32 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     return internalError(c);
   }
 
-  // Cache per candidate (router + grid square + distance bucket + seed), so
+  // Cache by router + grid square + distance bucket + seed (GraphHopper: blocks of seeds), so
   // every walker in the square, shuffles, overlapping requests and retries
   // after a partial failure reuse earlier work. Routers are tried in order; a
   // later one only tops up when the earlier ones left fewer than
   // MIN_CANDIDATES loops, for the seeds still missing.
   const found = new Map<number, LoopCandidate>();
   const hasGraphHopper = routers.some((r) => r.id === 'graphhopper');
-  // GraphHopper loops are wide draws: generate and return more than `count` (short targets
-  // only; select.ts). ORS keeps its own count and calibration.
-  state.pool = hasGraphHopper ? poolSize(count, targetMeters) : count;
-  let missing = pickSeeds(state.pool, excludeSeeds);
+  // GraphHopper loops are wide draws: generate and return many (GRAPHHOPPER_POOL, or 1.5x an
+  // explicit `count` at short targets; select.ts), as many as GraphHopper's share of the
+  // request's subrequests allows. ORS keeps its own count and calibration.
+  let missing = hasGraphHopper
+    ? fitGraphHopperSeeds(
+        pickSeeds(
+          body.data.count === undefined ? GRAPHHOPPER_POOL : poolSize(count, targetMeters),
+          excludeSeeds,
+          seedsFrom,
+        ),
+      )
+    : pickSeeds(count, excludeSeeds, seedsFrom);
+  state.pool = missing.length;
+  /** Seeds a router answered without a usable loop: the client adds them to `excludeSeeds`. */
+  const emptySeeds = new Set<number>();
   const wanted = Math.min(MIN_CANDIDATES, count);
   const upstreamStatuses: number[] = [];
   const fetchedBy = new Set<RouterId>();
+  const stores: CandidateStore[] = [];
   const freshBy = new Set<RouterId>();
   let busy = false;
 
@@ -253,13 +396,18 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     // cache is read only for the seeds it may call (review N6: each read is a subrequest).
     const reach =
       router.id === 'ors' && hasGraphHopper ? missing.slice(0, ORS_FALLBACK_MAX_CALLS) : missing;
-    const hits = await Promise.all(
-      reach.map((seed) => readCandidate(candidateKey(router.id, cell, bucket, seed))),
-    );
-    hits.forEach((hit) => {
-      if (hit) found.set(hit.seed, hit);
-    });
-    const seeds = reach.filter((_, i) => hits[i] === null);
+    const store: CandidateStore =
+      router.id === 'graphhopper'
+        ? new BlockStore(router.id, cell, bucket)
+        : new SeedStore(router.id, cell, bucket);
+    stores.push(store);
+    const cachedRead = await store.read(reach);
+    cachedRead.hits.forEach((hit) => found.set(hit.seed, hit));
+    // Seeds this router is known to answer without a usable loop are not asked of it again
+    // (a fallback router may still have one).
+    const noLoop = new Set(cachedRead.empty);
+    noLoop.forEach((seed) => emptySeeds.add(seed));
+    const seeds = reach.filter((seed) => !found.has(seed) && !noLoop.has(seed));
     missing = missing.filter((seed) => !found.has(seed));
     if (missing.length === 0 || seeds.length === 0) continue;
     if (index > 0 && found.size >= wanted) break; // the fallback's own cache was enough
@@ -287,21 +435,20 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     fetchedBy.add(router.id);
     upstreamStatuses.push(...result.statuses);
     busy ||= result.busy;
+    // Successful candidates are cached even when their siblings failed.
+    if (result.fresh.length > 0 || result.empty.length > 0) {
+      await defer(c, store.write(result.fresh, result.empty));
+    }
+    result.empty.forEach((seed) => emptySeeds.add(seed));
     if (result.fresh.length === 0) continue; // empty or failed: try the next router
 
     freshBy.add(router.id);
-    // Successful candidates are cached even when their siblings failed.
-    await defer(
-      c,
-      Promise.all(
-        result.fresh.map((cand) =>
-          writeCandidate(candidateKey(router.id, cell, bucket, cand.seed), cand),
-        ),
-      ),
-    );
     result.fresh.forEach((cand) => found.set(cand.seed, cand));
     missing = missing.filter((seed) => !found.has(seed));
   }
+  state.empty = emptySeeds.size;
+  state.cacheReads = stores.reduce((n, s) => n + s.reads, 0);
+  state.cacheWrites = stores.reduce((n, s) => n + s.writes, 0);
 
   state.router =
     freshBy.size === 0
@@ -312,7 +459,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
         ? [...freshBy][0]!
         : 'mixed';
 
-  // Every loop generated goes back (up to the pool): the client judges them all (select.ts).
+  // Every usable loop goes back (up to the pool): the client judges them all (select.ts).
+  // GraphHopper's loops too far off the length to ever fit are empty seeds instead.
   const candidates = [...found.values()].sort(bySeed);
   if (candidates.length === 0) {
     const status = busy ? 503 : 502;
@@ -325,9 +473,13 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
         });
   }
 
-  const cached = fetchedBy.size === 0 && missing.length === 0;
+  const cached = fetchedBy.size === 0 && missing.every((seed) => emptySeeds.has(seed));
   log({ candidates: candidates.length, cached, upstreamStatuses, status: 200 });
-  return c.json({ candidates, cached } satisfies LoopsResponse);
+  const response: LoopsResponse = { candidates, cached };
+  // Seeds without a loop (none came back, or too far off the length): the client skips them too.
+  const empty = [...emptySeeds].filter((seed) => !found.has(seed)).sort((a, b) => a - b);
+  if (empty.length > 0) response.emptySeeds = empty;
+  return c.json(response);
 }
 
 function busyResponse(c: Context): Response {

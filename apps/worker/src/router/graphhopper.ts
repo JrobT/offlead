@@ -50,6 +50,24 @@ const GRAPHHOPPER_OVERSHOOT = 4 / 3;
 export function graphHopperOvershoot(): number {
   return GRAPHHOPPER_OVERSHOOT;
 }
+/**
+ * The lengths, as routed and as a share of the target, a GraphHopper loop is returned at.
+ * The client trims spurs and detours, which only ever shortens a loop, then keeps loops
+ * within +-10% of the walker's target (the bucket is at most 5% from it). Of 2,296 loops in
+ * docs/evidence/MORE-LOOPS, every one that ended in the window was routed at 0.89 to 1.48
+ * times the bucket (0.88 to 1.78 of 4,764 with this rule); 17% were outside 0.85 to 2,
+ * among them 849 km round trips that took a ferry (the client would have loaded ~18,000
+ * map tiles to judge one). Such a loop goes back as an empty seed instead.
+ */
+export const GRAPHHOPPER_KEEP_LENGTH = { min: 0.85, max: 2 } as const;
+
+export function keepGraphHopperLength(distanceMeters: number, targetMeters: number): boolean {
+  return (
+    distanceMeters >= GRAPHHOPPER_KEEP_LENGTH.min * targetMeters &&
+    distanceMeters <= GRAPHHOPPER_KEEP_LENGTH.max * targetMeters
+  );
+}
+
 export function graphHopperRequestLength(targetMeters: number): number {
   return Math.round(targetMeters / graphHopperOvershoot());
 }
@@ -63,6 +81,18 @@ export function graphHopperHeading(seed: number): number {
   // GraphHopper rejects 360 (its range is [0, 360)), so round first, then wrap.
   return Math.round((seed * 137.5) % 360) % 360;
 }
+
+/**
+ * Sent with every round trip: no ferries. Where a round-trip waypoint lands in water
+ * (Liverpool Pier Head, heading west), GraphHopper reached it by ferry: a 1,108 km
+ * "loop" after 2 million nodes and 2.6 s of the server's time, where the same request
+ * without ferries takes 0.09 s and 6,500 nodes (docs/evidence/MORE-LOOPS). With 30
+ * seeds a load, enough of them did this to time a load out and trip the breaker. A
+ * request's model is merged into the profile's, so this changes only ferry edges.
+ */
+export const GRAPHHOPPER_REQUEST_MODEL = {
+  priority: [{ if: 'road_environment == FERRY', multiply_by: '0' }],
+} as const;
 
 export interface LoopBodyInput {
   profile: string;
@@ -85,7 +115,12 @@ export function graphHopperLoopBody(input: LoopBodyInput): Record<string, unknow
     'round_trip.points': input.points,
     headings: [graphHopperHeading(input.seed)],
     'ch.disable': true,
-    ...(input.sendCustomModel ? { custom_model: tuningDelta } : {}),
+    custom_model: {
+      priority: [
+        ...GRAPHHOPPER_REQUEST_MODEL.priority,
+        ...(input.sendCustomModel ? tuningDelta.priority : []),
+      ],
+    },
     details: ['road_class', 'road_environment'],
     points_encoded: false,
     instructions: false,
@@ -178,7 +213,8 @@ export interface GraphHopperConfig {
   /** Profile for loops (default `foot_green_tuned`). */
   profile?: string | undefined;
   /**
-   * Send `graphhopper-delta.json` as the request's custom model. Off by
+   * Send `graphhopper-delta.json` in the request's custom model, after the
+   * ferry rule (`GRAPHHOPPER_REQUEST_MODEL`, always sent). Off by
    * default: the tuned profile already carries these rules. GraphHopper
    * merges a request's model into the profile's, so this is only ever the
    * delta (paths by water, housing estates), never the whole model: sending
@@ -238,6 +274,7 @@ export class GraphHopperRouter implements LoopRouter {
     );
     const parsed = parsePath(json);
     if (!parsed) return null;
+    if (!keepGraphHopperLength(parsed.path.distance, targetMeters)) return null;
     const candidate: LoopCandidate = {
       seed,
       distanceMeters: parsed.path.distance,

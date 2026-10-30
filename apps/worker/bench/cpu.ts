@@ -6,12 +6,13 @@
 //
 //   pnpm --filter @offlead/pipeline exec tsx ../apps/worker/bench/cpu.ts \
 //     --starts out/starts-home.json --gh http://localhost:8995 [--runs 200] [--minutes 20,40,60]
+// A GraphHopper behind the token proxy: put the token in GH_TOKEN (never on the command line).
 //
 // Not type-checked: it needs Node's types and the Worker's together, which
 // clash; `tsx` runs it as is. --starts is relative to pipeline/.
 //
-// Cases per target: cold (nothing cached: 12 or 8 GraphHopper answers parsed,
-// trimmed, selected and cached) and warm (every loop from the cache). D1 and
+// Cases per target: cold (nothing cached: GRAPHHOPPER_POOL GraphHopper answers
+// parsed, checked and cached in one block) and warm (every loop from the cache). D1 and
 // the HMACs are left out (no DB): a few native WebCrypto calls. Prints
 // aggregates only; no coordinates.
 import { readFileSync } from 'node:fs';
@@ -26,7 +27,8 @@ import {
   graphHopperLoopBody,
   graphHopperRequestLength,
 } from '../src/router/graphhopper';
-import { OVERSAMPLE_FACTOR, poolSize } from '../src/select';
+import * as select from '../src/select';
+import { resetFailOpenBudgets } from '../src/limits';
 import { targetBucket } from '../src/cache';
 
 const pipelineDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'pipeline');
@@ -36,6 +38,8 @@ const { values: args } = parseArgs({
     starts: { type: 'string', default: 'spikes/gh-cal-starts.json' },
     runs: { type: 'string', default: '200' },
     minutes: { type: 'string', default: '20,40,60' },
+    /** Which start of --starts (default the first). */
+    'start-index': { type: 'string', default: '0' },
   },
 });
 const RUNS = Number(args.runs);
@@ -43,7 +47,10 @@ const start = (
   JSON.parse(readFileSync(resolve(pipelineDir, args.starts!), 'utf8')) as {
     starts: { lat: number; lng: number }[];
   }
-).starts[0]!;
+).starts[Number(args['start-index'])]!;
+/** GRAPHHOPPER_POOL since MORE-LOOPS; before it, the 1.5x oversampled pool of 8. */
+const poolFor = (target: number): number =>
+  (select as { GRAPHHOPPER_POOL?: number }).GRAPHHOPPER_POOL ?? select.poolSize(8, target);
 
 /** An in-memory stand-in for the Cache API (match / put by URL). */
 class MemoryCache {
@@ -73,9 +80,13 @@ async function record(bucket: number, seeds: number) {
         seed,
         points: GRAPHHOPPER_ROUND_TRIP_POINTS,
       });
+      const token = process.env.GH_TOKEN?.trim();
       const res = await realFetch(`${args.gh}/route`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify(body),
       });
       recorded.set(`${body['round_trip.distance'] as number}:${seed}`, await res.text());
@@ -103,6 +114,8 @@ async function once(targetMeters: number): Promise<number> {
     passThroughOnException: () => {},
     props: {},
   };
+  // No D1 here: the GraphHopper budget fails open, at most FAIL_OPEN_PER_MINUTE a minute.
+  resetFailOpenBudgets();
   const before = process.cpuUsage();
   const res = await app.fetch(
     new Request('https://worker.test/loops', {
@@ -132,7 +145,7 @@ const results: string[] = [];
 for (const min of args.minutes!.split(',').map(Number)) {
   const target = min * 72;
   const bucket = targetBucket(target);
-  const pool = poolSize(8, target);
+  const pool = poolFor(target);
   await record(bucket, pool);
   // Warm the JIT the way a busy isolate is warm, then measure.
   const first = await (async () => {
@@ -168,5 +181,5 @@ for (const min of args.minutes!.split(',').map(Number)) {
   );
 }
 console.log = quiet;
-console.log(`OVERSAMPLE_FACTOR ${OVERSAMPLE_FACTOR}, ${RUNS} runs per case, CPU = user + system`);
+console.log(`${RUNS} runs per case, CPU = user + system`);
 for (const r of results) console.log(r);

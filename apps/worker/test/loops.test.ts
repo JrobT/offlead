@@ -13,7 +13,7 @@ import {
   GRAPHHOPPER_BUSY_STATUSES,
   breakerFor,
 } from '../src/breaker';
-import { candidateKey, targetBucket } from '../src/cache';
+import { blockKey, blockOf, candidateKey, readBlock, targetBucket } from '../src/cache';
 import {
   FAIL_OPEN_PER_MINUTE,
   LIMITS,
@@ -21,8 +21,19 @@ import {
   REQUEST_ID_TTL_SECONDS,
 } from '../src/limits';
 import { ORS_FALLBACK_MAX_CALLS, REQUEST_DEADLINE_MS, callTimeout } from '../src/loops';
+import {
+  D1_SUBREQUESTS,
+  GRAPHHOPPER_POOL,
+  GRAPHHOPPER_SUBREQUESTS,
+  ORS_FALLBACK_SUBREQUESTS,
+} from '../src/select';
 import { orsRequestLength } from '../src/router/ors';
-import { graphHopperRequestLength } from '../src/router/graphhopper';
+import {
+  GRAPHHOPPER_KEEP_LENGTH,
+  GRAPHHOPPER_REQUEST_MODEL,
+  graphHopperRequestLength,
+  keepGraphHopperLength,
+} from '../src/router/graphhopper';
 import tuningDelta from '../src/router/graphhopper-delta.json';
 import tunedProfile from '../../../pipeline/spikes/graphhopper/foot-green-tuned.json';
 import spikeDelta from '../../../pipeline/spikes/graphhopper/tuning-water-estates.json';
@@ -68,11 +79,12 @@ const reqId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '
 
 const body = { cell: CELL, targetMeters: 3000, count: 6 };
 /**
- * For GraphHopper tests about mechanics (fallback, timeouts, breaker, cache): a target above
- * OVERSAMPLE_UP_TO_METERS, so one request generates exactly `count` loops. Oversampling has its
- * own tests below.
+ * For GraphHopper tests about mechanics (fallback, timeouts, breaker, cache): an explicit `count`
+ * and a target above OVERSAMPLE_UP_TO_METERS, so one request generates exactly `count` loops, and
+ * near the fixtures' lengths (2,900 to 3,655 m), inside GRAPHHOPPER_KEEP_LENGTH. The pool of 30
+ * (no `count`) and oversampling have their own tests below.
  */
-const ghBody = { ...body, targetMeters: 5000 };
+const ghBody = { ...body, targetMeters: 3300 };
 const post = (payload: unknown, e = testEnv(), init: RequestInit = {}) =>
   postJson('/loops', payload, e, init);
 const seedsCalled = (kind: 'ors' | 'graphhopper' = 'ors') =>
@@ -81,10 +93,23 @@ const seedsCalled = (kind: 'ors' | 'graphhopper' = 'ors') =>
     .map(seedOf)
     .sort((a, b) => a - b);
 const cachedCount = (router: 'ors' | 'graphhopper', seeds: number[], bucket = 3000) =>
-  countCache(
-    h.cache,
-    seeds.map((s) => candidateKey(router, CELL, bucket, s)),
-  );
+  router === 'graphhopper'
+    ? cachedInBlocks(seeds, bucket)
+    : countCache(
+        h.cache,
+        seeds.map((s) => candidateKey(router, CELL, bucket, s)),
+      );
+/** GraphHopper loops are cached in blocks of seeds: how many of `seeds` have a loop cached. */
+async function cachedInBlocks(seeds: number[], bucket: number): Promise<number> {
+  let n = 0;
+  for (const b of new Set(seeds.map(blockOf))) {
+    // The harness stubs `caches.default` with `h.cache`.
+    const block = await readBlock(blockKey('graphhopper', CELL, bucket, b));
+    const have = new Set(block?.candidates.map((c) => c.seed));
+    n += seeds.filter((s) => blockOf(s) === b && have.has(s)).length;
+  }
+  return n;
+}
 
 describe('POST /loops (ORS)', () => {
   it('returns candidates mapped from ORS GeoJSON, 8 by default', async () => {
@@ -295,8 +320,8 @@ describe('POST /loops with GraphHopper', () => {
     expect(seed).toBeTypeOf('number');
     // The first heading is the golden angle times the seed, in whole degrees.
     expect(call.body.headings).toEqual([Math.round((seed * 137.5) % 360)]);
-    // The tuned profile carries its own model: nothing is sent with the request.
-    expect(call.body).not.toHaveProperty('custom_model');
+    // The tuned profile carries its own model: only the ferry rule is sent with the request.
+    expect(call.body.custom_model).toEqual(GRAPHHOPPER_REQUEST_MODEL);
     expect(call.signal).toBeInstanceOf(AbortSignal);
   });
 
@@ -318,16 +343,18 @@ describe('POST /loops with GraphHopper', () => {
   it('sends only the tuning delta, as the custom model, when GRAPHHOPPER_CUSTOM_MODEL is "true"', async () => {
     await post({ ...body, count: 1 }, ghEnv({ GRAPHHOPPER_CUSTOM_MODEL: 'true' }));
     const sent = h.callsOf('graphhopper')[0]!.body.custom_model;
-    expect(sent).toEqual(tuningDelta);
+    expect(sent).toEqual({
+      priority: [...GRAPHHOPPER_REQUEST_MODEL.priority, ...tuningDelta.priority],
+    });
     // Not the whole model: no base rules, no distance_influence (the profile has them).
     expect(sent).not.toHaveProperty('distance_influence');
-    expect(sent.priority).toHaveLength(2);
+    expect(sent.priority).toHaveLength(3);
     h.calls.length = 0;
     await post(
       { ...body, count: 1, targetMeters: 5000 },
       ghEnv({ GRAPHHOPPER_CUSTOM_MODEL: 'false' }),
     );
-    expect(h.callsOf('graphhopper')[0]!.body).not.toHaveProperty('custom_model');
+    expect(h.callsOf('graphhopper')[0]!.body.custom_model).toEqual(GRAPHHOPPER_REQUEST_MODEL);
   });
 
   it('uses the configured profile and sends no Authorization without a token', async () => {
@@ -367,8 +394,8 @@ describe('POST /loops with GraphHopper', () => {
     expect(ORS_FALLBACK_MAX_CALLS).toBe(4);
     expect(out.candidates.map((c) => c.seed)).toEqual([0, 1, 2, 3]);
     // The fallback's answers are cached under ORS, not GraphHopper.
-    expect(await cachedCount('ors', range(0, 3), 5000)).toBe(4);
-    expect(await cachedCount('graphhopper', range(0, 7), 5000)).toBe(0);
+    expect(await cachedCount('ors', range(0, 3), 3300)).toBe(4);
+    expect(await cachedCount('graphhopper', range(0, 7), 3300)).toBe(0);
     const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
     expect(line).toMatchObject({ router: 'ors', fallback: true, status: 200 });
     // ORS spent only what it was asked for.
@@ -503,25 +530,64 @@ describe('POST /loops with GraphHopper', () => {
       return Response.json(response);
     };
 
-    it('generates and returns 12 loops for the default 8 up to 45 minutes', async () => {
-      const out = LoopsResponseSchema.parse(
-        await (await post({ ...body, count: undefined, targetMeters: 2880 }, ghEnv())).json(),
-      );
-      expect(seedsCalled('graphhopper')).toEqual(range(0, 11));
-      expect(out.candidates.map((c) => c.seed)).toEqual(range(0, 11));
-      const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
-      expect(line).toMatchObject({ count: 8, pool: 12, candidates: 12, router: 'graphhopper' });
-      expect(await cachedCount('graphhopper', range(0, 11), targetBucket(2880))).toBe(12);
+    it('generates and returns GRAPHHOPPER_POOL (30) loops when count is left out, at every length', async () => {
+      expect(GRAPHHOPPER_POOL).toBe(30);
+      for (const targetMeters of [2_880, 3_300]) {
+        h.calls.length = 0;
+        h.logs.length = 0;
+        const out = LoopsResponseSchema.parse(
+          await (await post({ cell: CELL, targetMeters }, ghEnv())).json(),
+        );
+        expect(seedsCalled('graphhopper')).toEqual(range(0, 29));
+        expect(out.candidates.map((c) => c.seed)).toEqual(range(0, 29));
+        const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
+        expect(line).toMatchObject({
+          count: 8,
+          pool: 30,
+          candidates: 30,
+          router: 'graphhopper',
+          cacheReads: 1,
+          cacheWrites: 1,
+        });
+        expect(await cachedCount('graphhopper', range(0, 29), targetBucket(targetMeters))).toBe(30);
+      }
     });
 
-    it('returns every loop whatever its length: the client judges them (docs/evidence/C6-C7)', async () => {
-      const length = [6_000, 4_000, 5_000, 3_500, 2_900, 2_950];
+    it('with an explicit count, generates 1.5x it up to 45 minutes and count beyond (as before)', async () => {
+      await post({ ...body, count: 8, targetMeters: 2880 }, ghEnv());
+      expect(seedsCalled('graphhopper')).toEqual(range(0, 11));
+      h.calls.length = 0;
+      await post({ ...body, count: 8, targetMeters: 3_300 }, ghEnv());
+      expect(h.callsOf('graphhopper')).toHaveLength(8);
+    });
+
+    it('drops loops no trimming could bring into the window, and reports their seeds as empty', async () => {
+      // 2,900 m asked: kept from 0.85x (2,465 m) to 2x (5,800 m).
+      const length = [6_000, 4_000, 5_000, 3_500, 2_900, 2_400];
       h.mock({ graphhopper: (call) => sized(seedOf(call), length[seedOf(call)]!) });
-      const out = LoopsResponseSchema.parse(
-        await (await post({ ...body, targetMeters: 2900, count: 4 }, ghEnv())).json(),
-      );
-      expect(seedsCalled('graphhopper')).toHaveLength(6);
-      expect(out.candidates.map((c) => c.seed)).toEqual(range(0, 5));
+      const request = { ...body, targetMeters: 2900, count: 4 };
+      const out = LoopsResponseSchema.parse(await (await post(request, ghEnv())).json());
+      expect(seedsCalled('graphhopper')).toEqual(range(0, 5));
+      expect(out.candidates.map((c) => c.seed)).toEqual([1, 2, 3, 4]);
+      expect(out.emptySeeds).toEqual([0, 5]);
+      // Cached as empty: a repeat asks GraphHopper for none of them.
+      h.calls.length = 0;
+      const again = LoopsResponseSchema.parse(await (await post(request, ghEnv())).json());
+      expect(h.calls).toHaveLength(0);
+      expect(again).toMatchObject({ cached: true, emptySeeds: [0, 5] });
+      // A top-up that excludes them gets fresh seeds.
+      h.mock();
+      await post({ ...request, excludeSeeds: range(0, 5) }, ghEnv());
+      expect(seedsCalled('graphhopper')).toEqual(range(6, 11));
+    });
+
+    it('keeps the GraphHopper length rule: 0.85x to 2x the target', () => {
+      expect(GRAPHHOPPER_KEEP_LENGTH).toEqual({ min: 0.85, max: 2 });
+      // The 849 km ferry round trip from Liverpool (docs/evidence/MORE-LOOPS).
+      expect(keepGraphHopperLength(849_000, 2_900)).toBe(false);
+      expect(keepGraphHopperLength(2_465, 2_900)).toBe(true);
+      expect(keepGraphHopperLength(2_464, 2_900)).toBe(false);
+      expect(keepGraphHopperLength(5_800, 2_900)).toBe(true);
     });
 
     it('a top-up asks for a fresh pool, and a repeat of it comes from the cache', async () => {
@@ -540,53 +606,118 @@ describe('POST /loops with GraphHopper', () => {
       expect(h.calls).toHaveLength(0);
     });
 
-    it('does not generate extra loops above 45 minutes or when ORS is the only router', async () => {
-      await post({ ...body, count: undefined, targetMeters: 3_300 }, ghEnv());
-      expect(h.callsOf('graphhopper')).toHaveLength(8);
+    it('a full top-up asks for the next block, and seedsFrom skips every seed below it', async () => {
+      const request = { cell: CELL, targetMeters: 2_880 };
+      await post(request, ghEnv());
       h.calls.length = 0;
+      await post({ ...request, excludeSeeds: range(0, 29) }, ghEnv());
+      expect(seedsCalled('graphhopper')).toEqual(range(30, 59));
+      h.calls.length = 0;
+      // An app past MAX_EXCLUDE_SEEDS keeps the newest and says where they start.
+      await post({ ...request, excludeSeeds: range(300, 310), seedsFrom: 300 }, ghEnv());
+      // 311 to 339: across blocks 10 and 11, so 29 fit (fitGraphHopperSeeds).
+      expect(seedsCalled('graphhopper')).toEqual(range(311, 339));
+    });
+
+    it('ORS only: 8 loops when count is left out, as before', async () => {
       await post({ ...body, count: undefined, targetMeters: 2_000 });
       expect(h.callsOf('ors')).toHaveLength(8);
       expect(h.callsOf('graphhopper')).toHaveLength(0);
     });
 
-    it('stays inside the free plan\u2019s 50 subrequests, fetches and cache operations together', async () => {
-      const operations: string[] = [];
-      const cache = h.cache;
-      for (const name of ['match', 'put'] as const) {
-        const original = cache[name].bind(cache) as (...args: unknown[]) => Promise<unknown>;
-        vi.spyOn(cache, name).mockImplementation(((...args: unknown[]) => {
-          operations.push(name);
-          return original(...args);
-        }) as never);
+    describe('the free plan’s 50 subrequests: fetches, cache operations and D1 together', () => {
+      /** Counts the Cache API calls and D1 round trips (a batch is one) of the posts that follow. */
+      function counted() {
+        const operations: string[] = [];
+        const cache = h.cache;
+        for (const name of ['match', 'put'] as const) {
+          const original = cache[name].bind(cache) as (...args: unknown[]) => Promise<unknown>;
+          vi.spyOn(cache, name).mockImplementation(((...args: unknown[]) => {
+            operations.push(name);
+            return original(...args);
+          }) as never);
+        }
+        const d1 = { statements: 0 };
+        const db = new Proxy(workerEnv.DB, {
+          get(target, prop) {
+            if (prop === 'prepare') {
+              return (sql: string) => {
+                d1.statements++;
+                return target.prepare(sql);
+              };
+            }
+            if (prop === 'batch') {
+              return (stmts: D1PreparedStatement[]) => {
+                d1.statements -= stmts.length - 1;
+                return target.batch(stmts);
+              };
+            }
+            const value = Reflect.get(target, prop) as unknown;
+            return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
+          },
+        });
+        const total = () => operations.length + h.calls.length + d1.statements;
+        return { operations, d1, db, total };
       }
-      // Every D1 round trip is a subrequest too: count them (a batch is one).
-      let statements = 0;
-      const db = new Proxy(workerEnv.DB, {
-        get(target, prop) {
-          if (prop === 'prepare') {
-            return (sql: string) => {
-              statements++;
-              return target.prepare(sql);
-            };
-          }
-          if (prop === 'batch') {
-            return (stmts: D1PreparedStatement[]) => {
-              statements -= stmts.length - 1;
-              return target.batch(stmts);
-            };
-          }
-          const value = Reflect.get(target, prop) as unknown;
-          return typeof value === 'function' ? (value as () => unknown).bind(target) : value;
-        },
+
+      it('a cold load: one block read, 30 GraphHopper calls, one block write, 4 D1 round trips', async () => {
+        const c = counted();
+        await post({ cell: CELL, targetMeters: 2_880, requestId: REQ }, ghEnv({ DB: c.db }));
+        // D1: the request id's check, the daily cap's read, the request id's record with the
+        // global charge (one batch) and the GraphHopper budget. No prune (the cron does it).
+        expect(c.d1.statements).toBe(4);
+        expect(h.callsOf('graphhopper')).toHaveLength(30);
+        expect(c.operations).toEqual(['match', 'put']);
+        expect(c.total()).toBe(36);
       });
-      await post({ cell: CELL, targetMeters: 1_080, requestId: REQ }, ghEnv({ DB: db }));
-      // A cold request: 12 reads, 12 GraphHopper calls and 12 writes, and D1: the request id's
-      // check, the daily cap's read, the request id's record with the global charge (one
-      // batch) and the GraphHopper budget. No prune (the cron does it).
-      expect(statements).toBe(4);
-      const total = operations.length + h.calls.length + statements;
-      expect(h.callsOf('graphhopper')).toHaveLength(12);
-      expect(total).toBeLessThanOrEqual(50);
+
+      it('the worst case: GraphHopper fails across two blocks and ORS falls back in full', async () => {
+        h.mock({ graphhopper: () => new Response('boom', { status: 500 }) });
+        const c = counted();
+        // Excluding seeds 0..9 puts the pool across blocks 0 and 1.
+        await post(
+          { cell: CELL, targetMeters: 2_880, requestId: REQ, excludeSeeds: range(0, 9) },
+          ghEnv({ DB: c.db }),
+        );
+        expect(GRAPHHOPPER_SUBREQUESTS).toBe(50 - D1_SUBREQUESTS - ORS_FALLBACK_SUBREQUESTS);
+        expect(h.callsOf('graphhopper')).toHaveLength(GRAPHHOPPER_SUBREQUESTS - 4);
+        expect(h.callsOf('ors')).toHaveLength(ORS_FALLBACK_MAX_CALLS);
+        expect(c.d1.statements).toBeLessThanOrEqual(D1_SUBREQUESTS);
+        expect(c.total()).toBeLessThanOrEqual(50);
+        // Counted from the log line too: ORS's cache writes may still be running.
+        const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
+        expect(line).toMatchObject({ cacheReads: 2 + 4, cacheWrites: 4 });
+        expect(h.calls.length + c.d1.statements + 6 + 4).toBeLessThanOrEqual(50);
+      });
+
+      it('GraphHopper answers 2 across two blocks (two block writes), then ORS falls back', async () => {
+        h.mock({
+          graphhopper: (call) =>
+            seedOf(call) === 10 || seedOf(call) === 30
+              ? undefined
+              : new Response('no', { status: 503 }),
+        });
+        const c = counted();
+        const out = LoopsResponseSchema.parse(
+          await (
+            await post(
+              { cell: CELL, targetMeters: 2_880, requestId: REQ, excludeSeeds: range(0, 9) },
+              ghEnv({ DB: c.db }),
+            )
+          ).json(),
+        );
+        expect(h.callsOf('ors')).toHaveLength(ORS_FALLBACK_MAX_CALLS);
+        const fromOrs = out.candidates.filter((cand) => cand.seed !== 10 && cand.seed !== 30);
+        const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
+        // Two GraphHopper blocks written, and one entry per ORS loop.
+        expect(line).toMatchObject({ cacheReads: 2 + ORS_FALLBACK_MAX_CALLS });
+        expect(line.cacheWrites).toBe(2 + fromOrs.length);
+        expect(c.total()).toBeLessThanOrEqual(50);
+        // The worst count, every write included, even those still running after the answer.
+        expect(
+          h.calls.length + c.d1.statements + line.cacheReads + line.cacheWrites,
+        ).toBeLessThanOrEqual(50);
+      });
     });
   });
 
@@ -614,8 +745,8 @@ describe('POST /loops with GraphHopper', () => {
       const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
       expect(line).toMatchObject({ router: 'mixed', fallback: true });
       // Each router's answers sit under its own cache key.
-      expect(await cachedCount('graphhopper', [0], 5000)).toBe(1);
-      expect(await cachedCount('ors', [1, 2, 3, 4], 5000)).toBe(4);
+      expect(await cachedCount('graphhopper', [0], 3300)).toBe(1);
+      expect(await cachedCount('ors', [1, 2, 3, 4], 3300)).toBe(4);
     });
 
     it('does not top up when count is below 3 and GraphHopper met it', async () => {
@@ -766,7 +897,7 @@ describe('POST /loops with GraphHopper', () => {
 
   it('keys the cache by router: GraphHopper loops are not served as ORS loops', async () => {
     await post(ghBody, ghEnv());
-    expect(await cachedCount('graphhopper', range(0, 5), 5000)).toBe(6);
+    expect(await cachedCount('graphhopper', range(0, 5), 3300)).toBe(6);
     h.calls.length = 0;
     const out = LoopsResponseSchema.parse(await (await post(body, testEnv())).json());
     expect(out.cached).toBe(false);
@@ -800,12 +931,12 @@ describe('POST /loops with GraphHopper', () => {
     expect((await post(ghBody, ghEnv({ DB: broken }))).status).toBe(200); // cached
     h.calls.length = 0;
     // Uncached: neither router can bill, so their budgets fail open and GraphHopper answers.
-    expect((await post({ ...ghBody, targetMeters: 8000 }, ghEnv({ DB: broken }))).status).toBe(200);
+    expect((await post({ ...ghBody, targetMeters: 3400 }, ghEnv({ DB: broken }))).status).toBe(200);
     expect(h.callsOf('graphhopper').length).toBeGreaterThan(0);
     // A metered GraphHopper fails closed; ORS (no payment method) still answers, so no 503.
     h.calls.length = 0;
     const metered = ghEnv({ DB: broken, GRAPHHOPPER_METERED: 'true' });
-    expect((await post({ ...ghBody, targetMeters: 9000 }, metered)).status).toBe(200);
+    expect((await post({ ...ghBody, targetMeters: 3500 }, metered)).status).toBe(200);
     expect(h.callsOf('graphhopper')).toHaveLength(0);
     expect(h.callsOf('ors').length).toBeGreaterThan(0);
   });
@@ -1566,7 +1697,7 @@ describe('POST /loops secrets and privacy', () => {
     }
   });
 
-  it('logs only bucket, counts, pool, charged, router, fallback, budget flag, upstream statuses, latency and status', async () => {
+  it('logs only bucket, counts, pool, cache operations, charged, router, fallback, budget flag, upstream statuses, latency and status', async () => {
     h.mock({
       ors: (call) => (seedOf(call) === 1 ? new Response('boom', { status: 500 }) : undefined),
     });
@@ -1580,10 +1711,13 @@ describe('POST /loops secrets and privacy', () => {
         'bucket',
         'budgetExhausted',
         'cacheBypass',
+        'cacheReads',
+        'cacheWrites',
         'cached',
         'candidates',
         'charged',
         'count',
+        'empty',
         'fallback',
         'latencyMs',
         'pool',

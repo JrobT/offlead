@@ -30,6 +30,7 @@ import {
   GRID_LNG_DEG,
   loadAreaContext,
   LoopsResponseSchema,
+  type LoopsResponse,
   LOOPS_CALLS_PER_REQUEST,
   minGreenShareFor,
   pickBest,
@@ -41,7 +42,7 @@ import {
   type Line,
   type ScoredLoop,
 } from '@offlead/core';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -57,13 +58,22 @@ const { values: args } = parseArgs({
     'delay-ms': { type: 'string', default: '1300' },
     'offline-worker': { type: 'boolean', default: false },
     out: { type: 'string', default: 'strict-live' },
+    // MORE-LOOPS: a local `wrangler dev` (e.g. http://localhost:8789) instead of production.
+    worker: {
+      type: 'string',
+      default: 'https://offlead-worker-production.offlead-worker.workers.dev',
+    },
+    origin: { type: 'string', default: 'https://offlead.pages.dev' },
+    // MORE-LOOPS: top-ups for every target (the app's `topUpsFor` when unset).
+    'top-ups': { type: 'string' },
   },
 });
 if (!/^[a-z0-9-]+$/.test(args.out!)) throw new Error('--out must be a plain folder name');
 const outDir = join(pipelineDir, 'out', args.out!);
 const rawDir = join(outDir, 'raw');
 mkdirSync(rawDir, { recursive: true });
-const WORKER = 'https://offlead-worker-production.offlead-worker.workers.dev';
+const WORKER = args.worker!.replace(/\/+$/, '');
+const ORIGIN = args.origin!;
 const MAX_REQUESTS = Number(args['max-requests']);
 const DELAY_MS = Math.max(1000, Number(args['delay-ms']));
 const OFFLINE_WORKER = args['offline-worker'] === true;
@@ -187,9 +197,12 @@ const PLACES: { id: string; name: string; kind: string; lat: number; lng: number
 ];
 
 const TARGET_MINUTES = [20, 40, 60];
+const FAR_OFF_RATIO = 3;
 const SHORT_LOOP_MAX_M = 45 * 72; // useLoops.ts
 const topUpsFor = (targetMeters: number) =>
-  Math.min(targetMeters <= SHORT_LOOP_MAX_M ? 2 : 1, LOOPS_CALLS_PER_REQUEST - 1);
+  args['top-ups'] !== undefined
+    ? Math.min(Number(args['top-ups']), LOOPS_CALLS_PER_REQUEST - 1)
+    : Math.min(targetMeters <= SHORT_LOOP_MAX_M ? 2 : 1, LOOPS_CALLS_PER_REQUEST - 1);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const round = (v: number, d = 3) => Math.round(v * 10 ** d) / 10 ** d;
@@ -206,15 +219,30 @@ function median(values: number[]): number | null {
 let httpRequests = 0;
 let lastRequestAt = 0;
 const failures: string[] = [];
+/** MORE-LOOPS: one line per Worker call made (wall time as the client sees it, bytes, loops). */
+interface CallStat {
+  place: string;
+  bucket: number;
+  call: number;
+  ms: number;
+  bytes: number;
+  candidates: number;
+  status: number;
+}
+const callStats: CallStat[] = [];
+function noteCall(stat: CallStat) {
+  callStats.push(stat);
+  appendFileSync(join(outDir, 'calls.jsonl'), JSON.stringify(stat) + '\n');
+}
 
 async function workerCall(
   placeId: string,
   bucket: number,
   call: number,
   body: object,
-): Promise<LoopCandidate[] | null> {
+): Promise<LoopsResponse | null> {
   const file = join(rawDir, `${placeId}-${bucket}-${call}.json`);
-  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')).candidates as LoopCandidate[];
+  if (existsSync(file)) return LoopsResponseSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
   if (OFFLINE_WORKER) return null;
   for (let attempt = 1; attempt <= 3; attempt++) {
     if (httpRequests >= MAX_REQUESTS) {
@@ -224,26 +252,46 @@ async function workerCall(
     if (wait > 0) await sleep(wait);
     lastRequestAt = Date.now();
     httpRequests++;
-    const res = await fetch(`${WORKER}/loops`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: 'https://offlead.pages.dev' },
-      body: JSON.stringify(body),
-    });
+    const t0 = performance.now();
+    let res: Response;
+    try {
+      res = await fetch(`${WORKER}/loops`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      // A kept-alive socket closed during a long ranking: try again on a new one.
+      console.warn(`  network error (${(error as Error).message}); retrying`);
+      continue;
+    }
+    const text = await res.text();
+    const ms = performance.now() - t0;
+    const stat = {
+      place: placeId,
+      bucket,
+      call,
+      ms: round(ms, 1),
+      bytes: text.length,
+      status: res.status,
+    };
     if (res.status === 429 || res.status === 503) {
       const retryAfter = Number(res.headers.get('Retry-After')) * 1000 || 0;
       const backoff = Math.min(90_000, Math.max(retryAfter, 15_000 * attempt));
+      noteCall({ ...stat, candidates: 0 });
       console.warn(`  ${res.status} from the Worker; waiting ${backoff / 1000} s`);
       await sleep(backoff);
       continue;
     }
     if (!res.ok) {
-      const text = (await res.text()).slice(0, 160);
-      failures.push(`${placeId} ${bucket} call ${call}: HTTP ${res.status} ${text}`);
+      noteCall({ ...stat, candidates: 0 });
+      failures.push(`${placeId} ${bucket} call ${call}: HTTP ${res.status} ${text.slice(0, 160)}`);
       return null;
     }
-    const parsed = LoopsResponseSchema.parse(await res.json());
+    const parsed = LoopsResponseSchema.parse(JSON.parse(text));
+    noteCall({ ...stat, candidates: parsed.candidates.length });
     writeFileSync(file, JSON.stringify(parsed));
-    return parsed.candidates;
+    return parsed;
   }
   failures.push(`${placeId} ${bucket} call ${call}: gave up after retries`);
   return null;
@@ -318,6 +366,8 @@ function pickFor(scored: ScoredLoop[], targetMeters: number, s: Setting): Outcom
 interface Ranked {
   scored: ScoredLoop[];
   rankLoopsSeeds: number[];
+  /** MORE-LOOPS: Node CPU of `rankLoops` alone (tiles already loaded), ms. */
+  rankMs: number;
 }
 
 async function rankPool(
@@ -326,6 +376,7 @@ async function rankPool(
   targetMeters: number,
 ): Promise<Ranked> {
   const area = await areaFor(cell, pool);
+  const t0 = performance.now();
   const ranked = rankLoops({
     candidates: pool,
     targetMeters,
@@ -337,7 +388,11 @@ async function rankPool(
     pace: DEFAULT_PACE,
     now: Date.UTC(2026, 9, 30),
   });
-  return { scored: ranked.scored, rankLoopsSeeds: ranked.loops.map((l) => l.seed) };
+  return {
+    scored: ranked.scored,
+    rankLoopsSeeds: ranked.loops.map((l) => l.seed),
+    rankMs: performance.now() - t0,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -362,6 +417,11 @@ interface Row {
   medGreenShown: Record<Setting, number | null>;
   medRoadShown: Record<Setting, number | null>;
   failed: string;
+  /** MORE-LOOPS: loops returned over FAR_OFF_RATIO x the target, left out of the ranking. */
+  farOff: number;
+  /** MORE-LOOPS: loops in the pool and `rankLoops` time at each call the app made (r50). */
+  poolAt: number[];
+  rankMsAt: number[];
 }
 
 interface Detail {
@@ -406,18 +466,27 @@ async function processRequest(
   let failed = '';
 
   let pool: LoopCandidate[] = [];
+  let farOff = 0;
   const rankedAt: Ranked[] = [];
   for (let call = 0; call < maxCalls; call++) {
     const body: Record<string, unknown> = { cell, targetMeters: bucket, requestId };
     if (call > 0) body.excludeSeeds = [...seeds].sort((a, b) => a - b);
-    const got = await workerCall(place.id, bucket, call, body);
-    if (!got) {
+    const reply = await workerCall(place.id, bucket, call, body);
+    if (!reply) {
       failed = call === 0 ? 'request_failed' : `topup_${call}_failed`;
       break;
     }
+    const got = reply.candidates;
     for (const c of got) seeds.add(c.seed);
+    // As the app does (MORE-LOOPS): seeds the Worker tried without a usable loop are excluded too.
+    for (const seed of reply.emptySeeds ?? []) seeds.add(seed);
     const have = new Set(pool.map((c) => c.seed));
-    pool = [...pool, ...got.filter((c) => !have.has(c.seed))];
+    // MORE-LOOPS: the production Worker returned an 849 km round trip (a ferry) for a 2.9 km walk
+    // at Liverpool Pier Head; its box is ~18,000 tiles. It can never be in the +-10% window, so it
+    // is left out of the ranking here (shown counts unchanged) and counted.
+    const sane = got.filter((c) => c.distanceMeters <= FAR_OFF_RATIO * targetMeters);
+    farOff += got.length - sane.length;
+    pool = [...pool, ...sane.filter((c) => !have.has(c.seed))];
     const ranked = await rankPool(cell, pool, targetMeters);
     rankedAt.push(ranked);
     // The shipped bar decides whether the app asks again.
@@ -444,6 +513,9 @@ async function processRequest(
     medGreenShown: fill(null),
     medRoadShown: fill(null),
     failed,
+    farOff,
+    poolAt: rankedAt.map((r) => r.scored.length),
+    rankMsAt: rankedAt.map((r) => round(r.rankMs, 1)),
   };
   if (rankedAt.length === 0) return row;
 
@@ -605,7 +677,7 @@ function writeOutputs(rows: Row[]) {
   writeFileSync(join(outDir, 'summary.csv'), toCsv(rows));
   writeFileSync(
     join(outDir, 'analysis.json'),
-    JSON.stringify({ rows, details, poolLoops, reasonTotals, httpRequests, failures }),
+    JSON.stringify({ rows, details, poolLoops, reasonTotals, httpRequests, failures, callStats }),
   );
 }
 
