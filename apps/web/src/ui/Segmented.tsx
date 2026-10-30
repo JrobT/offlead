@@ -22,8 +22,8 @@ export interface SegmentedProps extends Omit<
 /**
  * Two-or-more segment toggle (Time / Steps). A radio group underneath, so
  * arrow keys move the choice and screen readers announce "1 of 2".
- * One thumb slides with a CSS transform over 200ms (no transition under
- * prefers-reduced-motion). Segments are equal width. Height and padding are in
+ * One thumb glides with a CSS transform on spring-glide, a ~2% overshoot (`ol-glide`; it
+ * jumps under prefers-reduced-motion), and the labels' colours follow over 200ms. Segments are equal width. Height and padding are in
  * rem (44px and 8px at the default size), so at large text sizes the segments
  * and the thumb grow with the label instead of the label touching the edge,
  * and a long label wraps rather than spilling out of the thumb.
@@ -95,7 +95,8 @@ export function Segmented({ options, className, demo, ref, ...rest }: SegmentedP
                 'pointer-events-none absolute rounded-pill',
                 stacked ? 'inset-x-space-1 top-space-1' : 'inset-y-space-1 left-space-1',
                 'border-[1.5px] border-border-strong bg-segment-thumb',
-                'transition-transform duration-200 ease-out motion-reduce:transition-none',
+                // Glides on spring-glide (DESIGN.md §5, M4); jumps under reduced motion.
+                'ol-glide',
                 index < 0 && 'opacity-0',
               )}
               style={
@@ -123,6 +124,7 @@ export function Segmented({ options, className, demo, ref, ...rest }: SegmentedP
                   'font-body font-semibold text-body text-center leading-tight select-none [overflow-wrap:break-word]',
                   'before:absolute before:inset-x-0 before:-inset-y-space-1 before:content-[""]',
                   'text-text-muted data-[selected]:text-text',
+                  'transition-colors duration-200 ease-out motion-reduce:transition-none',
                   'data-[disabled]:cursor-not-allowed data-[disabled]:text-text-disabled',
                   focusRing,
                 )}

@@ -183,7 +183,7 @@ export function SettingsScreen() {
             <button
               type="button"
               onClick={goBack}
-              className="-ml-space-2 flex min-h-touch items-center gap-space-1 rounded-pill pr-space-3 pl-space-2 font-body text-body font-semibold text-primary outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-accent"
+              className="ol-press -ml-space-2 flex min-h-touch items-center gap-space-1 rounded-pill pr-space-3 pl-space-2 font-body text-body font-semibold text-primary outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-accent"
             >
               <CaretLeft size={24} weight="bold" aria-hidden />
               {t.back}

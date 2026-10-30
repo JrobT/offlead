@@ -20,7 +20,7 @@ export function AddPlaceButton({ onPress, className }: AddPlaceButtonProps) {
       aria-label={placeStrings.addHere}
       className={cx(
         'pointer-events-auto flex size-touch cursor-pointer items-center justify-center rounded-pill bg-bg text-text',
-        'hover:bg-surface active:scale-95 motion-reduce:transition-none',
+        'hover:bg-surface ol-press',
         focusRing,
         className,
       )}

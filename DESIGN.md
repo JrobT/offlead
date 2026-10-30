@@ -192,33 +192,194 @@ Nothing else gets a shadow.
 
 ## 5. Motion
 
-| Token           | Value                                           | Use                                         |
-| --------------- | ----------------------------------------------- | ------------------------------------------- |
-| `dur-instant`   | 100ms                                           | Press feedback, toggles                     |
-| `dur-quick`     | 200ms                                           | Exits, small fades                          |
-| `dur-base`      | 250ms                                           | Enters, sheet snaps, card swipes            |
-| `dur-screen`    | 300ms                                           | Screen transitions                          |
-| `dur-route`     | 1.2–2.0s (scaled by loop length; 1.6s for 3 km) | Route drawing itself                        |
-| `dur-celebrate` | 0.8–1.5s                                        | Teemo's one-shot reactions                  |
-| `ease-out`      | `cubic-bezier(0.2, 0, 0, 1)`                    | Default for everything that enters or moves |
-| `ease-in-out`   | `cubic-bezier(0.45, 0, 0.2, 1)`                 | Route draw, progress fill                   |
-| `spring-teemo`  | Motion spring `{ stiffness: 400, damping: 22 }` | Teemo hops, celebration overshoot           |
+Level **"more"** (owner, 2026-10-30): springier, small overshoots, staggered
+entrances. The tokens live in `styles/tokens.css` as `--ol-*` and in
+`src/ui/motion/tokens.ts` for code; `motionTokens.test.ts` keeps the two the
+same.
 
-**What animates:**
+| Token           | Value                                           | Use                                                                    |
+| --------------- | ----------------------------------------------- | ---------------------------------------------------------------------- |
+| `dur-instant`   | 100ms                                           | Press going down, colour changes, toggles                              |
+| `dur-quick`     | 200ms                                           | Exits, small fades                                                     |
+| `dur-base`      | 250ms                                           | Enters (fades), sheet snaps, card swipes, space opening                |
+| `dur-screen`    | 300ms                                           | Screen transitions; the longest anything but the route and Teemo takes |
+| `dur-reduced`   | 150ms                                           | Every reduced-motion crossfade (opacity only)                          |
+| `dur-route`     | 1.2–2.0s (scaled by loop length; 1.6s for 3 km) | Route drawing itself                                                   |
+| `dur-celebrate` | 0.8–1.5s                                        | Teemo's one-shot reactions                                             |
+| `ease-out`      | `cubic-bezier(0.2, 0, 0, 1)`                    | Default for everything that enters or moves (tweens)                   |
+| `ease-in-out`   | `cubic-bezier(0.45, 0, 0.2, 1)`                 | Route draw, progress fill                                              |
+| `ease-away`     | `cubic-bezier(0.33, 0.17, 0.67, 0.5)`           | A dialog or panel dismissed: leaves at once, speeds away (exits only)  |
+| `spring-press`  | 800 / 38 · ~6% overshoot · 90% in 90ms · 250ms  | A press let go                                                         |
+| `spring-pop`    | 1000 / 38 · ~9% · 90% in 75ms · 300ms           | Small marks arriving: a chip's pop and tick, pins, a dot, a badge      |
+| `spring-glide`  | 700 / 42 · ~2% · 90% in 112ms · 280ms           | A selection moving: segmented thumb, tab pill, carousel dots           |
+| `spring-enter`  | 600 / 36 · ~3% · 90% in 113ms · 300ms           | Things arriving: notices, rows, cards, dialog panels                   |
+| `spring-teemo`  | Motion spring `{ stiffness: 400, damping: 22 }` | Teemo hops, celebration overshoot (Teemo and rare delight only)        |
+| `stagger`       | 40ms                                            | Between items arriving together; cards reach 3, rows 6                 |
+| `rise`          | 8px                                             | How far an arriving item rises                                         |
+| `press-scale`   | 0.97 (`press-scale-card` 0.985)                 | Held pressables (cards and list rows)                                  |
+| `blur`          | 4px                                             | Whole-content crossfades only (Shuffle, loading to content)            |
 
-- **Screens:** slide 24px + fade. Uses View Transitions where supported, with
-  Motion as the fallback.
-- **Primary button press:** moves down 4px as the lip disappears, over 100ms.
-- **Chip selection:** fill colour changes and the lip appears, over 100ms.
+**Springs in CSS.** A spring is "stiffness / damping" (mass 1), its overshoot,
+how soon it covers 90% of the way, and its CSS length. In CSS each is one
+variable holding a duration and the `linear()` curve the spring plays, cut
+where it is within 0.5% of rest: `transition: scale var(--ol-spring-press)`,
+or `animation: name var(--ol-spring-pop) both`. In Motion (lazy chunks only)
+it is `motionSpring('enter')` from `ui/motion/tokens.ts`. A CSS transition
+interrupted mid-way starts again from where it is, without the speed it had;
+for a value that is re-triggered fast and must keep its speed, use Motion.
+
+**Rules.** Enters ease out (or spring); exits are quicker than enters and
+never spring; nothing takes longer than `dur-screen` except the route and
+Teemo; transform and opacity only (a box's height only where content must
+push what is below, and the 4px `blur` only where it is named); input works
+during every animation, and what is leaving is `inert`. CSS first, so the
+first load carries no animation engine (Motion's stays in lazy chunks, lesson
+T06/T25); first-load JS stays at or under 150 KB gzip.
+
+**Reduced motion** (`prefers-reduced-motion: reduce`, set via
+`<MotionConfig reducedMotion="user">` for Motion, the media query for CSS):
+nothing moves. The travel tokens (`rise`, `blur`, `press-scale`) are zero or
+1 under it, so anything built on them only fades; what appears or goes
+crossfades over `dur-reduced` (150ms, opacity only); presses, selections and
+indicators change at once.
+
+### Shared pieces (`src/ui/motion`, `styles/motion.css`)
+
+Every builder uses these rather than writing their own. All are CSS (no JS
+in the first load) except where noted.
+
+- **`ol-press`** (class): put it on anything pressable. Held (`:active`, or
+  react-aria's `data-pressed`, which the keys set too), it scales to 0.97 over
+  `dur-instant`; let go, it springs back on `spring-press`. Add
+  **`ol-press-card`** on cards and list rows (0.985), or **`ol-press-lip`** to
+  keep the scale at 1 (the primary button, whose press is its 4px drop). It
+  also transitions background, colour and shadow over `dur-instant`. Don't
+  add `transition-*` utilities beside it (they win and replace it). Reduced:
+  no scale, no transitions. `Button`, `Chip` and the map controls already
+  carry it.
+- **`ol-glide`** (class): a selection indicator moving between items, on
+  `spring-glide` (`transform` and `translate`). The segmented thumb uses it;
+  so does the tab pill (M1) and the carousel's active dot (M5). Reduced: it
+  jumps.
+- **`ol-pop`** (class) with **`data-on`**: a small mark that pops in from
+  `--ol-pop-from` (0.5) on `spring-pop` when `data-on` is set, and shrinks out
+  over `dur-quick` when it goes. Only a change animates; a mark on at mount is
+  at rest. Reduced: fades over `dur-reduced`.
+- **`ol-reveal-x`** (class) with **`data-on`**: an inline slot whose width
+  opens over `dur-base` (closes over `dur-quick`), so a tick making room
+  pushes the label over instead of jumping it. One child, which clips.
+- **`pop(el)` / `usePopOnChange(ref, on)`** (`ui/motion/pop.ts`, a Web
+  Animation, no Motion): scales an element from 0.94 to rest on `spring-pop`,
+  read from the CSS variable. The hook pops each time `on` turns true, never
+  on mount. Nothing under reduced motion.
+- **`<Presence show index? stagger? grow? collapse? appear? as? onExited?>`**
+  (`ui/motion/Presence.tsx`): shows and hides content. Enter: fades in over
+  `dur-base` and rises `rise` (8px) on `spring-enter`, after
+  `staggerMs(index, stagger)` (40ms apart; `stagger` 6 for rows, 3 for cards;
+  later items arrive with the last). Exit: fades over `dur-quick` while its
+  space closes (grid rows 1fr to 0fr), so nothing below jumps; then it
+  unmounts and calls `onExited`; it is `inert` while it leaves. `grow` opens
+  its space on enter too (an item added later); `collapse={false}` keeps the
+  space (something over the map); `appear={false}` shows a restored screen at
+  rest. Renders `<as class="ol-presence" data-motion><div
+class="ol-presence-inner">`. Keep a live region (`role="status"`) outside
+  it. A parent's flex or grid `gap` stays until it unmounts: put the spacing
+  inside the item. Reduced: a 150ms fade; the space closes at once after it.
+  About 0.9 KB gzip the first time a shell screen uses it.
+- **`usePresentItems(items, keyOf)`** (`ui/motion/usePresentItems.ts`): for
+  lists whose rows can be added or deleted. It keeps a removed item, in its
+  place, with `show: false` until its `onExited`; `isNew` marks items added
+  after the list first had items (enter with `grow`, no stagger); the first
+  batch, even one that loads late, staggers in.
+- **Tokens in code** (`ui/motion/tokens.ts`): `dur`, `ease`, `springs`,
+  `motionSpring(name)` for Motion, `springTeemo`, `staggerMs(index, count)`,
+  `STAGGER_CARDS` (3), `STAGGER_ROWS` (6), `RISE_PX`, `BLUR_PX`,
+  `PRESS_SCALE`, `PRESS_SCALE_CARD`. No Motion import: safe in the first load.
+
+**Settled, for e2e.** Specs wait on state, never on time
+(`e2e/motion-support.ts`). Pieces whose motion JS tracks carry
+`data-motion="entering" | "exiting" | "settled"` (Presence; M1 to M9 add it to
+anything else they track). CSS-only pieces are settled when no finite
+animation in them runs. `settled(locator)` waits for both; `freezeAt(locator,
+ms)` and `release(locator)` hold a frame mid-animation for a screenshot or a
+position check. CSS transitions and Web Animations run on the document
+timeline, which Playwright's fake clock does not hold, so these work with
+`page.clock` installed or paused; Motion's own animations stall on a paused
+clock (lesson CI-E2E). `/dev/motion` shows every piece.
+
+### What animates
+
+Each item: what moves, from where, its token, stagger, exit, and its
+reduced-motion form (reduced: "fade" is opacity over `dur-reduced`).
+
+- **Press (M4).** Every pressable: buttons, chips, map controls (zoom,
+  re-centre, the credits "i", the loop options button), icon buttons, list
+  rows. Scales to 0.97 (cards and rows 0.985) over `dur-instant`, back on
+  `spring-press` (`ol-press`). The primary button keeps its press: it drops
+  4px as its lip goes, and comes back on `spring-press`. Reduced: no scale;
+  the colour and the primary's drop change at once.
+- **Selection (M4).** The Time/Steps thumb glides on `spring-glide`; the
+  labels' colour follows over 200ms. A chip chosen pops (0.94 to 1 on
+  `spring-pop`) as its fill and lip change over `dur-instant`. Toggle chips
+  (the loop options) show a tick while on: its room opens over `dur-base` and
+  the tick pops in from 0.5 on `spring-pop`; off, it shrinks out and its room
+  closes over `dur-quick`. Reduced: the thumb jumps, no pop, the tick fades.
+- **Screens (M1).** A route change slides 24px and fades over `dur-screen` on
+  `ease-out`: forward from the right, Back from the left; the old screen
+  fades out over `dur-quick`. A tab switch crossfades only. The walking screen
+  rises 24px from the bottom. View Transitions (`viewTransition` on React
+  Router links and navigations, types for forward, back, tab and walking), so
+  no JS in the first load; browsers without them cut, as before. The tab bar's
+  active pill glides between tabs on `spring-glide` (`ol-glide`). Reduced: a
+  crossfade over `dur-reduced`; the pill jumps.
+- **Dialogs and panels (M2).** The four dialogs (place, end walk, delete walk,
+  send loop): the scrim fades in over `dur-base`; the panel fades and scales
+  from 0.96 on `spring-enter`. Exit: panel and scrim fade, the panel to 0.98,
+  over `dur-quick` on `ease-away`. React-aria's `data-entering` and
+  `data-exiting` drive them in CSS. The loop options panel and the credits
+  panel grow from their button: `transform-origin` at the trigger, from 0.9
+  and faded, on `spring-enter`; out to 0.95 over `dur-quick`. Reduced: fade.
+- **Notices and lines (M3).** The screen-on notice, the bin result, the rule,
+  livestock, access and water lines, "options not applied": `<Presence>`.
+  They fade in and rise 8px on `spring-enter`; they leave by fading while
+  their space closes over `dur-quick`, so nothing below jumps. Several arriving
+  together stagger 40ms. Reduced: fade, the space closing after it.
+- **Loops screen (M5).** Cards arrive staggered when loops land
+  (`staggerMs(i, STAGGER_CARDS)`: 40ms, the first 3), fading and rising 8px on
+  `spring-enter`. Shuffle swaps old for new: the old cards fade out over
+  `dur-quick` into a 4px `blur`, the new ones fade in out of it over
+  `dur-base`. The carousel's active dot morphs (widens from 8 to 24px) on
+  `spring-glide`. Badges fade in over `dur-base` when the dog data arrives.
+  Map pins fade in as tiles load (MapLibre `icon-opacity-transition`, 250ms).
+  Reduced: fades only, no blur; the dot changes at once.
+- **Home and intro (M6).** The home map's loop draws in on first paint
+  (`dur-route` on `ease-in-out`); its pins then pop in from 0.5 on
+  `spring-pop`, 40ms apart (the first 6). Teemo's idle stays as it is.
+  Reduced: the loop and pins appear.
+- **Lists (M7).** Walks history, places in Settings, stats cards: rows fade
+  and rise in (`<Presence index>`, `STAGGER_ROWS`: 40ms, the first 6). A
+  deleted row fades while its space closes (`usePresentItems`); an added
+  place opens its space and rises in (`grow`). Rows press to 0.985. Reduced:
+  fade.
+- **Walking (M8).** The bin line draws from the walker towards the bin
+  (`stroke-dashoffset`, 600ms `ease-in-out`, a route line). A dropped place
+  pin lands with a small bounce: falls 12px and lands on `spring-pop`. The
+  panel's notices follow M3. Reduced: the line and the pin appear.
+- **Loading to content (M9).** Wherever a loading state hands over to content
+  (loops, walk detail, stats): the loading state fades out over `dur-quick`;
+  the content fades in from a 4px `blur` over `dur-base`. Never a cut.
+  Reduced: a crossfade over `dur-reduced`, no blur.
 - **Bottom sheet:** dragging follows the finger; snaps over 250ms. The half
   snap is sized to its content, so a card is never cut (at 130% text it is
   taller than half the screen); only a body taller than the full snap scrolls.
+  Reduced: snaps without the spring.
 - **Loop cards:** swipe with momentum. The map flies to the selected loop over
-  600ms, and its route draws.
+  600ms, and its route draws. Reduced: the map jumps; the route appears.
 - **Walking:** the walked part of the route fills along the loop. The
   progress bar eases.
 - **Summary:** stats count up over 600ms, Teemo celebrates, and
-  canvas-confetti fires once.
+  canvas-confetti fires once. Reduced: no confetti and no count-up; numbers
+  simply appear.
 - **Teemo** (hand-made SVG animated with Motion, `ui/teemo`; SPEC decision
   49): `idle` (home: two breaths, one wag, blinks about 3 s apart, still
   within 5 s), `sniff` (loading loops: sniff, sniff, pause, tail going; it
@@ -226,20 +387,14 @@ Nothing else gets a shadow.
   one hop that lands on `spring-teemo`, tail thumping, about 1.2 s within
   `dur-celebrate`), `rest` (empty states: lying down, two sleepy breaths),
   `oops` (errors and not found: the head tilts in on `spring-teemo`). Idle
-  movement stops within 5 s (WCAG 2.2.2).
-
-**Reduced motion (`prefers-reduced-motion: reduce`, set via
-`<MotionConfig reducedMotion="user">`):**
-
-- Transitions become 150ms opacity crossfades only.
-- The route appears instantly; the map jumps instead of flying.
-- Teemo shows each pose still, with no idle loop and no sniff loop.
-- No confetti and no count-up; numbers simply appear.
-- Sheets snap without spring.
+  movement stops within 5 s (WCAG 2.2.2). Reduced: each pose still, with no
+  idle loop and no sniff loop.
 
 **Low-end phones:** Teemo has no runtime to load and animates only
 transforms on a few SVG groups, at 96–120 px; a pose is a few KB of
-markup. There is no separate fallback.
+markup. There is no separate fallback. The shared pieces are CSS transitions
+of transform and opacity, which the compositor runs off the main thread, so a
+panning map does not hold them up.
 
 ---
 
@@ -252,24 +407,24 @@ Every interactive component defines **hover** (web only), **focus-visible**,
 **Focus ring (all components):** 2px `accent` outline with a 2px offset;
 never removed.
 
-| Component                           | Default                                                                                                 | Hover                                   | Active / pressed            | Disabled                                      | Other                                                                                                         |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------- | --------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Button, primary**                 | `primary` fill, `on-primary` label (Figtree 600, 16px), `radius-md`, 52px high, `lip-lg`                | `primary-hover`                         | moves down 4px, lip removed | `surface` fill, `text-disabled` label, no lip | Loading: label replaced by 3 bouncing dots (reduced motion: static "…"), keeps its width                      |
-| **Button, secondary**               | `primary-soft` fill, `primary` label, no lip                                                            | fill 6% darker (dark theme: 8% lighter) | scale 0.98                  | as primary disabled                           | —                                                                                                             |
-| **Button, quiet**                   | `primary` label, no fill                                                                                | underline                               | `primary-soft` fill         | `text-disabled`                               | For "Not now", "Skip"                                                                                         |
-| **Link**                            | `primary`, underline at 2px offset                                                                      | underline 2px thick                     | `primary-hover`             | —                                             | External links get an arrow icon                                                                              |
-| **Chip** (time options)             | `surface` fill, `text`, pill, 40px high                                                                 | fill 4% darker (dark theme: 8% lighter) | scale 0.97                  | `text-disabled`                               | **Selected:** `primary` fill, `on-primary` text, `lip-sm`                                                     |
-| **Segmented toggle** (Time / Steps) | `surface` track; selected segment `segment-thumb` fill + 1.5px `border-strong` border, `text` label     | —                                       | —                           | —                                             | Thumb slides over 200ms                                                                                       |
-| **Input** (postcode)                | `bg` fill, 1.5px `border-strong`, `radius-md`, 52px high                                                | border `text-muted`                     | —                           | `surface` fill, `text-disabled`               | **Focus:** border `primary` + focus ring. **Error:** border `error` + message below in `error`                |
-| **Loop card**                       | `surface`, `radius-lg`, 16px padding, map thumbnail (`radius-sm`), title, stats, badges, primary button | —                                       | scale 0.99                  | —                                             | **Selected** (in the carousel): map highlights its route                                                      |
-| **Badge**                           | Pill, `caption`, `bg` fill on `surface`                                                                 | —                                       | —                           | —                                             | Variants: green share (`success` text), off-lead estimate (`accent` text + "estimate" label), pins (`text`)   |
-| **Bottom sheet**                    | `bg`, top corners `radius-lg`, grab handle 36×4 `border-subtle`, `sheet` shadow                         | —                                       | Dragging follows the finger | —                                             | Snap points: peek / half / full                                                                               |
-| **Tab bar**                         | `bg`, 64px + safe area, 3 items (icon + `caption` label)                                                | —                                       | —                           | —                                             | **Active:** filled icon + `primary` label on a `primary-soft` pill. **Inactive:** regular icon + `text-muted` |
-| **Banner**                          | Full-width strip under the header, icon + text + action                                                 | —                                       | —                           | —                                             | Variants: warning (weak GPS), error (no signal), info                                                         |
-| **Toast**                           | `text` fill, `bg` text, `radius-md`, bottom above the tab bar                                           | —                                       | —                           | —                                             | Auto-dismisses after 4s, or stays until tapped if it has an action                                            |
-| **Stat tile**                       | Number in `display-l` Nunito, label in `small` `text-muted`                                             | —                                       | —                           | —                                             | Uses tabular figures                                                                                          |
-| **Map control** (recentre, layers)  | 48px circle, `bg`, `text` icon                                                                          | `surface`                               | scale 0.95                  | —                                             | Placed above the sheet, safe-area aware                                                                       |
-| **Empty state**                     | Teemo pose (120px), `subtitle` line, `body` line, optional one button                                   | —                                       | —                           | —                                             | Always says what will appear and how to get it                                                                |
+| Component                           | Default                                                                                                 | Hover                                   | Active / pressed                               | Disabled                                      | Other                                                                                                                             |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| **Button, primary**                 | `primary` fill, `on-primary` label (Figtree 600, 16px), `radius-md`, 52px high, `lip-lg`                | `primary-hover`                         | drops 4px, lip removed; back on `spring-press` | `surface` fill, `text-disabled` label, no lip | Loading: label replaced by 3 bouncing dots (reduced motion: static "…"), keeps its width                                          |
+| **Button, secondary**               | `primary-soft` fill, `primary` label, no lip                                                            | fill 6% darker (dark theme: 8% lighter) | scale 0.97 (`ol-press`)                        | as primary disabled                           | —                                                                                                                                 |
+| **Button, quiet**                   | `primary` label, no fill                                                                                | underline                               | `primary-soft` fill, scale 0.97                | `text-disabled`                               | For "Not now", "Skip"                                                                                                             |
+| **Link**                            | `primary`, underline at 2px offset                                                                      | underline 2px thick                     | `primary-hover`                                | —                                             | External links get an arrow icon                                                                                                  |
+| **Chip** (time options)             | `surface` fill, `text`, pill, 40px high                                                                 | fill 4% darker (dark theme: 8% lighter) | scale 0.97                                     | `text-disabled`                               | **Selected:** `primary` fill, `on-primary` text, `lip-sm`; pops on `spring-pop`. A toggle chip (`tick`) shows a tick that pops in |
+| **Segmented toggle** (Time / Steps) | `surface` track; selected segment `segment-thumb` fill + 1.5px `border-strong` border, `text` label     | —                                       | —                                              | —                                             | Thumb glides on `spring-glide`                                                                                                    |
+| **Input** (postcode)                | `bg` fill, 1.5px `border-strong`, `radius-md`, 52px high                                                | border `text-muted`                     | —                                              | `surface` fill, `text-disabled`               | **Focus:** border `primary` + focus ring. **Error:** border `error` + message below in `error`                                    |
+| **Loop card**                       | `surface`, `radius-lg`, 16px padding, map thumbnail (`radius-sm`), title, stats, badges, primary button | —                                       | — (not pressable; its button is)               | —                                             | **Selected** (in the carousel): map highlights its route                                                                          |
+| **Badge**                           | Pill, `caption`, `bg` fill on `surface`                                                                 | —                                       | —                                              | —                                             | Variants: green share (`success` text), off-lead estimate (`accent` text + "estimate" label), pins (`text`)                       |
+| **Bottom sheet**                    | `bg`, top corners `radius-lg`, grab handle 36×4 `border-subtle`, `sheet` shadow                         | —                                       | Dragging follows the finger                    | —                                             | Snap points: peek / half / full                                                                                                   |
+| **Tab bar**                         | `bg`, 64px + safe area, 3 items (icon + `caption` label)                                                | —                                       | —                                              | —                                             | **Active:** filled icon + `primary` label on a `primary-soft` pill. **Inactive:** regular icon + `text-muted`                     |
+| **Banner**                          | Full-width strip under the header, icon + text + action                                                 | —                                       | —                                              | —                                             | Variants: warning (weak GPS), error (no signal), info                                                                             |
+| **Toast**                           | `text` fill, `bg` text, `radius-md`, bottom above the tab bar                                           | —                                       | —                                              | —                                             | Auto-dismisses after 4s, or stays until tapped if it has an action                                                                |
+| **Stat tile**                       | Number in `display-l` Nunito, label in `small` `text-muted`                                             | —                                       | —                                              | —                                             | Uses tabular figures                                                                                                              |
+| **Map control** (recentre, layers)  | 48px circle, `bg`, `text` icon                                                                          | `surface`                               | scale 0.97 (`ol-press`)                        | —                                             | Placed above the sheet, safe-area aware                                                                                           |
+| **Empty state**                     | Teemo pose (120px), `subtitle` line, `body` line, optional one button                                   | —                                       | —                                              | —                                             | Always says what will appear and how to get it                                                                                    |
 
 ---
 

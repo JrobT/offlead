@@ -90,6 +90,49 @@ describe('Chip', () => {
   });
 });
 
+describe('Chip tick', () => {
+  it('shows a tick only with `tick`, open and on while selected', () => {
+    const { rerender } = render(<Chip isSelected={false}>Paved</Chip>);
+    expect(screen.queryByTestId('chip-tick')).toBeNull();
+    rerender(
+      <Chip tick isSelected={false}>
+        Paved
+      </Chip>,
+    );
+    const tick = screen.getByTestId('chip-tick');
+    expect(tick.getAttribute('aria-hidden')).toBe('true');
+    expect(tick.hasAttribute('data-on')).toBe(false);
+    rerender(
+      <Chip tick isSelected>
+        Paved
+      </Chip>,
+    );
+    expect(screen.getByTestId('chip-tick').hasAttribute('data-on')).toBe(true);
+    expect(screen.getByTestId('chip-tick').querySelector('svg')?.hasAttribute('data-on')).toBe(
+      true,
+    );
+    // The tick is hidden from screen readers: the name stays the label.
+    expect(screen.getByRole('button', { name: 'Paved' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('pops when it becomes selected, not when it mounts selected', () => {
+    const animate = vi.fn();
+    const original = HTMLElement.prototype.animate;
+    HTMLElement.prototype.animate = animate as unknown as typeof original;
+    try {
+      const { rerender } = render(<Chip isSelected>On</Chip>);
+      expect(animate).not.toHaveBeenCalled();
+      rerender(<Chip isSelected={false}>On</Chip>);
+      expect(animate).not.toHaveBeenCalled();
+      rerender(<Chip isSelected>On</Chip>);
+      expect(animate).toHaveBeenCalledTimes(1);
+      expect(animate.mock.calls[0]?.[0]).toEqual({ scale: ['0.94', '1'] });
+    } finally {
+      HTMLElement.prototype.animate = original;
+    }
+  });
+});
+
 describe('Chip disabled and selected', () => {
   it('uses the disabled label colour, not the selected one', () => {
     render(
@@ -206,15 +249,13 @@ describe('reduced motion', () => {
         />
       </>,
     );
-    expect(screen.getByRole('button', { name: 'Go' }).className).toContain(
-      'motion-reduce:transition-none',
-    );
-    expect(screen.getByRole('button', { name: '30' }).className).toContain(
-      'motion-reduce:transition-none',
-    );
-    expect(screen.getByTestId('segment-thumb').className).toContain(
-      'motion-reduce:transition-none',
-    );
+    // The press and glide classes carry their own reduced-motion form (styles/motion.css).
+    expect(screen.getByRole('button', { name: 'Go' }).className).toContain('ol-press');
+    expect(screen.getByRole('button', { name: '30' }).className).toContain('ol-press');
+    expect(screen.getByTestId('segment-thumb').className).toContain('ol-glide');
+    const css = readFileSync(path.resolve(import.meta.dirname, '../styles/motion.css'), 'utf8');
+    const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toMatch(/\.ol-press,\s*\.ol-glide,[^{]*\{\s*transition: none;/);
   });
 
   it('loading shows a static ellipsis variant for reduced motion', () => {

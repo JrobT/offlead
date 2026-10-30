@@ -88,7 +88,7 @@ export function MapCredits({
           data-testid="credits-button"
           onClick={() => setOpen((o) => !o)}
           className={cx(
-            'pointer-events-auto flex size-touch cursor-pointer items-center justify-center rounded-pill bg-transparent',
+            'ol-press pointer-events-auto flex size-touch cursor-pointer items-center justify-center rounded-pill bg-transparent',
             focusRing,
           )}
         >

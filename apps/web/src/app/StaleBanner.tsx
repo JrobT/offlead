@@ -14,7 +14,7 @@ export function StaleBanner() {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="min-h-11 rounded-md border border-border-strong bg-surface px-space-3 py-space-2 text-body text-text shadow-sheet"
+        className="ol-press min-h-11 rounded-md border border-border-strong bg-surface px-space-3 py-space-2 text-body text-text shadow-sheet"
       >
         {strings.updated.banner}
       </button>

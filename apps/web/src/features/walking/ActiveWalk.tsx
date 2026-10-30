@@ -551,7 +551,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
               aria-label={t.recentre}
               className={cx(
                 'pointer-events-auto flex size-touch cursor-pointer items-center justify-center rounded-pill bg-bg text-text',
-                'hover:bg-surface active:scale-95 motion-reduce:transition-none',
+                'hover:bg-surface ol-press',
                 focusRing,
               )}
             >
@@ -611,7 +611,7 @@ function Banner({
           onClick={onDismiss}
           aria-label={t.dismiss}
           className={cx(
-            '-m-space-2 flex size-touch shrink-0 cursor-pointer items-center justify-center rounded-pill',
+            'ol-press -m-space-2 flex size-touch shrink-0 cursor-pointer items-center justify-center rounded-pill',
             focusRing,
           )}
         >

@@ -12,7 +12,7 @@ export interface MapZoomProps {
 
 const button = cx(
   'flex size-touch cursor-pointer items-center justify-center bg-bg text-text',
-  'hover:bg-surface active:scale-95 motion-reduce:transition-none',
+  'hover:bg-surface ol-press',
   focusRing,
 );
 
