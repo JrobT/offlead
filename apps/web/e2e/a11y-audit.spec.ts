@@ -2044,13 +2044,12 @@ for (const name of ['mobile', 'desktop'] as const) {
       await expect(page).toHaveURL(/\/walk\/summary\//, { timeout: 15_000 });
       await page.waitForTimeout(800);
       await log('Summary opened');
-      const done = await tabTo(page, /Done|Save loop/, 12);
-      await log('Tab to the first summary button', { tabs: done.tabs });
-      const home = await tabTo(page, /^button "Done"$/, 12);
-      await log('Tab to Done', { tabs: home.tabs, note: home.ok ? '' : 'NOT REACHED' });
+      // S1: the summary's close (X), "Close", replaced "Done"; it is the first control.
+      const home = await tabTo(page, /^button "Close"$/, 12);
+      await log('Tab to Close', { tabs: home.tabs, note: home.ok ? '' : 'NOT REACHED' });
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/$/, { timeout: 10_000 });
-      await log('Back on Walk after Done');
+      await log('Back on Walk after Close');
     } catch (error) {
       await log('JOURNEY STOPPED', { note: String(error).split('\n')[0] });
     }

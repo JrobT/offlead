@@ -1,51 +1,117 @@
-// The walk summary (SPEC J3, F6): stats count up over 600 ms, Teemo celebrates,
-// confetti fires once. Reduced motion: static values, no confetti.
-import { formatDistance, NO_VALUE } from '@offlead/core';
-import { useEffect, useRef, useState } from 'react';
+// The walk summary (S1, SPEC J3/F6, DESIGN.md section 8 "The summary is the
+// card"): the live share card leads, with its draw-in, a heart for the loop and
+// "Add a photo" on it; achievement chips under it; "Share to stories" and
+// "Save image"; then the off-lead question. Teemo celebrates and confetti
+// fires once. The walk was saved as it ended, before this screen.
+import { formatDistance, type Walk } from '@offlead/core';
+import { Heart } from '@phosphor-icons/react/dist/csr/Heart';
+import { X } from '@phosphor-icons/react/dist/csr/X';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button as AriaButton, ToggleButton } from 'react-aria-components';
 import { useNavigate, useParams } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
-import { Button } from '../../ui/Button';
-import { EmptyState } from '../../ui/EmptyState';
-import { Teemo } from '../../ui/teemo/Teemo';
 import { isShortWalk } from '../../lib/db/favourites';
-import { formatTimeParts } from '../share/cardText';
-import { ShareWalk } from '../share/ShareWalk';
+import { loadShareProvider } from '../../lib/platform/share';
+import type { ShareProvider } from '../../lib/platform/types';
+import { Button } from '../../ui/Button';
+import { cx, focusRing } from '../../ui/cx';
+import { EmptyState } from '../../ui/EmptyState';
+import { usePopOnChange } from '../../ui/motion/pop';
+import { Presence } from '../../ui/motion/Presence';
+import { Teemo } from '../../ui/teemo/Teemo';
+import { onCardFocusRing, ShareComposer, type ComposerNotice } from '../share/ShareComposer';
+import type { ShareCardData } from '../share/shareTypes';
 import { Confetti } from './Confetti';
+import type { Highlight } from './highlights';
+import { Highlights } from './HighlightChips';
 import { OffLeadQuestion } from './OffLeadQuestion';
-import { RoutePreview } from './RoutePreview';
 import { summaryStrings as t } from './summaryStrings';
-import { useCountUp } from './useCountUp';
 import { useWalkSummary } from './useWalkSummary';
 
-const NBSP = String.fromCharCode(0xa0);
-
 type SaveStep = 'idle' | 'confirm';
+
+/** The chips, read from Dexie once the screen is up (after the card has started drawing). */
+function useHighlights(walk: Walk | undefined): Highlight[] {
+  const [items, setItems] = useState<Highlight[]>([]);
+  useEffect(() => {
+    if (!walk) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [{ db }, { loadHighlights }] = await Promise.all([
+          import('../../lib/db/schema'),
+          import('./highlights'),
+        ]);
+        const found = await loadHighlights(db, walk);
+        if (!cancelled) setItems(found);
+      } catch {
+        // No chips is always true: a failed read shows none.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [walk]);
+  return items;
+}
 
 export function SummaryScreen() {
   useDocumentTitle(t.title);
   const { walkId = '' } = useParams();
   const navigate = useNavigate();
-  const { state, save, saveError } = useWalkSummary(walkId);
-  const ready = state.status === 'ready';
-  const progress = useCountUp(ready);
+  const { state, save, unsave } = useWalkSummary(walkId);
+  const [provider, setProvider] = useState<ShareProvider>();
   const [step, setStep] = useState<SaveStep>('idle');
+  const [cardReady, setCardReady] = useState(false);
+  const [message, setMessage] = useState<ComposerNotice | null>(null);
   const home = () => navigate('/', { replace: true });
   const confirmHeading = useRef<HTMLHeadingElement>(null);
-  const saveButton = useRef<HTMLButtonElement>(null);
+  const heart = useRef<HTMLButtonElement>(null);
+  const heartGlyph = useRef<HTMLSpanElement>(null);
   const wasConfirming = useRef(false);
-  // The control that was pressed is replaced (Save loop -> "Save anyway?" ->
-  // Save loop), so move focus to its replacement rather than let it fall to body.
+  const walk = state.status === 'ready' ? state.walk : undefined;
+  const saved = state.status === 'ready' && state.saved;
+  usePopOnChange(heartGlyph, saved, 0.6);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadShareProvider().then((p) => {
+      if (!cancelled) setProvider(p);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // The heart is replaced by "Save anyway?" and back: focus follows.
   useEffect(() => {
     if (step === 'confirm') {
       wasConfirming.current = true;
       confirmHeading.current?.focus();
     } else if (wasConfirming.current) {
       wasConfirming.current = false;
-      saveButton.current?.focus();
+      heart.current?.focus();
     }
   }, [step]);
 
-  if (state.status === 'loading') {
+  const segments = state.status === 'ready' ? state.segments : undefined;
+  const data = useMemo<ShareCardData | undefined>(
+    () =>
+      walk && segments
+        ? {
+            startedAt: walk.startedAt,
+            durationSec: walk.durationSec,
+            distanceM: walk.distanceM,
+            stepsEst: walk.stepsEst,
+            greenShare: walk.greenShare,
+            line: segments.flat(),
+          }
+        : undefined,
+    [walk, segments],
+  );
+  const highlights = useHighlights(walk);
+
+  if (state.status === 'loading' || (state.status === 'ready' && !provider)) {
     return (
       <Screen as="main" insetTop>
         <p role="status" className="text-body text-text-muted">
@@ -54,7 +120,7 @@ export function SummaryScreen() {
       </Screen>
     );
   }
-  if (state.status === 'missing') {
+  if (state.status === 'missing' || !walk || !data) {
     return (
       <Screen as="main" insetTop>
         <EmptyState
@@ -68,173 +134,118 @@ export function SummaryScreen() {
     );
   }
 
-  const { walk, units, saved, segments } = state;
+  const { units } = state;
   const canSave = Boolean(walk.loopId);
   const minutes = Math.max(0, Math.round(walk.durationSec / 60));
-  const distance = (m: number) => formatDistance(m, units, { nbsp: true });
-  const time = (sec: number) =>
-    formatTimeParts(sec)
-      .map((p) => [p.value, p.unit].join(NBSP))
-      .join(' ');
-  const count = (n: number) => String(Math.round(n * progress));
-  // 0% green means "not measured" (a free walk; see finishWalk.ts).
-  const green = (g: number, p = progress) => (g > 0 ? `${Math.round(g * p * 100)}%` : NO_VALUE);
+  const distance = formatDistance(walk.distanceM, units, { nbsp: true });
 
-  const stats: { id: string; label: string; shown: string; final: string }[] = [
-    {
-      id: 'distance',
-      label: t.stats.distance,
-      shown: distance(walk.distanceM * progress),
-      final: distance(walk.distanceM),
-    },
-    {
-      id: 'steps',
-      label: t.stats.steps,
-      shown: Math.round(walk.stepsEst * progress).toLocaleString('en-GB'),
-      final: walk.stepsEst.toLocaleString('en-GB'),
-    },
-    {
-      id: 'green',
-      label: t.stats.green,
-      shown: green(walk.greenShare),
-      final: green(walk.greenShare, 1),
-    },
-    {
-      id: 'parks',
-      label: t.stats.parks,
-      shown: count(walk.parksPassed.length),
-      final: String(walk.parksPassed.length),
-    },
-    {
-      id: 'new-parks',
-      label: t.stats.newParks,
-      shown: count(walk.newParks.length),
-      final: String(walk.newParks.length),
-    },
-  ];
-
-  const onSave = async () => {
+  const failed: ComposerNotice = { kind: 'error', text: t.saveFailed };
+  const doSave = async () => {
+    setStep('idle');
+    setMessage((await save()) ? { kind: 'saved', text: t.saved } : failed);
+  };
+  const onHeart = async () => {
+    if (saved) {
+      setMessage((await unsave()) ? { kind: 'saved', text: t.removed } : failed);
+      return;
+    }
     if (isShortWalk(walk.durationSec) && step === 'idle') {
       setStep('confirm');
       return;
     }
-    setStep('idle');
-    await save();
+    await doSave();
   };
+
+  const heartButton = canSave && (
+    <ToggleButton
+      ref={heart}
+      aria-label={t.save}
+      isSelected={saved}
+      onChange={() => void onHeart()}
+      data-testid="heart"
+      className={cx(
+        'ol-press flex size-touch cursor-pointer items-center justify-center rounded-pill',
+        'bg-[color-mix(in_srgb,var(--ol-share-scrim)_40%,transparent)] text-[var(--ol-share-ink)]',
+        onCardFocusRing,
+      )}
+    >
+      <span ref={heartGlyph} className="flex">
+        <Heart aria-hidden size={24} weight={saved ? 'fill' : 'regular'} />
+      </span>
+    </ToggleButton>
+  );
 
   return (
     <Screen as="main" insetTop className="flex flex-col gap-space-4">
       <Confetti fire />
-      <header className="flex items-center gap-space-3">
-        <Teemo pose="celebrate" size={96} />
-        <div>
+      {/* With large text the words wrap under Teemo (their 12rem grows with the text) rather
+          than shrink to a narrow column beside him. */}
+      <header className="relative flex flex-wrap items-center gap-x-space-3 gap-y-space-2 pr-space-6">
+        <Teemo pose="celebrate" size={72} />
+        <div className="min-w-[min(12rem,100%)] flex-1">
           <h1 className="font-display text-display-l font-black">{t.heading}</h1>
-          <p className="text-body text-text-muted">{t.line(minutes, distance(walk.distanceM))}</p>
+          <p className="text-body text-text-muted">{t.line(minutes, distance)}</p>
         </div>
+        <AriaButton
+          aria-label={t.close}
+          onPress={home}
+          data-testid="close"
+          className={cx(
+            'ol-press absolute -top-space-1 -right-space-2 flex size-touch cursor-pointer items-center justify-center rounded-pill bg-transparent text-text',
+            'hov:bg-surface',
+            focusRing,
+          )}
+        >
+          <X aria-hidden size={24} />
+        </AriaButton>
       </header>
 
-      <section aria-label={t.statsLabel} className="flex flex-col gap-space-3">
-        <div className="rounded-lg bg-surface p-space-3">
-          <p className="text-caption font-semibold text-text-muted">{t.stats.time}</p>
-          <Value
-            id="time"
-            shown={time(walk.durationSec * progress)}
-            final={time(walk.durationSec)}
-            className="font-display text-display-xl font-black"
-          />
-        </div>
-        <dl className="m-0 grid grid-cols-2 gap-space-2">
-          {stats.map((s) => (
-            <div key={s.id} className="rounded-lg bg-surface p-space-3">
-              <dt className="text-caption font-semibold text-text-muted">{s.label}</dt>
-              <dd className="m-0">
-                <Value
-                  id={s.id}
-                  shown={s.shown}
-                  final={s.final}
-                  className="font-display text-title font-extrabold"
-                />
-              </dd>
+      <ShareComposer
+        data={data}
+        units={units}
+        share={provider}
+        intro
+        onCardReady={() => setCardReady(true)}
+        cardOverlay={heartButton}
+        message={message}
+      >
+        {/* One box with no gap of its own: what opens inside it carries its own space. */}
+        <div className="flex flex-col">
+          <Presence show={step === 'confirm'} grow>
+            <div className="pb-space-3">
+              <div
+                role="group"
+                aria-labelledby="save-anyway-title"
+                className="flex flex-col gap-space-2 rounded-lg bg-surface p-space-3"
+              >
+                <h2
+                  id="save-anyway-title"
+                  ref={confirmHeading}
+                  tabIndex={-1}
+                  className="font-display text-subtitle font-extrabold outline-none"
+                >
+                  {t.saveAnywayTitle}
+                </h2>
+                <p className="text-body text-text-muted">{t.saveAnywayBody}</p>
+                <div className="flex flex-wrap gap-space-2">
+                  <Button variant="secondary" onPress={() => void doSave()}>
+                    {t.saveAnyway}
+                  </Button>
+                  <Button variant="quiet" onPress={() => setStep('idle')}>
+                    {t.notNow}
+                  </Button>
+                </div>
+              </div>
             </div>
-          ))}
-        </dl>
-      </section>
-
-      <RoutePreview segments={segments} />
+          </Presence>
+          <Highlights items={highlights} show={cardReady} />
+          <p className="text-center text-small text-text-muted" data-testid="stats-line">
+            {t.statsLine(walk.parksPassed.length)}
+          </p>
+        </div>
+      </ShareComposer>
 
       <OffLeadQuestion parkIds={walk.parksPassed} />
-
-      <ShareWalk walk={walk} units={units} segments={segments} />
-
-      <div className="flex flex-col gap-space-2">
-        {step === 'confirm' ? (
-          <div
-            role="group"
-            aria-labelledby="save-anyway-title"
-            className="flex flex-col gap-space-2 rounded-lg bg-surface p-space-3"
-          >
-            <h2
-              id="save-anyway-title"
-              ref={confirmHeading}
-              tabIndex={-1}
-              className="font-display text-subtitle font-extrabold outline-none"
-            >
-              {t.saveAnywayTitle}
-            </h2>
-            <p className="text-body text-text-muted">{t.saveAnywayBody}</p>
-            <div className="flex flex-wrap gap-space-2">
-              <Button onPress={() => void onSave()}>{t.saveAnyway}</Button>
-              <Button variant="quiet" onPress={() => setStep('idle')}>
-                {t.notNow}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          canSave && (
-            // aria-disabled, not disabled: a disabled button drops focus, and
-            // "Saved" stays readable at full contrast.
-            <Button
-              ref={saveButton}
-              variant={saved ? 'secondary' : 'primary'}
-              aria-disabled={saved || undefined}
-              onPress={saved ? undefined : () => void onSave()}
-            >
-              {saved ? t.savedButton : t.save}
-            </Button>
-          )
-        )}
-        <p role="status" className="min-h-6 text-body text-text-muted">
-          {saved ? t.saved : saveError ? t.saveFailed : ''}
-        </p>
-        <Button variant={canSave ? 'quiet' : 'primary'} onPress={home}>
-          {t.done}
-        </Button>
-      </div>
     </Screen>
-  );
-}
-
-/**
- * A stat value. The animated text is hidden from screen readers, which read
- * the final value once instead of every step of the count.
- */
-function Value({
-  id,
-  shown,
-  final,
-  className,
-}: {
-  id: string;
-  shown: string;
-  final: string;
-  className: string;
-}) {
-  return (
-    <p className={className}>
-      <span aria-hidden="true" data-testid={`stat-${id}`}>
-        {shown}
-      </span>
-      <span className="sr-only">{final}</span>
-    </p>
   );
 }

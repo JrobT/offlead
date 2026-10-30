@@ -391,9 +391,23 @@ reduced-motion form (reduced: "fade" is opacity over `dur-reduced`).
   600ms, and its route draws. Reduced: the map jumps; the route appears.
 - **Walking:** the walked part of the route fills along the loop. The
   progress bar eases.
-- **Summary:** stats count up over 600ms, Teemo celebrates, and
-  canvas-confetti fires once. Reduced: no confetti and no count-up; numbers
-  simply appear.
+- **Summary (S1, the share card).** Teemo celebrates and canvas-confetti fires
+  once. The first card shown draws itself in: its route draws over `dur-route`
+  (scaled by the walk's length) on `ease-in-out`, and its time, distance, steps
+  and % green count up from 0 over 600ms on `ease-out`, both starting as the
+  card appears. Only the route and the numbers are redrawn per frame, over a
+  copy of the card rendered once without them (§8), and the card ends on the
+  renderer's own pixels. It plays once per visit, on the first layout only.
+  Once the numbers land, the achievement chips arrive: their row opens its
+  space over `dur-base` (Presence `grow`), and each chip fades in and pops from
+  0.5 on `spring-pop`, 40ms apart (the first 3). Swiping between layouts is the
+  scroller's own snap; the dots and the arrow keys scroll smoothly, and the
+  current dot widens from 8 to 24px on `spring-glide`. The heart pops (from
+  0.6 on `spring-pop`) as it fills; the close, heart, photo and dot buttons
+  press (`ol-press`). "Save anyway?" rises in with its space opening, and
+  closes its space as it goes (Presence). Reduced: no confetti, Teemo still,
+  the card is drawn whole at once (no draw-in, no count-up), chips and the
+  panel fade over `dur-reduced`, the dot and a layout change jump.
 - **Teemo** (hand-made SVG animated with Motion, `ui/teemo`; SPEC decision
   49): `idle` (home: two breaths, one wag, blinks about 3 s apart, still
   within 5 s), `sniff` (loading loops: sniff, sniff, pause, tail going; it
@@ -488,7 +502,7 @@ never removed.
     tail. He faces right in a slight quarter turn, with one eye showing.
   - **Where:** home greeting `idle` (120px, standing on the illustrated
     map); the first-run intro `idle` (120px, steps 1 and 3); loading loops `sniff` and loop
-    errors `oops` (96px); summary `celebrate` (96px); empty states `rest`
+    errors `oops` (96px); summary `celebrate` (72px, beside the heading); empty states `rest`
     and not found / missing walk `oops` (120px); share cards `celebrate`
     as a sticker. Always decorative next to text that says the same thing.
   - **Appears at:** first open and greeting, loading loops, loops ready,
@@ -535,6 +549,59 @@ never removed.
   There is no Instagram-specific path and no sticker version.
 - **Layouts:** swipe between 3 (route-hero, stats-hero, Teemo-hero).
 - Rendered with Canvas 2D after fonts load, never by screenshotting the DOM.
+- **Empty bands.** Every layout leaves the top 250px and the bottom 300px of
+  the card empty (Instagram's own UI sits there). On the summary the card's
+  controls sit over those bands as page elements; they are never drawn into
+  the image.
+
+### The summary is the card (S1, SPEC J3)
+
+One column (max 560px, the usual gutter), top to bottom:
+
+1. **Header:** Teemo `celebrate` (72px), then "Walk done" (`display-l`) over
+   the line "41 minutes, 2.9 km, and one very happy dog." (`body`,
+   `text-muted`). The close button sits at the top right: a 48px circle, no
+   fill (`surface` on hover), a 24px Phosphor `X` in `text`, named "Close"; it
+   goes back to Walk. The words keep at least 12rem: with large text they
+   wrap under Teemo instead of squeezing into a column beside him.
+2. **The card:** the live share card, centred, `radius-lg`, 9:16, as tall as
+   `min(60svh, 640px)` allows within the column (so on a 375 × 812 phone about
+   270 × 480px). It is the renderer's 1080 × 1920 canvas scaled down: what the
+   walker sees is exactly what is shared. The three layouts sit side by side
+   in a snap scroller (swipe; the arrow keys; the dots). Under it, 3 dots in
+   48px targets: `border-strong` 8px dots, the current one a 24 × 8 `primary`
+   pill (shape and colour). Over the card, in its empty bands, in the card's
+   own colours so they read the same in light and dark (their focus ring is
+   `share-ink` with a 6px `share-scrim` halo: `accent` on pine is under 3:1):
+   - **Heart** (top right, 8px in): a 48px circle of `share-scrim` at 40%
+     with a 24px `share-ink` Phosphor `Heart`, `regular` when not saved and
+     `fill` when saved. A toggle named "Save loop" (`aria-pressed`).
+   - **Add a photo** (bottom centre, 16px up): a pill, `share-ink` fill,
+     `share-bg` label (Figtree 600, `small`) with a 20px `Camera`, 40px tall
+     in a 48px target. With a photo it reads "Change photo", and beside it a
+     40px circle in the same colours with an `X`, named "Remove photo".
+3. **Achievement chips** (when there are any) and the stats line: chips
+   centred and wrapping, 8px apart. A chip is a static pill (not a button):
+   `primary-soft` fill, `primary` label (Figtree 600, `small`), a 16px
+   Phosphor glyph in `fill` weight: `Star` first walk, `Tree` new parks,
+   `Footprints` longest, `Leaf` greenest; it grows in height when its label
+   wraps. A list named "Highlights". Under them, one `small` `text-muted` line,
+   centred: "Passed 3 parks · steps are estimated" (or "Steps are estimated
+   from your pace." when no park was passed). No grey tiles.
+4. **Actions:** "Share to stories" (primary, `ShareFat`), then "Save image"
+   (secondary, `DownloadSimple`), full width, 8px apart; a status line under
+   them for "Image saved.", "Saved to favourites." and failures.
+5. **"Save anyway?"** (walks under 5 minutes, after the heart): a `surface`
+   panel under the dots with the heading, the line, "Save anyway"
+   (secondary) and "Not now" (quiet). Focus moves to its heading, and back to
+   the heart when it closes.
+6. **The off-lead question**, as before, last.
+
+Screen readers meet: the heading and line, Close, the card (a slider named
+"Card preview" whose value is "Route layout, 1 of 3" and whose description
+reads the card's numbers), the heart, the photo control, the dots ("Route
+layout", "Stats layout", "Teemo layout", the current one `aria-current`), the
+highlights, the stats line, the actions, then the question.
 
 ---
 
@@ -569,11 +636,14 @@ never removed.
 | Way home, straight   | "About 320 m of it is a straight line, so pick a safe way across." (only when part of the way crosses unmapped ground)                      |
 | Off route, spoken    | "You are off the route. The arrow points back." (once per episode, with "The route is about 90 m away." on screen)                          |
 | Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                                    |
-| Save loop            | "Save loop" · after saving "Saved to favourites." · under 5 min "Save anyway?" with "Save anyway" / "Not now" · "Done" returns home         |
+| Save loop            | The heart, "Save loop" · "Saved to favourites." · "Removed from favourites." · under 5 min "Save anyway?" with "Save anyway" / "Not now"    |
+| Highlights           | "First walk" · "1 new park" / "3 new parks" · "Longest walk this month" · "Greenest walk this week" (only when true; at most 3)             |
+| Stats line           | "Passed 3 parks · steps are estimated" · no parks: "Steps are estimated from your pace."                                                    |
+| Card photo           | "Add a photo" · "Change photo" · "Remove photo" · picker closed: "No photo picked. The graphic card works on its own."                      |
 | Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                               |
 | Report thanks        | "Thanks, that helps the next walker."                                                                                                       |
 | Report, park full    | "Plenty of walkers have answered for this park today. Thanks all the same." (replaces the question; the park isn't asked about again today) |
-| Share                | "Share" · "Save image"                                                                                                                      |
+| Share                | "Share to stories" · "Save image" · "Close" (the X that replaced "Done")                                                                    |
 | Location refused     | "No problem. Type a postcode and we'll start from there."                                                                                   |
 | Location off         | "Location's switched off. Turn it on and we'll find you, or type a postcode instead." with the button "Open location settings" (Android)    |
 | No signal            | "No signal. Teemo can't sniff out loops offline. Try again when you're connected."                                                          |
@@ -711,6 +781,16 @@ its heading.
   height the controls leave, at least 176px and at most 360px; then the greeting
   (`title` on phones, `display-l` from 480px, as before), the toggle, the chips and the privacy line, 24px apart. The chips share
   the row's width and wrap when the text is large.
+
+**Copy changes from S1, the summary as the share card** (need founder sign-off): "Share
+your walk" (a button that opened the composer) and "Share" became one primary "Share to
+stories"; "Save loop" is now the heart's name, and it can take the loop out again
+("Removed from favourites."); "Done" is the close (X), named "Close". New: the four
+highlight chips, the stats line (the old "Steps (estimated)" tile's caveat, kept), and
+the photo lines. "Pick a photo to use as the background." is gone: the photo style now
+starts only once a photo is picked. Closing the picker no longer hides the photo option
+("No photo access…" stays for a refused permission); it says "No photo picked. The
+graphic card works on its own." instead.
 
 **Do:** use verbs on buttons ("Start walk", "Save image"); give numbers with
 units; say what happens next.

@@ -256,8 +256,12 @@ test('4 walking: the route filling in', async ({ page }) => {
 test('5 summary: Walk done, Teemo celebrating', async ({ page }) => {
   await seed(page, [fixtureFinished('shot-summary', { durationSec: 41 * 60 })]);
   await page.goto(summaryPath('shot-summary'));
-  await expect(page.getByTestId('stat-parks')).toHaveText('3');
-  await page.waitForTimeout(1500); // the count-up and the celebration settle
+  await expect(page.getByRole('slider', { name: shareStrings.composer.preview })).toHaveAttribute(
+    'data-drawing',
+    'false',
+    { timeout: 15_000 },
+  );
+  await page.waitForTimeout(1500); // the confetti lands
   await save(page, '05-walk-done', 'A walk done. Teemo approves');
 });
 
@@ -282,7 +286,6 @@ test('8 share card (dark)', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await seed(page, [fixtureFinished('shot-share', { durationSec: 41 * 60 })]);
   await page.goto(summaryPath('shot-share'));
-  await page.getByRole('button', { name: shareStrings.walk.open }).click();
   const composer = page.getByRole('region', { name: shareStrings.composer.label, exact: true });
   await expect(
     composer.getByRole('slider', { name: shareStrings.composer.preview }),

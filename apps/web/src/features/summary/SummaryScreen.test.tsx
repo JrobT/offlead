@@ -10,6 +10,12 @@ vi.mock('canvas-confetti', () => {
   const shoot = Object.assign(() => Promise.resolve(), { reset: () => undefined });
   return { default: Object.assign(() => Promise.resolve(), { create: () => shoot }) };
 });
+// The card's renderer needs a real canvas: a stand-in that draws nothing.
+vi.mock('../share/renderCard', () => ({
+  renderCard: async () => ({}),
+  renderCardIntro: async () => ({ frame: () => undefined }),
+  canvasToBlob: async () => new Blob(['png'], { type: 'image/png' }),
+}));
 
 const { SummaryScreen } = await import('./SummaryScreen');
 
@@ -42,57 +48,90 @@ function renderAt(id: string) {
   );
 }
 
+const heart = () => screen.findByRole('button', { name: 'Save loop' });
+
 beforeEach(async () => {
-  await Promise.all([db.walks.clear(), db.favourites.clear(), db.loops.clear()]);
+  await Promise.all([
+    db.walks.clear(),
+    db.favourites.clear(),
+    db.loops.clear(),
+    db.parksSeen.clear(),
+  ]);
   await db.loops.put(fixtureLoop);
 });
 afterEach(cleanup);
 
 describe('SummaryScreen', () => {
-  it('shows the recorded walk once the count-up has finished', async () => {
+  it('leads with the share card of the walk, then its highlights and stats line', async () => {
     await db.walks.put(finished('w1', 2460)); // 41 minutes
     renderAt('w1');
-    await waitFor(() => {
-      expect(screen.getByTestId('stat-time').textContent).toBe('41\u00a0min');
-      expect(screen.getByTestId('stat-distance').textContent).toBe('3.4\u00a0km');
-      expect(screen.getByTestId('stat-steps').textContent).toBe('4,182');
-      expect(screen.getByTestId('stat-green').textContent).toBe('78%');
-      expect(screen.getByTestId('stat-parks').textContent).toBe('2');
-      expect(screen.getByTestId('stat-new-parks').textContent).toBe('1');
-    });
+    const card = await screen.findByRole('slider', { name: 'Card preview' });
+    const description = document.getElementById(card.getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent).toBe(
+      'Your route share card: 41 min, 3.4 km, 4,182 steps, 78% green.',
+    );
     expect(screen.getByRole('heading', { level: 1, name: 'Walk done' })).toBeTruthy();
+    expect(screen.getByTestId('stats-line').textContent).toBe(
+      'Passed 2 parks · steps are estimated',
+    );
+    const list = await screen.findByRole('list', { name: 'Highlights' }, { timeout: 4000 });
+    expect([...list.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'First walk',
+      '1 new park',
+    ]);
+    expect(screen.getByRole('button', { name: 'Share to stories' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save image' })).toBeTruthy();
   });
 
   it('asks "Save anyway?" for a walk under five minutes', async () => {
     await db.walks.put(finished('short', 120));
     renderAt('short');
-    fireEvent.click(await screen.findByRole('button', { name: 'Save loop' }));
+    fireEvent.click(await heart());
     expect(screen.getByText('Save anyway?')).toBeTruthy();
     expect(await db.favourites.count()).toBe(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
-    expect(screen.queryByText('Save anyway?')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Save anyway?')).toBeNull());
     expect(await db.favourites.count()).toBe(0);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save loop' }));
+    fireEvent.click(await heart());
     fireEvent.click(screen.getByRole('button', { name: 'Save anyway' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Saved' })).toBeTruthy());
+    await waitFor(async () => expect(await db.favourites.count()).toBe(1));
+    await waitFor(() =>
+      expect(screen.getByTestId('heart').getAttribute('aria-pressed')).toBe('true'),
+    );
     expect((await db.favourites.toArray()).map((f) => f.loopId)).toEqual([fixtureLoop.id]);
   });
 
-  it('saves a longer walk straight away', async () => {
+  it('saves a longer walk straight away, and the heart takes it out again', async () => {
     await db.walks.put(finished('long', 2400));
     renderAt('long');
-    fireEvent.click(await screen.findByRole('button', { name: 'Save loop' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Saved' })).toBeTruthy());
+    fireEvent.click(await heart());
+    await waitFor(() =>
+      expect(screen.getByTestId('heart').getAttribute('aria-pressed')).toBe('true'),
+    );
     expect(screen.queryByText('Save anyway?')).toBeNull();
     expect(await db.favourites.count()).toBe(1);
+    expect(await screen.findByText('Saved to favourites.')).toBeTruthy();
+    fireEvent.click(await heart());
+    await waitFor(() =>
+      expect(screen.getByTestId('heart').getAttribute('aria-pressed')).toBe('false'),
+    );
+    expect(await db.favourites.count()).toBe(0);
+    expect(await screen.findByText('Removed from favourites.')).toBeTruthy();
   });
 
-  it('goes home from Done', async () => {
+  it('has no heart for a free walk (nothing to save)', async () => {
+    await db.walks.put({ ...finished('free', 2400), loopId: undefined });
+    renderAt('free');
+    await screen.findByRole('slider', { name: 'Card preview' });
+    expect(screen.queryByRole('button', { name: 'Save loop' })).toBeNull();
+  });
+
+  it('goes home from Close', async () => {
     await db.walks.put(finished('w1', 2400));
     renderAt('w1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Done' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
     expect(screen.getByText('Home screen')).toBeTruthy();
   });
 
@@ -107,26 +146,12 @@ describe('SummaryScreen', () => {
     expect(await screen.findByRole('main')).toBeTruthy();
   });
 
-  it('keeps focus on the screen while "Save loop" becomes "Save anyway?" and back', async () => {
+  it('moves focus to "Save anyway?" and back to the heart', async () => {
     await db.walks.put(finished('short2', 120));
     renderAt('short2');
-    fireEvent.click(await screen.findByRole('button', { name: 'Save loop' }));
+    fireEvent.click(await heart());
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Save anyway?'));
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Save loop' })),
-    );
-  });
-
-  it('keeps "Saved" focusable, not disabled, at body contrast', async () => {
-    await db.walks.put(finished('w9', 2460));
-    renderAt('w9');
-    const button = await screen.findByRole('button', { name: 'Save loop' });
-    button.focus();
-    fireEvent.click(button);
-    const saved = await screen.findByRole('button', { name: 'Saved' });
-    expect(saved.getAttribute('aria-disabled')).toBe('true');
-    expect((saved as HTMLButtonElement).disabled).toBe(false);
-    expect(document.activeElement).toBe(saved);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('heart')));
   });
 });

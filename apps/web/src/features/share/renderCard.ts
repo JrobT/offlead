@@ -12,7 +12,8 @@
 //     as the app's Teemo component (ui/teemo), with Path2D: never an image
 //   - the user's own photo, full-bleed, in the photo style
 // Never map tiles, coordinates or place names. This file makes no network
-// requests, imports no map code and draws no images except the user's photo.
+// requests, imports no map code and draws no images except the user's photo
+// (and, for the summary's draw-in, a copy of its own card: renderCardIntro).
 import type { Line } from '@offlead/core';
 import { cardText, type CardText, type StatText } from './cardText';
 import { DEFAULT_PRIVACY_TRIM_METERS, routePolyline, type Pt, type Rect } from './routeGeometry';
@@ -386,14 +387,49 @@ function drawStatsLine(
   });
 }
 
+/** The first `fraction` (0..1) of a polyline, by length: the route part-way through drawing in. */
+export function polylineHead(pts: Pt[], fraction: number): Pt[] {
+  if (fraction >= 1 || pts.length < 2) return pts;
+  if (fraction <= 0) return [];
+  const seg: number[] = [];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1] as Pt;
+    const b = pts[i] as Pt;
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    seg.push(d);
+    total += d;
+  }
+  let left = total * fraction;
+  const out: Pt[] = [pts[0] as Pt];
+  for (let i = 1; i < pts.length; i++) {
+    const d = seg[i - 1] as number;
+    const a = pts[i - 1] as Pt;
+    const b = pts[i] as Pt;
+    if (d >= left) {
+      const k = d > 0 ? left / d : 0;
+      out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]);
+      return out;
+    }
+    out.push(b);
+    left -= d;
+  }
+  return out;
+}
+
 /**
  * The route: white line on a primary-lip casing, round caps and joins. The
  * first and last stretch are trimmed (privacy) and there is no start marker.
+ * A `fraction` below 1 draws only the first part of it (the summary's draw-in).
  */
-function drawRoute(s: Scene, line: Line, rect: Rect, widthScale = 1) {
+function drawRoute(s: Scene, line: Line, rect: Rect, widthScale = 1, fraction = 1) {
+  if (fraction <= 0) return;
   const lineWidth = 18 * widthScale;
   const casing = 11 * widthScale;
-  const pts: Pt[] = routePolyline(line, rect, lineWidth / 2 + casing + 4, s.trimM);
+  const pts: Pt[] = polylineHead(
+    routePolyline(line, rect, lineWidth / 2 + casing + 4, s.trimM),
+    fraction,
+  );
   const first = pts[0];
   if (!first || pts.length < 2) return;
   const { ctx } = s;
@@ -450,9 +486,25 @@ function drawTeemoSticker(s: Scene, rect: Rect) {
 // safe area. Small Teemo sits bottom-right on Route and Stats alike.
 // ---------------------------------------------------------------------------
 
+/**
+ * Which parts of a layout to draw. The whole card is all three; the summary's
+ * draw-in renders the plate once and then only the route (part of it) and the
+ * numbers on top, each frame.
+ */
+interface Parts {
+  /** Everything that does not move: the header, Teemo, the Teemo layout's badge. */
+  plate: boolean;
+  /** How much of the route, 0..1 (0: none). */
+  route: number;
+  /** The time and the stats. */
+  numbers: boolean;
+}
+
+const WHOLE: Parts = { plate: true, route: 1, numbers: true };
+
 interface LayoutDef {
   height: number;
-  draw: (s: Scene, line: Line) => void;
+  draw: (s: Scene, line: Line, parts: Parts) => void;
 }
 
 const SMALL_SLOT = 200;
@@ -465,22 +517,23 @@ const slotAt = (y: number): Rect => ({
 
 const layoutRoute: LayoutDef = {
   height: 1330,
-  draw(s, line) {
-    drawHeader(s, 56, MARGIN, 64, true);
-    drawRoute(s, line, { x: MARGIN, y: 130, w: 900, h: 820 });
-    drawTime(s, MARGIN, 1200, 200, 610, 'left');
-    drawTeemoSticker(s, slotAt(1020));
-    drawStatsLine(s, MARGIN, 1310, STATS_LINE_SIZE, 900, 'left');
+  draw(s, line, p) {
+    if (p.plate) drawHeader(s, 56, MARGIN, 64, true);
+    drawRoute(s, line, { x: MARGIN, y: 130, w: 900, h: 820 }, 1, p.route);
+    if (p.numbers) drawTime(s, MARGIN, 1200, 200, 610, 'left');
+    if (p.plate) drawTeemoSticker(s, slotAt(1020));
+    if (p.numbers) drawStatsLine(s, MARGIN, 1310, STATS_LINE_SIZE, 900, 'left');
   },
 };
 
 const layoutStats: LayoutDef = {
   height: 1215,
-  draw(s, line) {
-    drawHeader(s, 56, MARGIN, 64, true);
-    drawRoute(s, line, { x: MARGIN, y: 130, w: 900, h: 400 }, 0.85);
-    drawTime(s, MARGIN, 900, 340, 640, 'left');
-    drawTeemoSticker(s, slotAt(740));
+  draw(s, line, p) {
+    if (p.plate) drawHeader(s, 56, MARGIN, 64, true);
+    drawRoute(s, line, { x: MARGIN, y: 130, w: 900, h: 400 }, 0.85, p.route);
+    if (p.numbers) drawTime(s, MARGIN, 900, 340, 640, 'left');
+    if (p.plate) drawTeemoSticker(s, slotAt(740));
+    if (!p.numbers) return;
     const columns: Array<[StatText, number]> = [
       [s.text.distance, 240],
       [s.text.steps, 540],
@@ -503,22 +556,24 @@ const layoutStats: LayoutDef = {
 
 const layoutTeemo: LayoutDef = {
   height: 1155,
-  draw(s, line) {
-    drawHeader(s, 56, MARGIN, 64, true);
-    drawTeemoSticker(s, { x: MARGIN, y: 130, w: 540, h: 640 });
+  draw(s, line, p) {
     // The route sits in a round badge beside the tile, clear of it.
-    const { ctx } = s;
     const centre = { x: 820, y: 450 };
-    ctx.beginPath();
-    ctx.arc(centre.x, centre.y, 170, 0, Math.PI * 2);
-    ctx.fillStyle = s.overlay ? withAlpha(s.t.scrim, 0.9) : s.t.lip;
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = s.t.outline;
-    ctx.stroke();
-    drawRoute(s, line, { x: centre.x - 120, y: centre.y - 120, w: 240, h: 240 }, 0.5);
-    drawTime(s, s.width / 2, 1030, 200, 900, 'center');
-    drawStatsLine(s, s.width / 2, 1140, STATS_LINE_SIZE, 900, 'center');
+    if (p.plate) {
+      drawHeader(s, 56, MARGIN, 64, true);
+      drawTeemoSticker(s, { x: MARGIN, y: 130, w: 540, h: 640 });
+      const { ctx } = s;
+      ctx.beginPath();
+      ctx.arc(centre.x, centre.y, 170, 0, Math.PI * 2);
+      ctx.fillStyle = s.overlay ? withAlpha(s.t.scrim, 0.9) : s.t.lip;
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = s.t.outline;
+      ctx.stroke();
+    }
+    drawRoute(s, line, { x: centre.x - 120, y: centre.y - 120, w: 240, h: 240 }, 0.5, p.route);
+    if (p.numbers) drawTime(s, s.width / 2, 1030, 200, 900, 'center');
+    if (p.numbers) drawStatsLine(s, s.width / 2, 1140, STATS_LINE_SIZE, 900, 'center');
   },
 };
 
@@ -602,19 +657,23 @@ function context(canvas: CardCanvas): Ctx {
   return ctx;
 }
 
-/** Renders one 1080x1920 card. Waits for the fonts first (at most two seconds). */
-export async function renderCard(data: ShareCardData, opts: RenderOptions): Promise<CardCanvas> {
-  const tokens = opts.tokens ?? readCardTokens();
-  await loadCardFonts(tokens);
-  const canvas = makeCanvas(CARD_WIDTH, CARD_HEIGHT, opts.canvas);
-  const ctx = context(canvas);
-  ctx.clearRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
+/** Draws `parts` of a card into `ctx`, over its background when `background`. */
+function drawCard(
+  ctx: Ctx,
+  tokens: CardTokens,
+  data: ShareCardData,
+  opts: RenderOptions,
+  parts: Parts,
+  background: boolean,
+) {
   const usePhoto = opts.style === 'photo' && !!opts.photo;
-  if (usePhoto && opts.photo) {
-    drawPhoto(ctx, tokens, opts.photo, CARD_WIDTH, CARD_HEIGHT);
-  } else {
-    ctx.fillStyle = tokens.bg;
-    ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
+  if (background) {
+    if (usePhoto && opts.photo) {
+      drawPhoto(ctx, tokens, opts.photo, CARD_WIDTH, CARD_HEIGHT);
+    } else {
+      ctx.fillStyle = tokens.bg;
+      ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
+    }
   }
   const scene: Scene = {
     ctx,
@@ -628,9 +687,66 @@ export async function renderCard(data: ShareCardData, opts: RenderOptions): Prom
   const layout = layouts[opts.layout];
   ctx.save();
   ctx.translate(0, blockTop(opts.layout, usePhoto ? 'photo' : 'graphic', layout.height));
-  layout.draw(scene, data.line);
+  layout.draw(scene, data.line, parts);
   ctx.restore();
+}
+
+/** Renders one 1080x1920 card. Waits for the fonts first (at most two seconds). */
+export async function renderCard(data: ShareCardData, opts: RenderOptions): Promise<CardCanvas> {
+  const tokens = opts.tokens ?? readCardTokens();
+  await loadCardFonts(tokens);
+  const canvas = makeCanvas(CARD_WIDTH, CARD_HEIGHT, opts.canvas);
+  const ctx = context(canvas);
+  ctx.clearRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
+  drawCard(ctx, tokens, data, opts, WHOLE, true);
   return canvas;
+}
+
+/** The walk's numbers at `progress` (0..1) of their count-up. */
+export function countedTo(data: ShareCardData, progress: number): ShareCardData {
+  const k = Math.min(1, Math.max(0, progress));
+  return {
+    ...data,
+    durationSec: data.durationSec * k,
+    distanceM: data.distanceM * k,
+    stepsEst: data.stepsEst * k,
+    greenShare: data.greenShare * k,
+  };
+}
+
+/** A card drawing itself in (the summary, DESIGN.md section 5). */
+export interface CardIntro {
+  /**
+   * Draws the card with `route` (0..1) of its route and its numbers at `numbers` (0..1) of
+   * their count-up: the plate copied in, then only the route and the numbers drawn on top.
+   */
+  frame(route: number, numbers: number): void;
+}
+
+/**
+ * Prepares the draw-in of one card into `opts.canvas`: renders its plate (everything but the
+ * route and the numbers) once, off screen, and draws the first frame (no route, zeros). Each
+ * `frame()` after that is a copy of the plate plus a few strokes and words, so an animation
+ * never re-renders the card. End on `renderCard` for the card's own pixels.
+ */
+export async function renderCardIntro(
+  data: ShareCardData,
+  opts: RenderOptions & { canvas: CardCanvas },
+): Promise<CardIntro> {
+  const tokens = opts.tokens ?? readCardTokens();
+  await loadCardFonts(tokens);
+  const plate = makeCanvas(CARD_WIDTH, CARD_HEIGHT);
+  drawCard(context(plate), tokens, data, opts, { plate: true, route: 0, numbers: false }, true);
+  const canvas = makeCanvas(CARD_WIDTH, CARD_HEIGHT, opts.canvas);
+  const ctx = context(canvas);
+  const frame = (route: number, numbers: number) => {
+    ctx.clearRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
+    ctx.drawImage(plate, 0, 0);
+    const parts: Parts = { plate: false, route, numbers: true };
+    drawCard(ctx, tokens, countedTo(data, numbers), opts, parts, false);
+  };
+  frame(0, 0);
+  return { frame };
 }
 
 /**

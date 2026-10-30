@@ -3,17 +3,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShareImage, ShareProvider } from '../../lib/platform/types';
 import { londonWalk } from './fixtures/londonWalk';
 
-// T18: the composer with a share provider. The renderer and the share-image
+// T18, S1: the card with a share provider. The renderer and the share-image
 // builder are lazy chunks that need a real canvas, so both are stand-ins.
-const { renderCard, canvasToBlob, buildShareImage } = vi.hoisted(() => ({
-  renderCard: vi.fn(async () => ({})),
-  canvasToBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
-  buildShareImage: vi.fn(async (opts: { fileName: string }): Promise<ShareImage> => ({
-    png: new Blob(['card'], { type: 'image/png' }),
-    fileName: opts.fileName,
-  })),
-}));
-vi.mock('./renderCard', () => ({ renderCard, canvasToBlob }));
+const { renderCard, renderCardIntro, frame, canvasToBlob, buildShareImage } = vi.hoisted(() => {
+  const frame = vi.fn();
+  return {
+    frame,
+    renderCard: vi.fn(async () => ({})),
+    renderCardIntro: vi.fn(async () => ({ frame })),
+    canvasToBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
+    buildShareImage: vi.fn(async (opts: { fileName: string }): Promise<ShareImage> => ({
+      png: new Blob(['card'], { type: 'image/png' }),
+      fileName: opts.fileName,
+    })),
+  };
+});
+vi.mock('./renderCard', () => ({ renderCard, renderCardIntro, canvasToBlob }));
 vi.mock('./shareImage', () => ({ buildShareImage }));
 
 const { ShareComposer } = await import('./ShareComposer');
@@ -33,27 +38,23 @@ async function settled() {
 
 beforeEach(() => {
   buildShareImage.mockClear();
+  renderCard.mockClear();
+  frame.mockClear();
 });
 afterEach(cleanup);
 
 describe('ShareComposer with share delivery', () => {
-  it('has no "Share" without a provider', async () => {
+  it('has no "Share to stories" without a provider', async () => {
     render(<ShareComposer data={londonWalk} />);
     await settled();
-    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
-  });
-
-  it('has no "Share to Stories" button anywhere', async () => {
-    render(<ShareComposer data={londonWalk} share={provider()} />);
-    await settled();
-    expect(screen.queryByText(/stories/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Share to stories' })).toBeNull();
   });
 
   it('hands the full story-sized card to the system share sheet', async () => {
     const share = provider();
     render(<ShareComposer data={londonWalk} share={share} timeZone="Europe/London" />);
     await settled();
-    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Share to stories' }));
     await waitFor(() => expect(share.shareSheet).toHaveBeenCalledTimes(1));
     expect(buildShareImage).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -82,16 +83,21 @@ describe('ShareComposer with share delivery', () => {
     share.shareSheet.mockRejectedValueOnce(new Error('boom'));
     render(<ShareComposer data={londonWalk} share={share} />);
     await settled();
-    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Share to stories' }));
     expect(await screen.findByText("Couldn't share the image. Try again.")).toBeTruthy();
   });
 
-  it('does not share the photo style before a photo is chosen', async () => {
+  it('works during the draw-in: Share ends it, then shares the finished card', async () => {
     const share = provider();
-    render(<ShareComposer data={londonWalk} share={share} />);
-    await settled();
-    fireEvent.click(screen.getByRole('radio', { name: 'Photo' }));
-    const button = await screen.findByRole('button', { name: 'Share' });
-    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(true));
+    render(<ShareComposer data={londonWalk} share={share} intro />);
+    await waitFor(() => expect(frame).toHaveBeenCalled());
+    expect(slider().getAttribute('data-motion')).toBe('entering');
+    fireEvent.click(screen.getByRole('button', { name: 'Share to stories' }));
+    await waitFor(() => expect(share.shareSheet).toHaveBeenCalledTimes(1));
+    // The finished card was drawn before it was shared.
+    expect(renderCard.mock.invocationCallOrder[0]).toBeLessThan(
+      buildShareImage.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(slider().getAttribute('data-motion')).toBe('settled');
   });
 });

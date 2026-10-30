@@ -6,7 +6,7 @@ import { summaryStrings } from '../src/features/summary/summaryStrings';
 import { summaryPath } from '../src/features/walking/paths';
 
 // J3, T18: share delivery on the web. A finished walk is put into Dexie, the
-// summary opens the composer, and "Share" / "Save image" hand the
+// summary leads with the card (S1), and "Share to stories" / "Save image" hand the
 // card over: a download where the browser has no Web Share for files
 // (desktop Chrome), the Web Share sheet where it has (Android Chrome).
 // Instagram direct sharing is gone (SPEC decision 49): Android shares through the system sheet.
@@ -43,12 +43,11 @@ async function seed(page: Page) {
   );
 }
 
-/** Opens the summary, then the composer, and waits for the card to be drawn. */
+/** Opens the summary and waits for its card to be drawn. */
 async function openComposer(page: Page) {
   await seed(page);
   await page.goto(summaryPath(walk.id));
   await expect(page.getByRole('heading', { level: 1, name: summaryStrings.heading })).toBeVisible();
-  await page.getByRole('button', { name: shareStrings.walk.open }).click();
   const composer = page.getByRole('region', { name: t.label, exact: true });
   await expect(composer.getByRole('slider', { name: t.preview })).toHaveAttribute(
     'data-drawing',
