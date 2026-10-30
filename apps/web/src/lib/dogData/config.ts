@@ -3,8 +3,8 @@
 // R2 is live on the founder's account and every read of it costs money, so:
 //
 // - the app NEVER reads the bucket directly. `VITE_DATA_BASE` is a base URL
-//   (no trailing slash needed) that serves `pins-gb.pmtiles` and
-//   `green-gb.pmtiles` with HTTP range support:
+//   (no trailing slash needed) that serves `pins-gb.pmtiles`, `green-gb.pmtiles` and
+//   `access-gb.pmtiles` with HTTP range support:
 //     - development and tests: a local, Vite-served or stubbed path such as
 //       `/dev-data` (nothing leaves the machine);
 //     - production: a cached path in front of the bucket (T33's Worker route:
@@ -19,6 +19,8 @@
 export const DATA_BASE_STORAGE_KEY = 'offlead:dataBase';
 export const PINS_FILE = 'pins-gb.pmtiles';
 export const GREEN_FILE = 'green-gb.pmtiles';
+/** England's open access land (T41); the loops screen reads it to say a loop crosses some. */
+export const ACCESS_FILE = 'access-gb.pmtiles';
 
 /** Hostnames that are the bucket itself (or its public dev URL), never a cached path. */
 const BUCKET_HOSTS = [/(^|\.)r2\.cloudflarestorage\.com$/i, /(^|\.)r2\.dev$/i];
@@ -32,6 +34,8 @@ export interface DogDataUrls {
   pins: string;
   /** Absolute URL of the green archive. */
   green: string;
+  /** Absolute URL of the open access land archive (England). */
+  access: string;
   /** The host the archives are on, for the map's allow-list. */
   host: string;
 }
@@ -58,7 +62,12 @@ export function dogDataUrls(
     return null;
   }
   const root = `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
-  return { pins: `${root}/${PINS_FILE}`, green: `${root}/${GREEN_FILE}`, host: url.host };
+  return {
+    pins: `${root}/${PINS_FILE}`,
+    green: `${root}/${GREEN_FILE}`,
+    access: `${root}/${ACCESS_FILE}`,
+    host: url.host,
+  };
 }
 
 function storedBase(): string | null {

@@ -5,7 +5,7 @@ What to do when something costs money, or might. Spend limits and allowances:
 
 ## Kill switch: dog data (R2)
 
-`GET /data/:file` serves the dog-pins and green-area PMTiles from R2. It reads
+`GET /data/:file` serves the dog-pins, green-area and open-access-land PMTiles from R2. It reads
 R2 only when the Worker variable `DATA_SERVING` is exactly `on`.
 
 - With any other value, or none, every request answers `503` **without
@@ -13,7 +13,8 @@ R2 only when the Worker variable `DATA_SERVING` is exactly `on`.
 - **Dog data is live since 2026-10-30** (owner's OK): `wrangler.toml` sets it
   `on` in `[env.production]` as well as for local development (local R2
   only). The bucket holds `pins-gb.pmtiles`, `green-gb.pmtiles` and the
-  baseline `counts-gb.json` (sizes and the guards:
+  baseline `counts-gb.json` (and, from the first publish after T41,
+  `access-gb.pmtiles`) (sizes and the guards:
   [`docs/audits/spend.md`](audits/spend.md), "R2 is live").
 - The web app reads it only when built with `VITE_DATA_BASE` (see "Deploy"
   below); without it the app shows no pins and sends no data request.
@@ -51,7 +52,8 @@ the bucket.
 - The dashboard steps in `docs/audits/spend.md` still hold: Workers on Free,
   r2.dev disabled, no custom domain, lifecycle rules, budget alerts
   (`cf alerting policies list` shows $0.01, $1 and $10).
-- `pins-gb.pmtiles` and `green-gb.pmtiles` are in the bucket (the last
+- `pins-gb.pmtiles` and `green-gb.pmtiles` (and, once T41 is published,
+  `access-gb.pmtiles`) are in the bucket (the last
   `publish-data.ts` run printed each one's size and ETag).
 - Whatever turned it off (a bill, an alert, the r2-usage job) is understood.
 
@@ -79,9 +81,13 @@ publish"), so a refresh is a manual run from this Mac, logged in with
 `wrangler login`:
 
 1. Build: `pnpm pipeline:build -- --country gb` (about 10 minutes, no R2).
-   It writes `pipeline/out/pins-gb.pmtiles`, `green-gb.pmtiles` and
+   It writes `pipeline/out/pins-gb.pmtiles`, `green-gb.pmtiles`,
+   `access-gb.pmtiles` (open access land, T41: it downloads Natural England's
+   113 MB GeoJSON into `out/downloads/` and reuses it for 30 days; pass
+   `--access-geojson <file>` or `--access-zip <file>` to use one you have, and
+   `--skip-access` to leave it out, which the publish guard then refuses) and
    `counts.json`.
-2. Copy those three files into an empty folder (the guard refuses any other
+2. Copy those four files into an empty folder (the guard refuses any other
    `*.pmtiles` next to them), then a dry run. It runs the publish guard and
    prints the uploads and their Class A operations; it calls nothing:
 
@@ -443,6 +449,13 @@ parts: the object API and `wrangler r2 object put` stop at 300 MiB), and
 the baseline last, each checked by size. The bucket already has its
 baseline, so `allow_no_baseline` is no longer needed.
 
+Since T41 a fourth object, `access-gb.pmtiles` (England's open access land,
+2.0 MB, cap 8 MiB), is published and served beside the other two. The
+weekly job builds it in the same `pnpm pipeline:build` step (so the workflow
+needed no change); if Natural England's download is down, that step fails and
+nothing is published that week, so run the job again later or build with
+`--access-zip`. See "Open access land (T41)" below.
+
 Since T38 `pins-gb.pmtiles` also carries the dog rules (layer `rules`) and the
 vet, cafe and bag-dispenser pins: about 8.0 MB (cap 64 MiB), and still the same
 three objects. Avoid-areas for quiet mode are a local file and are never
@@ -451,6 +464,34 @@ uploaded (`pipeline/README.md`).
 The publish guard (`pipeline/lib/publish-guard.ts`, caps in
 `pipeline/publish-files.json`) fails the run before any R2 call if a file is
 unknown or too large.
+
+### Open access land (T41)
+
+The "lead may be required" line on a loop card (England only) comes from
+`access-gb.pmtiles`: Natural England's CRoW Act 2000 Access Layer under the
+Open Government Licence v3.0 (`docs/audits/open-access-land.md`), built by
+`pipeline/lib/access-build.ts` (z11 polygons, `--simplification=2`, no
+properties). The phone tests the shown loop's line against the polygons it
+reads through `GET /data/access-gb.pmtiles`; nothing about the loop is sent.
+
+- **Refresh:** the layer is "notPlanned" for updates (revised June 2026). Check
+  the record's revision date twice a year
+  (<https://www.data.gov.uk/dataset/05fa192a-06ba-4b2b-b98c-5b6bec5ff638/crow-act-2000-access-layer2>);
+  the weekly build refetches it anyway. On its own:
+  `pnpm --filter @offlead/pipeline data:access` (`--zip`, `--geojson`,
+  `--region greater-london` for a local test file).
+- **The credit** (legal credits and the map's credits panel) says "database
+  right 2026": change the year in `apps/web/src/legal/content.ts` when a build
+  uses newer data (the build prints the data year from the file's date).
+- **Deploy order for the first release:** merge and deploy the Worker first (its
+  allow-list is read from `pipeline/publish-files.json`, so it only serves
+  `access-gb.pmtiles` after that), then publish the four files, then deploy
+  the app. Until the object is in the bucket the app gets a 404 for it, shows
+  no line and loops work as before.
+- **Reads:** the first loop in a new area reads the archive's header and
+  directory and one z11 tile (about 12 km square; 1 to 4 for a loop) from R2;
+  after that the range is cached for 30 days like the others, so the daily
+  3,000-read budget (spend audit) is the limit and the cost stays $0.
 
 ## If a bill or an alert arrives
 

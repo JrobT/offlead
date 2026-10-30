@@ -349,3 +349,23 @@ unchanged (§5). The policy says this in "The short version" and "What leaves
 your phone" (`apps/web/src/legal/content.ts`, checked by `legal.test.tsx`),
 and the data credits (OGL for OS Code-Point Open, ODbL for OpenStreetMap)
 are in the terms.
+
+## 11. Re-run: open access land on the phone (2026-10-30, T41)
+
+**What changed.** England's open access land (Natural England's CRoW Act 2000 Access
+Layer, Open Government Licence v3.0: `docs/audits/open-access-land.md`) is a fourth
+PMTiles file, `access-gb.pmtiles` (2.0 MB), built by the pipeline and read through
+`GET /data/:file` like the pins. The phone tests the shown loop's line against the
+polygons it reads and shows "Dogs on a lead here" (or "Lead near livestock") on the
+card, as guidance. The season comes from the phone's own date.
+
+**What reaches anyone.** Nothing about the loop: the test runs on the phone. The
+requests are ranges of a public file, the same kind the pins and green files already get
+(the Worker logs the file name only; Cloudflare sees the IP with the range, as for the
+others). The tile addresses are about 12 km squares round the loop, coarser than the
+~500 m square a loop request already carries. No data of the walker's is stored,
+sent or added to any export.
+
+**Result.** No new personal data, recipient, transfer or retention; lawful basis and
+the risks in §6 are unchanged. The policy needs no new statement; the data credit is
+in the terms (`apps/web/src/legal/content.ts`, `legal.test.tsx`).

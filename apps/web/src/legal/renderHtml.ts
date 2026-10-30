@@ -1,7 +1,7 @@
 import {
   EFFECTIVE_DATE,
   legalIsDraft,
-  splitPlaceholders,
+  splitInline,
   type Block,
   type LegalDocument,
 } from './content';
@@ -20,9 +20,13 @@ export function escapeHtml(text: string): string {
 }
 
 function inline(text: string): string {
-  return splitPlaceholders(text)
+  return splitInline(text)
     .map((part) =>
-      part.placeholder ? `<mark>${escapeHtml(part.text)}</mark>` : escapeHtml(part.text),
+      part.placeholder
+        ? `<mark>${escapeHtml(part.text)}</mark>`
+        : part.href
+          ? `<a href="${escapeHtml(part.href)}" rel="noopener noreferrer">${escapeHtml(part.text)}</a>`
+          : escapeHtml(part.text),
     )
     .join('');
 }

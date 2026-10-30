@@ -7,6 +7,8 @@
 //        --os-zip <file> (use this OS Open Greenspace zip: no OS Downloads API call),
 //        --baseline <file> (compare against another baseline),
 //        --update-baseline (write this run's counts as the new baseline),
+//        --access-geojson <file> / --access-zip <file> (use this CRoW access layer as it is: no
+//        download; see lib/access-land.ts), --skip-access (no open access land archive),
 //        --skip-tiles (stop after the sanity check),
 //        --skip-check (CI: don't compare with a committed baseline; see check.ts).
 import { spawn } from 'node:child_process';
@@ -18,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import bboxOf from '@turf/bbox';
 import pointOnFeature from '@turf/point-on-feature';
 import type { Feature, Geometry, MultiPolygon, Point, Polygon } from 'geojson';
+import { buildAccessLand, type AccessBuildResult } from './lib/access-build';
 import { checkDrops, formatTable, type Counts } from './lib/drop-check';
 import { downloadCached, findOsGreenspace } from './lib/download';
 import { readOsSites, unzip } from './lib/os-greenspace';
@@ -48,6 +51,8 @@ interface RegionConfig {
 }
 interface CountryConfig extends RegionConfig {
   osGreenspace?: boolean;
+  /** Also build `access-<key>.pmtiles`: England's open access land (T41). */
+  access?: boolean;
   regions?: Record<string, RegionConfig>;
 }
 
@@ -63,6 +68,9 @@ function parseArgs(argv: string[]) {
     baseline: get('baseline'),
     pbf: get('pbf'),
     osZip: get('os-zip'),
+    accessGeojson: get('access-geojson'),
+    accessZip: get('access-zip'),
+    skipAccess: args.includes('--skip-access'),
     updateBaseline: args.includes('--update-baseline'),
     skipTiles: args.includes('--skip-tiles'),
     skipCheck: args.includes('--skip-check'),
@@ -125,8 +133,24 @@ async function buildCountry(
 
   // A failed run must never leave last run's tiles behind for the upload step.
   await Promise.all(
-    ['pins', 'green'].map((l) => rm(join(OUT, `${l}-${key}.pmtiles`), { force: true })),
+    ['pins', 'green', 'access'].map((l) => rm(join(OUT, `${l}-${key}.pmtiles`), { force: true })),
   );
+
+  // Open access land (T41) first: it is the quick step, so a failed download shows at once
+  // rather than after the long OSM build. England only, so a GB build holds it and a region
+  // run clips it to the region's box.
+  let access: AccessBuildResult | null = null;
+  if (cfg.access && !opts.skipAccess && !opts.skipTiles) {
+    console.log('0. open access land (CRoW Act 2000 Access Layer, England)');
+    access = await buildAccessLand({
+      outDir: OUT,
+      workDir: join(work, 'access'),
+      key,
+      geojson: opts.accessGeojson,
+      zip: opts.accessZip,
+      bbox: region?.bbox,
+    });
+  }
 
   // 1. Download (cached by ETag / Last-Modified).
   console.log('1. download');
@@ -385,6 +409,9 @@ async function buildCountry(
     osmTimestamp,
     osGreenspaceVersion: osVersion,
     attribution,
+    accessLand: access
+      ? { features: access.features, dataYear: access.year, attribution: access.attribution }
+      : null,
     counts,
   };
   await writeFile(join(OUT, 'counts.json'), JSON.stringify(summary, null, 2) + '\n');

@@ -16,6 +16,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DATA_BASE_STORAGE_KEY } from '../src/lib/dogData/config';
 import {
+  buildAccessArchive,
   buildGreenArchive,
   buildPinsArchive,
   rangeResponse,
@@ -102,6 +103,8 @@ async function stubDogData(page: Page): Promise<{ r2Requests: string[]; dataRequ
       RULES,
     ),
     'green-gb.pmtiles': buildGreenArchive([]),
+    // England's open access land (T41): none here, so the cards say nothing about it.
+    'access-gb.pmtiles': buildAccessArchive([]),
   };
   const seen = { r2Requests: [] as string[], dataRequests: [] as string[] };
   await page.addInitScript(

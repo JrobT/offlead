@@ -27,7 +27,7 @@ import { usePlaceTools } from '../places/usePlaceTools';
 import { SendLoop } from '../share/SendLoop';
 import { WALKING_PATH } from '../walking/paths';
 import { type LoopQuery, type LoopsState, type UseLoopsResult } from './contract';
-import { startsAwayM } from './LoopCard';
+import { AccessLandNote, startsAwayM } from './LoopCard';
 import { LoopCarousel } from './LoopCarousel';
 import { LoopModesControl } from './LoopModesControl';
 import { useLoopModes } from './loopModes';
@@ -35,6 +35,7 @@ import { MapCredits } from './MapCredits';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
 import { contains, useMapSignals } from './useMapSignals';
+import { useAccessLand } from './useAccessLand';
 import { useLoopRuleNote } from './useLoopRuleNote';
 import { useLoops } from './useLoopsSource';
 import { loopsStateCopy } from './useLoops';
@@ -419,6 +420,8 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
           position={walker}
           connector={connector}
           pinsUrl={configuredDogData()?.pins ?? null}
+          // The open access land the cards test loops against (T41): credited where it is used.
+          extraAttribution={loopStrings.accessLandCredit}
           {...placeTools.mapProps}
           initialView={{ center: [query.start.lng, query.start.lat], zoom: 14 }}
           padding={padding}
@@ -477,7 +480,7 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
             </div>
           )
         }
-        expanded={selected && <LoopDetails modes={modes} />}
+        expanded={selected && <LoopDetails loop={selected} modes={modes} />}
       >
         {shown ? (
           <>
@@ -513,15 +516,18 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
 }
 
 /**
- * What only the full sheet has room for: why "estimate". The parks on the way are named in the
+ * What only the full sheet has room for: why "estimate", and the full open access land banner. The parks on the way are named in the
  * "Passes …" line above (`alsoPasses`); `parksPassed` holds ids, never shown.
  */
-function LoopDetails({ modes }: { modes: readonly LoopMode[] }) {
+function LoopDetails({ loop, modes }: { loop: Loop; modes: readonly LoopMode[] }) {
+  // The full open access land banner (T41); the card carries its first lines.
+  const accessLand = useAccessLand(loop);
   return (
     <section
       aria-label={loopStrings.detailsTitle}
       className="flex flex-col gap-space-2 px-space-3 pb-space-3"
     >
+      {accessLand && <AccessLandNote detail />}
       <p className="m-0 text-small text-text-muted">{loopStrings.offLeadWhy}</p>
       {/* What each loop option on does, and what it can't promise (T39). */}
       {modes.map((mode) => (

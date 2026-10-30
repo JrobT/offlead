@@ -20,7 +20,10 @@ describe('<MapCredits>, the compact attribution', () => {
     expect(button().getAttribute('aria-expanded')).toBe('true');
     const panel = screen.getByTestId('credits-panel');
     expect(panel.textContent).toBe(
-      '© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles · © openrouteservice by HeiGIT',
+      '© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles · © openrouteservice by HeiGIT · © Natural England',
+    );
+    expect(screen.getByRole('link', { name: 'Natural England' }).getAttribute('href')).toContain(
+      'data.gov.uk/dataset/05fa192a-06ba-4b2b-b98c-5b6bec5ff638',
     );
     expect(screen.getByRole('link', { name: 'OpenStreetMap' }).getAttribute('href')).toBe(
       'https://www.openstreetmap.org/copyright',

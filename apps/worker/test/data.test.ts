@@ -87,8 +87,8 @@ describe('parseRange', () => {
 });
 
 describe('GET /data/:file', () => {
-  it('serves only the two GB layers, never the baseline', () => {
-    expect(DATA_FILES).toEqual(['pins-gb.pmtiles', 'green-gb.pmtiles']);
+  it('serves only the three GB layers, never the baseline', () => {
+    expect(DATA_FILES).toEqual(['pins-gb.pmtiles', 'green-gb.pmtiles', 'access-gb.pmtiles']);
   });
 
   it('returns a 206 with the exact bytes, Content-Range and the object ETag', async () => {

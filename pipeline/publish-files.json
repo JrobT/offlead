@@ -9,6 +9,12 @@
       "maxBytes": 1610612736,
       "serve": true
     },
+    {
+      "key": "access-gb.pmtiles",
+      "source": "access-gb.pmtiles",
+      "maxBytes": 8388608,
+      "serve": true
+    },
     { "key": "counts-gb.json", "source": "counts.json", "maxBytes": 1048576, "serve": false }
   ]
 }

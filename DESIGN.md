@@ -388,6 +388,7 @@ never removed.
 | No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                       |
 | Loop starts away     | "Starts 220 m away" (on the loop card, only when the loop's nearest point is more than 150 m from you)                                      |
 | Mapped dog rule      | "Mapped rule: dogs on lead on part of this loop. Check the signs." (under "Passes …"; from OSM's `dog=leashed`)                             |
+| Open access land     | "Dogs on a lead here. Part of this loop crosses open access land. Check signs on the day." (full banner in About this loop)                 |
 | Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.")        |
 | Start                | "Start walk"                                                                                                                                |
 | Off route            | "Back this way"                                                                                                                             |

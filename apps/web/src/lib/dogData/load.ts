@@ -64,10 +64,55 @@ export function clearDogDataCache(): void {
   tileCache.clear();
 }
 
-const tileCache = new LruCache<string, DogData>(CACHE_TILES);
+const tileCache = new LruCache<string, unknown>(CACHE_TILES);
 
 const intersects = (a: BBox, b: BBox) =>
   a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+
+/**
+ * The decoded tiles of one archive that cover `bbox`, in no particular order: none for an
+ * archive that is outside the box or will not open. Shared by the dog data and the open access
+ * land (`access.ts`); `empty` stands for a tile with nothing in it.
+ */
+export async function readTiles<T>(
+  cacheKey: string,
+  source: TileSource,
+  bbox: BBox,
+  decode: (data: Uint8Array, tile: TileId) => T,
+  empty: T,
+  signal: AbortSignal | undefined,
+): Promise<T[]> {
+  let header: { bounds: BBox; maxZoom: number };
+  try {
+    header = await source.header();
+  } catch {
+    return [];
+  }
+  // Outside the archive's bounds (Paris, for a Great Britain build): nothing to read.
+  if (!intersects(bbox, header.bounds)) return [];
+  const ids = tilesForBbox(bbox, Math.min(READ_ZOOM, header.maxZoom)).slice(0, MAX_TILES);
+  return Promise.all(
+    ids.map(async (tile): Promise<T> => {
+      const key = `${cacheKey}|${tileKey(tile)}`;
+      const cached = tileCache.get(key);
+      if (cached) return cached as T;
+      try {
+        let data = await source.tile(tile.z, tile.x, tile.y, signal);
+        if (!data || data.length === 0) {
+          tileCache.set(key, empty);
+          return empty;
+        }
+        if (isGzip(data)) data = await gunzip(data);
+        const decoded = decode(data, tile);
+        tileCache.set(key, decoded);
+        return decoded;
+      } catch {
+        // A failed tile isn't cached, so the next call may try it again.
+        return empty;
+      }
+    }),
+  );
+}
 
 async function readArchive(
   cacheKey: string,
@@ -76,37 +121,7 @@ async function readArchive(
   decode: (data: Uint8Array, tile: TileId) => DogData,
   signal: AbortSignal | undefined,
 ): Promise<DogData> {
-  let header: { bounds: BBox; maxZoom: number };
-  try {
-    header = await source.header();
-  } catch {
-    return EMPTY_DOG_DATA;
-  }
-  // Outside the archive's bounds (Paris, for a Great Britain build): nothing to read.
-  if (!intersects(bbox, header.bounds)) return EMPTY_DOG_DATA;
-  const ids = tilesForBbox(bbox, Math.min(READ_ZOOM, header.maxZoom)).slice(0, MAX_TILES);
-  const parts = await Promise.all(
-    ids.map(async (tile): Promise<DogData> => {
-      const key = `${cacheKey}|${tileKey(tile)}`;
-      const cached = tileCache.get(key);
-      if (cached) return cached;
-      try {
-        let data = await source.tile(tile.z, tile.x, tile.y, signal);
-        if (!data || data.length === 0) {
-          tileCache.set(key, EMPTY_DOG_DATA);
-          return EMPTY_DOG_DATA;
-        }
-        if (isGzip(data)) data = await gunzip(data);
-        const decoded = decode(data, tile);
-        tileCache.set(key, decoded);
-        return decoded;
-      } catch {
-        // A failed tile isn't cached, so the next call may try it again.
-        return EMPTY_DOG_DATA;
-      }
-    }),
-  );
-  return mergeDogData(parts);
+  return mergeDogData(await readTiles(cacheKey, source, bbox, decode, EMPTY_DOG_DATA, signal));
 }
 
 export interface LoadDogDataOptions {

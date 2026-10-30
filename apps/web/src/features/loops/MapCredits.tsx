@@ -7,7 +7,10 @@ import { cx, focusRing } from '../../ui/cx';
  * OpenStreetMap's attribution guidance allows this on small screens, and a three-line credit
  * box at 130% text covered the route and, at the full snap, the Back button (Checkpoint C, C3).
  * Same text and links as the credit line the map draws along its own bottom edge, plus the
- * routing credit openrouteservice's terms ask for (it is the fallback router; spend audit).
+ * routing credit openrouteservice's terms ask for (it is the fallback router; spend audit) and
+ * Natural England's, for the open access land the loops screen tests loops against (T41; the
+ * Open Government Licence asks for the credit where the data is used, and the full line is in
+ * the terms' credits).
  *
  * The root is a plain block, right-aligned, so the caller places it: on the map's top-right
  * corner (clear of Back and of the sheet), or in a sheet's `aboveEdge` slot, where the panel
@@ -19,6 +22,11 @@ const CREDITS = [
   { name: 'OpenFreeMap', href: 'https://openfreemap.org', before: '' },
   { name: 'OpenMapTiles', href: 'https://openmaptiles.org', before: '' },
   { name: 'openrouteservice by HeiGIT', href: 'https://openrouteservice.org', before: '© ' },
+  {
+    name: 'Natural England',
+    href: 'https://www.data.gov.uk/dataset/05fa192a-06ba-4b2b-b98c-5b6bec5ff638/crow-act-2000-access-layer2',
+    before: '© ',
+  },
 ] as const;
 
 export interface MapCreditsProps {

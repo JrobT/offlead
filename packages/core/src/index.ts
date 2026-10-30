@@ -1,3 +1,4 @@
+export * from './accessLand';
 export * from './api';
 export * from './areaContext';
 export * from './dogData';

@@ -91,6 +91,36 @@ export const loopStrings = {
   /** Advice only: the map shows farmland and pasture, not where the animals are. */
   livestock:
     'Crosses farmland or pasture. Livestock may be about: keep your dog on a lead near animals.',
+  /**
+   * On the card when the loop crosses England's open access land (T41; DESIGN.md §9; wording from
+   * docs/audits/open-access-land.md). Guidance, never "required by law on your route": a public
+   * right of way across the land is exempt and the app cannot tell, and the layer leaves out
+   * land opened another way, so no line never means "no lead rule". It also says what the
+   * livestock line says, so a loop with both gets this one only.
+   *
+   * The sheet's height is fragile (a card of about 60% of the screen leaves the map its room, one
+   * over 88% squeezes the loop into a strip), so the card carries the title and `short`, as long as
+   * the livestock line it replaces, and the full banner (`body` and the link) is in "About this
+   * loop", which the full sheet has room for.
+   */
+  accessLand: {
+    /** The card's line after the title: the gist, whichever the season. */
+    short: 'Part of this loop crosses open access land. Check signs on the day.',
+    /** 1 March to 31 July. */
+    lead: {
+      title: 'Dogs on a lead here',
+      body: 'Part of this loop crosses open access land. Until 31 July, keep your dog on a lead of 2 metres or less, and near livestock at any time of year. Check signs on the day.',
+    },
+    /** 1 August to the end of February. */
+    livestock: {
+      title: 'Lead near livestock',
+      body: 'Part of this loop crosses open access land. Keep your dog on a lead of 2 metres or less near livestock. From 1 March to 31 July it is needed everywhere on this land. Check signs on the day.',
+    },
+    link: 'Rules for dogs on open access land',
+    href: 'https://www.gov.uk/right-of-way-open-access-land/use-your-right-to-roam',
+  },
+  /** On the map's own credit line, beside the basemap's, for the open access land data. */
+  accessLandCredit: '© Natural England',
   /** Hot day: the longest stretch between mapped drinking water on the loop. */
   waterEvery: (distance: string) => `Mapped drinking water about every ${distance}.`,
   waterSparse: (distance: string) => `Up to ${distance} between mapped drinking water. Bring some.`,
