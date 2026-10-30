@@ -578,19 +578,16 @@ in place ("Automatic deploys" below). These are the same steps by hand.
   dashboard is undone by the next green push. Put the change in
   `wrangler.toml` on `main` too, or pause deploys first.
 
-### GitHub: environments need GitHub Pro (owner decision)
+### GitHub Free: environments without a branch rule (decided 2026-10-30)
 
-The repo is private on GitHub Free (the branch protection API answers
-"Upgrade to GitHub Pro or make this repository public"). GitHub's docs say
-environment secrets and deployment branch rules in a private repo need Pro,
-Team or Enterprise. The workflows read their tokens from the `production`
-and `data-prod` environments, so:
-
-- **With Pro ($4 a month):** follow the steps below as they are.
-- **Without:** don't put the tokens in repository secrets instead. Every
-  workflow on every branch could then read them, and both environments
-  use the name `CLOUDFLARE_API_TOKEN`, so the publish job would get the
-  deploy token. Ask the developer to change the workflows first.
+The repo is private on GitHub Free. Environments and their secrets work
+there: `production` and `data-prod` were created and `CLOUDFLARE_ACCOUNT_ID`
+set in both on 2026-10-30. What Free lacks is the "main only" deployment
+branch rule (and wait timers), so a workflow on another branch that names
+the environment could read its secrets. Accepted, because only the owner can
+push to this repo; GitHub Pro ($4 a month) is not needed. If anyone else
+ever gets write access, add the branch rule (Pro) or make the repo public
+first. Never use repository-level secrets for the tokens.
 
 No required reviewers: deploys are meant to run unattended, and GitHub
 offers reviewers only on public repos at these plans.
