@@ -1,3 +1,5 @@
+// First, on purpose: it takes a loop link's fragment out of the address before anything reads it.
+import './features/share/sharedLoopBoot';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MotionConfig } from 'motion/react';

@@ -16,6 +16,7 @@ import { cx, focusRing } from '../../ui/cx';
 import { Sheet, type SheetSnap } from '../../ui/Sheet';
 import { Teemo } from '../../ui/teemo/Teemo';
 import { useMediaQuery, WIDE_QUERY } from '../../ui/useMediaQuery';
+import { SendLoop } from '../share/SendLoop';
 import { WALKING_PATH } from '../walking/paths';
 import { type LoopQuery, type LoopsState, type UseLoopsResult } from './contract';
 import { startsAwayM } from './LoopCard';
@@ -428,13 +429,18 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
         expanded={selected && <LoopDetails />}
       >
         {shown ? (
-          <LoopCarousel
-            key={loopsKey}
-            loops={loops}
-            units={units}
-            activeIndex={index}
-            onActiveChange={(i) => setPick({ key: loopsKey, index: i })}
-          />
+          <>
+            <LoopCarousel
+              key={loopsKey}
+              loops={loops}
+              units={units}
+              activeIndex={index}
+              onActiveChange={(i) => setPick({ key: loopsKey, index: i })}
+            />
+            {selected && (
+              <SendLoop key={selected.id} loop={selected} units={units} className="px-space-3" />
+            )}
+          </>
         ) : (
           <div
             data-testid="loop-teemo"
