@@ -25,7 +25,9 @@ import {
 } from '@offlead/core';
 
 /** The fragment's key: the link is `<site>/#/loop=<payload>`. */
-export const LOOP_FRAGMENT_PREFIX = '#/loop=';
+import { LOOP_FRAGMENT_PREFIX } from './sharedLoopBoot';
+
+export { LOOP_FRAGMENT_PREFIX };
 const VERSION = 1;
 /** Most points a link carries. About 100 keeps the link to a few hundred characters. */
 export const MAX_POINTS = 100;

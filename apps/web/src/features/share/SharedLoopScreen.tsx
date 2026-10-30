@@ -1,6 +1,6 @@
-// The screen a loop link opens (plan §3): the loop on the map, ready to start. It was read from
-// the address fragment on this phone (sharedLoopBoot.ts) and reaches here in router state, so
-// nothing was asked of the Worker. A link that did not open says so calmly and offers the
+// The screen a loop link opens (plan §3): the loop on the map, ready to start. The link's
+// payload was cut from the address fragment on this phone (sharedLoopBoot.ts) and reaches here
+// in router state, where it is decoded, so nothing was asked of the Worker. A link that did not open says so calmly and offers the
 // usual way in.
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { formatDistance, type Line } from '@offlead/core';
@@ -20,43 +20,30 @@ import { loopMinutes, LoopThumbnail } from '../loops/LoopCard';
 import { loopStrings } from '../loops/loopStrings';
 import { decodeLoopLine } from '../loops/polyline';
 import { WALKING_PATH } from '../walking/paths';
-import { loopFromShared, MAX_READ_POINTS, type SharedLoop } from './loopLink';
+import {
+  decodeLoopPayload,
+  loopFromShared,
+  type LoopLinkProblem,
+  type SharedLoop,
+} from './loopLink';
 import { loopLinkStrings } from './loopLinkStrings';
-import type { SharedLoopArrival } from './sharedLoopBoot';
 
-const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** What opening a link gave: the loop, or why it did not open. */
+export type SharedLoopArrival =
+  { loop: SharedLoop; problem?: undefined } | { loop?: undefined; problem: LoopLinkProblem };
 
-function isSharedLoop(v: unknown): v is SharedLoop {
-  if (typeof v !== 'object' || v === null) return false;
-  const s = v as Record<string, unknown>;
-  return (
-    Array.isArray(s.line) &&
-    s.line.length >= 2 &&
-    s.line.length <= MAX_READ_POINTS &&
-    s.line.every((p) => Array.isArray(p) && p.length === 2 && p.every(isNumber)) &&
-    isNumber(s.distanceM) &&
-    s.distanceM > 0 &&
-    (s.greenPercent === null || isNumber(s.greenPercent)) &&
-    typeof s.name === 'string'
-  );
-}
-
-/** Router state that holds what a link gave, or null (a visit with no link, or old state). */
+/** Router state that holds a link's payload, decoded; null for a visit with no link. */
 export function readArrival(state: unknown): SharedLoopArrival | null {
   if (typeof state !== 'object' || state === null) return null;
-  const arrival = (state as Record<string, unknown>).arrival;
-  if (typeof arrival !== 'object' || arrival === null) return null;
-  const a = arrival as Record<string, unknown>;
-  if (isSharedLoop(a.loop)) return { loop: a.loop };
-  const problem = a.problem;
-  if (typeof problem === 'string' && problem in loopLinkStrings.problem.reasons) {
-    return { problem: problem as keyof typeof loopLinkStrings.problem.reasons };
-  }
-  return null;
+  const payload = (state as Record<string, unknown>).loopPayload;
+  if (typeof payload !== 'string') return null;
+  const decoded = decodeLoopPayload(payload);
+  return decoded.ok ? { loop: decoded.loop } : { problem: decoded.problem };
 }
 
 export function SharedLoopScreen() {
-  const arrival = readArrival(useLocation().state);
+  const state: unknown = useLocation().state;
+  const arrival = useMemo(() => readArrival(state), [state]);
   // Nothing was sent, or the state is gone: Walk is the way in.
   if (!arrival) return <Navigate to="/" replace />;
   return arrival.loop ? <Opened shared={arrival.loop} /> : <NotOpened problem={arrival.problem} />;
