@@ -74,3 +74,53 @@ export function resolveReducedMotion(
 ): boolean {
   return override ?? motionConfig ?? system;
 }
+
+/**
+ * An easing as a function of progress (0 to 1), from its CSS text: a `linear(...)` curve (the
+ * spring tokens, `--ol-spring-*`: values evenly spaced, or with `%` stops) or a
+ * `cubic-bezier(...)`. Anything else eases out (DESIGN.md `ease-out`). For motion MapLibre plays
+ * frame by frame (a dropped place), so it follows the same curve as the CSS.
+ */
+export function easingFrom(css: string): (t: number) => number {
+  const text = css.trim();
+  const bezier = /^cubic-bezier\(([^)]*)\)$/.exec(text);
+  if (bezier?.[1]) {
+    const [x1, y1, x2, y2] = bezier[1].split(',').map(Number);
+    if (x1 !== undefined && y1 !== undefined && x2 !== undefined && y2 !== undefined) {
+      if ([x1, y1, x2, y2].every(Number.isFinite)) return cubicBezier(x1, y1, x2, y2);
+    }
+  }
+  const linear = /^linear\((.*)\)$/s.exec(text);
+  const stops = (linear?.[1] ?? '')
+    .split(',')
+    .map((part) => part.trim().split(/\s+/))
+    .map(([value, at]) => ({ value: Number(value), at: at ? parseFloat(at) / 100 : NaN }));
+  if (!linear || stops.length < 2 || stops.some((s) => !Number.isFinite(s.value))) {
+    return cubicBezier(0.2, 0, 0, 1);
+  }
+  // Stops without a position are spread evenly between their neighbours (CSS's rule).
+  const at = stops.map((s) => s.at);
+  const last = stops.length - 1;
+  if (!Number.isFinite(at[0])) at[0] = 0;
+  if (!Number.isFinite(at[last])) at[last] = 1;
+  for (let i = 1; i < last; i++) {
+    if (Number.isFinite(at[i])) continue;
+    let j = i + 1;
+    while (!Number.isFinite(at[j])) j++;
+    const from = at[i - 1] as number;
+    const to = at[j] as number;
+    for (let k = i; k < j; k++) at[k] = from + ((to - from) * (k - i + 1)) / (j - i + 1);
+  }
+  const values = stops.map((s) => s.value);
+  return (t: number) => {
+    if (t <= 0) return values[0] as number;
+    if (t >= 1) return values[last] as number;
+    let i = 1;
+    while (i < last && (at[i] as number) < t) i++;
+    const a = at[i - 1] as number;
+    const b = at[i] as number;
+    const va = values[i - 1] as number;
+    const vb = values[i] as number;
+    return b - a <= 0 ? vb : va + ((vb - va) * (t - a)) / (b - a);
+  };
+}

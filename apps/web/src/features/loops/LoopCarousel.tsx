@@ -1,9 +1,11 @@
 import type { Loop, Units } from '@offlead/core';
 import { useReducedMotion } from 'motion/react';
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react';
 import { cx, focusRing } from '../../ui/cx';
+import { STAGGER_CARDS, staggerMs } from '../../ui/motion/tokens';
 import { LoopCard } from './LoopCard';
 import { loopStrings } from './loopStrings';
+import './loopsMotion.css';
 
 /** A card counts as "the one in view" once this much of it is visible. */
 export const ACTIVE_RATIO = 0.6;
@@ -152,7 +154,9 @@ export function LoopCarousel({ loops, units, activeIndex, onActiveChange }: Loop
             ref={(el) => {
               slides.current[i] = el;
             }}
-            className="w-[calc(100%-var(--ol-space-5))] shrink-0 snap-start"
+            // Each card fades and rises in with its set, 40 ms after the one before (M5).
+            className="ol-card-in w-[calc(100%-var(--ol-space-5))] shrink-0 snap-start"
+            style={{ '--ol-card-delay': `${staggerMs(i, STAGGER_CARDS)}ms` } as CSSProperties}
           >
             <LoopCard loop={loop} units={units} position={i + 1} count={loops.length} />
           </div>
@@ -181,7 +185,10 @@ export function LoopCarousel({ loops, units, activeIndex, onActiveChange }: Loop
                 aria-hidden="true"
                 className={cx(
                   // The current dot is a longer pill, so it differs by shape as well as colour (M7).
-                  'h-space-2 rounded-pill transition-[width,background-color] duration-100 motion-reduce:transition-none',
+                  // It morphs from 8 to 24 px on spring-glide (M5); inside its 48 px button, so
+                  // nothing beside it moves. Reduced motion: it changes at once.
+                  'h-space-2 rounded-pill',
+                  '[transition:width_var(--ol-spring-glide),background-color_var(--ol-dur-instant)_var(--ol-ease-out)] motion-reduce:[transition:none]',
                   i === activeIndex ? 'w-space-4 bg-primary' : 'w-space-2 bg-border-strong',
                 )}
               />

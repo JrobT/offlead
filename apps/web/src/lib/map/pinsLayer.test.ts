@@ -5,6 +5,7 @@ import {
   PIN_LAYER_IDS,
   PINS_MIN_ZOOM,
   PINS_SOURCE_LAYER,
+  PINS_FADE_MS,
   PinsController,
   type PinsState,
 } from './pinsLayer';
@@ -54,7 +55,12 @@ function fakeMap(options: { styleLoaded?: boolean; rendered?: number } = {}) {
     },
     getLayer: (id: string) => layers.find((l) => l.spec.id === id)?.spec,
     addLayer: (spec: Record<string, unknown>, before?: string) => {
-      layers.push({ spec, before });
+      layers.push({ spec: { ...spec, paint: { ...(spec.paint as object) } }, before });
+    },
+    setPaintProperty: (id: string, name: string, value: unknown) => {
+      const layer = layers.find((l) => l.spec.id === id);
+      if (!layer) throw new Error(`No layer ${id}`);
+      (layer.spec.paint as Record<string, unknown>)[name] = value;
     },
     queryRenderedFeatures: vi.fn(() => Array.from({ length: rendered }, () => ({}))),
   };
@@ -87,13 +93,22 @@ function controller(
   fake: ReturnType<typeof fakeMap>,
   tokens: () => PinTokens = () => LIGHT,
   states: [PinsState, number][] = [],
+  reduced = false,
 ) {
   return new PinsController(fake.map, {
     url: URL,
     tokens,
+    reducedMotion: () => reduced,
     onState: (s, n) => states.push([s, n]),
   });
 }
+
+const paintOf = (fake: ReturnType<typeof fakeMap>) =>
+  fake.layers.find((l) => l.spec.id === PIN_LAYER_IDS.symbols)!.spec.paint as Record<
+    string,
+    unknown
+  >;
+const tilesIn = { sourceId: PIN_LAYER_IDS.source, isSourceLoaded: true };
 
 // jsdom has no canvas: the images are the one thing it can't draw, so give it bitmaps.
 vi.mock('./pinImages', async (importOriginal) => {
@@ -160,10 +175,40 @@ describe('PinsController', () => {
     expect(fake.images.size).toBe(SHOWN_PIN_TYPES.length);
   });
 
+  it('fades the pins in once their first tiles are in (M5): 250 ms on icon-opacity, 150 reduced', () => {
+    const fake = fakeMap();
+    controller(fake);
+    expect(paintOf(fake)).toEqual({
+      'icon-opacity': 0,
+      'icon-opacity-transition': { duration: PINS_FADE_MS, delay: 0 },
+    });
+    expect(PINS_FADE_MS).toBe(250);
+    // The basemap's tiles, or ours still loading, change nothing.
+    fake.emit('sourcedata', { sourceId: 'openmaptiles', isSourceLoaded: true });
+    fake.emit('sourcedata', { sourceId: PIN_LAYER_IDS.source, isSourceLoaded: false });
+    expect(paintOf(fake)['icon-opacity']).toBe(0);
+    fake.emit('sourcedata', tilesIn);
+    expect(paintOf(fake)['icon-opacity']).toBe(1);
+
+    // After a style swap the new layer fades in again.
+    fake.reloadStyle();
+    expect(paintOf(fake)['icon-opacity']).toBe(0);
+    fake.emit('sourcedata', tilesIn);
+    expect(paintOf(fake)['icon-opacity']).toBe(1);
+
+    const calm = fakeMap();
+    controller(calm, () => LIGHT, [], true);
+    expect(paintOf(calm)['icon-opacity-transition']).toEqual({ duration: 150, delay: 0 });
+  });
+
   it('reports how many pins are drawn in view once the map is idle', () => {
     const fake = fakeMap({ rendered: 3 });
     const states: [PinsState, number][] = [];
     controller(fake, () => LIGHT, states);
+    // An idle with the layer still hidden starts the fade; the idle after it reports.
+    fake.emit('idle');
+    expect(paintOf(fake)['icon-opacity']).toBe(1);
+    expect(states).toEqual([['loading', 0]]);
     fake.emit('idle');
     fake.setRendered(0);
     fake.emit('idle');

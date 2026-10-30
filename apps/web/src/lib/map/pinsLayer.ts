@@ -21,6 +21,7 @@ import {
   type ShownPinType,
 } from './pinImages';
 import type { PinTokens } from './tokens';
+import { dur } from '../../ui/motion/tokens';
 
 export const PIN_LAYER_IDS = {
   source: 'offlead-pins',
@@ -45,10 +46,15 @@ const PRIORITY: Record<ShownPinType, number> = {
 
 export type PinsState = 'idle' | 'loading' | 'ready' | 'failed';
 
+/** The pins fade in over this once their first tiles have loaded (DESIGN.md §5, M5: dur-base). */
+export const PINS_FADE_MS = dur.base;
+
 export interface PinsControllerOptions {
   /** The pins archive (absolute URL). */
   url: string;
   tokens: () => PinTokens;
+  /** Reduced motion: the fade is dur-reduced (150 ms), opacity only, like every other fade. */
+  reducedMotion?: () => boolean;
   /** Called when the state changes or the count of drawn pins does (dev page, e2e). */
   onState?: (state: PinsState, rendered: number) => void;
 }
@@ -62,11 +68,15 @@ export class PinsController {
   private state: PinsState = 'idle';
   private rendered = 0;
 
+  /** The layer is at full opacity (its first tiles are in); false again after a style swap. */
+  private shown = false;
+
   constructor(
     private readonly map: MapLibreMap,
     private readonly options: PinsControllerOptions,
   ) {
     map.on('style.load', this.onStyleLoad);
+    map.on('sourcedata', this.onSourceData);
     map.on('idle', this.onIdle);
     map.on('error', this.onError);
     // The style is usually loaded already (the pmtiles reader loads asynchronously). MapLibre
@@ -80,8 +90,30 @@ export class PinsController {
 
   private onStyleLoad = () => this.install();
 
+  /** The pins' tiles for the view are in: fade the layer up (M5). */
+  private onSourceData = (event: unknown) => {
+    const e = event as { sourceId?: string; isSourceLoaded?: boolean };
+    if (e.sourceId === PIN_LAYER_IDS.source && e.isSourceLoaded) this.show();
+  };
+
+  /**
+   * Fades the pins in: the layer is added at `icon-opacity` 0 and goes to 1 on its own paint
+   * transition, once, when its first tiles are in. MapLibre runs it on the GPU with the frame it
+   * is drawing anyway, so a panning map loses nothing. Tiles that arrive later (a pan, a zoom)
+   * bring their pins in on MapLibre's own symbol fade (`fadeDuration`, WalkMap).
+   */
+  private show(): boolean {
+    if (this.disposed || this.shown || !this.map.getLayer(PIN_LAYER_IDS.symbols)) return false;
+    this.shown = true;
+    this.map.setPaintProperty(PIN_LAYER_IDS.symbols, 'icon-opacity', 1);
+    return true;
+  }
+
   private onIdle = () => {
     if (this.disposed || !this.map.getLayer(PIN_LAYER_IDS.symbols)) return;
+    // Everything is drawn but no `sourcedata` said so first: show now. The fade makes the map
+    // busy again, and the next `idle` (after it) reports the pins ready, so "ready" means "shown".
+    if (this.show()) return;
     // Only pins drawn in view, so a screen with none in view reads 0.
     const rendered = this.map.queryRenderedFeatures({ layers: [PIN_LAYER_IDS.symbols] }).length;
     this.set('ready', rendered);
@@ -134,16 +166,27 @@ export class PinsController {
             'icon-anchor': 'center',
             'symbol-sort-key': sortKey(),
           },
+          // Hidden until the first tiles are in, then faded up (show()).
+          paint: {
+            'icon-opacity': 0,
+            'icon-opacity-transition': { duration: this.fadeMs(), delay: 0 },
+          },
         },
         below,
       );
+      this.shown = false;
     }
     this.set('loading', 0);
+  }
+
+  private fadeMs(): number {
+    return this.options.reducedMotion?.() ? dur.reduced : PINS_FADE_MS;
   }
 
   dispose(): void {
     this.disposed = true;
     this.map.off('style.load', this.onStyleLoad);
+    this.map.off('sourcedata', this.onSourceData);
     this.map.off('idle', this.onIdle);
     this.map.off('error', this.onError);
   }

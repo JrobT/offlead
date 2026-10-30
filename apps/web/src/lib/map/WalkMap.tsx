@@ -31,7 +31,8 @@ import {
 } from './helpers';
 import { lineBounds, toLine, type Bounds, type LineInput } from './lines';
 import type { Line, Place, Position } from '@offlead/core';
-import { prefersReducedMotion, resolveReducedMotion } from './motion';
+import { easingFrom, prefersReducedMotion, resolveReducedMotion } from './motion';
+import { springTiming } from '../../ui/motion/pop';
 import { PinsController, type PinsState } from './pinsLayer';
 import { readPlaceTokens } from './placeImage';
 import { PlacesController } from './placesLayer';
@@ -539,6 +540,7 @@ export default function WalkMap({
         controller = new PinsController(map, {
           url: pinsUrl,
           tokens: readPinTokens,
+          reducedMotion: isReduced,
           onState: (state, rendered) => setPins({ state, rendered }),
         });
       },
@@ -570,6 +572,12 @@ export default function WalkMap({
       onLongPress: (at) => live.current.onPlaceLongPress?.(at),
       onRendered: (count, first) =>
         setPlacesRendered({ count, at: first && `${Math.round(first.x)},${Math.round(first.y)}` }),
+      // A place just dropped lands on spring-pop (M8); under reduced motion it appears.
+      reducedMotion: isReduced,
+      dropTiming: () => {
+        const { duration, easing } = springTiming('pop');
+        return { duration, easing: easingFrom(easing) };
+      },
     });
     controller.setPlaces(live.current.places ?? []);
     placesLayer.current = controller;

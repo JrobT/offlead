@@ -1,0 +1,86 @@
+/*
+ * The loops screen's motion (M5, DESIGN.md §5 "Loops screen"): cards arriving, their badges
+ * popping in, and the swap of old content for new (SwapIn.tsx). CSS only; the values are the
+ * tokens in styles/tokens.css. In the components layer, like styles/motion.css, so the elements
+ * that carry these classes carry no `animation-*` or `transition-*` utility of their own.
+ *
+ * The delays are this file's own variables (--ol-card-delay, --ol-badge-i), not Presence's
+ * --ol-delay: a notice inside a card must not inherit its card's stagger.
+ */
+
+@layer components {
+  /*
+   * A card arriving with its set: fades in over dur-base and rises --ol-rise (8px) on
+   * spring-enter, after its stagger (staggerMs(i, STAGGER_CARDS): 0, 40, 80 ms).
+   */
+  .ol-card-in {
+    animation:
+      ol-card-fade var(--ol-dur-base) var(--ol-ease-out) var(--ol-card-delay, 0ms) both,
+      ol-card-rise var(--ol-spring-enter) var(--ol-card-delay, 0ms) both;
+  }
+
+  /*
+   * Its badges (green share, off-lead, dog spots) pop in once the card is mostly there: 120 ms
+   * after it, 40 ms apart, from 0.8 on spring-pop, fading in over dur-instant.
+   */
+  .ol-card-in .ol-badge-in {
+    --ol-badge-delay: calc(var(--ol-card-delay, 0ms) + 120ms + var(--ol-badge-i, 0) * 40ms);
+    animation:
+      ol-card-fade var(--ol-dur-instant) var(--ol-ease-out) var(--ol-badge-delay) both,
+      ol-badge-pop var(--ol-spring-pop) var(--ol-badge-delay) both;
+  }
+
+  /*
+   * SwapIn: while old content leaves (a still copy, faded out into a blur over it), the box
+   * clips the copy's height below the new content's, so the sheet's body never scrolls for it
+   * (checked at 130% text, where the old cards were 29px taller). Only vertically: a focus
+   * ring at the sides stays drawn. No clip margin: it would count as overflow and scroll.
+   */
+  .ol-swap {
+    position: relative;
+  }
+  .ol-swap[data-motion='entering'] {
+    overflow-x: visible;
+    overflow-y: clip;
+  }
+  .ol-swap-ghost {
+    position: absolute;
+    inset: 0 0 auto 0;
+    pointer-events: none;
+  }
+  /* The copy is a still: a cloned element would play its own entrance again. */
+  .ol-swap-ghost *,
+  .ol-swap-ghost *::before,
+  .ol-swap-ghost *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@keyframes ol-card-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ol-card-rise {
+  from {
+    translate: 0 var(--ol-rise);
+  }
+}
+@keyframes ol-badge-pop {
+  from {
+    scale: 0.8;
+  }
+}
+
+/* Reduced motion: nothing moves. A card fades in over dur-reduced; its badges come with it. */
+@media (prefers-reduced-motion: reduce) {
+  @layer components {
+    .ol-card-in {
+      animation: ol-card-fade var(--ol-dur-reduced) linear both;
+    }
+    .ol-card-in .ol-badge-in {
+      animation: none;
+    }
+  }
+}

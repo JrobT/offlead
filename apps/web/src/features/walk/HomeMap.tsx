@@ -1,7 +1,9 @@
 import { Drop } from '@phosphor-icons/react/dist/csr/Drop';
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { cx } from '../../ui/cx';
+import { STAGGER_ROWS, staggerMs } from '../../ui/motion/tokens';
+import './homeMap.css';
 
 export type HomeMapVariant = 'loop' | 'square' | 'start';
 
@@ -24,10 +26,31 @@ const ROADS = [
   'M230 -10 C236 30 262 50 370 46',
 ];
 
-/** A dog pin as the map draws one (DESIGN.md §7): a bg circle, a border-strong ring, a glyph. */
-function Pin({ x, y, children }: { x: number; y: number; children: ReactNode }) {
+/** How long the loop takes to draw (DESIGN.md §5 `dur-route` for a 3 km loop). */
+const HOME_ROUTE_MS = 1600;
+
+/**
+ * A dog pin as the map draws one (DESIGN.md §7): a bg circle, a border-strong ring, a glyph. On
+ * the loop, it pops in once the loop has drawn, 40 ms after the pin before it (M6).
+ */
+function Pin({
+  x,
+  y,
+  index,
+  children,
+}: {
+  x: number;
+  y: number;
+  index: number;
+  children: ReactNode;
+}) {
+  const delay = HOME_ROUTE_MS + staggerMs(index, STAGGER_ROWS);
   return (
-    <g>
+    <g
+      className="ol-home-pin"
+      data-testid="home-map-pin"
+      style={{ '--ol-pin-delay': `${delay}ms` } as CSSProperties}
+    >
       <circle
         cx={x}
         cy={y}
@@ -72,8 +95,8 @@ function PositionDot({ x, y }: { x: number; y: number }) {
  * The illustrated map on Walk and in the first-run intro (DESIGN.md §7, T34). A drawing in the
  * map style's colours, not a real map: nothing is known about where the walker is yet, and no
  * tiles are fetched. Decorative; the words beside it say everything. It fills its box (the
- * parent sizes it) and crops rather than stretches. The loop draws itself once; under reduced
- * motion it is simply there.
+ * parent sizes it) and crops rather than stretches. The loop draws itself once and its pins
+ * then pop in (M6); under reduced motion they are simply there.
  */
 export function HomeMap({
   variant = 'loop',
@@ -85,8 +108,8 @@ export function HomeMap({
   /** Laid over the drawing (Teemo). */
   children?: ReactNode;
 }) {
-  const draw =
-    'animate-[ol-draw_1.6s_var(--ol-ease-in-out)_both] motion-reduce:animate-none [stroke-dasharray:1]';
+  // The loop draws itself, then its pins pop in (homeMap.css); under reduced motion both are there.
+  const draw = 'ol-home-route';
   return (
     <div
       data-testid="home-map"
@@ -175,10 +198,10 @@ export function HomeMap({
         )}
         {variant === 'loop' && (
           <>
-            <Pin x={292} y={130}>
+            <Pin x={292} y={130} index={0}>
               <Drop size={16} />
             </Pin>
-            <Pin x={214} y={214}>
+            <Pin x={214} y={214} index={1}>
               <Trash size={16} />
             </Pin>
             <circle
