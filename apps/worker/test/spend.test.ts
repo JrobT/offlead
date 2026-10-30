@@ -26,7 +26,7 @@ import {
   graphHopperBudget,
   orsBudget,
 } from '../src/limits';
-import { poolSize } from '../src/select';
+import { GRAPHHOPPER_POOL } from '../src/select';
 import {
   CELL,
   CELL_B,
@@ -157,14 +157,18 @@ describe('the daily D1 write plan', () => {
     expect(budget.events! + budget.reports!).toBeLessThan(D1_FREE_WRITES_PER_DAY / 4);
   });
 
-  it('the loops cap bounds GraphHopper calls to the GraphHopper budget', () => {
-    // Each load makes at most 3 calls of 12 loops (8 asked for, oversampled at short targets).
-    const perLoad = LOOPS_CALLS_PER_REQUEST * poolSize(8, 1000);
-    expect(perLoad).toBe(36);
-    // The cheapest charged call is 2 rows (no request id): the cap's calls, at worst.
-    expect((LIMITS.loopsDailyRows / 2) * poolSize(8, 1000)).toBeLessThanOrEqual(
-      6 * LIMITS.graphHopperDailyBudget,
+  it('the loops cap, not the GraphHopper budget, is what stops loads', () => {
+    // Each load makes at most 3 calls of GRAPHHOPPER_POOL loops (MORE-LOOPS).
+    const perLoad = LOOPS_CALLS_PER_REQUEST * GRAPHHOPPER_POOL;
+    expect(perLoad).toBe(90);
+    // The cheapest charged call is 2 rows (no request id): the cap's calls, at worst, each a
+    // full pool, fit the GraphHopper budget. Our own fixed-price server: it only spreads load.
+    expect((LIMITS.loopsDailyRows / 2) * GRAPHHOPPER_POOL).toBeLessThanOrEqual(
+      LIMITS.graphHopperDailyBudget,
     );
+    expect(LIMITS.graphHopperDailyBudget).toBe(450_000);
+    // ORS keeps its budget: the key's 2,000 a day, less a margin.
+    expect(LIMITS.orsDailyBudget).toBe(1800);
   });
 
   it('a park takes at most a few reports a day, and the reports cap many parks', () => {

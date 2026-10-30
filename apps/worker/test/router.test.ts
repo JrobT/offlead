@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRouters } from '../src/router';
 import {
+  GRAPHHOPPER_REQUEST_MODEL,
   GraphHopperRouter,
   graphHopperHeading,
   graphHopperOvershoot,
@@ -99,16 +100,16 @@ describe('GraphHopper profiles and custom model', () => {
     expect(h.callsOf('graphhopper').map((c) => c.body.profile)).toEqual(['a']);
   });
 
-  it('sends no custom model unless asked, and only road_class and road_environment as details', async () => {
+  it('sends only the ferry rule as a custom model unless asked, and only road_class and road_environment as details', async () => {
     h.mock({ graphhopper: () => Response.json(graphHopperLoop(0)) });
     await new GraphHopperRouter({ url: GH_URL }).loop(LONDON, 3000, 0);
     const [plain] = h.callsOf('graphhopper');
-    expect(plain!.body).not.toHaveProperty('custom_model');
+    expect(plain!.body.custom_model).toEqual(GRAPHHOPPER_REQUEST_MODEL);
     expect(plain!.body.details).toEqual(['road_class', 'road_environment']);
     h.calls.length = 0;
     await new GraphHopperRouter({ url: GH_URL, sendCustomModel: true }).loop(LONDON, 3000, 0);
-    // Only the delta: the profile on the server has the rest.
-    expect(h.callsOf('graphhopper')[0]!.body.custom_model.priority).toHaveLength(2);
+    // Only the ferry rule and the delta: the profile on the server has the rest.
+    expect(h.callsOf('graphhopper')[0]!.body.custom_model.priority).toHaveLength(3);
   });
 
   it('reads a full GraphHopper 11.1 response (bbox, snapped_waypoints, legs, ...)', async () => {
@@ -198,17 +199,19 @@ describe('GraphHopper round-trip request shape', () => {
     expect((await loopBody(0, 1001))['round_trip.distance']).toBe(751); // 750.75, rounded
   });
 
-  it('sends no custom model by default, and no ORS-style options', async () => {
+  it('sends only the ferry rule as a custom model by default, and no ORS-style options', async () => {
     const body = await loopBody(0);
-    expect(body).not.toHaveProperty('custom_model');
+    expect(body.custom_model).toEqual({
+      priority: [{ if: 'road_environment == FERRY', multiply_by: '0' }],
+    });
     expect(body).not.toHaveProperty('options');
     expect(body).not.toHaveProperty('heading');
   });
 
-  it('with sendCustomModel, sends the two-rule delta and nothing else of the model', async () => {
+  it('with sendCustomModel, sends the ferry rule and the two-rule delta, nothing else of the model', async () => {
     const body = await loopBody(0, 3000, { sendCustomModel: true });
     expect(Object.keys(body.custom_model)).toEqual(['priority']);
-    expect(body.custom_model.priority).toHaveLength(2);
+    expect(body.custom_model.priority).toHaveLength(3);
     // Same request otherwise.
     expect(body.profile).toBe('foot_green_tuned');
     expect(body['round_trip.points']).toBe(4);

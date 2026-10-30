@@ -1,5 +1,6 @@
 import { cellKey, type GridCell, type LoopCandidate } from '@offlead/core';
 import type { RouterId } from './router/types';
+import { GRAPHHOPPER_SUBREQUESTS } from './select';
 
 export const CACHE_TTL_SECONDS = 24 * 60 * 60;
 
@@ -72,4 +73,91 @@ export async function writeCandidate(key: Request, candidate: LoopCandidate): Pr
   } catch {
     // A cache that cannot be written only costs us an upstream call later.
   }
+}
+
+/**
+ * GraphHopper loops are cached in blocks of this many consecutive seeds (seeds 0 to 29 are
+ * block 0, 30 to 59 block 1, ...): one Cache API entry per router, grid square, distance
+ * bucket and block. The Cache API shares the free plan's 50 subrequests with `fetch`, so a
+ * cache read and a write per seed (the per-seed key) would leave room for about 15 loops;
+ * a block costs one read and one write for 30. It equals `GRAPHHOPPER_POOL` (select.ts), so a
+ * fresh load or a top-up usually touches one block.
+ */
+export const SEED_BLOCK = 30;
+
+export function blockOf(seed: number): number {
+  return Math.floor(seed / SEED_BLOCK);
+}
+
+/**
+ * One block's cache key: like `candidateKey`, by router, grid square, distance bucket and
+ * seeds (a block of them), never a position. Its own path, so a block is never read as a
+ * single loop. v6: GraphHopper requests carry the ferry rule (`GRAPHHOPPER_REQUEST_MODEL`).
+ */
+export function blockKey(router: RouterId, cell: GridCell, bucket: number, block: number): Request {
+  return new Request(
+    `https://cache.offlead.invalid/loops/v6-block${SEED_BLOCK}?r=${router}&cell=${cellKey(cell)}&d=${bucket}&block=${block}`,
+  );
+}
+
+/** What a block holds: the loops found for its seeds, and the seeds the router answered with no usable loop. */
+export interface CandidateBlock {
+  candidates: LoopCandidate[];
+  empty: number[];
+}
+
+/** Returns the cached block, or null on a miss. Cache failures and malformed entries are misses. */
+export async function readBlock(key: Request): Promise<CandidateBlock | null> {
+  try {
+    const hit = await defaultCache()?.match(key);
+    if (!hit) return null;
+    const body = (await hit.json()) as Partial<CandidateBlock> | null;
+    if (!body || !Array.isArray(body.candidates)) return null;
+    return {
+      candidates: body.candidates.filter(isCandidate),
+      empty: Array.isArray(body.empty)
+        ? body.empty.filter((s): s is number => Number.isInteger(s))
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Stores one block for 24 h. Cache failures are swallowed. */
+export async function writeBlock(key: Request, block: CandidateBlock): Promise<void> {
+  try {
+    await defaultCache()?.put(
+      key,
+      new Response(JSON.stringify(block), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': `public, max-age=${CACHE_TTL_SECONDS}`,
+        },
+      }),
+    );
+  } catch {
+    // A cache that cannot be written only costs us upstream calls later.
+  }
+}
+
+/**
+ * The longest run of `seeds` (in order) whose GraphHopper work fits its share of the request's
+ * subrequests (`GRAPHHOPPER_SUBREQUESTS`): a cache read and a write per block touched, and one
+ * call per seed (every seed counted as a miss). 30 seeds in one block need 32; spread over two
+ * blocks, 29 fit.
+ */
+export function fitGraphHopperSeeds(
+  seeds: readonly number[],
+  budget: number = GRAPHHOPPER_SUBREQUESTS,
+): number[] {
+  const out: number[] = [];
+  const blocks = new Set<number>();
+  for (const seed of seeds) {
+    const blocksAfter = blocks.size + (blocks.has(blockOf(seed)) ? 0 : 1);
+    if (out.length + 1 + 2 * blocksAfter > budget) break;
+    out.push(seed);
+    blocks.add(blockOf(seed));
+  }
+  return out;
 }

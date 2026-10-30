@@ -28,9 +28,9 @@ export type WayKind = z.infer<typeof WayKindSchema>;
 
 // POST /loops ---------------------------------------------------------------
 /**
- * Most seeds one request may exclude. A load or shuffle gets 6 to 12 seeds, and the
- * install limit is 30 charged requests an hour, so 256 covers an hour of shuffles. It
- * keeps a worst-case body (256 four-digit seeds) inside the Worker's 2 KiB limit.
+ * Most seeds one request may exclude. A load or shuffle gets up to 30 seeds a call (90 with
+ * its two top-ups); past 256 the app keeps the newest and sends `seedsFrom`. It keeps a
+ * worst-case body (256 four-digit seeds) inside the Worker's 2 KiB limit.
  */
 export const MAX_EXCLUDE_SEEDS = 256;
 /** A ~500 m grid square (`grid.ts`); the app never sends its position (decision 67). */
@@ -47,7 +47,17 @@ export const LoopsRequestSchema = z.object({
    * (shown or not); the Worker picks fresh ones.
    */
   excludeSeeds: z.array(z.number().int().nonnegative()).max(MAX_EXCLUDE_SEEDS).optional(),
-  /** Number of candidates to generate (default 8; max 8 keeps the Worker under 50 subrequests). */
+  /**
+   * Every seed below this one counts as excluded too. The app sends it only when it has
+   * received more seeds than `MAX_EXCLUDE_SEEDS` and keeps the newest in `excludeSeeds`, so
+   * the Worker does not hand the oldest out again. Optional; older Workers ignore it.
+   */
+  seedsFrom: z.number().int().nonnegative().max(1_000_000).optional(),
+  /**
+   * Number of candidates to generate. Left out (as the app does), the Worker
+   * decides: 30 with GraphHopper, 8 with ORS only. Set, at most 8, and 1.5x that
+   * up to 45 minutes with GraphHopper (the behaviour before MORE-LOOPS).
+   */
   count: z.number().int().min(1).max(8).optional(),
   /**
    * One id per load or shuffle (`crypto.randomUUID()`, lower case), sent on
@@ -87,6 +97,12 @@ export type LoopCandidate = z.infer<typeof LoopCandidateSchema>;
 export const LoopsResponseSchema = z.object({
   candidates: z.array(LoopCandidateSchema),
   cached: z.boolean(),
+  /**
+   * Seeds this call asked the router for that gave no usable loop (none, or one far
+   * off the target length, which no trimming could bring into the window). The app
+   * adds them to `excludeSeeds` with the seeds received. Optional; older clients ignore it.
+   */
+  emptySeeds: z.array(z.number().int().nonnegative()).optional(),
 });
 export type LoopsResponse = z.infer<typeof LoopsResponseSchema>;
 

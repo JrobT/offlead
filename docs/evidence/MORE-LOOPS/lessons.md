@@ -1,0 +1,9 @@
+# MORE-LOOPS lessons
+
+| Date | Task | What went wrong / what we learned | Rule from now on |
+| --- | --- | --- | --- |
+| 2026-10-30 | MORE-LOOPS | The Cache API shares the free plan's 50 subrequests with `fetch` (limits page). A cache read and a write per seed capped a call at about 15 loops, whatever the router could do. One entry per block of 30 seeds costs 2 for 30. | Count cache calls as subrequests; batch what a request reads and writes together. |
+| 2026-10-30 | MORE-LOOPS | The production Worker returned a 849 km and a 1,108 km "round trip" for a 2.9 to 4.4 km walk at Liverpool Pier Head: a westward waypoint fell in the Mersey and GraphHopper reached it by ferry, after 2 million nodes and 2.6 s of server time. The app would have loaded ~18,000 map tiles to score it, and with 30 seeds a load enough of them timed out to trip the breaker. | Never route a dog walk over ferries (sent with every request); drop loops no trimming can bring into the window (0.85x to 2x) in the Worker. |
+| 2026-10-30 | MORE-LOOPS | The first "after" run looked worse than "before": a breaker tripped by the ferry timeouts turned 30 requests into 502s. Reading the Worker's own log line (upstream statuses, latency) showed it at once. | Read the Worker log beside the client's numbers before believing a before/after table. |
+| 2026-10-30 | MORE-LOOPS | A spike ranking a pool that contained the ferry loop sat at 100% CPU for minutes loading tiles; the first baseline run died on a dropped keep-alive socket after it. | Spikes bound the box they load and retry network errors; anything that can be huge is filtered before it is fetched. |
+| 2026-10-30 | MORE-LOOPS | More loops cannot fix places with no green: 14 of the 20 requests still empty had no loop past the green bar in 49 to 90 candidates (Manchester Piccadilly 40 min: 81; Liverpool Pier Head 20 min: 87). | When the green bar empties the pool, the lever is the route source or the bar, not the number of draws. |

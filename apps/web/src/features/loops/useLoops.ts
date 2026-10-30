@@ -10,8 +10,9 @@
 //    green (OS Greenspace) come from the dog-data PMTiles when
 //    VITE_DATA_BASE is set (lib/dogData), never straight from the bucket;
 // 3. when fewer than 3 pass, makes a top-up request with every seed received
-//    so far in `excludeSeeds` (two for walks of 45 minutes or less, one
-//    otherwise), then shows what passed;
+//    so far (and every seed the Worker reported empty) in `excludeSeeds` (two
+//    for walks of 45 minutes or less, one otherwise), then shows what passed.
+//    With GraphHopper a call brings up to 30 loops, so most loads need none;
 // 4. saves the loops shown to Dexie.
 //
 // A shuffle sends every seed received for the query and never shows a loop
@@ -55,6 +56,7 @@ import {
   type Line,
   type LoopCandidate,
   type LoopsRequest,
+  type LoopsResponse,
   type Pace,
 } from '@offlead/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -192,13 +194,18 @@ export function loopsRequestBody(
   exclude: Iterable<number>,
   requestId: string,
 ): LoopsRequest {
-  const excludeSeeds = [...exclude].sort((a, b) => a - b).slice(-MAX_EXCLUDED_SEEDS);
+  const sorted = [...exclude].sort((a, b) => a - b);
+  const excludeSeeds = sorted.slice(-MAX_EXCLUDED_SEEDS);
   const body: LoopsRequest = {
     cell: cellOf(start),
     targetMeters: targetBucket(targetMeters),
     requestId,
   };
   if (excludeSeeds.length > 0) body.excludeSeeds = excludeSeeds;
+  // Past the cap (a load can receive up to 90 seeds), the oldest are dropped from the list:
+  // `seedsFrom` tells the Worker to skip everything below the ones kept, so it does not hand
+  // them out again.
+  if (sorted.length > excludeSeeds.length) body.seedsFrom = excludeSeeds[0];
   return body;
 }
 
@@ -208,10 +215,9 @@ async function requestCandidates(
   exclude: Iterable<number>,
   requestId: string,
   signal: AbortSignal,
-): Promise<LoopCandidate[]> {
+): Promise<LoopsResponse> {
   const body = loopsRequestBody(start, targetMeters, exclude, requestId);
-  const res = await postJson('/loops', body, LoopsResponseSchema, { signal });
-  return res.candidates;
+  return postJson('/loops', body, LoopsResponseSchema, { signal });
 }
 
 /**
@@ -295,8 +301,11 @@ async function runQuery(
     db.favourites.toArray(),
   ]);
 
-  const received = (candidates: LoopCandidate[]) => {
-    for (const c of candidates) session.seeds.add(c.seed);
+  // Seeds that came back, and seeds the Worker tried without a usable loop: neither is asked again.
+  const received = (res: LoopsResponse): LoopCandidate[] => {
+    for (const c of res.candidates) session.seeds.add(c.seed);
+    for (const seed of res.emptySeeds ?? []) session.seeds.add(seed);
+    return res.candidates;
   };
   const first = await requestCandidates(
     start,
@@ -307,6 +316,7 @@ async function runQuery(
   );
   checkAborted(signal);
   received(first);
+  const firstCandidates = first.candidates;
 
   const [walks, favourites] = await history;
   const rank = async (candidates: LoopCandidate[]) => {
@@ -329,14 +339,14 @@ async function runQuery(
     });
   };
 
-  let pool = first;
+  let pool = firstCandidates;
   let ranked = await rank(pool);
   for (let i = 0; i < topUpsFor(targetMeters) && ranked.loops.length < 3; i++) {
     // A top-up, with every seed received so far.
     try {
-      const more = await requestCandidates(start, targetMeters, session.seeds, requestId, signal);
+      const reply = await requestCandidates(start, targetMeters, session.seeds, requestId, signal);
       checkAborted(signal);
-      received(more);
+      const more = received(reply);
       const seen = new Set(pool.map((c) => c.seed));
       pool = [...pool, ...more.filter((c) => !seen.has(c.seed))];
       ranked = await rank(pool);
