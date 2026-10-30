@@ -112,12 +112,13 @@ says "may" and "check signs", and never "required by law on your route".
 
 ### What the data is, how big, how often it changes
 
-- England only. Open Country plus Registered Common Land. It does not include
-  dedicated land under section 16, the England Coast Path margin or land
-  opened by other routes; those are separate datasets. The banner must not
-  imply that no banner means no lead rule.
-- Size: not listed on the record and not downloaded, so unmeasured. It is
-  polygons in British National Grid (needs reprojecting to WGS84). Expect a
+- England only. Open Country plus Registered Common Land. (T41, after
+  downloading it: the file also holds section 16 dedicated land, and comes in
+  WGS84, not British National Grid; `docs/evidence/T41/`.) It does not include
+  the England Coast Path margin or land opened by other routes; those are
+  separate datasets. The banner must not imply that no banner means no lead rule.
+- Size (written before T41 measured it: 1.93 MiB as PMTiles): not listed on the
+  record. It is polygons in British National Grid (needs reprojecting to WGS84). Expect a
   modest PMTiles file once simplified (a guess, to be measured; the publish
   guard needs a `maxBytes` for it either way).
 - Change: "notPlanned"; last revised June 2026. Check
