@@ -20,7 +20,7 @@ automated release test on the A15
 | D1      | `offlead` (WEUR), migrations 0001–0008 applied; all 28,845 GB parks loaded                                                 |
 | R2      | Dog data live (2026-10-30): GB pins and green in `offlead-data`, `DATA_SERVING` on; budget alerts, daily usage check       |
 | Privacy | Server gets only a ~500 m square and a distance bucket (67); postcodes looked up on the phone; no contact, no ICO fee (68) |
-| Android | Signed release build passes `scripts/release-check.sh`; Play is parked (§4). Keystore `~/.android/offlead-upload.jks`      |
+| Android | Signed release build passes `scripts/release-check.sh`; Play is parked (§3). Keystore `~/.android/offlead-upload.jks`      |
 | Routing | Our GraphHopper on Oracle Always Free, UK London (decision 69); openrouteservice is the fallback                           |
 
 **Read these for detail:** [`docs/runbook.md`](../docs/runbook.md)
@@ -46,11 +46,7 @@ Chrome on the phone, Location on.
 - [ ] "Delete all data" with real walks: walks, caches and exports go.
 - [ ] Then tell people.
 
-## 3. Blocked on the owner
-
-Nothing at the moment.
-
-## 4. Parked: Android on Google Play
+## 3. Parked: Android on Google Play
 
 Every Play store listing must show a developer contact email, and the owner
 has decided on no contact address (decision 68), so Play is parked for that
@@ -63,15 +59,11 @@ then: the 40-minute screen-off walk (Checkpoint D), battery from
 each journey, and Samsung Auto Blocker back on afterwards. Run
 `npx cap sync android` before any release build.
 
-## 5. Post-release
+## 4. Post-release
 
-- **Cloudflare tokens** are set (2026-10-30) and expire 2027-10-30: renew them a week before (runbook, "Automatic deploys", step 2). Automatic deploys, the weekly parks refresh and the daily R2 check are live. The weekly dog-data publish needs a third token, only if wanted.
-- **Name:** an iOS app called "offlead" (dog fields, UK) already exists
-  (`docs/audits/trademark.md`). The UK IPO register search for "offlead" is
-  done: no clash in software classes; "Off-Lead" exists in class 18 (no
-  leads or collars under the name). Before a domain or marketing, optionally
-  search "off lead" and "offleash", and consider an hour with an attorney.
-- **Worker CPU** (Free plan, 10 ms nominal): 4 ms p50, 35 ms p99, 0 errors on 2026-10-30. If "exceeded CPU" errors ever appear, lower `GRAPHHOPPER_POOL` in `apps/worker/src/select.ts`.
+- **Cloudflare tokens** expire 2027-10-30: renew a week before (runbook, "Automatic deploys", step 2). The weekly dog-data publish needs a third token, only if wanted.
+- **Name:** "Off-Lead" is registered in class 18 (no leads or collars under the name); no clash in software classes (`docs/audits/trademark.md`). Optionally search "off lead" and "offleash" before a domain or marketing.
+- **Worker CPU** (Free plan, 10 ms nominal): if "exceeded CPU" errors ever appear, lower `GRAPHHOPPER_POOL` in `apps/worker/src/select.ts`.
 - Buy a domain; point Pages, the Worker, GraphHopper's hostname and
   `SITE_URL` at it (steps in `services/graphhopper/README.md`).
 - Any company set-up.
@@ -79,7 +71,7 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
   public walk links, dog data for more countries. Re-run the ICO
   self-assessment first: accounts hold personal data.
 
-## 6. Working rules
+## 5. Working rules
 
 ### Gate and pushes
 

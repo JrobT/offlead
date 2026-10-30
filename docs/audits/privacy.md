@@ -106,7 +106,7 @@ The gaps are mostly about **claims and edges**, not the core design:
 
 | Id      | Severity | Gap (short)                                                                                            | Status                                                                                                                          |
 | ------- | -------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| PRIV-01 | High     | Sentry's default SDK setup would leak coordinates, URLs, IPs and screenshots                           | **Removed by decision 67**: Sentry is out of the app (web and native). Delete the Sentry project                                |
+| PRIV-01 | High     | Sentry's default SDK setup would leak coordinates, URLs, IPs and screenshots                           | **Removed by decision 67**: Sentry is out of the app; the project was deleted 2026-10-30                                        |
 | PRIV-02 | High     | Reports are pseudonymous for 90 days (HMAC of IP and install), but SPEC and the policy say "anonymous" | **Superseded by 67**: no guards, HMACs or IP use; the phone stops repeat answers                                                |
 | PRIV-03 | Medium   | The postcode and the start-centred box travel in GET query strings                                     | **67**: `/geocode` removed (phone → postcodes.io). Box from the square's centre ± the bucket, on a 0.01° grid                   |
 | PRIV-04 | Medium   | "Delete all data" leaves the offline tile cache, the WebView HTTP cache and `files/exports`            | Fixed: web layer `521c145`, WebView cache and exports `2d8fa6b`                                                                 |
@@ -738,9 +738,8 @@ name and contact (51), every Sentry item (Sentry removed), the route-home
 option (PRIV-07), the reports wording (no guards any more), `GET /geocode`
 (removed), the counters' retention (13 months, 52), and the `[OWNER: …]`
 gaps except the effective date and the GraphHopper host (both closed at the
-release, below). **Still the owner's:** pay the ICO fee (last section; decision 68 says
-none is due); the share-card time (PRIV-14); delete the
-Sentry project and its stored events; the Play forms (`play-release.md`
+release, below). **Still the owner's:** the share-card time (PRIV-14) and, only if Play is
+ever wanted, the Play forms (`play-release.md`
 §6 and §10); the DPIA's recommended changes (`dpia.md` §7). The list below
 is the 2026-10-28 state, kept as history.
 

@@ -557,8 +557,8 @@ spend the 3,000 daily R2 reads in about 100 sessions).
 
 ## Deploy (free Cloudflare addresses, until a domain is bought)
 
-Every push to `main` that passes CI deploys both, once the owner's tokens are
-in place ("Automatic deploys" below). These are the same steps by hand.
+Every push to `main` that passes CI deploys both ("Automatic deploys" below; the tokens were set on
+2026-10-30). These are the same steps by hand.
 
 - **Worker:** `https://offlead-worker-production.offlead-worker.workers.dev`
   - `cd apps/worker && npx wrangler deploy --env production`
