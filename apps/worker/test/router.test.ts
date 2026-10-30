@@ -100,12 +100,14 @@ describe('GraphHopper profiles and custom model', () => {
     expect(h.callsOf('graphhopper').map((c) => c.body.profile)).toEqual(['a']);
   });
 
-  it('sends only the ferry rule as a custom model unless asked, and only road_class and road_environment as details', async () => {
+  it('sends only the ferry rule as a custom model unless asked, and only details the graph has', async () => {
     h.mock({ graphhopper: () => Response.json(graphHopperLoop(0)) });
     await new GraphHopperRouter({ url: GH_URL }).loop(LONDON, 3000, 0);
     const [plain] = h.callsOf('graphhopper');
     expect(plain!.body.custom_model).toEqual(GRAPHHOPPER_REQUEST_MODEL);
-    expect(plain!.body.details).toEqual(['road_class', 'road_environment']);
+    // offlead_livestock is set by the Offlead import (T39); GraphHopper answers 400 for a detail
+    // the graph does not have (services/graphhopper config.yml, checked in loops.test.ts).
+    expect(plain!.body.details).toEqual(['road_class', 'road_environment', 'offlead_livestock']);
     h.calls.length = 0;
     await new GraphHopperRouter({ url: GH_URL, sendCustomModel: true }).loop(LONDON, 3000, 0);
     // Only the ferry rule and the delta: the profile on the server has the rest.

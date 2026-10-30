@@ -1,4 +1,4 @@
-import { cellKey, type GridCell, type LoopCandidate } from '@offlead/core';
+import { cellKey, type GridCell, type LoopCandidate, type LoopMode } from '@offlead/core';
 import type { RouterId } from './router/types';
 import { GRAPHHOPPER_SUBREQUESTS } from './select';
 
@@ -92,8 +92,9 @@ export function blockOf(seed: number): number {
 /**
  * One block's cache key: like `candidateKey`, by router, grid square, distance bucket and
  * seeds (a block of them), never a position. Its own path, so a block is never read as a
- * single loop. v6: GraphHopper requests carry the ferry rule (`GRAPHHOPPER_REQUEST_MODEL`).
- * A top-up with a length scale (`lengthPercent` other than 100) has its own entries.
+ * single loop. v6: GraphHopper requests carry the ferry rule (`GRAPHHOPPER_REQUEST_MODEL`);
+ * v7: loops carry `livestockMeters` (T39). A top-up with a length scale (`lengthPercent` other
+ * than 100) and each set of loop options (`modes`, normalised) have their own entries.
  */
 export function blockKey(
   router: RouterId,
@@ -101,12 +102,14 @@ export function blockKey(
   bucket: number,
   block: number,
   lengthPercent = 100,
+  modes: readonly LoopMode[] = [],
 ): Request {
   // A top-up's length scale (decision 70) asks GraphHopper for other loops: their own entry.
-  // The usual length keeps the key it had, so nothing cached is lost.
   const scale = lengthPercent === 100 ? '' : `&s=${lengthPercent}`;
+  // Loop options change the route: their own entry too.
+  const options = modes.length === 0 ? '' : `&m=${modes.join('.')}`;
   return new Request(
-    `https://cache.offlead.invalid/loops/v6-block${SEED_BLOCK}?r=${router}&cell=${cellKey(cell)}&d=${bucket}&block=${block}${scale}`,
+    `https://cache.offlead.invalid/loops/v7-block${SEED_BLOCK}?r=${router}&cell=${cellKey(cell)}&d=${bucket}&block=${block}${scale}${options}`,
   );
 }
 

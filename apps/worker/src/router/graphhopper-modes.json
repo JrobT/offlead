@@ -1,0 +1,41 @@
+{
+  "lit": {
+    "priority": [
+      { "if": "offlead_lit", "multiply_by": "1.8" },
+      { "else_if": "offlead_unlit", "multiply_by": "0.15" }
+    ]
+  },
+  "paved": {
+    "priority": [
+      {
+        "if": "surface == GROUND || surface == DIRT || surface == GRASS || surface == SAND || surface == UNPAVED || surface == OTHER",
+        "multiply_by": "0.25"
+      },
+      {
+        "else_if": "surface == GRAVEL || surface == FINE_GRAVEL || surface == COMPACTED",
+        "multiply_by": "0.7"
+      },
+      {
+        "else_if": "surface == MISSING && (road_class == PATH || road_class == TRACK || road_class == BRIDLEWAY)",
+        "multiply_by": "0.4"
+      }
+    ]
+  },
+  "hot": {
+    "priority": [{ "if": "offlead_green", "multiply_by": "1.6" }]
+  },
+  "quiet": {
+    "priority": [
+      { "if": "offlead_meet", "multiply_by": "0.15" },
+      {
+        "if": "road_class == TERTIARY || road_class == SECONDARY || road_class == PRIMARY || road_class == TRUNK",
+        "multiply_by": "0.5"
+      },
+      { "if": "offlead_busy", "multiply_by": "0.6" },
+      {
+        "if": "(road_class == FOOTWAY || road_class == PATH || road_class == BRIDLEWAY || road_class == TRACK) && footway != SIDEWALK",
+        "multiply_by": "1.3"
+      }
+    ]
+  }
+}
