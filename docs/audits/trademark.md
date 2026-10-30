@@ -83,3 +83,7 @@ Page 2 of 3 (same search, same day):
 - **offland** (UK00003304216), Registered, classes 18, 25, 41: not our field.
 - Everything else on the page is OFFLOAD or OFFLOAD IT variants in classes 35, 36, 39, 41, 42 or 44, or Dead: not our field.
 - Pages 1 and 2 together: **no one-word "Offlead", no "Off Lead" in classes 9, 42, 31 or 45.** Page 3 (6 marks) is still unseen.
+
+Page 3 of 3 (the last six marks): AFFLED (class 6), offdae (35), OFFIDEA (16, 35), offmade (9, 35, 36, 37, 38, 42, 45). None is close in sound, spelling or meaning to "Offlead", so none matters.
+
+**Result of the register search (26 marks, all three pages):** no one-word "Offlead" and no "Off Lead" in software or app classes. Two flags: "Off-Lead" in class 18 (do not sell leads, collars or other class 18 goods under the name) and OFFLODE in classes 9 and 42 (low risk, see above). Not searched yet: "off lead" and "offleash" as separate queries, and the "similar to" option. This is a desk reading, not legal advice.

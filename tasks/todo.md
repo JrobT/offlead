@@ -18,7 +18,7 @@ detail.
 
 - [ ] Create the two Cloudflare tokens and set them (runbook, "Automatic
       deploys")
-- [ ] Check the UK IPO register for "Offlead" (`docs/audits/trademark.md`)
+- [ ] Optional: search the UK IPO register for "off lead" and "offleash" too ("offlead" is done: no clash in software classes, see `docs/audits/trademark.md`)
 
 ## Parked: Android on Play
 

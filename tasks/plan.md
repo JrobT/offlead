@@ -71,8 +71,10 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
   daily R2 usage check start. GitHub Free is fine (only the owner pushes).
   The weekly dog-data publish needs a third token, only if wanted.
 - **Name:** an iOS app called "offlead" (dog fields, UK) already exists
-  (`docs/audits/trademark.md`). Search the UK IPO register by hand before
-  filing; consider coexistence or a rename.
+  (`docs/audits/trademark.md`). The UK IPO register search for "offlead" is
+  done: no clash in software classes; "Off-Lead" exists in class 18 (no
+  leads or collars under the name). Before a domain or marketing, optionally
+  search "off lead" and "offleash", and consider an hour with an attorney.
 - **Worker CPU** (Free plan, 10 ms nominal): 4 ms p50, 35 ms p99, 0 errors on 2026-10-30. If "exceeded CPU" errors ever appear, lower `GRAPHHOPPER_POOL` in `apps/worker/src/select.ts`.
 - Buy a domain; point Pages, the Worker, GraphHopper's hostname and
   `SITE_URL` at it (steps in `services/graphhopper/README.md`).
