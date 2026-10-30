@@ -1,4 +1,5 @@
 import { BrowserRouter } from 'react-router';
+import { SharedLoopGate } from '../features/share/SharedLoopGate';
 import { RecoveryGate } from '../features/walking/RecoveryGate';
 import { AndroidBackButton } from './AndroidBackButton';
 import { StaleBanner } from './StaleBanner';
@@ -12,6 +13,7 @@ export function App() {
       <AndroidBackButton />
       <RouteFocus />
       <RecoveryGate />
+      <SharedLoopGate />
       <AppRoutes />
       <StaleBanner />
     </BrowserRouter>

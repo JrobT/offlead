@@ -4,6 +4,7 @@ import { WALK_DETAIL_PATH } from '../features/history/paths';
 // Read at load, before the router moves on: the lazy loops chunk would see the query too late.
 import '../features/loops/bootSearch';
 import { LOOPS_PATH } from '../features/loops/contract';
+import { SHARED_LOOP_PATH } from '../features/share/sharedLoopBoot';
 import { PRIVACY_PATH, TERMS_PATH } from '../features/settings/paths';
 import { SUMMARY_PATH, WALKING_PATH } from '../features/walking/paths';
 import { WalkScreen } from '../features/walk/WalkScreen';
@@ -28,6 +29,7 @@ const loadLoops = () => guardImport(() => import('../features/loops/LoopOptions'
 const loadWalking = () => guardImport(() => import('../features/walking/WalkingScreen'));
 const loadSummary = () => guardImport(() => import('../features/summary/SummaryScreen'));
 const loadWalkDetail = () => guardImport(() => import('../features/history/WalkDetail'));
+const loadShared = () => guardImport(() => import('../features/share/SharedLoopScreen'));
 const loadLegal = () => guardImport(() => import('../legal/LegalPage'));
 
 const WalksScreen = lazy(() => loadWalks().then((m) => ({ default: m.WalksScreen })));
@@ -37,6 +39,7 @@ const LoopOptions = lazy(() => loadLoops().then((m) => ({ default: m.LoopOptions
 const WalkingScreen = lazy(() => loadWalking().then((m) => ({ default: m.WalkingScreen })));
 const SummaryScreen = lazy(() => loadSummary().then((m) => ({ default: m.SummaryScreen })));
 const WalkDetail = lazy(() => loadWalkDetail().then((m) => ({ default: m.WalkDetail })));
+const SharedLoopScreen = lazy(() => loadShared().then((m) => ({ default: m.SharedLoopScreen })));
 const PrivacyPage = lazy(() => loadLegal().then((m) => ({ default: m.PrivacyPage })));
 const TermsPage = lazy(() => loadLegal().then((m) => ({ default: m.TermsPage })));
 
@@ -74,6 +77,7 @@ export function AppRoutes() {
         <Route path={TERMS_PATH} element={<TermsPage />} />
         {/* Full-bleed map screens sit outside the tab bar. */}
         <Route path={LOOPS_PATH} element={<LoopOptions />} />
+        <Route path={SHARED_LOOP_PATH} element={<SharedLoopScreen />} />
         <Route path={WALKING_PATH} element={<WalkingScreen />} />
         <Route path={SUMMARY_PATH} element={<SummaryScreen />} />
         <Route path={WALK_DETAIL_PATH} element={<WalkDetail />} />
