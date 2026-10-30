@@ -67,11 +67,14 @@ export type PostcodeResult =
       point: LatLng;
       /** The postcode as typed, tidied ("SW4 0AA"). */
       label: string;
-      /** Northern Ireland postcodes are found by their sector or district. */
+      /**
+       * Northern Ireland postcodes are found by their sector or district, and so is a
+       * postcode too new for the data (the middle of its neighbours).
+       */
       precision: PostcodePrecision;
     }
   /**
-   * invalid: not a postcode, or not one we know. unsupported: a real postcode where we
+   * invalid: not a postcode, or not in a district we know. unsupported: a real postcode where we
    * have no data (Channel Islands, Isle of Man). offline: the area's file couldn't be fetched.
    */
   | { ok: false; reason: 'empty' | 'invalid' | 'unsupported' | 'offline' | 'error' };

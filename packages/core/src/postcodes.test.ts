@@ -71,11 +71,46 @@ describe('postcode shards', () => {
     }
   });
 
-  it('says null for a postcode or district it does not have', () => {
-    expect(findPostcode(shard, 'SW1A 9ZZ')).toBeNull();
+  it('finds a postcode missing from its district (too new for Code-Point Open) by its sector', () => {
+    // SW1A 0, 1 and 2 have one postcode each: an unknown SW1A 1ZZ is at SW1A 1AA's place.
+    expect(findPostcode(shard, 'SW1A 1ZZ')).toEqual({
+      point: { lat: 51.501, lng: -0.1416 },
+      precision: 'sector',
+    });
+    // The middle of a sector is the median of its postcodes on each axis.
+    const sector = encodePostcodeShard('SW', [
+      { postcode: 'SW4 0AA', lat: 51.46, lng: -0.14 },
+      { postcode: 'SW4 0AB', lat: 51.461, lng: -0.139 },
+      { postcode: 'SW4 0AD', lat: 51.47, lng: -0.1 }, // far off: the median ignores it
+      { postcode: 'SW4 7AA', lat: 51.45, lng: -0.15 },
+    ]);
+    expect(findPostcode(sector, 'SW4 0ZZ')).toEqual({
+      point: { lat: 51.461, lng: -0.139 },
+      precision: 'sector',
+    });
+  });
+
+  it('falls back to the middle of the district when the sector has no postcodes either', () => {
+    // SW1A has 0AA, 1AA and 2AA: no sector 9, so the district's median.
+    expect(findPostcode(shard, 'SW1A 9ZZ')).toEqual({
+      point: { lat: 51.501, lng: -0.1277 },
+      precision: 'district',
+    });
+    const even = encodePostcodeShard('SW', [
+      { postcode: 'SW4 0AA', lat: 51.46, lng: -0.14 },
+      { postcode: 'SW4 7AA', lat: 51.47, lng: -0.12 },
+    ]);
+    expect(findPostcode(even, 'SW4 9AA')).toEqual({
+      point: { lat: 51.465, lng: -0.13 },
+      precision: 'district',
+    });
+  });
+
+  it('says null for a district it does not have', () => {
     expect(findPostcode(shard, 'SW9 9ZZ')).toBeNull();
     // A prototype key is not a district.
     expect(findPostcode(shard, 'constructor 1AA')).toBeNull();
+    expect(findPostcode(shard, 'toString 1AA')).toBeNull();
   });
 
   it('refuses a postcode from another area or a duplicate', () => {
@@ -102,6 +137,22 @@ describe('postcode shards', () => {
     expect(findPostcode(bt, 'BT8 1AA')).toBeNull();
   });
 
+  it("prefers the file's own sector and district positions to the middle of its postcodes", () => {
+    const mixed = encodePostcodeShard('BT', [{ postcode: 'BT7 1AA', lat: 54.59, lng: -5.94 }], {
+      sectors: { 'BT7 1': [545_850, -59_350] },
+      districts: { BT7: [545_800, -59_300] },
+    });
+    expect(findPostcode(mixed, 'BT7 1AA')?.precision).toBe('postcode');
+    expect(findPostcode(mixed, 'BT7 1NN')).toEqual({
+      point: { lat: 54.585, lng: -5.935 },
+      precision: 'sector',
+    });
+    expect(findPostcode(mixed, 'BT7 3AA')).toEqual({
+      point: { lat: 54.58, lng: -5.93 },
+      precision: 'district',
+    });
+  });
+
   it('treats a broken file as not found rather than a place', () => {
     const broken = {
       v: 1,
@@ -112,6 +163,9 @@ describe('postcode shards', () => {
     // 0°, 0° is in the sea off Africa, not in the UK.
     expect(findPostcode(broken, 'SW7 2DD')).toBeNull();
     expect(findPostcode(broken, 'SW3 1AA')).toBeNull();
+    // Nor is a postcode missing from a broken district found by its neighbours.
+    expect(findPostcode(broken, 'SW1A 1ZZ')).toBeNull();
+    expect(findPostcode(broken, 'SW3 9ZZ')).toBeNull();
     expect(isPostcodeShard({ v: 2, area: 'SW' }, 'SW')).toBe(false);
     expect(isPostcodeShard({ v: 1, area: 'SE' }, 'SW')).toBe(false);
     expect(isPostcodeShard({ v: 1, area: 'SW', units: [] }, 'SW')).toBe(false);

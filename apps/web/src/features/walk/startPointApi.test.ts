@@ -88,8 +88,24 @@ describe('lookupPostcode', () => {
     vi.stubGlobal('fetch', fetchMock);
     expect((await lookupPostcode('SW1A 2AA', opts)).ok).toBe(true);
     expect((await lookupPostcode('SW4 0AA', opts)).ok).toBe(true);
-    expect(await lookupPostcode('SW4 9ZZ', opts)).toEqual({ ok: false, reason: 'invalid' });
+    expect(await lookupPostcode('SW9 9ZZ', opts)).toEqual({ ok: false, reason: 'invalid' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('finds a real postcode missing from the data (newer than Code-Point Open) near its neighbours', async () => {
+    vi.stubGlobal('fetch', serve({ '/pc/test/SW.json': SW }));
+    expect(await lookupPostcode('SW1A 1ZZ', opts)).toEqual({
+      ok: true,
+      point: { lat: 51.501, lng: -0.1416 },
+      label: 'SW1A 1ZZ',
+      precision: 'sector',
+    });
+    expect(await lookupPostcode('SW4 9ZZ', opts)).toEqual({
+      ok: true,
+      point: { lat: 51.4618, lng: -0.1384 },
+      label: 'SW4 9ZZ',
+      precision: 'district',
+    });
   });
 
   it('finds a Northern Ireland postcode by its sector, then its district', async () => {

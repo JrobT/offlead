@@ -212,7 +212,12 @@ jobs:
     if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' && inputs.region == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # A main-only branch rule on this environment: docs/runbook.md, "Automatic deploys".
+    # The `github.ref == 'refs/heads/main'` check above is the gate: on GitHub Free
+    # the environment has no main-only branch rule, so a workflow on another branch
+    # that names data-prod could read its secrets (accepted while only the owner can
+    # push: docs/runbook.md, "GitHub Free: environments without a branch rule"). Its
+    # publish token has Workers Scripts Edit, which could also deploy over the
+    # production Worker (runbook, `offlead-ci-data-publish`).
     environment: data-prod
     permissions:
       contents: read

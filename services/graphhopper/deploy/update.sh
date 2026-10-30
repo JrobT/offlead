@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
 # Weekly data update for the compose deployment: build a new graph in a one-off
 # container (it is smoke-tested and swapped in atomically), restart the server on
-# it, wait for it to be healthy, and roll back to the previous graph if it is not.
+# it, wait for it to be healthy, and then record it as the last good release; if
+# it is not healthy, roll back to the last good release (and delete the new one).
+#
+# A rollback goes only to a release a server with the same code fingerprint was
+# healthy on (build-graph.sh, releases.sh): after an image change an older graph
+# may not load. When the last good release was served by another image and that
+# image is still here, it is tagged as the service's image again and the server
+# goes back to the pair that worked; the new image is kept as <name>-failed.
+# Otherwise it says so loudly and leaves the server as it is (docs/runbook.md,
+# "GraphHopper on Oracle").
 #
 #   ./update.sh                                  the UK
 #   ./update.sh --region europe/united-kingdom/england/greater-london
 #
 # Run it from cron or a systemd timer (README.md, "Scheduling it"), and for the
 # first graph too (then `docker compose up -d` starts Caddy). Exit status is
-# non-zero when the update failed; the live server is then on the old graph.
+# non-zero when the update failed; the live server is then on the last good graph,
+# unless a line starting "!!!" says otherwise.
 #
 # Memory. The build has its own heaps and its own container limit, read from
 # .env (a variable set in the shell wins, as it does for compose):
@@ -58,7 +68,7 @@ to_mb() {
 size_mb() { to_mb "$2" || die "$1=$2 is not a size (write it like 14g or 4500m)"; }
 
 healthy() {
-  local id deadline=$((SECONDS + HEALTH_TIMEOUT))
+  local id deadline=$((SECONDS + ${1:-$HEALTH_TIMEOUT}))
   while :; do
     id=$(docker compose ps -q graphhopper)
     [[ -n $id && $(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null) == healthy ]] && return 0
@@ -66,6 +76,17 @@ healthy() {
     sleep 5
   done
 }
+
+# Records the release the healthy live server runs as the last good one, with the
+# fingerprint of the image that container runs (so from inside it; a container from
+# before --mark-good existed cannot, and then a one-off container of the current image does).
+mark_good() {
+  docker compose exec -T graphhopper ./entrypoint.sh build-graph --mark-good 2>/dev/null ||
+    docker compose run --rm graphhopper build-graph --mark-good
+}
+
+recreate() { docker compose up -d --force-recreate graphhopper; }
+image_of() { docker inspect -f "{{$1}}" "$2" 2>/dev/null || true; }
 
 # ---- the memory plan ----------------------------------------------------------
 HEALTH_TIMEOUT=$(setting HEALTH_TIMEOUT 600)
@@ -103,6 +124,19 @@ if ((stop == 1 && build_mb + reserve_mb > host_mb)); then
   say "WARNING: GH_BUILD_MEM_LIMIT=$BUILD_LIMIT alone is more than the machine has"
 fi
 
+# ---- the last good release: the live one, when it is healthy now ----------------
+if [[ -n $(docker compose ps -q graphhopper) ]] && healthy 0; then
+  say "the live server is healthy: recording its release as the last good one"
+  mark_good || say "WARNING: could not record the last good release"
+fi
+# The image the server ran before this update, to go back to if the new one fails.
+OLD_CID=$(docker compose ps -aq graphhopper)
+OLD_IMAGE='' IMAGE_NAME=''
+if [[ -n $OLD_CID ]]; then
+  OLD_IMAGE=$(image_of .Image "$OLD_CID")
+  IMAGE_NAME=$(image_of .Config.Image "$OLD_CID")
+fi
+
 # ---- build (with the live server stopped if it does not fit beside it) --------
 STOPPED=0
 start_again() {
@@ -138,14 +172,42 @@ if [[ -n $(docker compose ps -aq graphhopper) ]]; then
 else
   say "starting GraphHopper on it (the first graph; then 'docker compose up -d' for Caddy)"
 fi
-docker compose up -d --force-recreate graphhopper
+recreate
 STOPPED=0 # running again: from here on a failure is a rollback, not a restart
 if healthy; then
+  mark_good || say "WARNING: healthy, but the release was not recorded as the last good one (the next update records it)"
   say "healthy: update done"
-else
-  say "NOT healthy after the restart: rolling back"
-  docker compose run --rm graphhopper build-graph --rollback
-  docker compose up -d --force-recreate graphhopper
-  healthy || say "still not healthy: look at 'docker compose logs graphhopper'"
-  exit 1
+  exit 0
 fi
+
+say "NOT healthy after the restart: rolling back to the last good release"
+rc=0
+docker compose run --rm graphhopper build-graph --rollback || rc=$?
+NEW_IMAGE=$(image_of .Image "$(docker compose ps -aq graphhopper)")
+if ((rc == 4)) && [[ -n $OLD_IMAGE && -n $IMAGE_NAME && $OLD_IMAGE != "$NEW_IMAGE" ]] &&
+  docker image inspect "$OLD_IMAGE" >/dev/null 2>&1; then
+  # The last good release was served by the image before this one: go back to both.
+  failed_tag=${IMAGE_NAME%:*}-failed
+  [[ ${IMAGE_NAME##*/} == *:* ]] || failed_tag=$IMAGE_NAME-failed
+  say "!!! the new image cannot go back to the last good graph: going back to the previous image as well"
+  say "!!! $IMAGE_NAME is the previous image again ($OLD_IMAGE); the new one is kept as $failed_tag ($NEW_IMAGE)"
+  [[ -z $NEW_IMAGE ]] || docker tag "$NEW_IMAGE" "$failed_tag"
+  docker tag "$OLD_IMAGE" "$IMAGE_NAME"
+  rc=0
+  docker compose run --rm graphhopper build-graph --rollback || rc=$?
+  if ((rc != 0)) && [[ -n $NEW_IMAGE ]]; then
+    say "!!! the previous image refused the rollback too: $IMAGE_NAME is the new image again"
+    docker tag "$NEW_IMAGE" "$IMAGE_NAME"
+  fi
+fi
+case $rc in
+  0)
+    recreate
+    if healthy; then say "healthy on the last good release; the update FAILED (look at 'docker compose logs graphhopper' for why the new one was not)"
+    else say "STILL NOT healthy on the last good release: look at 'docker compose logs graphhopper'"; fi
+    ;;
+  3) say "!!! NOTHING TO ROLL BACK TO: the server stays on the new release, unhealthy (docs/runbook.md, \"GraphHopper on Oracle\")" ;;
+  4) say "!!! ROLLBACK REFUSED: the last good release was served by another image, and there is no previous image here to go back to; the server stays on the new release, unhealthy (docs/runbook.md, \"GraphHopper on Oracle\")" ;;
+  *) say "!!! the rollback failed (exit $rc): look at the output above" ;;
+esac
+exit 1

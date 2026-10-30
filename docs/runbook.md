@@ -194,13 +194,47 @@ in a tracked file; use `<ip>.sslip.io` as the pattern.
   It must see `401` without the token, `404` for other paths and `200` for a
   round trip with it.
 - **Weekly update.** A cron line on the VM runs `deploy/update.sh` on Sundays
-  at 03:00 UTC (build the graph, restart, wait healthy, roll back if not). The
-  live server and the build do not fit in 24 GB together, so it stops
+  at 03:00 UTC (build the graph, restart, wait healthy, then record it as the
+  last good release, or roll back to the last good one and delete the new one).
+  The live server and the build do not fit in 24 GB together, so it stops
   GraphHopper for the build and starts it again afterwards, even when the build
   fails; meanwhile loops come from openrouteservice and `/health` answers 502. It
-  logs to `/opt/offlead/gh-update.log`. Check that the log's last run says it
-  finished, and run `check-endpoint.sh`. For the code (jar, config, models):
-  `git pull && docker compose build && docker compose up -d`.
+  logs to `/opt/offlead/gh-update.log`. Check that the log's last run says
+  `healthy: update done`, look for any line starting `!!!`, and run
+  `check-endpoint.sh`. For the code (jar, config, models):
+  `git pull && docker compose build && docker compose up -d` (a change to the
+  config, models or import also needs a new graph: `./update.sh` instead;
+  `services/graphhopper/README.md`, A.6).
+- **If a weekly update fails** (a non-zero exit; how a rollback works:
+  `services/graphhopper/README.md`, "Rollback: the last good release"). The
+  failed container is replaced, so its logs are gone; the log file has the
+  build's. What the last lines say:
+  - `healthy on the last good release; the update FAILED`: nothing to do at
+    once. Loops use the last good graph and next Sunday tries again. If it
+    fails twice, run `./update.sh` by hand and watch
+    `docker compose logs -f graphhopper` while it starts (usually memory:
+    `GH_JAVA_OPTS` against `GH_MEM_LIMIT`).
+  - `!!! ... going back to the previous image as well`: the new image could
+    not serve, so the server is back on the image from before the update and
+    the last good graph. `offlead-graphhopper:11.1` is that old image again,
+    and the weekly updates keep using it; the new one is
+    `offlead-graphhopper-failed`. Fix the cause, then
+    `docker compose build && ./update.sh`.
+  - `!!! NOTHING TO ROLL BACK TO` (an unhealthy first graph): fix the cause
+    (logs, `.env`), `docker compose up -d --force-recreate graphhopper`, and
+    once `/health` answers, record it:
+    `docker compose exec -T graphhopper ./entrypoint.sh build-graph --mark-good`.
+  - `!!! ROLLBACK REFUSED ... no previous image here`: the server is down on the
+    new image and the new graph (loops use openrouteservice). **Never point
+    `current` at an older graph by hand** for this image: a graph built by
+    other code may not load. Either fix what stops the new image (logs, `.env`),
+    `docker compose up -d --force-recreate graphhopper`, then `--mark-good` as
+    above; or rebuild the image that last worked (check out its commit in
+    `/opt/offlead`, `docker compose build`), then
+    `docker compose run --rm graphhopper build-graph --rollback` (now accepted)
+    and `docker compose up -d --force-recreate graphhopper`. Keep the cron out
+    of the way: run your commands under `flock /tmp/gh-update.lock`, or not on
+    a Sunday between 03:00 and about 05:00 UTC.
 - **Token rotation.** `openssl rand -hex 32` (hex only). Put the new value in
   `deploy/.env` on the VM, run `docker compose up -d caddy`, then
   `wrangler secret put GRAPHHOPPER_TOKEN` (from `apps/worker`). Do the two
@@ -565,7 +599,11 @@ in place ("Automatic deploys" below). These are the same steps by hand.
 - **When:** CI finished with success for a **push** to `main` of this repo.
   Pull requests and forks never deploy. Also by hand: Actions → `deploy` →
   Run workflow on `main` (deploys main's tip; check its CI is green first).
-- **What, in order:** check out the commit CI tested; build the web app
+- **Only main's tip.** The job first asks GitHub for main's tip (with its own
+  read-only token) and skips with a notice when CI ran on an older commit,
+  such as a re-run of an old CI run: it never deploys an older commit over a
+  newer one. The newer commit's own CI run deploys it.
+- **What, in order:** check out the commit CI tested (main's tip); build the web app
   (`scripts/build-web-release.sh`); **stop if a D1 migration is pending**
   (migrations stay manual, with approval: "Deploy" above); `wrangler deploy
 --env production`; `wrangler pages deploy` from a folder with no

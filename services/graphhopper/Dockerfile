@@ -46,7 +46,8 @@ COPY --from=tools /build/graphhopper-web.jar ./graphhopper-web.jar
 COPY --from=tools /build/classes ./areas-classes
 COPY --from=tools /build/import-classes ./import-classes
 COPY services/graphhopper/config.yml services/graphhopper/jar.env services/graphhopper/common.sh \
-     services/graphhopper/serve.sh services/graphhopper/build-graph.sh services/graphhopper/entrypoint.sh ./
+     services/graphhopper/serve.sh services/graphhopper/build-graph.sh services/graphhopper/releases.sh \
+     services/graphhopper/entrypoint.sh ./
 COPY services/graphhopper/models ./models
 
 # 3g of heap holds the UK graph (1.2 GB, at most 1.7 GB with 12 round trips at

@@ -5,21 +5,29 @@
 #   build-graph.sh                          the UK (regions.json "gb"), the default
 #   build-graph.sh --region europe/united-kingdom/england/greater-london
 #                                           a Geofabrik path (the small one for tests)
-#   build-graph.sh --rollback               point `current` back at the previous release
+#   build-graph.sh --mark-good              after a healthy start: record `current` as the
+#                                           last good release (deploy/update.sh does it)
+#   build-graph.sh --rollback               point `current` back at the last good release and
+#                                           delete the failed one (exit 3: nothing to roll back
+#                                           to; 4: refused, the last good release was served by
+#                                           other code)
 #
 # Layout under $DATA_DIR (the container's /data volume):
-#   releases/<UTC stamp>/{graph,areas,import.log}   one directory per build (the areas are
-#                                                    read by the import only, kept for checks)
-#   current -> releases/<stamp>                      what serve.sh runs; replaced atomically
-#   tools/ work/                                     the jar (host runs only) and scratch space
+#   releases/<UTC stamp>/{graph,areas,import.log,built-by}   one directory per build (the
+#                                         areas are read by the import only, kept for checks;
+#                                         built-by is the fingerprint of the code that built it)
+#   current -> releases/<stamp>           what serve.sh runs; replaced atomically
+#   last-good                             "<stamp> <fingerprint>": the release a server was last
+#                                         healthy on, and that server's code (releases.sh)
+#   tools/ work/                          the jar (host runs only) and scratch space
 #
 # A live graph is never imported over (an import deletes its target first): each
 # build goes into releases/<stamp>.building, is checked by starting a second
-# server on it, and only then renamed and linked. The previous release is kept
-# for a rollback; older ones are pruned. A running server holds the old graph in
-# RAM, so a new release takes effect on the next restart: set RESTART_CMD (and
-# HEALTH_URL) to have this script restart, check and roll back by itself, or
-# restart by hand (deploy/update.sh does it for docker compose).
+# server on it, and only then renamed and linked. Pruning never removes `current`
+# or the last good release. A running server holds the old graph in RAM, so a new
+# release takes effect on the next restart: set RESTART_CMD (and HEALTH_URL) to
+# have this script restart, check, mark good or roll back by itself, or restart
+# by hand and then run --mark-good (deploy/update.sh does both for docker compose).
 #
 # Environment (all optional):
 #   DATA_DIR        data root (default ./data next to this script; /data in the image)
@@ -32,7 +40,8 @@
 #   AREA_SIMPLIFY_M simplification of green, water and residential in metres (the tool's default: 5)
 #   AREA_MIN_M2     smallest green, water or residential polygon kept, m2 (the tool's default: 1000)
 #   MIN_FREE_GB     refuse to start with less free disk (default 20; use 2 for London)
-#   KEEP_RELEASES   releases kept, the current one included (default 2)
+#   KEEP_RELEASES   releases kept: current and the last good one always, then the newest others
+#                   (never a FAILED one) up to this many in all (default 2)
 #   SMOKE_POINT     "lat,lon" for the smoke test (default Trafalgar Square, in London and the UK)
 #   SMOKE_PORT / SMOKE_ADMIN_PORT   ports of the test server (default 18989 / 18990)
 #   RESTART_CMD     run after the swap to restart the live server (shell command)
@@ -42,6 +51,8 @@
 set -euo pipefail
 # shellcheck source=common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+# shellcheck source=releases.sh
+. "$HERE/releases.sh"
 
 EXTRACT_URL=${GH_EXTRACT_URL:-https://download.geofabrik.de/europe/united-kingdom-latest.osm.pbf}
 MIN_FREE_GB=${MIN_FREE_GB:-20}
@@ -51,12 +62,13 @@ SMOKE_PORT=${SMOKE_PORT:-18989}
 SMOKE_ADMIN_PORT=${SMOKE_ADMIN_PORT:-18990}
 RESTART_CMD=${RESTART_CMD:-}
 HEALTH_URL=${HEALTH_URL:-}
-ROLLBACK=0
+ACTION=build
 
 while [[ $# -gt 0 ]]; do
   case $1 in
     --region) EXTRACT_URL=https://download.geofabrik.de/${2:?--region needs a Geofabrik path}; EXTRACT_URL=${EXTRACT_URL%/}-latest.osm.pbf; shift ;;
-    --rollback) ROLLBACK=1 ;;
+    --rollback) ACTION=rollback ;;
+    --mark-good) ACTION=mark-good ;;
     -h | --help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
@@ -66,13 +78,6 @@ done
 [[ -z $RESTART_CMD || -n $HEALTH_URL ]] || die "RESTART_CMD needs HEALTH_URL (how else to know the restart worked?)"
 mkdir -p "$DATA_DIR/releases" "$DATA_DIR/work"
 
-# Atomically point $DATA_DIR/current at a release (rename(2) replaces a symlink
-# without following it; `ln -sfn` and `mv` differ between GNU and BSD).
-link_current() {
-  ln -s "releases/$1" "$DATA_DIR/.current.new"
-  perl -e 'rename($ARGV[0], $ARGV[1]) or die "rename: $!\n"' "$DATA_DIR/.current.new" "$DATA_DIR/current"
-}
-current_release() { local t; t=$(readlink "$DATA_DIR/current" 2>/dev/null || true); printf '%s' "${t#releases/}"; }
 restart_and_check() {
   [[ -n $RESTART_CMD ]] || return 0
   say "restarting the live server"
@@ -80,24 +85,17 @@ restart_and_check() {
   wait_health "$HEALTH_URL" "${HEALTH_TIMEOUT:-300}"
 }
 
-# Releases other than the current one, newest first (stamps sort by time).
-other_releases() {
-  local cur d r
-  cur=$(current_release)
-  for d in "$DATA_DIR"/releases/*; do
-    [[ -d $d ]] || continue
-    r=${d##*/}
-    [[ $r == *.building || $r == "$cur" ]] || printf '%s\n' "$r"
-  done | sort -r
-}
-
-# ---- rollback ---------------------------------------------------------------
-if [[ $ROLLBACK == 1 ]]; then
-  prev=$(other_releases | head -1)
-  [[ -n $prev ]] || die "no previous release to roll back to"
-  bad=$(current_release)
-  link_current "$prev"
-  say "current is now $prev (was ${bad:-none}); restart the server to use it"
+# ---- mark good, rollback ------------------------------------------------------
+if [[ $ACTION == mark-good ]]; then
+  mark_good
+  prune_releases "$KEEP"
+  exit 0
+fi
+if [[ $ACTION == rollback ]]; then
+  rc=0
+  rollback_release || rc=$?
+  ((rc == 0)) || exit "$rc"
+  say "restart the server to use it"
   restart_and_check || die "the rolled-back release did not become healthy"
   exit 0
 fi
@@ -262,25 +260,22 @@ say "smoke test passed"
 
 # ---- 5. swap ----------------------------------------------------------------
 prev=$(current_release)
-mv "$BUILDING" "$DATA_DIR/releases/$STAMP"
+swap_in "$STAMP"
 BUILDING=""   # nothing left for cleanup() to remove
-link_current "$STAMP"
 say "current -> $STAMP (previous: ${prev:-none})"
 
-if ! restart_and_check; then
-  say "the restarted server is not healthy: rolling back"
-  if [[ -n $prev && -d $DATA_DIR/releases/$prev ]]; then
-    link_current "$prev"
-    rm -rf "${DATA_DIR:?}/releases/$STAMP"
-    restart_and_check || true
+if [[ -n $RESTART_CMD ]]; then
+  if restart_and_check; then
+    mark_good
+  else
+    say "the restarted server is not healthy: rolling back to the last good release"
+    if rollback_release; then restart_and_check || say "the last good release is not healthy either"; fi
+    die "the new release failed its health check after the restart"
   fi
-  die "the new release failed its health check after the restart"
+else
+  say "restart the server on it, then run build-graph --mark-good once it is healthy"
 fi
 
-# ---- 6. prune (the current release and the one before it always stay) -------
-n=1
-for r in $(other_releases); do
-  n=$((n + 1))
-  if (( n > KEEP )); then say "removing old release $r"; rm -rf "${DATA_DIR:?}/releases/$r"; fi
-done
+# ---- 6. prune (current and the last good release always stay) ----------------
+prune_releases "$KEEP"
 say "done: $STAMP"

@@ -12,21 +12,22 @@ apply to Oracle now.
 - [Oracle: the chosen host](#oracle-the-chosen-host-2026-10-29-decision-69)
   has the hostname approach, the guardrails and how to move to your own domain.
 
-| File                           | What it is                                                                                                                                                                                           |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Dockerfile`                   | Multi-arch (amd64 and arm64) image: Java 21, the pinned jar, the config, the models, `osmium`. No graph inside.                                                                                      |
-| `jar.env`                      | The one place the jar is pinned (version, SHA-256, URL). A pipeline test keeps it equal to `pipeline/spikes/router-setup.sh`.                                                                        |
-| `build-graph.sh`               | The weekly UK build: download, build the four areas, import, smoke-test, swap atomically, restart, roll back on failure.                                                                             |
-| `serve.sh`, `entrypoint.sh`    | Run the server on the current graph; the image entrypoint (`serve` or `build-graph`).                                                                                                                |
-| `common.sh`                    | Shared shell helpers (Java check, jar download and checksum, health wait).                                                                                                                           |
-| `deploy/docker-compose.yml`    | GraphHopper plus a Caddy proxy (TLS and the token). Only the proxy publishes ports.                                                                                                                  |
-| `deploy/Caddyfile`             | The private endpoint: bearer token on `POST /route`, `GET /health` open, everything else 404, no access log.                                                                                         |
-| `deploy/update.sh`             | The weekly update for compose: build (stopping the server first if both do not fit in memory), restart, wait healthy, roll back if not.                                                              |
-| `deploy/deploy.env.example`    | The settings the compose file and `update.sh` need (domain, token, the server's and the build's memory). Copy to `.env`; never commit it.                                                            |
-| `check-endpoint.sh`            | Proves a deployed endpoint is private (401 without the token, 404 for other paths, 200 round trip with it).                                                                                          |
-| `config.yml`                   | GraphHopper 11.1 config: one profile, `foot_green_tuned` (the Worker's only one; `foot_green` and `foot` were dropped for the UK import); the areas as encoded values; quiet logging; no access log. |
-| `models/foot-green-tuned.json` | `foot_green` plus paths by water x 2.2 and housing estates x 0.45. The spike's `pipeline/spikes/graphhopper/foot-green-tuned.json`, with `in_<area>` written `offlead_<area>`.                       |
-| `ext/OffleadImport.java`       | Our import (GraphHopper's, on the pinned jar): sets the encoded values `offlead_green`, `offlead_busy`, `offlead_water`, `offlead_residential` from the areas, once.                                 |
+| File                           | What it is                                                                                                                                                                                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Dockerfile`                   | Multi-arch (amd64 and arm64) image: Java 21, the pinned jar, the config, the models, `osmium`. No graph inside.                                                                                                                                        |
+| `jar.env`                      | The one place the jar is pinned (version, SHA-256, URL). A pipeline test keeps it equal to `pipeline/spikes/router-setup.sh`.                                                                                                                          |
+| `build-graph.sh`               | The weekly UK build: download, build the four areas, import, smoke-test, swap atomically, restart, roll back on failure.                                                                                                                               |
+| `serve.sh`, `entrypoint.sh`    | Run the server on the current graph; the image entrypoint (`serve` or `build-graph`).                                                                                                                                                                  |
+| `releases.sh`                  | The releases under `/data`: swap, last good, rollback (to the last good release, only on code with the same fingerprint), prune. Sourced by `build-graph.sh`.                                                                                          |
+| `common.sh`                    | Shared shell helpers (Java check, jar download and checksum, health wait).                                                                                                                                                                             |
+| `deploy/docker-compose.yml`    | GraphHopper plus a Caddy proxy (TLS and the token). Only the proxy publishes ports.                                                                                                                                                                    |
+| `deploy/Caddyfile`             | The private endpoint: bearer token on `POST /route`, `GET /health` open, everything else 404, no access log.                                                                                                                                           |
+| `deploy/update.sh`             | The weekly update for compose: build (stopping the server first if both do not fit in memory), restart, wait healthy, then record it as the last good release, or roll back to the last good one (with the previous image too, after an image change). |
+| `deploy/deploy.env.example`    | The settings the compose file and `update.sh` need (domain, token, the server's and the build's memory). Copy to `.env`; never commit it.                                                                                                              |
+| `check-endpoint.sh`            | Proves a deployed endpoint is private (401 without the token, 404 for other paths, 200 round trip with it).                                                                                                                                            |
+| `config.yml`                   | GraphHopper 11.1 config: one profile, `foot_green_tuned` (the Worker's only one; `foot_green` and `foot` were dropped for the UK import); the areas as encoded values; quiet logging; no access log.                                                   |
+| `models/foot-green-tuned.json` | `foot_green` plus paths by water x 2.2 and housing estates x 0.45. The spike's `pipeline/spikes/graphhopper/foot-green-tuned.json`, with `in_<area>` written `offlead_<area>`.                                                                         |
+| `ext/OffleadImport.java`       | Our import (GraphHopper's, on the pinned jar): sets the encoded values `offlead_green`, `offlead_busy`, `offlead_water`, `offlead_residential` from the areas, once.                                                                                   |
 
 A Worker test (`apps/worker/test/loops.test.ts`, "GraphHopper tuning delta")
 fails if the model here drifts from the spike's (read with `in_<area>` as
@@ -75,7 +76,8 @@ docker build -f services/graphhopper/Dockerfile -t offlead-graphhopper .
   Runs as a non-root user; `/data` is the only writable place (a volume).
 - **Where the graph is:** `/data/current` is a link to
   `/data/releases/<UTC stamp>/{graph,areas}`. The image has none; the first
-  `build-graph` makes it.
+  `build-graph` makes it. `/data/last-good` names the release a server was
+  last healthy on (below, "Rollback").
 - **Ports:** the API listens on 8989 inside the container (`0.0.0.0`, so the
   proxy can reach it) and the admin port 8990 stays on the loopback. **Never
   publish 8989**: GraphHopper has no TLS and no token.
@@ -110,7 +112,7 @@ the A1 (docs/evidence/GH-EV, unless noted).
 | Importing the UK         | `IMPORT_XMX=8g`                                                                                    | 2 to 3 min (66 min with the areas tested per edge): reading the extract 1.5 to 2 min, the areas as encoded values 27 s on 18 threads (23 to 39 s on 4), the subnetwork step 7 to 12 s (57 min). At most 5.1 GB of heap in use, 7.9 GB resident; 5g also finishes, with full collections. Expect about twice the time on the A1.                                                                      |
 | The smoke server         | `SMOKE_XMX=3g`                                                                                     | The UK graph's 1.2 GB (1.7 GB at most); one round trip in well under a second (the smoke test waits up to 2 minutes).                                                                                                                                                                                                                                                                                |
 | The build's container    | `GH_BUILD_MEM_LIMIT=14g`                                                                           | Areas, import and the smoke server run one after another: the areas' 12g plus room. With the live server's 7.5g, 7.5 + 14 + 1 = 22.5 GB fits the box's 23, so `update.sh` keeps the server up during the build (`BUILD_STOPS_SERVER=auto`).                                                                                                                                                          |
-| Disk for a UK build      | `MIN_FREE_GB=20`                                                                                   | Extract 2.3 GB, GeoJSON exports up to 1.3 GB each (deleted after each area), the areas 1.0 GB, the graph 1.1 GB, and the previous release kept for a rollback.                                                                                                                                                                                                                                       |
+| Disk for a UK build      | `MIN_FREE_GB=20`                                                                                   | Extract 2.3 GB, GeoJSON exports up to 1.3 GB each (deleted after each area), the areas 1.0 GB, the graph 1.1 GB, and the last good release kept for a rollback.                                                                                                                                                                                                                                      |
 
 **4 MB heap regions.** GraphHopper keeps the graph in 1 MB arrays, and G1
 gives an array of half a region or more regions of its own; up to a 4g heap the
@@ -166,13 +168,43 @@ or `services/graphhopper/build-graph.sh` on a host with Java 21 and
 5. **Swap**: rename to `releases/<stamp>`, then replace the `current` link with
    `rename(2)`, so a server starting at any moment sees the old graph or the new
    one, never half of one.
+   The release records in `built-by` the fingerprint of the code that built it.
 6. **Restart and check** when `RESTART_CMD` and `HEALTH_URL` are set: run the
-   command, poll `/health`, and **roll the link back** if it never answers.
-   (`deploy/update.sh` does the same for compose.)
-7. **Prune** to `KEEP_RELEASES` (default 2: the new one and the previous one).
+   command, poll `/health`, then **mark it good**, or **roll back** if it never
+   answers. (`deploy/update.sh` does the same for compose; without
+   `RESTART_CMD`, restart by hand and run `build-graph.sh --mark-good` once
+   `/health` answers.)
+7. **Prune**: `current` and the last good release always stay, whatever their
+   age; then the newest others (never one marked `FAILED`) up to
+   `KEEP_RELEASES` in all (default 2).
 
-`build-graph.sh --rollback` points `current` back at the previous release by
-hand. A failed build leaves the live graph alone and removes its own half-built
+### Rollback: the last good release
+
+- **Last good.** After a healthy start, `build-graph.sh --mark-good` writes
+  `/data/last-good`: the current release and the **code fingerprint** of the
+  server that was healthy on it. `deploy/update.sh` runs it inside the live
+  container, both before an update (when the server is healthy then) and after
+  a healthy one.
+- **The fingerprint** (`releases.sh`) is a hash of what a graph and the server
+  reading it must agree on: the pinned jar (`jar.env`), `config.yml`, the
+  models and our import. A graph may not load on code with another one (the
+  encoded values, docs/evidence/GH-EV). Script changes don't change it.
+- **`build-graph.sh --rollback`** points `current` at the last good release and
+  **deletes the failed one**. Exit 3: nothing to roll back to (no last good
+  release, as after an unhealthy first graph, or it is the current one); the
+  current release stays and is marked `FAILED`, so it is pruned once a good one
+  replaces it. Exit 4: **refused**, because the last good release was served by
+  code with another fingerprint than this image's.
+- **After an image change** (`docker compose build` with a new jar, config,
+  model or import), a refused rollback is not the end: `update.sh` noted the
+  image the server ran before the update, and if it is still there it tags it
+  as the service's image again (`offlead-graphhopper:11.1`), keeps the new one
+  as `offlead-graphhopper-failed`, rolls back with it and starts the server on
+  the old pair. Every such line in the log starts with `!!!`. If the old image
+  is gone, the server stays on the new release, unhealthy, and the recovery is
+  by hand (docs/runbook.md, "GraphHopper on Oracle").
+
+A failed build leaves the live graph alone and removes its own half-built
 directory (the import log is kept as `last-failed-import.log`). A lock stops
 two builds at once: `flock` on `/data/.build.flock`, which the kernel releases
 however a build ends (a pid file could not tell a killed container build from a

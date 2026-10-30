@@ -48,6 +48,8 @@ export const POSTCODE_SHARD_VERSION = 1;
  * - `sectors` and `districts`: one position per sector ("BT7 1") or district
  *   ("BT7"), for areas where open data has no full postcodes (Northern
  *   Ireland). A full postcode is found there by its sector, then its district.
+ *   Elsewhere a postcode missing from `units` is found the same way, from the
+ *   middle of the postcodes `units` has in its sector, then its district.
  */
 export interface PostcodeShard {
   v: typeof POSTCODE_SHARD_VERSION;
@@ -142,10 +144,46 @@ export function isPostcodeShard(json: unknown, area: string): json is PostcodeSh
   );
 }
 
+/** One district's full postcodes decoded: inward code and position in steps. Null when broken. */
+function decodeUnits(units: unknown): { inward: string; lat: number; lng: number }[] | null {
+  if (!Array.isArray(units)) return null;
+  const [codes, deltas] = units as [unknown, unknown];
+  if (typeof codes !== 'string' || codes.length % 3 !== 0 || !Array.isArray(deltas)) return null;
+  if (deltas.length !== (codes.length / 3) * 2) return null;
+  const out: { inward: string; lat: number; lng: number }[] = [];
+  let lat = 0;
+  let lng = 0;
+  for (let i = 0; i < codes.length / 3; i++) {
+    const dLat: unknown = deltas[2 * i];
+    const dLng: unknown = deltas[2 * i + 1];
+    if (!isInt(dLat) || !isInt(dLng)) return null;
+    lat += dLat;
+    lng += dLng;
+    out.push({ inward: codes.slice(3 * i, 3 * i + 3), lat, lng });
+  }
+  return out;
+}
+
+const medianStep = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid]! : Math.round((s[mid - 1]! + s[mid]!) / 2);
+};
+
+/** The middle of some postcodes (the median of each axis, as the pipeline's sector positions). */
+const centre = (list: readonly { lat: number; lng: number }[]): [number, number] | null =>
+  list.length === 0
+    ? null
+    : [medianStep(list.map((u) => u.lat)), medianStep(list.map((u) => u.lng))];
+
 /**
- * Finds a normalised postcode in its area's file: the postcode itself, else
- * (where the file has no full postcodes for that district) its sector, then
- * its district. Null when it isn't there.
+ * Finds a normalised postcode in its area's file: the postcode itself, else its
+ * sector, then its district. Null when none of them is there.
+ *
+ * The sector and the district are the file's own positions where it has them
+ * (Northern Ireland, which has no open full postcodes), else the middle of the
+ * full postcodes the file has in that sector or district: a postcode too new for
+ * the quarterly Code-Point Open is still found, near its neighbours.
  */
 export function findPostcode(
   shard: PostcodeShard,
@@ -153,37 +191,27 @@ export function findPostcode(
 ): { point: LatLng; precision: PostcodePrecision } | null {
   const [outward = '', inward = ''] = postcode.split(' ');
   const own = Object.hasOwn;
-  const units = shard.units && own(shard.units, outward) ? shard.units[outward] : undefined;
-  if (units) {
-    const [codes, deltas] = units;
-    if (typeof codes !== 'string' || !Array.isArray(deltas)) return null;
-    // Inward codes start with a digit and end in two letters, so a match is always on a
-    // 3-character boundary.
-    const at = codes.indexOf(inward);
-    if (at < 0 || at % 3 !== 0 || deltas.length < (at / 3 + 1) * 2) return null;
-    let lat = 0;
-    let lng = 0;
-    for (let i = 0; i <= at / 3; i++) {
-      const dLat = deltas[2 * i];
-      const dLng = deltas[2 * i + 1];
-      if (!isInt(dLat) || !isInt(dLng)) return null;
-      lat += dLat;
-      lng += dLng;
-    }
-    const p = point(lat, lng);
-    return p && { point: p, precision: 'postcode' };
+  const found = (pair: [number, number], precision: PostcodePrecision) => {
+    const p = point(pair[0], pair[1]);
+    return p && { point: p, precision };
+  };
+  let units: { inward: string; lat: number; lng: number }[] = [];
+  if (shard.units && own(shard.units, outward)) {
+    const decoded = decodeUnits(shard.units[outward]);
+    if (!decoded) return null; // a broken file is not a place
+    const unit = decoded.find((u) => u.inward === inward);
+    if (unit) return found([unit.lat, unit.lng], 'postcode');
+    units = decoded;
   }
   const sectorKey = `${outward} ${inward.charAt(0)}`;
   const sector = shard.sectors && own(shard.sectors, sectorKey) ? shard.sectors[sectorKey] : null;
-  if (isPair(sector)) {
-    const p = point(sector[0], sector[1]);
-    return p && { point: p, precision: 'sector' };
-  }
+  const sectorCentre = isPair(sector)
+    ? sector
+    : centre(units.filter((u) => u.inward.charAt(0) === inward.charAt(0)));
+  if (sectorCentre) return found(sectorCentre, 'sector');
   const district =
     shard.districts && own(shard.districts, outward) ? shard.districts[outward] : null;
-  if (isPair(district)) {
-    const p = point(district[0], district[1]);
-    return p && { point: p, precision: 'district' };
-  }
+  const districtCentre = isPair(district) ? district : centre(units);
+  if (districtCentre) return found(districtCentre, 'district');
   return null;
 }

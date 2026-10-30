@@ -7,6 +7,7 @@
 !services/graphhopper/common.sh
 !services/graphhopper/serve.sh
 !services/graphhopper/build-graph.sh
+!services/graphhopper/releases.sh
 !services/graphhopper/entrypoint.sh
 !services/graphhopper/models/*.json
 !services/graphhopper/ext/OffleadImport.java
