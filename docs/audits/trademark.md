@@ -65,3 +65,14 @@ Could not (blocked, and I did not try to get around the blocks):
 A trade mark attorney would run full identical and similar searches (phonetic and visual variants, e.g. "OFF-LEAD", "OFFLEED", "OFF LEASH") across UK, EU and international registers, plus common-law searches (web, app stores, Companies House, domains) for passing-off risk. They would assess the likelihood of confusion against each hit, advise on the existing "offlead" app owner's unregistered rights, and advise on filing strategy, budget and coexistence options. UK IPO filing fees are modest (online application from about 170 pounds for one class, and extra per further class; check current fees), but the attorney review is what protects against a rebrand later.
 
 This document is a desk check by a non-lawyer tool and is not legal advice.
+
+## UK IPO register, searched by the owner on 2026-10-30
+
+The owner searched the register and pasted page 1 of 3 (26 marks; pages 2 and 3 were not seen). Desk reading, not legal advice:
+
+- **UK00003448262 "Off-Lead"**, Registered, filed 1 December 2019, **class 18** (goods such as leads and collars). The word is the same as ours apart from the hyphen. Class 18 is physical goods, not software (9, 42), so a free app is not an obvious clash, but it is dog-related and the owner could object if we ever sold products. **Do not sell leads, collars or other class 18 goods under this name.**
+- **OFFLOAD** (UK00003270495 and UK00801426701, both Registered, **class 9** among others, 2017 and 2018) and **Offload AI** (UK00004209753, classes 9, 35, 42, 2025). Class 9 covers software, and the spelling differs by one letter. Sound and meaning differ ("offload" against "off lead", which is the dog meaning), so the risk looks low, but it is not zero.
+- The other OFFLOAD marks are in classes 10, 25, 36, 41 and 44: not our field.
+- No "Offlead" (one word) on page 1.
+
+**Still to do:** read pages 2 and 3 (16 marks), search "off lead" and "offleash" as separate queries, and run the "similar to" option. If the owner wants certainty before a domain and any ads, one hour with a trade mark attorney is the fix. For a free web app with no marketing, the risk is that of a takedown request, not damages.
