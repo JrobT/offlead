@@ -140,7 +140,12 @@ test.describe('goal screen', () => {
       const files = asked.filter((url) => url.includes('/pc/'));
       expect(files).toHaveLength(1);
       expect(files[0]).toMatch(new RegExp(`^${origin}/pc/[^/]+/SW\\.json$`));
-      expect(asked.filter((url) => /1AA|postcodes\.io/i.test(url))).toEqual([]);
+      // The postcode's parts as whole words: a Vite dependency hash such as `v=021aa913` has
+      // "1aa" inside it, which failed CI on a random hash.
+      const postcodeInUrl = /sw1a(%20|\+|\s)?1aa|(^|[^a-z0-9])1aa([^a-z0-9]|$)|postcodes\.io/i;
+      expect(asked.filter((url) => postcodeInUrl.test(url))).toEqual([]);
+      expect(postcodeInUrl.test('http://localhost:5173/x.js?v=021aa913')).toBe(false);
+      expect(postcodeInUrl.test('https://example.com/?q=SW1A%201AA')).toBe(true);
       expect(await queryShown(page)).toEqual({
         goal: { kind: 'time', minutes: 60 },
         start: POSTCODE_POINT,
