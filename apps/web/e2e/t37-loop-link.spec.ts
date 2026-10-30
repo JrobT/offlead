@@ -214,6 +214,19 @@ test.describe('opening a loop link', () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
+  test.describe('on a first visit', () => {
+    // A friend's first visit is often a loop link: the loop wins, and the intro (T34) waits.
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test('opens the loop, not the intro; "Not now" then shows the intro', async ({ page }) => {
+      await page.goto(`/${FRAGMENT}`);
+      await sharedReady(page);
+      await expect(page).toHaveURL(new RegExp(`${SHARED_LOOP_PATH}$`));
+      await page.getByRole('button', { name: loopLinkStrings.open.notNow }).click();
+      await expect(page).toHaveURL(/\/welcome$/);
+    });
+  });
+
   test('opens a link pasted while the app is already open', async ({ page }) => {
     await page.goto('/');
     await expect(
