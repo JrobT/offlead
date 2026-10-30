@@ -40,8 +40,8 @@ const p = (text: string): Block => ({ kind: 'p', text });
 const ul = (...items: string[]): Block => ({ kind: 'ul', items });
 
 /** Decision 51: temporary, until the app has a domain of its own. */
-/** A personal project: Jack Trute, trading under the made-up name ProperApps (not a company). */
-export const OWNER_NAME = 'Jack Trute, trading as ProperApps';
+/** A personal project: Jack Trute, trading under the made-up name PropaApps (not a company). */
+export const OWNER_NAME = 'Jack Trute, trading as PropaApps';
 /**
  * When the policy or terms last changed (first release 29 October 2026; postcodes looked up on
  * the phone from 30 October 2026). Change it whenever the policy or terms change.

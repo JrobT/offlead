@@ -8,7 +8,7 @@ of decision 67 as built. The privacy policy that follows from it is
 [`privacy.md`](privacy.md).
 
 **Not legal advice.** It follows the ICO's DPIA template headings, kept
-short. Controller: Jack Trute, trading as ProperApps (sole trader, UK). There
+short. Controller: Jack Trute, trading as PropaApps (sole trader, UK). There
 is no contact address in release 1 (decision 68, which supersedes 51).
 
 **Re-run 2026-10-29 for GraphHopper on Oracle Cloud (decision 69):** see §9.

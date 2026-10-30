@@ -39,13 +39,13 @@ Play wants every upload signed with an **upload key**. Google keeps the real
 **app signing key** (Play App Signing, on by default for new apps) and re-signs
 what users download.
 
-| What                        | Where                                                                    |
-| --------------------------- | ------------------------------------------------------------------------ |
-| Upload keystore             | `~/.android/offlead-upload.jks` (PKCS12, RSA 4096, valid about 27 years) |
-| Key alias                   | `offlead-upload`                                                         |
-| Passwords                   | `~/.gradle/gradle.properties` (mode 600), never in the repo              |
-| Certificate subject         | `CN=ProperApps, O=ProperApps, C=GB`                                      |
-| Certificate SHA-256 (check) | `6d2d0050aa4fcabb9625ad25fb71943bf2c9f0e4fd7fc2fe11be5a47c766c7df`       |
+| What                        | Where                                                                                         |
+| --------------------------- | --------------------------------------------------------------------------------------------- |
+| Upload keystore             | `~/.android/offlead-upload.jks` (PKCS12, RSA 4096, valid about 27 years)                      |
+| Key alias                   | `offlead-upload`                                                                              |
+| Passwords                   | `~/.gradle/gradle.properties` (mode 600), never in the repo                                   |
+| Certificate subject         | `CN=ProperApps, O=ProperApps, C=GB` (the old spelling; Play never shows it, so the key stays) |
+| Certificate SHA-256 (check) | `6d2d0050aa4fcabb9625ad25fb71943bf2c9f0e4fd7fc2fe11be5a47c766c7df`                            |
 
 `~/.gradle/gradle.properties` holds four properties. Their values are not in
 this file or the repo:
@@ -230,12 +230,12 @@ Check each step on screen. Play changes its layout and rules often.
 1. Go to <https://play.google.com/console/signup>. Sign in with the Google
    account you want to own the app. **That account becomes the owner**:
    use one you will keep and secure it with 2-step verification.
-2. Choose **Personal** (you're an individual, not a company: "ProperApps" is a
+2. Choose **Personal** (you're an individual, not a company: "PropaApps" is a
    trading name, not a registered business).
 3. Enter your legal name and address, accept the agreement, and pay the one-off
    registration fee (about US$25).
 4. Verify your identity (government ID) and your contact phone and email.
-   **Developer name: `ProperApps`.** Contact email: `jacktrute@gmail.com`.
+   **Developer name: `PropaApps`.** Contact email: `jacktrute@gmail.com`.
 5. Verify an Android device if asked (the A15 with the Play Store app signed
    in to the same account).
 6. If it asks whether you're a **trader** (EU rules for apps sold to consumers):
@@ -369,7 +369,7 @@ GOOD TO KNOW
 • Off-lead and park information is incomplete in places. Check the signs where you walk, and keep your dog under control
 • Offlead is free. Teemo works for biscuits
 
-Offlead is made by ProperApps. Questions or ideas: jacktrute@gmail.com
+Offlead is made by PropaApps. Questions or ideas: jacktrute@gmail.com
 ```
 
 (Check "a screen reader that has been tested" against the T26 accessibility

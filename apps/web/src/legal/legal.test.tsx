@@ -76,7 +76,7 @@ describe('legal content', () => {
   it('names the owner and gives no contact address (decision 68)', () => {
     for (const doc of [privacy, terms]) {
       const text = JSON.stringify(doc);
-      expect(text).toContain('Jack Trute, trading as ProperApps');
+      expect(text).toContain('Jack Trute, trading as PropaApps');
       expect(text).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/);
     }
   });
