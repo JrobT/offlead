@@ -129,13 +129,14 @@ describe('the Walks list after a delete', () => {
     // The real row is a link; the one being deleted is for looking at, and not a link.
     await waitFor(() => expect(screen.getAllByTestId('walk-row')).toHaveLength(1));
     expect(screen.getByText('1 walk')).toBeTruthy();
-    // The ghost's row (two list items: header, real row, ghost = 3) leaves a frame later;
-    // jsdom plays no exit, so nothing of it stays.
-    expect(within(screen.getByTestId('walk-list')).getAllByRole('listitem')).toHaveLength(3);
+    // The ghost row leaves a frame later (jsdom plays no exit), so nothing of it stays. Counting it
+    // in that one frame raced under a loaded test run; e2e/m789-motion.spec.ts checks the collapse.
     await act(async () => {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
     });
-    expect(within(screen.getByTestId('walk-list')).getAllByRole('listitem')).toHaveLength(2);
+    await waitFor(() =>
+      expect(within(screen.getByTestId('walk-list')).getAllByRole('listitem')).toHaveLength(2),
+    );
     expect(recentDeletedWalk()).toBeNull();
   });
 
