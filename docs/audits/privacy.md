@@ -854,6 +854,18 @@ own address, so there is no staff, tester or contact data. Turning on any
 request logging on that server would change this answer: re-run the
 self-assessment first.
 
+**Testers, the owner's view (2026-10-30):** Play's closed test can run on a
+Google Group that testers join themselves. Google then holds the member list
+under its own terms, and if the owner never views, exports or uses it, there
+is a reasonable argument that Google, not the owner, is the controller of
+that list. That would take testers out of question 5. This is a judgement
+call, not settled either way; it is recorded as the owner's position.
+
+**What actually blocks Play is Google's own rule, not the ICO:** every Play
+store listing must show a developer contact email, and the owner has decided
+on no contact address (decision 68). So Android on Play stays parked until
+that changes; the web release needs no contact address.
+
 The first walk-through follows, unchanged, as the record of why.
 
 **How it was done.** The ICO's online

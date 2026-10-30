@@ -23,7 +23,8 @@ detail.
 
 ## Parked: Android on Play
 
-- [ ] Only if wanted: re-run the ICO self-assessment, then `play-release.md`
+- [ ] Only if wanted: Play needs a listing contact email; then re-run the ICO
+      self-assessment and follow `play-release.md`
 
 ## Post-release
 

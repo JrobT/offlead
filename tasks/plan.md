@@ -52,10 +52,12 @@ Nothing at the moment.
 
 ## 4. Parked: Android on Google Play
 
-A new personal Play account must run a closed test (12+ testers, 14 days)
-and show a public contact email, and both bring back the ICO fee (decision
-68). If the owner wants Play later: re-run the ICO self-assessment, then
-follow [`docs/play-release.md`](../docs/play-release.md). Android-only checks
+Every Play store listing must show a developer contact email, and the owner
+has decided on no contact address (decision 68), so Play is parked for that
+reason. The closed test (12+ testers, 14 days) can use a Google Group testers
+join themselves; the owner's view is that Google, not the owner, then holds
+that list (`privacy.md`, ICO section). If the owner wants Play later: decide on
+a contact address, re-run the ICO self-assessment, then follow [`docs/play-release.md`](../docs/play-release.md). Android-only checks
 then: the 40-minute screen-off walk (Checkpoint D), battery from
 `batterystats`, way home on a free walk, the share sheet, TalkBack through
 each journey, and Samsung Auto Blocker back on afterwards. Run
