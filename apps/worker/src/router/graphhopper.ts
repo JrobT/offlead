@@ -68,8 +68,13 @@ export function keepGraphHopperLength(distanceMeters: number, targetMeters: numb
   );
 }
 
-export function graphHopperRequestLength(targetMeters: number): number {
-  return Math.round(targetMeters / graphHopperOvershoot());
+/**
+ * `round_trip.distance` for a target: the target over the overshoot, times a top-up's length
+ * scale (decision 70: the app's `loopsLengthScale`, 0.6 to 1.4, when the loops it received ran
+ * long or short at this place).
+ */
+export function graphHopperRequestLength(targetMeters: number, lengthScale = 1): number {
+  return Math.round((targetMeters / graphHopperOvershoot()) * lengthScale);
 }
 
 /**
@@ -264,7 +269,7 @@ export class GraphHopperRouter implements LoopRouter {
       graphHopperLoopBody({
         profile: this.profile,
         start,
-        requestMeters: graphHopperRequestLength(targetMeters),
+        requestMeters: graphHopperRequestLength(targetMeters, options.lengthScale),
         seed,
         points: GRAPHHOPPER_ROUND_TRIP_POINTS,
         sendCustomModel: this.sendCustomModel,

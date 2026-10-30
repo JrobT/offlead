@@ -12,6 +12,12 @@ export interface RequestOptions {
   signal?: AbortSignal | undefined;
   /** This call's deadline in ms; the router's own default when absent. */
   timeoutMs?: number | undefined;
+  /**
+   * GraphHopper only (decision 70): ask for this share of the usual round-trip length (the
+   * request's `lengthPercent` / 100). 1 when absent. The loop is still judged against
+   * `targetMeters`. ORS ignores it.
+   */
+  lengthScale?: number | undefined;
 }
 
 export interface LoopRouter {

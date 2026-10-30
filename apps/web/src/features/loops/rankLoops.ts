@@ -13,6 +13,10 @@ import {
   favouriteMatcher,
   alsoPasses,
   candidateLoopId,
+  clearsUsualBar,
+  FILL_MAX_ROAD_SHARE,
+  greenAround,
+  GREEN_AROUND_RADIUS_M,
   loopDirection,
   nameLoops,
   OffLeadEstimator,
@@ -71,6 +75,14 @@ export interface Ranked {
   loops: Loop[];
   /** Null when LOOPS_SHOWN loops passed. */
   shortfall: Shortfall | null;
+  /**
+   * How many of `loops` clear every usual bar (`clearsUsualBar`). The others cleared only the
+   * bars decision 70 lowers where little is green round the start; the app keeps topping up
+   * while fewer than LOOPS_SHOWN clear the usual ones.
+   */
+  usualLoops: number;
+  /** Share of the ground within GREEN_AROUND_RADIUS_M of the start that is green (0-1). */
+  greenAround: number;
   /** Every candidate as scored (for the dev page and logs). */
   scored: ScoredLoop[];
   /** Candidates dropped because they repeat a loop already shown. */
@@ -115,12 +127,16 @@ export function rankLoops(input: RankInput): Ranked {
     pinCount: (c) => pinsNearLine(c.coordinates as Line, dog.pins).length,
   });
   const { kept, repeats } = excludeShown(scored, input.shown);
+  // Decision 70: where the ground round the start is barely green, so is the bar (never under 5%),
+  // and loops up to 60% road may fill a gap; loops that clear the usual bars still come first.
+  const around = greenAround(green, start, GREEN_AROUND_RADIUS_M);
   const {
     picks,
     shortfall: picked,
     dropped,
   } = pickBest(kept, LOOPS_SHOWN, {
-    minGreenShare: minGreenShareFor(input.targetMeters),
+    minGreenShare: minGreenShareFor(input.targetMeters, around),
+    maxRoadShare: FILL_MAX_ROAD_SHARE,
   });
 
   // Nothing new because the router only had loops already shown: say so.
@@ -169,6 +185,8 @@ export function rankLoops(input: RankInput): Ranked {
   return {
     loops,
     shortfall,
+    usualLoops: picks.filter(clearsUsualBar).length,
+    greenAround: around,
     scored,
     repeats: repeats.length,
     dropped: [

@@ -606,6 +606,59 @@ describe('POST /loops with GraphHopper', () => {
       expect(h.calls).toHaveLength(0);
     });
 
+    it('a top-up with lengthPercent asks GraphHopper for that share of the usual length, judged against the bucket (decision 70)', async () => {
+      // 2,900 m: usually 2,175 m asked; at 80%, 1,740 m. Kept from 0.85x to 2x the bucket, as ever.
+      const length = [2_400, 2_500, 3_000, 6_000];
+      h.mock({ graphhopper: (call) => sized(seedOf(call), length[seedOf(call) % 4]!) });
+      const request = { ...body, targetMeters: 2_900, count: 4, excludeSeeds: [100] };
+      const out = LoopsResponseSchema.parse(
+        await (await post({ ...request, lengthPercent: 80 }, ghEnv())).json(),
+      );
+      const calls = h.callsOf('graphhopper');
+      expect(calls).toHaveLength(6);
+      for (const call of calls) expect(call.body['round_trip.distance']).toBe(1_740);
+      expect(graphHopperRequestLength(2_900, 0.8)).toBe(1_740);
+      expect(out.candidates.map((c) => c.seed)).toEqual([1, 2, 5]);
+      expect(out.emptySeeds).toEqual([0, 3, 4]);
+      const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
+      expect(line).toMatchObject({ lengthPercent: 80, pool: 6 });
+      // Left out, or 100, is the usual length.
+      h.calls.length = 0;
+      await post({ ...request, excludeSeeds: [101] }, ghEnv());
+      expect(h.callsOf('graphhopper')[0]!.body['round_trip.distance']).toBe(2_175);
+    });
+
+    it('caches a scaled top-up apart from the usual length, and serves a repeat of it from the cache', async () => {
+      const request = { cell: CELL, targetMeters: 2_880, excludeSeeds: range(0, 29) };
+      await post({ ...request, lengthPercent: 120 }, ghEnv());
+      expect(seedsCalled('graphhopper')).toEqual(range(30, 59));
+      h.calls.length = 0;
+      await post({ ...request, lengthPercent: 120 }, ghEnv());
+      expect(h.calls).toHaveLength(0);
+      // The same seeds at the usual length are other loops: asked again, and the usual key is unchanged.
+      await post(request, ghEnv());
+      expect(seedsCalled('graphhopper')).toEqual(range(30, 59));
+      expect(blockKey('graphhopper', CELL, 2_900, 1).url).not.toContain('&s=');
+      expect(blockKey('graphhopper', CELL, 2_900, 1, 120).url).toContain('&s=120');
+    });
+
+    it('never scales ORS: its fallback asks its own calibrated length', async () => {
+      h.mock({ graphhopper: () => new Response('down', { status: 500 }) });
+      await post({ ...body, targetMeters: 2_900, count: 2, lengthPercent: 70 }, ghEnv());
+      const ors = h.callsOf('ors');
+      expect(ors.length).toBeGreaterThan(0);
+      for (const call of ors) {
+        expect(call.body.options.round_trip.length).toBe(orsRequestLength(2_900));
+      }
+    });
+
+    it('rejects a lengthPercent outside 60 to 140 or off the 5% steps', async () => {
+      for (const lengthPercent of [55, 145, 82, 1.5]) {
+        const res = await post({ ...body, lengthPercent }, ghEnv());
+        expect(res.status).toBe(400);
+      }
+    });
+
     it('a full top-up asks for the next block, and seedsFrom skips every seed below it', async () => {
       const request = { cell: CELL, targetMeters: 2_880 };
       await post(request, ghEnv());
@@ -1720,6 +1773,7 @@ describe('POST /loops secrets and privacy', () => {
         'empty',
         'fallback',
         'latencyMs',
+        'lengthPercent',
         'pool',
         'route',
         'router',

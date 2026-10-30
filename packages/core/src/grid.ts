@@ -54,3 +54,40 @@ export function targetBucket(targetMeters: number): number {
   const step = MIN_BUCKET_STEP_METERS * 2 ** octaves;
   return Math.round(targetMeters / step) * step;
 }
+
+/**
+ * Length scales a top-up may ask for (`LoopsRequest.lengthPercent` / 100): GraphHopper is asked
+ * for `0.75 x bucket x scale` instead of `0.75 x bucket`.
+ */
+export const LENGTH_SCALE = { min: 0.6, max: 1.4, step: 0.05 } as const;
+/**
+ * Loops received whose median length / target is inside this band need no correction: in
+ * docs/evidence/FEWER-EMPTY the share of loops in the +-10% window was highest where the
+ * median sat at 0.95 to 1.05, and fell to a third of that at 1.3 and over.
+ */
+export const LENGTH_SCALE_DEAD_BAND = { min: 0.92, max: 1.08 } as const;
+/** Fewer loops than this say too little about a place's lengths. */
+const LENGTH_SCALE_MIN_SAMPLES = 8;
+
+/**
+ * The length scale for the next top-up, from the loops received so far: each as its length
+ * after trimming over the walker's target (`ratio`) and the scale its call asked for
+ * (`scale`, 1 for an unscaled call). GraphHopper's round trips run long or short by place (a
+ * seafront, a river, a valley: Brighton Pier's 20-minute loops came back at 0.86 of the
+ * target, Ambleside's 40-minute ones at 1.6), so a top-up asks for the length that centres
+ * the loops already seen on the target. Returns 1 (no change) when they are centred already or
+ * there are too few, otherwise 1 / median, in steps of 0.05 between 0.6 and 1.4.
+ */
+export function loopsLengthScale(samples: readonly { ratio: number; scale: number }[]): number {
+  const unit = samples
+    .filter((s) => s.scale > 0 && Number.isFinite(s.ratio) && s.ratio > 0)
+    .map((s) => s.ratio / s.scale)
+    .sort((a, b) => a - b);
+  if (unit.length < LENGTH_SCALE_MIN_SAMPLES) return 1;
+  const mid = unit.length >> 1;
+  const median = unit.length % 2 ? unit[mid]! : (unit[mid - 1]! + unit[mid]!) / 2;
+  if (median >= LENGTH_SCALE_DEAD_BAND.min && median <= LENGTH_SCALE_DEAD_BAND.max) return 1;
+  const steps = Math.round(1 / median / LENGTH_SCALE.step);
+  const scale = Math.round(steps * LENGTH_SCALE.step * 100) / 100;
+  return Math.min(LENGTH_SCALE.max, Math.max(LENGTH_SCALE.min, scale));
+}

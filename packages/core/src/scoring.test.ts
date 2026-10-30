@@ -3,7 +3,12 @@ import type { LoopCandidate } from './api';
 import { lineLengthMeters, outAndBackRatio, prepareAreas } from './geometry';
 import { goalToDistance, type Goal } from './goal';
 import {
+  clearsUsualBar,
   closenessToTarget,
+  FILL_MAX_ROAD_SHARE,
+  GREEN_AROUND_RADIUS_M,
+  loopTier,
+  SPARSE_GREEN_MIN_SHARE,
   isMostlyOutAndBack,
   measureLoop,
   MIN_GREEN_SHARE,
@@ -803,5 +808,78 @@ describe('the short-walk green bar (C6)', () => {
   it('still hides 10–15% loops at the usual bar', () => {
     const { picks } = pickBest([scored(1, 9, { greenShare: 0.12 }), scored(2, 5)], 3);
     expect(picks.map((p) => p.candidate.seed)).toEqual([2]);
+  });
+});
+
+describe('the bars where little is green round the start (decision 70)', () => {
+  const short = 20 * 72;
+  const long = 60 * 72;
+
+  it('comes down to the share of green round the start, never below 3%', () => {
+    expect(GREEN_AROUND_RADIUS_M).toBe(500);
+    expect(SPARSE_GREEN_MIN_SHARE).toBe(0.03);
+    // Green round the start: the usual bar.
+    expect(minGreenShareFor(short, 0.3)).toBe(0.1);
+    expect(minGreenShareFor(long, 0.3)).toBe(0.15);
+    // Less green than the usual bar: that share.
+    expect(minGreenShareFor(short, 0.06)).toBe(0.06);
+    expect(minGreenShareFor(long, 0.12)).toBe(0.12);
+    // A city centre with 1% green within 500 m: the floor.
+    expect(minGreenShareFor(short, 0.01)).toBe(0.03);
+    expect(minGreenShareFor(long, 0)).toBe(0.03);
+    // Without it (or not a number), the usual bar.
+    expect(minGreenShareFor(short)).toBe(0.1);
+    expect(minGreenShareFor(short, Number.NaN)).toBe(0.1);
+  });
+
+  it('lets loops up to 60% road fill a gap, but never above it', () => {
+    expect(FILL_MAX_ROAD_SHARE).toBe(0.6);
+    const opts = { minGreenShare: 0.15, maxRoadShare: FILL_MAX_ROAD_SHARE };
+    expect(qualityBarReason(scored(1, 1, { roadShare: 0.6 }), opts)).toBeNull();
+    expect(qualityBarReason(scored(2, 1, { roadShare: 0.61 }), opts)).toBe('mostly_roads');
+    // Without the option, decision 57's 50% still holds.
+    expect(qualityBarReason(scored(3, 1, { roadShare: 0.55 }))).toBe('mostly_roads');
+  });
+
+  it('ranks loops in bands: over 15% green, then 10 to 15%, then what only a lowered bar lets through', () => {
+    expect(loopTier(scored(1, 1, { greenShare: 0.2, roadShare: 0.5 }))).toBe(0);
+    expect(loopTier(scored(2, 1, { greenShare: 0.12 }))).toBe(1);
+    expect(loopTier(scored(3, 1, { greenShare: 0.06 }))).toBe(2);
+    expect(loopTier(scored(4, 1, { greenShare: 0.5, roadShare: 0.55 }))).toBe(2);
+  });
+
+  it('picks every loop that clears the usual bars before any that only fills a gap, whatever the score', () => {
+    const roady = scored(1, 9, { greenShare: 0.4, roadShare: 0.55 });
+    const greyish = scored(2, 8, { greenShare: 0.05 });
+    const green = scored(3, 2, { greenShare: 0.3 });
+    const lessGreen = scored(4, 1, { greenShare: 0.11 });
+    const opts = { minGreenShare: 0.03, maxRoadShare: FILL_MAX_ROAD_SHARE };
+    expect(
+      pickBest([roady, greyish, green, lessGreen], 3, opts).picks.map((p) => p.candidate.seed),
+    ).toEqual([3, 4, 1]);
+    // With room for all, the fill loops come last, by score.
+    expect(
+      pickBest([roady, greyish, green, lessGreen], 4, opts).picks.map((p) => p.candidate.seed),
+    ).toEqual([3, 4, 1, 2]);
+  });
+
+  it('shows nothing new at the usual bars: the same picks as before', () => {
+    const pool = [
+      scored(1, 9, { greenShare: 0.12 }),
+      scored(2, 5, { greenShare: 0.4 }),
+      scored(3, 4, { greenShare: 0.2, roadShare: 0.55 }),
+      scored(4, 3, { greenShare: 0.08 }),
+    ];
+    expect(pickBest(pool, 3, { minGreenShare: 0.1 }).picks.map((p) => p.candidate.seed)).toEqual([
+      2, 1,
+    ]);
+  });
+
+  it('says whether a loop clears the usual bars for its own target', () => {
+    expect(clearsUsualBar(scored(1, 1, { greenShare: 0.12, targetMeters: short }))).toBe(true);
+    expect(clearsUsualBar(scored(2, 1, { greenShare: 0.12, targetMeters: long }))).toBe(false);
+    expect(clearsUsualBar(scored(3, 1, { greenShare: 0.5, roadShare: 0.55 }))).toBe(false);
+    expect(clearsUsualBar(scored(4, 1, { greenShare: 0.5, roadShare: 0.5 }))).toBe(true);
+    expect(clearsUsualBar(scored(5, 1, { greenShare: 0.05, targetMeters: short }))).toBe(false);
   });
 });

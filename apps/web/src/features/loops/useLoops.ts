@@ -9,10 +9,16 @@
 //    3 that pass the quality bar, and names them. The dog pins and the extra
 //    green (OS Greenspace) come from the dog-data PMTiles when
 //    VITE_DATA_BASE is set (lib/dogData), never straight from the bucket;
-// 3. when fewer than 3 pass, makes a top-up request with every seed received
-//    so far (and every seed the Worker reported empty) in `excludeSeeds` (two
-//    for walks of 45 minutes or less, one otherwise), then shows what passed.
-//    With GraphHopper a call brings up to 30 loops, so most loads need none;
+// 3. when fewer than 3 clear the usual bars (`clearsUsualBar`), makes a top-up
+//    request with every seed received so far (and every seed the Worker
+//    reported empty) in `excludeSeeds` (two for walks of 45 minutes or less,
+//    one otherwise), then shows what passed. Loops that clear only the bars
+//    decision 70 lowers where little is green round the start fill gaps, so a
+//    load keeps asking until three clear the usual ones. A top-up asks for
+//    the length that centres the loops already received on the target
+//    (`lengthPercent`, from `loopsLengthScale`): GraphHopper's round trips run
+//    long or short by place. With GraphHopper a call brings up to 30 loops, so
+//    most loads need none;
 // 4. saves the loops shown to Dexie.
 //
 // A shuffle sends every seed received for the query and never shows a loop
@@ -43,6 +49,7 @@ import {
   GRID_LNG_DEG,
   loadAreaContext,
   LOOPS_CALLS_PER_REQUEST,
+  loopsLengthScale,
   MAX_EXCLUDE_SEEDS,
   LoopsResponseSchema,
   recentTracks,
@@ -193,6 +200,7 @@ export function loopsRequestBody(
   targetMeters: number,
   exclude: Iterable<number>,
   requestId: string,
+  lengthScale = 1,
 ): LoopsRequest {
   const sorted = [...exclude].sort((a, b) => a - b);
   const excludeSeeds = sorted.slice(-MAX_EXCLUDED_SEEDS);
@@ -206,6 +214,9 @@ export function loopsRequestBody(
   // `seedsFrom` tells the Worker to skip everything below the ones kept, so it does not hand
   // them out again.
   if (sorted.length > excludeSeeds.length) body.seedsFrom = excludeSeeds[0];
+  // A top-up's length scale (decision 70): from the square's loops, never the position.
+  const lengthPercent = Math.round(lengthScale * 100);
+  if (lengthPercent !== 100) body.lengthPercent = lengthPercent;
   return body;
 }
 
@@ -215,8 +226,9 @@ async function requestCandidates(
   exclude: Iterable<number>,
   requestId: string,
   signal: AbortSignal,
+  lengthScale = 1,
 ): Promise<LoopsResponse> {
-  const body = loopsRequestBody(start, targetMeters, exclude, requestId);
+  const body = loopsRequestBody(start, targetMeters, exclude, requestId, lengthScale);
   return postJson('/loops', body, LoopsResponseSchema, { signal });
 }
 
@@ -341,14 +353,31 @@ async function runQuery(
 
   let pool = firstCandidates;
   let ranked = await rank(pool);
-  for (let i = 0; i < topUpsFor(targetMeters) && ranked.loops.length < 3; i++) {
-    // A top-up, with every seed received so far.
+  /** The length scale each loop in the pool was asked at (1 for the first call). */
+  const scaleOf = new Map<number, number>();
+  for (let i = 0; i < topUpsFor(targetMeters) && ranked.usualLoops < 3; i++) {
+    // A top-up, with every seed received so far, at the length that centres the loops seen.
     try {
-      const reply = await requestCandidates(start, targetMeters, session.seeds, requestId, signal);
+      const lengthScale = loopsLengthScale(
+        ranked.scored.map((s) => ({
+          ratio: s.metrics.distanceMeters / targetMeters,
+          scale: scaleOf.get(s.candidate.seed) ?? 1,
+        })),
+      );
+      const reply = await requestCandidates(
+        start,
+        targetMeters,
+        session.seeds,
+        requestId,
+        signal,
+        lengthScale,
+      );
       checkAborted(signal);
       const more = received(reply);
       const seen = new Set(pool.map((c) => c.seed));
-      pool = [...pool, ...more.filter((c) => !seen.has(c.seed))];
+      const fresh = more.filter((c) => !seen.has(c.seed));
+      for (const c of fresh) scaleOf.set(c.seed, lengthScale);
+      pool = [...pool, ...fresh];
       ranked = await rank(pool);
     } catch (error) {
       if (signal.aborted) throw error;
