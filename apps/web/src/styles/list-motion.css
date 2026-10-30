@@ -1,0 +1,52 @@
+/*
+ * M7 and M9 (DESIGN.md §5, "Lists" and "Loading to content"). CSS only, so they cost no
+ * first-load JS; the values are the tokens in tokens.css.
+ *
+ *   .ol-rise-in      An item that is never removed (a stats tile, a ranked row) arriving: it
+ *                    fades in over dur-base and rises --ol-rise on spring-enter, after its
+ *                    stagger delay (--ol-delay). Lists whose rows come and go use <Presence>.
+ *   .ol-handover-in  Content taking over from a loading state: it fades in out of a --ol-blur
+ *                    blur over dur-base. Nothing stays applied at rest (fill is `backwards`), so
+ *                    a map inside it is never left under a filter.
+ *
+ * Reduced motion: opacity only over dur-reduced, no stagger, no rise, no blur.
+ */
+
+@layer components {
+  @keyframes ol-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes ol-rise {
+    from {
+      translate: 0 var(--ol-rise);
+    }
+  }
+  @keyframes ol-unblur {
+    from {
+      opacity: 0;
+      filter: blur(var(--ol-blur));
+    }
+  }
+
+  .ol-rise-in {
+    animation:
+      ol-fade-in var(--ol-dur-base) var(--ol-ease-out) var(--ol-delay, 0ms) backwards,
+      ol-rise var(--ol-spring-enter) var(--ol-delay, 0ms) backwards;
+  }
+  .ol-handover-in {
+    animation: ol-unblur var(--ol-dur-base) var(--ol-ease-out) backwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @layer components {
+    .ol-rise-in {
+      animation: ol-fade-in var(--ol-dur-reduced) linear backwards;
+    }
+    .ol-handover-in {
+      animation: ol-fade-in var(--ol-dur-reduced) linear backwards;
+    }
+  }
+}

@@ -9,7 +9,9 @@
 //     dot (12 px `route`, 2.5 px `route-casing`) marks the walker;
 //   - track: the recorded history line, `primary` at 4 px;
 //   - connector: a faint dashed `route` line (3 px, 75 %, no casing) from the walker to where
-//     a loop starts, when that is some way off (decision 67); under the route, never animated;
+//     a loop starts, when that is some way off (decision 67), or to the nearest bin (T35); under
+//     the route. The loops screen's is never animated; the bin line (`connectorMotion`) draws from
+//     the walker towards the bin and fades out (M8, connectorMotion.ts);
 //   - start / end marker: a 12 px `primary` dot inside a 2.5 px casing.
 //
 // A RouteController owns the state, and re-installs the layers when the style
@@ -18,6 +20,13 @@
 import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
 import type { Line, Position } from '@offlead/core';
 import { lineBounds, lineFeature, lineLengthMeters, routeEnds, type Bounds } from './lines';
+import {
+  CONNECTOR_DRAW_MS,
+  CONNECTOR_FADE_OUT_MS,
+  CONNECTOR_FADE_REDUCED_MS,
+  partialLine,
+  type ConnectorMotionState,
+} from './connectorMotion';
 import { easeInOut, routeDrawDuration } from './motion';
 import type { RouteTokens } from './tokens';
 
@@ -95,6 +104,14 @@ export interface RouteControllerOptions {
   cancelRaf?: (id: number) => void;
   /** Called when the draw state changes: for the dev page and the e2e tests. */
   onState?: (state: 'idle' | 'drawing' | 'drawn') => void;
+  /**
+   * True when the connector is the bin line: it draws towards the bin when it appears and fades
+   * out when it goes (M8). Read each time the connector changes; default false (the loops
+   * screen's connector just appears and goes).
+   */
+  connectorMotion?: () => boolean;
+  /** Where the bin line's motion is, for the e2e tests (`data-connector-motion`). */
+  onConnectorMotion?: (state: ConnectorMotionState) => void;
 }
 
 export interface SetRouteOptions {
@@ -119,6 +136,16 @@ export class RouteController {
   private position: Position | null = null;
   /** A dashed line from the walker to where the route starts, or null. */
   private connector: Line | null = null;
+  /**
+   * What the connector layer shows: the connector, or while it fades out the line that was
+   * there; `connectorDrawn` of it (0-1, by length) at `connectorFade` of its opacity. 1 and 1
+   * at rest.
+   */
+  private connectorShown: Line | null = null;
+  private connectorDrawn = 1;
+  private connectorFade = 1;
+  private connectorFadeApplied = 1;
+  private connectorFrame: number | null = null;
   /** The colour tokens, read once per install / refresh / draw, never per frame. */
   private colours: RouteTokens | null = null;
   /** Whether the walked layer currently shows anything (so it is cleared once, not every frame). */
@@ -168,6 +195,9 @@ export class RouteController {
           'line-color': tokens.route,
           'line-width': CONNECTOR_LINE_WIDTH,
           'line-opacity': CONNECTOR_OPACITY,
+          // The bin line's fade is driven frame by frame (M8); MapLibre's own 300 ms paint
+          // transition would only make it late.
+          'line-opacity-transition': { duration: 0, delay: 0 },
           'line-dasharray': CONNECTOR_DASH,
         },
       });
@@ -252,6 +282,7 @@ export class RouteController {
     this.applyData();
     this.applyState();
     this.applyGradients();
+    this.applyConnectorFade(true);
     if (first && this.pendingDraw) {
       const { animate } = this.pendingDraw;
       this.pendingDraw = null;
@@ -324,10 +355,32 @@ export class RouteController {
     this.applyData();
   }
 
-  /** Draws the dashed walker-to-loop connector, or removes it with null. */
+  /**
+   * Draws the dashed connector, or removes it with null. With `connectorMotion` (the bin line) a
+   * connector that appears draws from its first point towards its last over 600 ms, one that
+   * goes fades out over `dur-quick`, and one that is already shown (the walker moves) just
+   * follows; reduced motion fades it in and out over 150 ms instead of drawing.
+   */
   setConnector(line: Line | null): void {
-    this.connector = line && line.length >= 2 ? line : null;
-    this.applyData();
+    const next = line && line.length >= 2 ? line : null;
+    const was = this.connector;
+    this.connector = next;
+    if (!this.options.connectorMotion?.()) {
+      this.stopConnectorMotion();
+      this.connectorShown = next;
+      this.connectorDrawn = 1;
+      this.connectorFade = 1;
+      this.applyData();
+      this.applyConnectorFade();
+      return;
+    }
+    if (next) {
+      this.connectorShown = next;
+      if (was === null) this.animateConnector(this.options.reducedMotion() ? 'in' : 'draw');
+      else this.applyConnector();
+    } else if (was !== null) {
+      this.animateConnector('out');
+    }
   }
 
   /** Bounds of the current route, and of the connector with it: framing shows both. */
@@ -344,6 +397,7 @@ export class RouteController {
   dispose(): void {
     this.disposed = true;
     this.cancelAnimation();
+    this.stopConnectorMotion();
     this.map.off('style.load', this.onStyleLoad);
   }
 
@@ -381,6 +435,74 @@ export class RouteController {
     this.frame = null;
   }
 
+  /** Plays the bin line's draw (`draw`), fade in (`in`, reduced motion) or fade out (`out`). */
+  private animateConnector(kind: 'draw' | 'in' | 'out'): void {
+    this.stopConnectorMotion();
+    const duration =
+      kind === 'draw'
+        ? CONNECTOR_DRAW_MS
+        : kind === 'in' || this.options.reducedMotion()
+          ? CONNECTOR_FADE_REDUCED_MS
+          : CONNECTOR_FADE_OUT_MS;
+    const start = this.now();
+    this.connectorDrawn = kind === 'draw' ? 0 : 1;
+    this.connectorFade = kind === 'in' ? 0 : 1;
+    this.applyConnector();
+    this.options.onConnectorMotion?.(kind === 'out' ? 'exiting' : 'entering');
+    const step = (time: number) => {
+      const t = Math.min(1, Math.max(0, (time - start) / duration));
+      if (kind === 'draw') this.connectorDrawn = easeInOut(t);
+      else this.connectorFade = kind === 'in' ? t : 1 - t;
+      if (t >= 1 && kind === 'out') {
+        // Gone: nothing is left in the source.
+        this.connectorShown = null;
+        this.connectorDrawn = 1;
+        this.connectorFade = 1;
+      }
+      this.applyConnector();
+      if (t < 1) {
+        this.connectorFrame = this.raf(step);
+      } else {
+        this.connectorFrame = null;
+        this.options.onConnectorMotion?.('settled');
+      }
+    };
+    this.connectorFrame = this.raf(step);
+  }
+
+  /** Stops the bin line's motion where it is (a new one starts, or the map goes away). */
+  private stopConnectorMotion(): void {
+    if (this.connectorFrame === null) return;
+    this.cancelRaf(this.connectorFrame);
+    this.connectorFrame = null;
+    this.options.onConnectorMotion?.('settled');
+  }
+
+  /** The connector layer's data and opacity: all that is written on a frame of its motion. */
+  private applyConnector(): void {
+    const source = this.map.getSource(LAYER_IDS.connectorSource);
+    if (!source) return;
+    setData(source, this.connectorData());
+    this.applyConnectorFade();
+  }
+
+  private connectorData() {
+    const shown = this.connectorShown;
+    if (!shown || this.connectorDrawn <= 0) return emptyLine();
+    return lineFeature(this.connectorDrawn >= 1 ? shown : partialLine(shown, this.connectorDrawn));
+  }
+
+  private applyConnectorFade(force = false): void {
+    if (!force && this.connectorFade === this.connectorFadeApplied) return;
+    if (!this.map.getLayer(LAYER_IDS.connectorLine)) return;
+    this.connectorFadeApplied = this.connectorFade;
+    this.map.setPaintProperty(
+      LAYER_IDS.connectorLine,
+      'line-opacity',
+      CONNECTOR_OPACITY * this.connectorFade,
+    );
+  }
+
   private applyData(): void {
     const { map } = this;
     const route = map.getSource(LAYER_IDS.routeSource);
@@ -390,10 +512,7 @@ export class RouteController {
       map.getSource(LAYER_IDS.trackSource),
       this.track ? lineFeature(this.track) : emptyLine(),
     );
-    setData(
-      map.getSource(LAYER_IDS.connectorSource),
-      this.connector ? lineFeature(this.connector) : emptyLine(),
-    );
+    setData(map.getSource(LAYER_IDS.connectorSource), this.connectorData());
     const ends = this.line ? routeEnds(this.line) : null;
     setData(map.getSource(LAYER_IDS.endsSource), ends ? endFeatures(ends) : emptyPoints());
     setData(

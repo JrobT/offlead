@@ -434,6 +434,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           aria-label={t.mapLabel}
           description={mapDescription}
           connector={bin.view.status === 'found' ? bin.view.line : null}
+          drawConnector
           zoomControls
           route={routeLine}
           pinsUrl={configuredDogData()?.pins ?? null}

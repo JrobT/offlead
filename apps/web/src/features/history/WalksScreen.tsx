@@ -1,14 +1,21 @@
 // The Walks tab (SPEC J4): favourites pinned at the top, then finished walks
 // grouped by month in a windowed list.
+import type { Walk } from '@offlead/core';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { EmptyState } from '../../ui/EmptyState';
+import { Handover } from '../../ui/Handover';
+import { Presence } from '../../ui/motion/Presence';
+import { usePresentItems } from '../../ui/motion/usePresentItems';
+import { RiseItem, useFirstBatch } from '../../ui/riseIn';
 import { WALKING_PATH, type WalkingRouteState } from '../walking/paths';
+import { forgetDeletedWalk, recentDeletedWalk } from './deletedWalk';
 import { distanceText, durationText, whenText } from './format';
-import { groupByMonth, type ListItem } from './groupByMonth';
+import { groupByMonth, type ListItem, type WalkRowData } from './groupByMonth';
 import { historyStrings as t } from './historyStrings';
 import { walkDetailPath } from './paths';
 import { useWalkHistory, type FavouriteEntry } from './useWalkHistory';
@@ -24,48 +31,69 @@ const rowClass = cx(
 
 export function WalksScreen() {
   useDocumentTitle(strings.walks.title);
-  const navigate = useNavigate();
   const history = useWalkHistory();
 
   return (
     <Screen>
       <h1 className="font-display text-display-l font-black">{strings.walks.title}</h1>
-      {history.status === 'loading' && (
-        <p role="status" className="mt-space-4 text-body text-text-muted">
-          {t.loading}
-        </p>
-      )}
-      {history.status === 'failed' && (
-        <p role="alert" className="mt-space-4 text-body text-text-muted">
-          {t.loadFailed}
-        </p>
-      )}
-      {history.status === 'ready' &&
-        (history.walks.length === 0 && history.favourites.length === 0 ? (
-          <EmptyState
-            as="h2"
-            className="mt-space-6"
-            title={strings.walks.emptyTitle}
-            body={strings.walks.emptyBody}
-            action={
-              <Button onPress={() => navigate('/', { replace: true })}>
-                {strings.walks.emptyAction}
-              </Button>
-            }
-          />
-        ) : (
-          <>
-            <Favourites entries={history.favourites} units={history.units} />
-            <WalkList history={history} />
-          </>
-        ))}
+      {/* Loading hands over to the content with a crossfade and a light blur (M9). */}
+      <Handover
+        loading={history.status === 'loading'}
+        fallback={
+          <p role="status" className="mt-space-4 text-body text-text-muted">
+            {t.loading}
+          </p>
+        }
+      >
+        {history.status === 'failed' && (
+          <p role="alert" className="mt-space-4 text-body text-text-muted">
+            {t.loadFailed}
+          </p>
+        )}
+        {history.status === 'ready' && <WalksReady history={history} />}
+      </Handover>
     </Screen>
   );
 }
 
 type Ready = Extract<ReturnType<typeof useWalkHistory>, { status: 'ready' }>;
 
-function Favourites({ entries, units }: { entries: FavouriteEntry[]; units: Ready['units'] }) {
+/** The loaded Walks tab: the empty state, or favourites and the list, rising in as one batch. */
+function WalksReady({ history }: { history: Ready }) {
+  const navigate = useNavigate();
+  const batch = useFirstBatch();
+  if (history.walks.length === 0 && history.favourites.length === 0) {
+    return (
+      <EmptyState
+        as="h2"
+        className="mt-space-6"
+        title={strings.walks.emptyTitle}
+        body={strings.walks.emptyBody}
+        action={
+          <Button onPress={() => navigate('/', { replace: true })}>
+            {strings.walks.emptyAction}
+          </Button>
+        }
+      />
+    );
+  }
+  return (
+    <>
+      <Favourites entries={history.favourites} units={history.units} firstBatch={batch.current} />
+      <WalkList history={history} firstBatch={batch.current} offset={history.favourites.length} />
+    </>
+  );
+}
+
+function Favourites({
+  entries,
+  units,
+  firstBatch,
+}: {
+  entries: FavouriteEntry[];
+  units: Ready['units'];
+  firstBatch: boolean;
+}) {
   const navigate = useNavigate();
   if (entries.length === 0) return null;
   return (
@@ -74,7 +102,7 @@ function Favourites({ entries, units }: { entries: FavouriteEntry[]; units: Read
         {t.favouritesHeading}
       </h2>
       <ul className="m-0 mt-space-2 flex list-none flex-col gap-space-2 p-0">
-        {entries.map(({ favourite, loop, latestWalkId }) => {
+        {entries.map(({ favourite, loop, latestWalkId }, i) => {
           const name = loop?.autoName || t.unnamedLoop;
           const detail = loop ? distanceText(loop.distanceM, units) : '';
           const body = (
@@ -84,7 +112,12 @@ function Favourites({ entries, units }: { entries: FavouriteEntry[]; units: Read
             </>
           );
           return (
-            <li key={favourite.loopId} data-testid="favourite">
+            <RiseItem
+              key={favourite.loopId}
+              index={i}
+              firstBatch={firstBatch}
+              data-testid="favourite"
+            >
               {latestWalkId ? (
                 <Link to={walkDetailPath(latestWalkId)} className={rowClass}>
                   {body}
@@ -105,7 +138,7 @@ function Favourites({ entries, units }: { entries: FavouriteEntry[]; units: Read
                   )}
                 </div>
               )}
-            </li>
+            </RiseItem>
           );
         })}
       </ul>
@@ -113,9 +146,53 @@ function Favourites({ entries, units }: { entries: FavouriteEntry[]; units: Read
   );
 }
 
-function WalkList({ history }: { history: Ready }) {
-  const items = groupByMonth(history.walks);
+/**
+ * The month-grouped walks. Rows fade and rise in, staggered, on the first batch only (rows that
+ * scroll into the window later arrive at rest). A walk deleted a moment ago (from its detail
+ * screen) is drawn once more, at its place, and collapses away: the data is already gone.
+ */
+function WalkList({
+  history,
+  firstBatch,
+  offset,
+}: {
+  history: Ready;
+  firstBatch: boolean;
+  offset: number;
+}) {
+  const [ghost] = useState(recentDeletedWalk);
+  const [ghosted, setGhosted] = useState(ghost !== null);
+  useEffect(() => {
+    // Shown once: a frame after the first paint the walk leaves the list and its row plays its
+    // exit. (If frames are paused, the row just stays until they run: nothing is lost.)
+    forgetDeletedWalk();
+    const frame = requestAnimationFrame(() => setGhosted(false));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const walks = useMemo(
+    () => (ghosted && ghost ? withWalk(history.walks, ghost) : history.walks),
+    [ghosted, ghost, history.walks],
+  );
+  const rows = usePresentItems(walks, (w) => w.id);
+  const byId = new Map(rows.map((r) => [r.key, r]));
+  const items = groupByMonth(rows.map((r) => r.item));
   const { start, end, before, after, listRef, measureRef } = useWindow(items, ESTIMATES);
+
+  // A month's header shows while any of its rows does, and counts only the walks that are
+  // staying: a month of only the walk being deleted takes its header with it.
+  const months = new Map<string, { shown: number; staying: number }>();
+  let month = '';
+  for (const item of items) {
+    if (item.kind === 'header') {
+      month = item.key;
+      months.set(month, { shown: 0, staying: 0 });
+    } else if (byId.get(item.key)?.show) {
+      const entry = months.get(month)!;
+      entry.shown += 1;
+      if (item.walk.id !== ghost?.id) entry.staying += 1;
+    }
+  }
+
   if (items.length === 0) return null;
   const slice = items.slice(start, end);
   const firstOfKind = new Set<string>();
@@ -127,17 +204,31 @@ function WalkList({ history }: { history: Ready }) {
         className="m-0 list-none p-0"
         style={{ paddingTop: before, paddingBottom: after }}
       >
-        {slice.map((item) => {
-          const first = !firstOfKind.has(item.kind);
+        {slice.map((item, i) => {
+          const row = item.kind === 'walk' ? byId.get(item.key) : undefined;
+          const info = item.kind === 'header' ? months.get(item.key) : undefined;
+          const show = item.kind === 'header' ? (info?.shown ?? 0) > 0 : (row?.show ?? true);
+          const isGhost = item.kind === 'walk' && item.walk.id === ghost?.id;
+          // The row that stands for its kind's height: one that is staying, never one leaving.
+          const measure = show && !isGhost && !firstOfKind.has(item.kind);
           firstOfKind.add(item.kind);
           return (
-            <li
+            <Presence
               key={item.key}
-              ref={first ? (el: HTMLElement | null) => measureRef(item.kind)(el) : undefined}
-              className={item.kind === 'header' ? 'pt-space-3 pb-space-1' : 'pb-space-2'}
+              as="li"
+              show={show}
+              index={offset + start + i}
+              // The first batch rises in; a deleted walk's row starts at rest, to leave from.
+              appear={firstBatch && (item.kind === 'header' ? (info?.staying ?? 0) > 0 : !isGhost)}
+              onExited={row?.onExited}
             >
-              <Item item={item} history={history} />
-            </li>
+              <div
+                ref={measure ? (el: HTMLElement | null) => measureRef(item.kind)(el) : undefined}
+                className={item.kind === 'header' ? 'pt-space-3 pb-space-1' : 'pb-space-2'}
+              >
+                <Item item={item} history={history} staying={info?.staying} ghost={isGhost} />
+              </div>
+            </Presence>
           );
         })}
       </ul>
@@ -145,13 +236,34 @@ function WalkList({ history }: { history: Ready }) {
   );
 }
 
-function Item({ item, history }: { item: ListItem; history: Ready }) {
+/** The walks with `walk` put back where its start time puts it (the list is newest first). */
+function withWalk(walks: readonly Walk[], walk: WalkRowData): WalkRowData[] {
+  if (walks.some((w) => w.id === walk.id)) return [...walks];
+  const at = walks.findIndex((w) => w.startedAt < walk.startedAt);
+  const next: WalkRowData[] = [...walks];
+  next.splice(at < 0 ? next.length : at, 0, walk);
+  return next;
+}
+
+function Item({
+  item,
+  history,
+  staying,
+  ghost,
+}: {
+  item: ListItem;
+  history: Ready;
+  /** A header's walks that are staying (the one being deleted is not counted). */
+  staying?: number;
+  /** The walk being deleted: its row is for looking at only. */
+  ghost: boolean;
+}) {
   if (item.kind === 'header') {
     return (
       <h2 className="m-0 flex items-baseline justify-between font-display text-subtitle font-extrabold">
         {item.label}
         <span className="text-caption font-semibold text-text-muted">
-          {t.walkCount(item.count)}
+          {t.walkCount(staying ?? item.count)}
         </span>
       </h2>
     );
@@ -161,13 +273,24 @@ function Item({ item, history }: { item: ListItem; history: Ready }) {
   const when = whenText(walk.startedAt);
   const distance = distanceText(walk.distanceM, history.units);
   const duration = durationText(walk.durationSec);
-  return (
-    <Link to={walkDetailPath(walk.id)} data-testid="walk-row" className={rowClass}>
+  const body = (
+    <>
       <span className="block font-semibold">{name}</span>
       <span className="block text-caption text-text-muted">{when}</span>
       <span className="block text-body">
         {distance} · {duration}
       </span>
+    </>
+  );
+  if (ghost)
+    return (
+      <div aria-hidden className={rowClass}>
+        {body}
+      </div>
+    );
+  return (
+    <Link to={walkDetailPath(walk.id)} data-testid="walk-row" className={rowClass}>
+      {body}
     </Link>
   );
 }

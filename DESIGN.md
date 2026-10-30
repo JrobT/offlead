@@ -360,15 +360,29 @@ reduced-motion form (reduced: "fade" is opacity over `dur-reduced`).
   and rise in (`<Presence index>`, `STAGGER_ROWS`: 40ms, the first 6). A
   deleted row fades while its space closes (`usePresentItems`); an added
   place opens its space and rises in (`grow`). Rows press to 0.985. Reduced:
-  fade.
+  fade. Walks history and My places use `<Presence>`; a stats tile is a `dl`
+  group and a stats row never leaves, so they use the CSS `ol-rise-in`
+  (`<RiseItem>`, same delay and curve). Only the first batch rises: rows
+  that scroll into the windowed history, or a block that appears later,
+  arrive at rest. A walk deleted on its detail screen is drawn once more in
+  the history it returns to (the data is already gone) and collapses away;
+  its month header counts only the walks that stay.
 - **Walking (M8).** The bin line draws from the walker towards the bin
   (`stroke-dashoffset`, 600ms `ease-in-out`, a route line). A dropped place
   pin lands with a small bounce: falls 12px and lands on `spring-pop`. The
-  panel's notices follow M3. Reduced: the line and the pin appear.
+  panel's notices follow M3. MapLibre has no line trim and cannot dash a
+  gradient, so the line's own geometry grows (one `setData` a frame on a
+  two-point source; the dashes stay where they are, so it reads as drawn);
+  "Hide bin" fades it over `dur-quick`. Reduced: it fades in over
+  `dur-reduced`, whole, and out the same.
 - **Loading to content (M9).** Wherever a loading state hands over to content
   (loops, walk detail, stats): the loading state fades out over `dur-quick`;
   the content fades in from a 4px `blur` over `dur-base`. Never a cut.
-  Reduced: a crossfade over `dur-reduced`, no blur.
+  Reduced: a crossfade over `dur-reduced`, no blur. `<Handover>` (`ui/Handover.tsx`)
+  does it for walks history, walk detail and stats: the loading line floats
+  over the top of the content's place (`<Presence>`), the content is
+  `ol-handover-in` (a CSS animation with no fill at rest, so nothing is left
+  under a filter).
 - **Bottom sheet:** dragging follows the finger; snaps over 250ms. The half
   snap is sized to its content, so a card is never cut (at 130% text it is
   taller than half the screen); only a body taller than the full snap scrolls.

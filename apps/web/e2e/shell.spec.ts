@@ -5,6 +5,7 @@ import path from 'node:path';
 import { devStrings } from '../src/app/dev/devStrings';
 import { strings } from '../src/strings';
 import { evidence } from './evidence';
+import { settled } from './motion-support';
 
 // Hex values live here (and only here) to prove the tokens resolve to the
 // DESIGN.md colours; components never contain them.
@@ -69,6 +70,8 @@ const bodyColour = (page: Page) =>
 
 async function ready(page: Page) {
   await page.evaluate(() => document.fonts.ready);
+  // Axe reads colours through opacity, so let a fade-in finish first (loading to content, M9).
+  await settled(page.locator('body'));
 }
 
 async function closeUp(target: Locator, testInfo: TestInfo, name: string) {
