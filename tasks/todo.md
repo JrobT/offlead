@@ -27,7 +27,9 @@ Nothing at the moment.
 - [ ] Buy a domain; point Pages, the Worker and `SITE_URL` at it
 - [ ] Move GraphHopper to a hostname on the new domain
 - [ ] Automatic deploy and weekly parks refresh (scoped Cloudflare token)
-- [ ] Dog data on (R2 publish, `DATA_SERVING`), with the owner's OK
+- [x] Dog data on (R2 publish, `DATA_SERVING`), with the owner's OK (2026-10-30)
+- [ ] `data-prod` secrets for the daily `r2-usage` check (`CLOUDFLARE_ANALYTICS_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`)
+- [ ] Weekly dog-data publish: an upload step that works over 300 MiB (runbook)
 - [ ] Delete the Sentry project `properapps/offlead`
 - [ ] Own outcode lookup instead of postcodes.io (DPIA)
 - [ ] Strict loop shape: check loops hidden on live routes

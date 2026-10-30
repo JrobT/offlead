@@ -29,9 +29,9 @@ new run is in `docs/evidence/D67-worker/abuse-run.txt`.
 
 | Service             | Allowance (free)                           | Worst case per month under abuse, with these guards | Guard that caps it                                                                                  |
 | ------------------- | ------------------------------------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| R2 storage          | 10 GB-month                                | **$0** (at most about 8 GiB at peak)                | Publish guard: only 3 known files, size caps, 4 GiB total                                           |
-| R2 Class A (writes) | 1M ops                                     | **$0** (a few thousand at most)                     | Only CI writes; the token covers one bucket; publishing is off                                      |
-| R2 Class B (reads)  | 10M ops                                    | **$0** (at most 93k)                                | `GET /data`: cache first, then a daily R2 read budget of 3,000 that fails closed                    |
+| R2 storage          | 10 GB-month                                | **$0** (476 MiB today; at most about 8 GiB at peak) | Publish guard: only 3 known files, size caps, 4 GiB total                                           |
+| R2 Class A (writes) | 1M ops                                     | **$0** (at most 3,255; about 170 in practice)       | Only a publish writes (the Worker can't); about 34 a GB publish, 105 at the caps                    |
+| R2 Class B (reads)  | 10M ops                                    | **$0** (at most 93k, 0.93%)                         | `GET /data`: cache first, then a daily R2 read budget of 3,000 that fails closed                    |
 | R2 egress           | Free                                       | **$0**                                              | n/a                                                                                                 |
 | Workers (Free plan) | 100k requests a day                        | **$0**: Workers stops, it doesn't bill              | Free plan hard limit                                                                                |
 | D1 (Free plan)      | 5M rows read and 100k written a day; 5 GB  | **$0**: D1 stops, it doesn't bill                   | Free plan hard limit; global daily caps keep all endpoints under 90k writes a day                   |
@@ -46,7 +46,8 @@ new run is in `docs/evidence/D67-worker/abuse-run.txt`.
 - **r2.dev public access stays disabled** and **no custom domain** is
   attached to the bucket.
 - The Worker is the only reader.
-- CI is the only writer.
+- A publish (`publish-data.ts` from the Mac, or the weekly job once it can
+  upload in parts) is the only writer.
 
 Each of these is a dashboard setting, and steps 1 to 3 below check them.
 
@@ -92,7 +93,8 @@ Source: [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
 1. **Read path: `GET /data/:file`** (in `apps/worker/src/data.ts`). This is
    the only way the app reads R2.
    - **Kill switch.** It serves only when `DATA_SERVING` is `on`. Production
-     ships with `off`.
+     has it `on` since 2026-10-30 ("R2 is live" below); `off` stops every R2
+     read.
    - **Allow-list.** It serves only `pins-gb.pmtiles` and `green-gb.pmtiles`,
      from `pipeline/publish-files.json`. It never lists the bucket.
    - **One closed range per request,** of at most 2 MiB. It never sends a
@@ -535,12 +537,12 @@ One Worker variable per costly feature. When off, the route answers `503`
 with `Retry-After: 3600` **before** it reads the body: no D1 row, no
 upstream call. The runbook has the steps.
 
-| Variable          | Routes                              | Default                                           |
-| ----------------- | ----------------------------------- | ------------------------------------------------- |
-| `ROUTING_SERVING` | `POST /loops`                       | on (off only when set to `off`)                   |
-| `REPORTS_SERVING` | `POST /reports`, `GET /park-scores` | on                                                |
-| `EVENTS_SERVING`  | `POST /events`                      | on                                                |
-| `DATA_SERVING`    | `GET /data/:file`                   | **off** in production (on only when exactly `on`) |
+| Variable          | Routes                              | Default                                                       |
+| ----------------- | ----------------------------------- | ------------------------------------------------------------- |
+| `ROUTING_SERVING` | `POST /loops`                       | on (off only when set to `off`)                               |
+| `REPORTS_SERVING` | `POST /reports`, `GET /park-scores` | on                                                            |
+| `EVENTS_SERVING`  | `POST /events`                      | on                                                            |
+| `DATA_SERVING`    | `GET /data/:file`                   | on in production since 2026-10-30 (on only when exactly `on`) |
 
 ## Abuse script
 
@@ -649,6 +651,75 @@ served.
   to ORS and never calls GraphHopper; with D1 down it fails open, or closed
   when `GRAPHHOPPER_METERED=true`.
 
+## R2 is live (2026-10-30)
+
+The owner's instruction: "Dog data on R2 — ensure there's also a
+budget/blocker/reminder email in place before it would cost money." Every
+guard below was checked **before** the first write.
+
+**Reminder emails (two kinds):**
+
+- **Budget alerts** (`cf alerting policies list`, 2026-10-30): three
+  `billing_budget_alert` policies, enabled, emailing the account address:
+  "Offlead any spend" at **$0.01**, "Offlead $1" at **$1**, and Cloudflare's
+  default at **$10**. They fire the day after money is spent.
+- **Usage alerts before any money:** Cloudflare's per-product usage
+  notifications (`billing_usage_alert`) need a paid plan. Instead,
+  `.github/workflows/r2-usage.yml` runs daily at 06:41 UTC, reads the
+  month-to-date Class A and Class B operations and the peak day's storage
+  for the whole account from Cloudflare's GraphQL analytics
+  (`pipeline/lib/r2-usage.ts`), and **fails at 50% of any free allowance**
+  (500k Class A, 5M Class B, 5 GB), so GitHub emails the owner. An action
+  type it doesn't know counts as Class A. It skips with a notice until
+  `data-prod` has `CLOUDFLARE_ANALYTICS_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+  Run locally on 2026-10-30 before the upload: Class A 7, Class B 18,
+  storage 0 for October.
+
+**Blocker (in the app):**
+
+- `GET /data` reads R2 only on a cache miss, and only with room in the
+  global `data-r2` budget of **3,000 reads a UTC day**, which fails closed
+  (D1 down means data off). A dashboard value can only lower it.
+- The Worker only ever calls `head` and `get` on the bucket (`src/data.ts`
+  is the one place that touches `env.DATA`; `test/data.test.ts` records
+  every R2 call). It never lists, writes or deletes.
+- Kill switch `DATA_SERVING=off` (runbook).
+
+**Bucket hygiene** (wrangler, 2026-10-30): r2.dev public access disabled; no
+custom domains; lifecycle rules `abort-stale-uploads` (1 day),
+`delete-old-builds` (`builds/`, 35 days) and Cloudflare's default 7-day
+multipart abort. No rule expires the live files. Workers is on Free: the
+account's only subscription is "R2 Paid" (`cf accounts subscriptions get`).
+
+**What was uploaded** (2026-10-30, from the Mac with
+`apps/worker/scripts/publish-data.ts`: the publish guard, then the drop check
+with no baseline allowed once, then the uploads; ETags match the local
+files' MD5s):
+
+| Key                | Bytes       | How                    | Class A |
+| ------------------ | ----------- | ---------------------- | ------- |
+| `pins-gb.pmtiles`  | 6,444,708   | one put                | 1       |
+| `green-gb.pmtiles` | 492,182,182 | 30 parts of 16 MiB     | 32      |
+| `counts-gb.json`   | 506         | one put (the baseline) | 1       |
+| **Total**          | 498,627,396 | (475.5 MiB, 0.50 GB)   | **34**  |
+
+Built 2026-10-28 from OSM of 2026-10-27 and OS Open Greenspace 2026-04.
+Cloudflare's object API (and `wrangler r2 object put`) stops at 300 MiB, so
+the green file goes up in parts through a Worker binding (Wrangler's remote
+bindings).
+
+**Worst case a month, at the caps** (R2's free tier is 10 GB-month, 1M
+Class A, 10M Class B; the r2-usage job alerts at half):
+
+| Measure | Worst case                                                                                     | Share of free | Under the 50% alert?                                                  |
+| ------- | ---------------------------------------------------------------------------------------------- | ------------- | --------------------------------------------------------------------- |
+| Class B | 3,000 a day x 31 = 93,000 from the Worker, plus 4 a publish (baseline read, 3 size checks)     | 0.93%         | Yes, by 54x                                                           |
+| Class A | 0 from the Worker; 105 a publish at the size caps (34 today); even daily, 31 x 105 = 3,255     | 0.33%         | Yes, by 150x                                                          |
+| Storage | 4 GiB cap (4.29 GB) held all month: 4.3 GB-month; up to 8.6 GB for the minutes of an overwrite | 43%           | Yes; the job's peak-day test (5 GB) would flag such a day, on purpose |
+
+So the caps can't reach the free tier, and none needed lowering. Today's
+real numbers are far smaller: 0.5 GB stored, about 34 Class A a publish.
+
 ## Read path design: Worker route versus R2 custom domain
 
 |                       | Worker route `GET /data/:file` + Cache API (chosen)  | R2 custom domain + Cache Rules                 |
@@ -683,8 +754,10 @@ that allows only that path.
   and `delete-old-builds` (`builds/`, 35 days) added.
 - Budget alerts (`billing_budget_alert`) at **$0.01** and **$1**, emailed to
   the account address, plus Cloudflare's default $10 alert.
-- Still to do when publishing is approved: a CI token scoped to
-  `offlead-data` (step 3), and the optional R2 usage notification (step 6).
+- Still to do for the weekly publish: a CI token scoped to `offlead-data`
+  (step 3), and an upload step that works over 300 MiB (runbook). The R2
+  usage notification (step 6) needs a paid plan: the `r2-usage` job
+  replaces it (2026-10-30).
 
 ## Owner: set up in the dashboard (step by step)
 
@@ -728,9 +801,11 @@ that allows only that path.
       lower it to $1.
    5. These alerts fire the day after the spend happens. Usage is processed
       daily.
-6. **Usage notifications** (optional, if your account offers them): go to
-   Notifications → **Add** → **Usage Based Billing**, pick **R2**, and set a
-   threshold of 1,000,000 Class B operations.
+6. **Usage notifications:** Cloudflare's per-product "Usage Based Billing"
+   notifications need a paid plan, so this account can't have them. The
+   daily `r2-usage` GitHub job does the same job instead ("R2 is live"
+   below): give `data-prod` a `CLOUDFLARE_ANALYTICS_TOKEN` (an account
+   token with **Account Analytics: Read** only) and `CLOUDFLARE_ACCOUNT_ID`.
 7. **Check usage once a week** for the first month.
    1. Go to R2 → **Overview**. Storage, Class A and Class B should be far
       under 10 GB, 1M and 10M.

@@ -18,7 +18,7 @@ automated release test on the A15
 | Web app | `https://offlead.pages.dev` (Pages project `offlead`); policy effective 29 October 2026                               |
 | Worker  | `https://offlead-worker-production.offlead-worker.workers.dev`                                                        |
 | D1      | `offlead` (WEUR), migrations 0001–0008 applied; all 28,845 GB parks loaded                                            |
-| R2      | Bucket `offlead-data`, empty; `DATA_SERVING` off. Budget alerts at $0.01, $1 and $10                                  |
+| R2      | Dog data live (2026-10-30): GB pins and green in `offlead-data`, `DATA_SERVING` on; budget alerts, daily usage check  |
 | Privacy | The server gets only a ~500 m square and a distance bucket (decision 67); no contact address, no ICO fee (68)         |
 | Android | Signed release build passes `scripts/release-check.sh`; Play is parked (§4). Keystore `~/.android/offlead-upload.jks` |
 | Routing | Our GraphHopper on Oracle Always Free, UK London (decision 69); openrouteservice is the fallback                      |
@@ -69,8 +69,10 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
   `<ip>.sslip.io` name): steps in `services/graphhopper/README.md`.
 - Automatic deploy from GitHub, and the weekly parks refresh in the dog-data
   Action (decision 56). Both need a scoped Cloudflare token.
-- Dog data: publish to R2 and turn on `DATA_SERVING`, only with the owner's
-  OK (runbook).
+- ~~Dog data: publish to R2 and turn on `DATA_SERVING`~~ Done 2026-10-30
+  with the owner's OK (spend audit, "R2 is live"). Left: the weekly Action
+  can't upload the 470 MiB green file with Wrangler (runbook), and the
+  daily `r2-usage` job needs its analytics token in `data-prod`.
 - Delete the Sentry project `properapps/offlead` (it holds one test event).
 - DPIA recommendation: postcode lookup from our own outcode data instead of
   postcodes.io.

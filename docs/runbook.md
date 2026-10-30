@@ -10,8 +10,13 @@ R2 only when the Worker variable `DATA_SERVING` is exactly `on`.
 
 - With any other value, or none, every request answers `503` **without
   touching R2**. The app hides pins and green shading; loops still work.
-- `wrangler.toml` sets it `on` for local development (local R2 only) and
-  `off` in `[env.production]`.
+- **Dog data is live since 2026-10-30** (owner's OK): `wrangler.toml` sets it
+  `on` in `[env.production]` as well as for local development (local R2
+  only). The bucket holds `pins-gb.pmtiles`, `green-gb.pmtiles` and the
+  baseline `counts-gb.json` (sizes and the guards:
+  [`docs/audits/spend.md`](audits/spend.md), "R2 is live").
+- The web app reads it only when built with `VITE_DATA_BASE` (see "Deploy"
+  below); without it the app shows no pins and sends no data request.
 
 ### Turn data off (fast, from the dashboard)
 
@@ -39,15 +44,16 @@ then run `pnpm --filter @offlead/worker exec wrangler deploy --env production`.
 Settings page, **Bindings**) also answers `503`. Then no code path can reach
 the bucket.
 
-### Turn data on (founder only, after approving)
+### Turn data back on
 
 **Before you start, all of these must be true:**
 
-- The dashboard steps 1 to 5 in `docs/audits/spend.md` are done: Workers on
-  Free, r2.dev disabled, a token scoped to the bucket, lifecycle rules, and
-  budget alerts.
-- `pins-gb.pmtiles` and `green-gb.pmtiles` are in the bucket, uploaded by
-  the weekly job.
+- The dashboard steps in `docs/audits/spend.md` still hold: Workers on Free,
+  r2.dev disabled, no custom domain, lifecycle rules, budget alerts
+  (`cf alerting policies list` shows $0.01, $1 and $10).
+- `pins-gb.pmtiles` and `green-gb.pmtiles` are in the bucket (the last
+  `publish-data.ts` run printed each one's size and ETag).
+- Whatever turned it off (a bill, an alert, the r2-usage job) is understood.
 
 **Then:**
 
@@ -56,13 +62,49 @@ the bucket.
    first answer should be `MISS` and the second `HIT`:
 
    ```sh
-   curl -s -D - -o /dev/null -H 'Range: bytes=0-16383' \
-     https://<worker-host>/data/pins-gb.pmtiles | grep -i x-offlead-cache
+   for i in 1 2; do
+     curl -s -D - -o /dev/null -H 'Range: bytes=0-16383' -H 'Origin: https://offlead.pages.dev' \
+       https://<worker-host>/data/pins-gb.pmtiles | grep -iE '^(HTTP|x-offlead-cache|content-range)'
+   done
    ```
 
    If the second is still `MISS`, the Cache API isn't working on this host.
    It still costs $0 (the daily R2 read budget caps it), but tell the
    developer.
+
+### Refresh the dog data (from the Mac)
+
+The weekly Action can't publish yet (see "Kill switch: the weekly R2
+publish"), so a refresh is a manual run from this Mac, logged in with
+`wrangler login`:
+
+1. Build: `pnpm pipeline:build -- --country gb` (about 10 minutes, no R2).
+   It writes `pipeline/out/pins-gb.pmtiles`, `green-gb.pmtiles` and
+   `counts.json`.
+2. Copy those three files into an empty folder (the guard refuses any other
+   `*.pmtiles` next to them), then a dry run. It runs the publish guard and
+   prints the uploads and their Class A operations; it calls nothing:
+
+   ```sh
+   node apps/worker/scripts/publish-data.ts --dir <folder> --dry-run
+   ```
+
+3. The real run. It checks the counts against the baseline in the bucket
+   (more than a 20% drop in any category stops it), uploads the tiles, then
+   the baseline, and checks each object's size:
+
+   ```sh
+   node apps/worker/scripts/publish-data.ts --dir <folder> --i-understand-this-writes-to-production
+   ```
+
+   - It never lists the bucket and never deletes an object. Files over
+     16 MiB go up in parts (Cloudflare's object API, and so
+     `wrangler r2 object put`, stops at 300 MiB; green is about 470 MiB).
+   - A GB publish is about 34 Class A operations. The Worker sees the new
+     ETag within 5 minutes; cached ranges of the old build are simply never
+     asked for again.
+   - `--allow-no-baseline` is only for a bucket with no `counts-gb.json`
+     (the first publish, 2026-10-30).
 
 ### Tune the data limits without a code change
 
@@ -354,13 +396,28 @@ workflow**.
    `offlead-data` only**.
 2. Add the token, as `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_ACCOUNT_ID` as
    environment secrets of `data-prod`.
-3. Run the workflow manually with `allow_no_baseline: true` once.
+3. Run the workflow manually once.
+
+**It can't upload the green file yet.** Its upload step uses `wrangler r2
+object put`, which stops at 300 MiB, and `green-gb.pmtiles` is about
+470 MiB, so the job would fail after uploading pins. Before turning it on,
+change that step to upload in parts: either the S3 API (`aws s3 cp` with the
+R2 token's S3 access key, which splits large files itself), or
+`apps/worker/scripts/publish-data.ts` (that needs a token that can also run
+Wrangler's remote bindings, so more than R2). Until then, refresh from the
+Mac ("Refresh the dog data" above). The bucket already has its baseline, so
+`allow_no_baseline` is no longer needed.
 
 The publish guard (`pipeline/publish-guard.ts`, caps in
 `pipeline/publish-files.json`) fails the run before any R2 call if a file is
 unknown or too large.
 
 ## If a bill or an alert arrives
+
+Alerts come from two places: Cloudflare's budget emails ($0.01, $1 and $10,
+the day after money is spent), and GitHub's email when the daily `r2-usage`
+job fails (any R2 measure at half its free allowance, long before money is
+spent; its run summary has the table).
 
 1. Turn data off (above), and turn the publish off (above). If the bill is
    from openrouteservice or the GraphHopper host, turn routing off too.
@@ -396,7 +453,8 @@ manifest>`, then `parks:load` as in step 2.
 
 **Checked 2026-10-29 for loops:** the same square and bucket sent twice
 answered `"cached": false`, then `"cached": true`. The cache works on
-`*.workers.dev`. Dog data is still off, so its check waits for `DATA_SERVING`.
+`*.workers.dev`. Dog data was turned on on 2026-10-30: run step 2 the day
+after that deploy (and after any move to a new host).
 
 Cloudflare's "How the cache works" page says Cache API calls on
 `*.workers.dev` may have no effect. If so, every loop load is a full router
@@ -416,8 +474,10 @@ day after a deploy:
    done
    ```
 
-2. **Dog data** (only once `DATA_SERVING` is on): the `X-Offlead-Cache`
-   check in "Turn data on" above.
+2. **Dog data.** The `X-Offlead-Cache` check in "Turn data back on" above
+   (the pins header, the same range for everyone): `MISS`, then `HIT`.
+   Then open the web app at a public landmark (Hyde Park) and check that dog
+   pins draw at street zoom.
 
 **If the second answer is still `"cached":false`:** the Cache API does
 nothing on this host. Tell the developer, and move the Worker to a route on
@@ -441,7 +501,10 @@ spend the 3,000 daily R2 reads in about 100 sessions).
     Worker needs app builds that send a grid square (`cell`) to `/loops`;
     an older build's `start` gets `400`.
 - **Web (Pages, classic project `offlead`):** `https://offlead.pages.dev`
-  - `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev npx vite build`
+  - `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev VITE_DATA_BASE=https://offlead-worker-production.offlead-worker.workers.dev/data npx vite build`
+  - `VITE_DATA_BASE` turns on dog pins and green areas in the app (since
+    2026-10-30). Leave it out and the app shows "Dog spots aren't mapped
+    here yet" and sends no data request, whatever `DATA_SERVING` says.
   - From a folder with no `wrangler.toml`:
     `<repo>/apps/worker/node_modules/.bin/wrangler pages deploy <repo>/apps/web/dist --project-name offlead --branch main`
   - Never pass `--force` again (it was only for creating the classic project).
