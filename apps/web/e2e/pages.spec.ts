@@ -26,6 +26,20 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
+// A1: at 200% text the header ("offlead", Privacy, Terms) ran 14 px off a 375 px screen, and a
+// long word in a heading pushed the in-app terms 4 px sideways at 320 px (WCAG 1.4.10).
+test('no page scrolls sideways at 200% text on a 320 px phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const path of ['/landing/', '/privacy/', '/terms/', '/terms']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 }), path).toBeVisible();
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: path })
+      .toBe(320);
+  }
+});
+
 test('the landing page is indexable, complete', async ({ page }) => {
   await page.goto('/landing/');
   await expect(page).toHaveTitle(/Offlead/);

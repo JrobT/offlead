@@ -67,6 +67,23 @@ describe('<MapCredits>, the compact attribution', () => {
     expect(screen.getByTestId('credits-panel')).toBeTruthy();
   });
 
+  it('closes when Tab moves on past it, so focus never goes under the panel (A1, 2.4.11)', () => {
+    render(
+      <div>
+        <MapCredits />
+        <button>Next control</button>
+      </div>,
+    );
+    fireEvent.click(button());
+    const link = screen.getByRole('link', { name: 'OpenFreeMap' });
+    // Into the panel: it stays open.
+    fireEvent.blur(button(), { relatedTarget: link });
+    expect(screen.getByTestId('credits-panel')).toBeTruthy();
+    // On past it: it closes.
+    fireEvent.blur(link, { relatedTarget: screen.getByRole('button', { name: 'Next control' }) });
+    expect(screen.queryByTestId('credits-panel')).toBeNull();
+  });
+
   it('opens upwards by default (for a sheet’s edge) and downwards when asked', () => {
     render(<MapCredits />);
     fireEvent.click(button());

@@ -23,6 +23,7 @@ import { cx, focusRing } from '../../ui/cx';
 import { Presence } from '../../ui/motion/Presence';
 import { Sheet, type SheetSnap } from '../../ui/Sheet';
 import { Teemo } from '../../ui/teemo/Teemo';
+import { useFocusRescue } from '../../ui/useFocusRescue';
 import { useHeld } from '../../ui/useHeld';
 import { useMediaQuery, WIDE_QUERY } from '../../ui/useMediaQuery';
 import { usePlaceTools } from '../places/usePlaceTools';
@@ -197,6 +198,13 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
   const insetProbe = useRef<HTMLDivElement>(null);
   const insetTop = useInsetTop(insetProbe);
   const backRef = useRef<HTMLButtonElement>(null);
+  // Shuffle turns into "Try again in N s" (another button) when a shuffle comes back busy: focus
+  // goes to the new one rather than to the top of the page.
+  const actionsRef = useRef<HTMLDivElement>(null);
+  useFocusRescue(
+    () => actionsRef.current,
+    () => actionsRef.current?.querySelector<HTMLElement>('button'),
+  );
   const controlsBottom = useControlsBottom(backRef, insetTop);
   // The map's chunk failed to load: its own message sits under the sheet, so the sheet says it.
   const [mapRetry, setMapRetry] = useState<(() => void) | null>(null);
@@ -481,7 +489,10 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
         }
         footer={
           actions && (
-            <div className="flex flex-wrap gap-space-2 px-space-3 pt-space-2 pb-[max(var(--ol-space-3),var(--ol-inset-bottom))]">
+            <div
+              ref={actionsRef}
+              className="flex flex-wrap gap-space-2 px-space-3 pt-space-2 pb-[max(var(--ol-space-3),var(--ol-inset-bottom))]"
+            >
               {actions}
             </div>
           )

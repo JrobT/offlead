@@ -31,10 +31,14 @@ import {
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { syntheticWalk } from '../../../packages/core/src/syntheticWalk';
-import { LONDON_START, makeLoops } from '../src/features/loops/fixtures';
+import { LONDON_QUERY, LONDON_START, makeLoops } from '../src/features/loops/fixtures';
+import { buildLoopLink } from '../src/features/share/loopLink';
+import { DATA_BASE_STORAGE_KEY } from '../src/lib/dogData/config';
+import { buildGreenArchive, buildPinsArchive, rangeResponse } from '../src/lib/dogData/fixture';
 import { fixtureDraft, fixtureFinished, fixtureLoop } from '../src/features/summary/fixtures';
 import { WALKING_PATH } from '../src/features/walking/paths';
 import { installFakeGeolocation, type Fix } from './geo-support';
+import { held, holdFrames, releaseFrames } from './hold-support';
 import { stubBasemap } from './map-support';
 import { POSTCODE_FILES, routePostcodeFiles } from './postcodeFiles';
 
@@ -818,12 +822,14 @@ async function installLiveLog(page: Page) {
 /** Raw IndexedDB writes, once the app has created its database (the way the J3/J4 specs seed). */
 async function seedDb(
   page: Page,
-  data: { walks?: unknown[]; loops?: unknown[]; favourites?: unknown[] },
+  data: { walks?: unknown[]; loops?: unknown[]; favourites?: unknown[]; places?: unknown[] },
 ) {
   await page.goto('/');
   await page.evaluate(async (rows) => {
     for (let i = 0; i < 100; i++) {
-      if ((await indexedDB.databases()).some((d) => d.name === 'offlead')) break;
+      // Schema 3 or later: the places table exists (T36).
+      if ((await indexedDB.databases()).some((d) => d.name === 'offlead' && (d.version ?? 0) >= 3))
+        break;
       await new Promise((r) => setTimeout(r, 50));
     }
     await new Promise<void>((resolve, reject) => {
@@ -831,10 +837,17 @@ async function seedDb(
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {
         const h = open.result;
-        const stores = ['walks', 'loops', 'favourites', 'parksSeen'];
+        const stores = ['walks', 'loops', 'favourites', 'parksSeen', 'places'];
         const tx = h.transaction(stores, 'readwrite');
         for (const s of stores) tx.objectStore(s).clear();
-        for (const w of rows.walks ?? []) tx.objectStore('walks').put(w);
+        // A draft is stored with `recording: 1` (the indexed form of `true`, schema v2).
+        for (const w of rows.walks ?? [])
+          tx.objectStore('walks').put(
+            (w as { recording?: unknown }).recording === true
+              ? { ...(w as object), recording: 1 }
+              : w,
+          );
+        for (const p of rows.places ?? []) tx.objectStore('places').put(p);
         for (const l of rows.loops ?? []) tx.objectStore('loops').put(l);
         for (const f of rows.favourites ?? []) tx.objectStore('favourites').put(f);
         tx.oncomplete = () => {
@@ -936,6 +949,8 @@ interface AuditState {
   reducedStart?: boolean;
   /** Skip the desktop width (states that are the same there). */
   mobileOnly?: boolean;
+  /** A first visit: the intro has not been seen (every other state is a return visit). */
+  firstVisit?: boolean;
   setup?: (page: Page) => Promise<void>;
   open: (page: Page) => Promise<void>;
   probe?: (page: Page) => Promise<Record<string, unknown>>;
@@ -1804,13 +1819,305 @@ const miscStates: AuditState[] = [
   },
 ];
 
+// -- A1 (2026-10-30): what T34 to T41, the motion pass, S1 and B1 added --------------------------
+
+/** The focused element, as the probes report it. */
+const focused = (page: Page) =>
+  page.evaluate(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body) return 'body';
+    const hidden = a.closest('[inert],[aria-hidden="true"]') ? ' (in a hidden copy)' : '';
+    const name = (a.getAttribute('aria-label') ?? a.textContent ?? '').trim().slice(0, 40);
+    return `${a.tagName.toLowerCase()} "${name}"${hidden}`;
+  });
+
+const introNext = (page: Page) => page.getByRole('button', { name: 'Next', exact: true });
+const introStates: AuditState[] = [
+  {
+    id: 'intro-what',
+    screen: 'Intro (first run)',
+    title: 'First run, step 1: what Offlead does',
+    firstVisit: true,
+    open: async (page) => {
+      await page.goto('/');
+      await expect(page).toHaveURL(/\/welcome$/);
+      await expect(heading1(page, 'Walks that fit your morning')).toBeVisible();
+    },
+  },
+  {
+    id: 'intro-privacy',
+    screen: 'Intro (first run)',
+    title: 'First run, step 2: the privacy line',
+    firstVisit: true,
+    open: async (page) => {
+      await page.goto('/');
+      await introNext(page).click();
+      await expect(heading1(page, 'Where you are stays with you')).toBeVisible();
+    },
+    probe: async (page) => ({ focusAfterNext: await focused(page) }),
+  },
+  {
+    id: 'intro-location',
+    screen: 'Intro (first run)',
+    title: 'First run, step 3: the location explainer',
+    firstVisit: true,
+    geo: 'none',
+    open: async (page) => {
+      await page.goto('/');
+      await introNext(page).click();
+      await introNext(page).click();
+      await expect(page.getByRole('button', { name: 'Use my location' })).toBeVisible();
+    },
+    probe: async (page) => ({ focusAfterNext: await focused(page) }),
+  },
+];
+
+const loopsReady = (page: Page) => loopsOpen(page, 'ready', 'ready');
+const a1LoopsStates: AuditState[] = [
+  {
+    id: 'loops-options-open',
+    screen: 'Loops',
+    title: 'Loops: the loop options panel open (T39)',
+    open: async (page) => {
+      await loopsReady(page);
+      await page.getByTestId('loop-modes-toggle').click();
+      await expect(page.getByTestId('loop-modes-toggle')).toHaveAttribute('aria-expanded', 'true');
+    },
+    probe: async (page) => {
+      // The panel is open (the open step pressed its button): Tab goes into it, Escape comes back.
+      await page.getByTestId('loop-modes-toggle').focus();
+      await page.keyboard.press('Tab');
+      const firstInPanel = await focused(page);
+      await page.keyboard.press('Escape');
+      return { firstInPanel, focusAfterEscape: await focused(page) };
+    },
+  },
+  {
+    id: 'loops-send-dialog',
+    screen: 'Loops',
+    title: 'Loops: "Send this loop" dialog (T37)',
+    open: async (page) => {
+      await loopsReady(page);
+      await page.getByTestId('send-loop').click();
+      await expect(page.getByTestId('send-loop-panel')).toBeVisible();
+    },
+    probe: (page) => dialogProbe(page),
+  },
+];
+loopsStates.find((st) => st.id === 'loops-shuffle-busy')!.probe = async (page) => ({
+  focusAfterBusyShuffle: await focused(page),
+});
+
+const [linkLoop] = makeLoops(LONDON_QUERY);
+const LINK = buildLoopLink(linkLoop!, 'http://localhost');
+const FRAGMENT = LINK.slice(LINK.indexOf('#'));
+const sharedStates: AuditState[] = [
+  {
+    id: 'shared-loop',
+    screen: 'Shared loop (T37)',
+    title: 'A loop opened from a link',
+    open: async (page) => {
+      await page.goto(`/${FRAGMENT}`);
+      await expect(page.getByTestId('shared-loop')).toBeVisible();
+      await expect(page.getByTestId('walk-map')).toHaveAttribute('data-route-state', 'drawn', {
+        timeout: 20_000,
+      });
+    },
+  },
+  {
+    id: 'shared-loop-problem',
+    screen: 'Shared loop (T37)',
+    title: "A loop link cut short: That link didn't open",
+    open: async (page) => {
+      await page.goto(`/${FRAGMENT.slice(0, 30)}`);
+      await expect(page.getByTestId('shared-loop-problem')).toBeVisible();
+    },
+  },
+];
+
+// Nearest bin and "Fix the map" (T35): the dog-data pins are built in memory and served locally.
+const DATA_PATH = '/__e2e-data__';
+const KY = 111_195;
+const KX = KY * Math.cos((LONDON_START.lat * Math.PI) / 180);
+const nearStart = (x: number, y: number): [number, number] => [
+  LONDON_START.lng + x / KX,
+  LONDON_START.lat + y / KY,
+];
+async function stubPins(page: Page, pins: Parameters<typeof buildPinsArchive>[0]) {
+  const archives: Record<string, Uint8Array> = {
+    'pins-gb.pmtiles': buildPinsArchive(pins),
+    'green-gb.pmtiles': buildGreenArchive([]),
+  };
+  await page.addInitScript(
+    ([key, base]) => localStorage.setItem(key as string, base as string),
+    [DATA_BASE_STORAGE_KEY, DATA_PATH],
+  );
+  await page.route(/r2\.cloudflarestorage\.com|\.r2\.dev/, (route) =>
+    route.abort('blockedbyclient'),
+  );
+  await page.route(`**${DATA_PATH}/*.pmtiles`, (route) => {
+    const request = route.request();
+    const archive = archives[path.basename(new URL(request.url()).pathname)];
+    if (!archive) return route.fulfill({ status: 404 });
+    const { status, headers, body } = rangeResponse(archive, request.headers()['range']);
+    return route.fulfill({ status, headers, body: Buffer.from(body) });
+  });
+}
+async function binOpen(page: Page, status: 'found' | 'none') {
+  await openWalking(page);
+  await walkAFew(page, 2);
+  await page.getByTestId('bin-button').click();
+  await expect(page.getByTestId('bin-note')).toHaveAttribute('data-bin-status', status, {
+    timeout: 10_000,
+  });
+}
+const binStates: AuditState[] = [
+  {
+    id: 'walking-bin-found',
+    screen: 'Walking',
+    title: 'Walking: "Bin" found a dog bin (distance, direction, a line) (T35)',
+    reducedStart: true,
+    setup: async (page) => {
+      await walkingSetup(page);
+      await stubPins(page, [{ id: 'osm:n2', type: 'dog_bin', at: nearStart(127, 127) }]);
+    },
+    open: (page) => binOpen(page, 'found'),
+  },
+  {
+    id: 'walking-bin-none',
+    screen: 'Walking',
+    title: 'Walking: no bin mapped nearby, "Add one on OpenStreetMap" (T35)',
+    reducedStart: true,
+    setup: async (page) => {
+      await walkingSetup(page);
+      await stubPins(page, []);
+    },
+    open: (page) => binOpen(page, 'none'),
+  },
+  {
+    id: 'walking-credits-fix-map',
+    screen: 'Walking',
+    title: 'Walking: the map credits with "Fix the map" (T35)',
+    reducedStart: true,
+    mobileOnly: true,
+    setup: walkingSetup,
+    open: async (page) => {
+      await openWalking(page);
+      await walkAFew(page, 2);
+      await page.getByTestId('credits-button').first().click();
+      await expect(page.getByTestId('fix-map')).toBeVisible();
+    },
+    probe: async (page) => {
+      await page.getByTestId('credits-button').first().focus();
+      await page.keyboard.press('Escape');
+      await page.getByTestId('credits-button').first().focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('fix-map')).toBeVisible();
+      await page.keyboard.press('Escape');
+      return { focusAfterEscape: await focused(page) };
+    },
+  },
+  {
+    id: 'walking-off-route-dismissed',
+    screen: 'Walking',
+    title: 'Walking: the offer\'s "Not now" pressed from the keyboard',
+    reducedStart: true,
+    setup: walkingSetup,
+    open: async (page) => {
+      await openWalking(page);
+      await walkAFew(page, 4);
+      await walkOffRoute(page, 110);
+      await page.getByRole('button', { name: 'Not now' }).focus();
+      await page.keyboard.press('Enter');
+      // Still off the route: the card stays, with the arrow, and the offer goes from it.
+      await page.clock.runFor(500);
+      await expect(page.getByRole('button', { name: 'Find a way home from here' })).toHaveCount(0);
+    },
+    probe: async (page) => ({ focusAfterNotNow: await focused(page) }),
+  },
+];
+const PLACES = [
+  { id: 'a11y-p1', lat: 51.4618, lng: -0.1384, label: 'Good bin', createdAt: NOW - 2 * DAY },
+  { id: 'a11y-p2', lat: 51.4605, lng: -0.1402, label: 'Gate sticks', createdAt: NOW - DAY },
+];
+async function placesOpen(page: Page) {
+  await seedDb(page, { places: PLACES });
+  await page.goto('/settings');
+  await expect(page.getByTestId('places-list')).toBeVisible();
+}
+async function deletePlace(page: Page) {
+  await placesOpen(page);
+  await page.getByRole('button', { name: 'Edit Good bin' }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Delete place' }).click();
+  await page.getByRole('button', { name: 'Delete place' }).click();
+  await expect(page.getByTestId('place-dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit Good bin' })).toHaveCount(0);
+  await page.waitForTimeout(400);
+}
+const placesStates: AuditState[] = [
+  {
+    id: 'settings-places',
+    screen: 'Settings',
+    title: 'Settings: My places with two places (T36)',
+    geo: 'none',
+    open: placesOpen,
+  },
+  {
+    id: 'settings-place-dialog',
+    screen: 'Settings',
+    title: 'Settings: a place\'s dialog ("Your place") (T36)',
+    geo: 'none',
+    open: async (page) => {
+      await placesOpen(page);
+      await page.getByRole('button', { name: 'Edit Good bin' }).click();
+      await expect(page.getByTestId('place-dialog')).toBeVisible();
+    },
+    probe: (page) => dialogProbe(page),
+  },
+  {
+    id: 'settings-place-deleted',
+    screen: 'Settings',
+    title: 'Settings: a place deleted from its dialog, from the keyboard (T36, M7)',
+    geo: 'none',
+    open: deletePlace,
+    probe: async (page) => {
+      return {
+        focusAfterDelete: await focused(page),
+        said: await page.getByTestId('place-live').textContent(),
+      };
+    },
+  },
+];
+miscStates.find((st) => st.id === 'settings-delete-done')!.probe = async (page) => ({
+  focusAfterDelete: await focused(page),
+});
+
+// The static pages (T27, B1): plain HTML, no app.
+const staticStates: AuditState[] = (['landing', 'privacy', 'terms'] as const).map((name) => ({
+  id: `static-${name}`,
+  screen: 'Static pages',
+  title: `/${name}/ (the static page, with the PropaApps mark)`,
+  geo: 'none',
+  open: async (page) => {
+    await page.goto(`/${name}/`);
+    await expect(heading1(page)).toBeVisible();
+  },
+}));
+
 const STATES: AuditState[] = [
+  ...introStates,
   ...goalStates,
   ...loopsStates,
+  ...a1LoopsStates,
+  ...sharedStates,
   ...walkingStates,
+  ...binStates,
   ...summaryStates,
   ...historyStates,
   ...miscStates,
+  ...placesStates,
+  ...staticStates,
 ];
 
 // -- the runner ----------------------------------------------------------------------------------
@@ -1885,6 +2192,7 @@ for (const state of STATES) {
         colorScheme: 'light',
         reducedMotion: state.reducedStart ? 'reduce' : 'no-preference',
         ...(state.geo === 'none' ? {} : { geolocation: LONDON, permissions: ['geolocation'] }),
+        ...(state.firstVisit ? { storageState: { cookies: [], origins: [] } } : {}),
       };
       const context = await browser.newContext(contextOptions);
       const page = await context.newPage();
@@ -2238,3 +2546,212 @@ test('focus-evidence', async ({ browser }) => {
   }
   await context.close();
 });
+
+// -- mid-animation (A1) ---------------------------------------------------------------------------
+//
+// The motion pass (M0 to M9, S1) made screens, dialogs, panels, notices and lists move. Each moment
+// below is frozen part-way (`holdFrames`: the page pauses each animation that starts inside the
+// selector, `ms` into it) right after a keyboard press, and then measured: axe's colour contrast
+// on what is on screen in that frame, where focus is (it must be on the new thing, never in a
+// leaving copy), and which properties are moving. Run with motion on (light, dark, 100% and 200%
+// text) and with reduced motion, where only opacity may change (DESIGN.md §5). Screen
+// transitions are View Transitions: their frames are pictures of the two screens, which axe
+// cannot read, so for those the focus and the moving properties are what is recorded.
+
+interface Moment {
+  id: string;
+  title: string;
+  firstVisit?: boolean;
+  /** Opens the screen the moment starts from (on a page that has nothing held yet). */
+  prepare: (page: Page) => Promise<void>;
+  /** Where the animations to freeze start. */
+  hold: string;
+  ms: number;
+  /** The key press that starts the motion. */
+  trigger: (page: Page) => Promise<void>;
+}
+
+const moments: Moment[] = [
+  {
+    id: 'tab-switch',
+    title: 'Walk to Walks with the keyboard: the screens crossfade (View Transition)',
+    prepare: async (page) => {
+      await seedDb(page, { walks: [walkRecent, walkOlder], loops: [fixtureLoop] });
+      await page.goto('/');
+      await expect(heading1(page)).toBeVisible();
+      await page.getByRole('link', { name: 'Walks' }).focus();
+    },
+    hold: 'html',
+    ms: 120,
+    trigger: (page) => page.keyboard.press('Enter'),
+  },
+  {
+    id: 'screen-forward',
+    title: 'Walk to Settings (the gear): the new screen slides in (View Transition)',
+    prepare: async (page) => {
+      await page.goto('/');
+      await expect(heading1(page)).toBeVisible();
+      await page.getByRole('link', { name: 'Settings' }).focus();
+    },
+    hold: 'html',
+    ms: 150,
+    trigger: (page) => page.keyboard.press('Enter'),
+  },
+  {
+    id: 'intro-step',
+    title: 'Intro, Next: the step slides in and fades',
+    firstVisit: true,
+    prepare: async (page) => {
+      await page.goto('/');
+      await introNext(page).focus();
+    },
+    hold: '[data-testid=intro-body]',
+    ms: 120,
+    trigger: (page) => page.keyboard.press('Enter'),
+  },
+  {
+    id: 'dialog-open',
+    title: 'Settings, Delete all data: the scrim and the dialog fade and rise in',
+    prepare: async (page) => {
+      await seedDb(page, {});
+      await page.goto('/settings');
+      await page.getByRole('button', { name: 'Delete all data' }).focus();
+    },
+    hold: '.ol-scrim',
+    ms: 90,
+    trigger: (page) => page.keyboard.press('Enter'),
+  },
+  {
+    id: 'options-panel',
+    title: 'Loops, the options button: the panel grows from it',
+    prepare: async (page) => {
+      await loopsReady(page);
+      await page.getByTestId('loop-modes-toggle').focus();
+    },
+    hold: '[data-testid=loop-modes]',
+    ms: 90,
+    trigger: (page) => page.keyboard.press('Enter'),
+  },
+  {
+    id: 'shuffle-swap',
+    title: 'Loops, Shuffle: the old cards blur out as the new ones come in',
+    prepare: async (page) => {
+      await loopsReady(page);
+      await page.getByRole('button', { name: 'Shuffle' }).focus();
+    },
+    hold: '[data-testid=loop-swap]',
+    ms: 120,
+    trigger: (page) => page.keyboard.press('Enter'),
+  },
+  {
+    id: 'credits-panel',
+    title: 'Loops, the map credits: the panel grows from the "i"',
+    prepare: async (page) => {
+      await loopsReady(page);
+      await page.getByTestId('credits-button').first().focus();
+    },
+    hold: '[data-testid=credits-panel]',
+    ms: 90,
+    trigger: (page) => page.keyboard.press('Enter'),
+  },
+  {
+    id: 'places-row-leaves',
+    title: 'Settings, a place deleted: its row fades while its space closes',
+    prepare: async (page) => {
+      await placesOpen(page);
+      await page.getByRole('button', { name: 'Edit Good bin' }).focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: 'Delete place' }).click();
+      await page.getByRole('button', { name: 'Delete place' }).focus();
+    },
+    hold: '[data-testid=places-list]',
+    ms: 100,
+    trigger: (page) => page.keyboard.press('Enter'),
+  },
+];
+
+async function momentRun(browser: Browser, moment: Moment, cfg: Cfg) {
+  const context = await browser.newContext({
+    ...devices['Pixel 7'],
+    baseURL: BASE_URL,
+    viewport: { width: cfg.width, height: cfg.height },
+    deviceScaleFactor: 1,
+    locale: 'en-GB',
+    timezoneId: 'Europe/London',
+    colorScheme: cfg.scheme,
+    reducedMotion: cfg.reduced ? 'reduce' : 'no-preference',
+    geolocation: LONDON,
+    permissions: ['geolocation'],
+    ...(moment.firstVisit ? { storageState: { cookies: [], origins: [] } } : {}),
+  });
+  const page = await context.newPage();
+  try {
+    await stubBasemap(page);
+    await moment.prepare(page);
+    await page.addStyleTag({ content: `html { font-size: ${cfg.scale}% !important; }` });
+    await settle(page);
+    await holdFrames(page, moment.hold, moment.ms);
+    await moment.trigger(page);
+    const caught = await held(page)
+      .then(() => true)
+      .catch(() => false);
+    const moving = await page.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((a) => a.playState === 'paused')
+        .flatMap((a) => {
+          const effect = a.effect as KeyframeEffect | null;
+          const props = new Set<string>();
+          for (const frame of effect?.getKeyframes() ?? [])
+            for (const key of Object.keys(frame))
+              if (!['offset', 'computedOffset', 'easing', 'composite'].includes(key))
+                props.add(key);
+          return [...props].map((p) => `${effect?.pseudoElement ?? 'el'}:${p}`);
+        }),
+    );
+    const focus = await focused(page);
+    let contrast: { target: string; summary: string }[] = [];
+    if (caught && moment.hold !== 'html') {
+      const results = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+      contrast = results.violations.flatMap((v) =>
+        v.nodes.slice(0, 6).map((n) => ({
+          target: n.target.join(' '),
+          summary: (n.failureSummary ?? '').replace(/\s+/g, ' ').slice(0, 200),
+        })),
+      );
+    }
+    const shot = `moment-${moment.id}__${cfg.id}.png`;
+    await page.screenshot({ path: path.join(OUT, 'shots', shot) }).catch(() => undefined);
+    await page.keyboard.press('Tab');
+    const focusAfterTab = await focused(page);
+    await releaseFrames(page);
+    return {
+      cfg: cfg.id,
+      caught,
+      moving: [...new Set(moving)],
+      focus,
+      focusAfterTab,
+      contrast,
+      shot,
+    };
+  } catch (error) {
+    return { cfg: cfg.id, error: String(error).split('\n')[0] };
+  } finally {
+    await context.close();
+  }
+}
+
+const MOMENT_CFGS: Cfg[] = [MOBILE[0]!, MOBILE[1]!, MOBILE[2]!, MOBILE[4]!];
+
+for (const moment of moments) {
+  test(`moment-${moment.id}`, async ({ browser }) => {
+    test.setTimeout(300_000);
+    await mkdir(path.join(OUT, 'shots'), { recursive: true });
+    const runs = [];
+    for (const cfg of MOMENT_CFGS) runs.push(await momentRun(browser, moment, cfg));
+    await writeFile(
+      path.join(OUT, `moment-${moment.id}.json`),
+      JSON.stringify({ id: moment.id, title: moment.title, runs }, null, 1),
+    );
+  });
+}

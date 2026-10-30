@@ -9,8 +9,8 @@
 // detector says `on` again). Motion is transform and opacity only, so
 // `MotionConfig reducedMotion="user"` turns it into plain crossfades.
 import { Compass, NavigationArrow } from '@phosphor-icons/react';
-import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useIsPresent } from 'motion/react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { OffRouteUpdate, Position, Units } from '@offlead/core';
 import { haptic } from '../../lib/platform/haptics';
 import { Button } from '../../ui/Button';
@@ -163,16 +163,7 @@ export function OffRouteNudge({
       </div>
       <AnimatePresence>
         {visible && (
-          <motion.section
-            key="nudge"
-            aria-label={s.regionLabel}
-            data-testid="off-route-nudge"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="flex flex-col gap-space-3 rounded-lg border border-border-subtle bg-bg p-space-4 text-text shadow-sheet"
-          >
+          <NudgeCard key="nudge">
             {wayHome.status === 'active' ? (
               <Active
                 wayHome={wayHome}
@@ -186,7 +177,9 @@ export function OffRouteNudge({
                   <div className="flex items-center gap-space-3">
                     <Arrow angle={angle} hasBearing={bearing !== undefined} bearing={bearing} />
                     <div className="min-w-0">
-                      <h2 className="font-display text-subtitle">{s.title}</h2>
+                      <h2 data-focus-fallback className="font-display text-subtitle">
+                        {s.title}
+                      </h2>
                       {update && update.distanceM > 0 && Number.isFinite(update.distanceM) && (
                         <p className="text-small text-text-muted">
                           {s.away(formatDistance(update.distanceM, units))}
@@ -197,7 +190,11 @@ export function OffRouteNudge({
                 )}
                 {showOffer && (
                   <div className="flex flex-col gap-space-2">
-                    {!off && <h2 className="font-display text-subtitle">{s.offerTitle}</h2>}
+                    {!off && (
+                      <h2 data-focus-fallback className="font-display text-subtitle">
+                        {s.offerTitle}
+                      </h2>
+                    )}
                     <p className="text-small text-text-muted">{s.offerBody}</p>
                     <div className="flex flex-wrap items-center gap-space-2">
                       <Button variant="secondary" onPress={onFindWayHome}>
@@ -211,10 +208,32 @@ export function OffRouteNudge({
                 )}
               </>
             )}
-          </motion.section>
+          </NudgeCard>
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+/**
+ * The card, fading in and out. While it fades out it is `inert`: a leaving copy is never read or
+ * focused (A1), and a button in it that had focus hands it on (ActiveWalk's `useFocusRescue`).
+ */
+function NudgeCard({ children }: { children: ReactNode }) {
+  const present = useIsPresent();
+  return (
+    <motion.section
+      aria-label={s.regionLabel}
+      data-testid="off-route-nudge"
+      inert={!present || undefined}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2, ease: 'easeOut' }}
+      className="flex flex-col gap-space-3 rounded-lg border border-border-subtle bg-bg p-space-4 text-text shadow-sheet"
+    >
+      {children}
+    </motion.section>
   );
 }
 
@@ -287,7 +306,9 @@ function Active({
 }) {
   return (
     <div className="flex flex-col gap-space-2" data-testid="way-home-card">
-      <h2 className="font-display text-subtitle">{s.activeTitle}</h2>
+      <h2 data-focus-fallback className="font-display text-subtitle">
+        {s.activeTitle}
+      </h2>
       {activeLines(wayHome, freeWalk, units).map((line) => (
         <p key={line} className="text-small text-text-muted">
           {line}

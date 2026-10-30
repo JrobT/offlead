@@ -30,7 +30,12 @@ export interface PlaceTools {
  * dialog that adds, changes and deletes one. The screen renders `dialog` and may add a button
  * that calls `addAt`.
  */
-export function usePlaceTools(): PlaceTools {
+export function usePlaceTools({
+  onDone,
+}: {
+  /** After the dialog has saved, changed or deleted a place (and asked to close). */
+  onDone?: (outcome: PlaceOutcome) => void;
+} = {}): PlaceTools {
   const { places } = usePlaces();
   const [target, setTarget] = useState<PlaceTarget | null>(null);
   const [said, setSaid] = useState('');
@@ -66,7 +71,10 @@ export function usePlaceTools(): PlaceTools {
         <PlaceDialog
           target={target}
           onClose={() => setTarget(null)}
-          onDone={(outcome) => setSaid(SAID[outcome])}
+          onDone={(outcome) => {
+            setSaid(SAID[outcome]);
+            onDone?.(outcome);
+          }}
         />
       </>
     ),

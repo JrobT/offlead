@@ -45,7 +45,17 @@ export function LoopModesControl({ modes, onChange, className }: LoopModesContro
 
   const on = modes.length;
   return (
-    <div ref={root} data-testid="loop-modes-control" className={className ?? 'relative'}>
+    <div
+      ref={root}
+      data-testid="loop-modes-control"
+      className={className ?? 'relative'}
+      // Tabbing on past the panel closes it: open, it covers the sheet's handle and dots, and
+      // focus must never go under it (WCAG 2.4.11; A1).
+      onBlur={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (open && next && !root.current?.contains(next)) setOpen(false);
+      }}
+    >
       <button
         ref={button}
         type="button"
@@ -65,7 +75,7 @@ export function LoopModesControl({ modes, onChange, className }: LoopModesContro
         {on > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -right-space-1 -top-space-1 flex min-w-[20px] items-center justify-center rounded-pill bg-bg px-[5px] font-body text-[12px] leading-[18px] font-bold text-primary tabular-nums shadow-sheet"
+            className="absolute -right-space-1 -top-space-1 flex min-w-[1.25rem] items-center justify-center rounded-pill bg-bg px-[0.3125rem] font-body text-[0.75rem] leading-[1.125rem] font-bold text-primary tabular-nums shadow-sheet"
           >
             {on}
           </span>
