@@ -1,0 +1,85 @@
+/*
+ * Screen transitions (DESIGN.md §5, "Screens", M1). app/TransitionRouter.tsx runs a route change
+ * as a View Transition and names its kind on <html data-nav>: forward, back, tab or walking.
+ * The browser snapshots the old screen; the new one is live. Browsers without View Transitions
+ * cut, as before.
+ *
+ * - forward / back: the new screen slides 24px in from the right / left and fades in over
+ *   dur-screen on ease-out; the old one fades out over dur-quick.
+ * - tab: a crossfade; the tab bar is its own layer that stays still (its pill glides).
+ * - walking: the walking screen rises 24px from the bottom.
+ * - Reduced motion: every kind is a crossfade over dur-reduced, nothing moves.
+ */
+
+/* The page colour under the fading screens: without it, the two half-faded frames show white. */
+html {
+  background-color: var(--ol-bg);
+}
+
+/* Taps and keys reach the new screen while it arrives (the old one is only a picture). */
+::view-transition {
+  pointer-events: none;
+}
+
+/* Normal blending: the new screen fades in over the old one fading out, never brighter. */
+::view-transition-image-pair(root) {
+  isolation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  animation: ol-screen-out var(--ol-dur-quick) var(--ol-ease-out) both;
+}
+::view-transition-new(root) {
+  animation: ol-screen-in var(--ol-dur-screen) var(--ol-ease-out) both;
+}
+html[data-nav='forward']::view-transition-new(root) {
+  --ol-screen-from: translateX(24px);
+}
+html[data-nav='back']::view-transition-new(root) {
+  --ol-screen-from: translateX(-24px);
+}
+html[data-nav='walking']::view-transition-new(root) {
+  --ol-screen-from: translateY(24px);
+}
+html[data-nav='tab']::view-transition-new(root) {
+  animation-duration: var(--ol-dur-base);
+}
+
+/* A tab switch: the bar is captured on its own and shown live, so only its pill moves. */
+html[data-nav='tab'] [data-tabbar] {
+  view-transition-name: ol-tabbar;
+}
+::view-transition-group(ol-tabbar),
+::view-transition-new(ol-tabbar) {
+  animation: none;
+}
+::view-transition-old(ol-tabbar) {
+  animation: none;
+  opacity: 0;
+}
+
+@keyframes ol-screen-in {
+  from {
+    opacity: 0;
+    transform: var(--ol-screen-from, none);
+  }
+}
+@keyframes ol-screen-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root) {
+    animation: ol-screen-out var(--ol-dur-reduced) linear both;
+  }
+  html[data-nav]::view-transition-new(root) {
+    --ol-screen-from: none;
+    animation: ol-screen-in var(--ol-dur-reduced) linear both;
+  }
+}

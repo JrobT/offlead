@@ -202,13 +202,13 @@ describe('GoalScreen', () => {
     await waitFor(() => expect(currentSettings()?.lastGoal).toEqual({ kind: 'time', minutes: 40 }));
     first.unmount();
     mount();
-    // The remount reads the settings back from IndexedDB, which took over a second on CI.
+    // The remount reads the settings back from IndexedDB: over a second on CI, over 3 s in a loaded run.
     await waitFor(
       () =>
         expect(
           screen.getByRole('radio', { name: t.minutes(40) }).getAttribute('aria-checked'),
         ).toBe('true'),
-      { timeout: 3000 },
+      { timeout: 5000 },
     );
   });
 

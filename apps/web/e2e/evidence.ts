@@ -11,6 +11,8 @@ export async function evidence(page: Page, testInfo: TestInfo, name: string) {
   // Pictures only in an evidence run: they are kept in docs/evidence/, and a full-page capture on
   // every run costs seconds on CI.
   if (!task) return;
+  // Not mid screen transition (M1): <html data-nav> is there while one runs.
+  await page.waitForFunction(() => !document.documentElement.hasAttribute('data-nav'));
   const file = `${name}--${testInfo.project.name}.png`;
   const dir = path.resolve(import.meta.dirname, '../../../docs/evidence', task);
   await mkdir(dir, { recursive: true });
