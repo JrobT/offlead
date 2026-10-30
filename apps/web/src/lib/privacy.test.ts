@@ -107,11 +107,11 @@ describe('no trackers', () => {
     }
   });
 
-  it('the app talks only to its Worker, OpenFreeMap and postcodes.io', () => {
+  it('the app talks only to its Worker and OpenFreeMap (postcodes are looked up on the phone)', () => {
     // A new host is a new third party: add it to docs/audits/privacy.md and the
-    // privacy policy first, then here.
-    // postcodes.io: the postcode lookup goes straight from the app (decision 67).
-    const allowed = new Set(['tiles.openfreemap.org', 'api.postcodes.io', 'localhost']);
+    // privacy policy first, then here. Postcodes are looked up in our own area files,
+    // fetched from our own site (startPointApi.ts), so no postcode service is listed.
+    const allowed = new Set(['tiles.openfreemap.org', 'localhost']);
     for (const { file, text } of sources('apps/web/src')) {
       // Dev pages, spikes and build-time site code (sitemap, landing) make no app requests.
       if (/\/(dev|spike|site)\//.test(file)) continue;

@@ -10,7 +10,8 @@
 //   its SHA-256 hash (no 'unsafe-inline', no 'unsafe-eval');
 // - connections: our own origin, the Worker (VITE_API_BASE), OpenFreeMap
 //   (the basemap's TileJSON, vector tiles and glyphs: src/lib/map/style-*.json
-//   and prefetch.ts), and postcodes.io (the postcode lookup goes straight there, decision 67);
+//   and prefetch.ts). Postcodes are looked up from our own files (/pc/, same
+//   origin), so no postcode service is listed;
 // - fonts and styles: our own origin only (fonts are self-hosted), plus the
 //   hash of the one `<style>` React Aria injects;
 // - images: our own origin, plus data: and blob: (inlined assets and the
@@ -23,9 +24,6 @@
 
 /** Where the basemap's TileJSON, tiles and glyphs come from (src/lib/map/style-*.json). */
 export const MAP_ORIGINS: readonly string[] = ['https://tiles.openfreemap.org'];
-
-/** Where a postcode is looked up (src/features/walk/startPointApi.ts): straight from the app, with CORS. */
-export const POSTCODE_ORIGINS: readonly string[] = ['https://api.postcodes.io'];
 
 /**
  * Inline `<style>` elements that libraries inject at run time, by hash.
@@ -89,7 +87,7 @@ export interface HeaderOptions {
 
 export function contentSecurityPolicy(options: HeaderOptions): string {
   const api = connectOrigin(options.apiBase ?? DEFAULT_API_BASE);
-  const connect = ["'self'", ...MAP_ORIGINS, ...POSTCODE_ORIGINS];
+  const connect = ["'self'", ...MAP_ORIGINS];
   if (api) connect.push(api);
   const directives: [string, ...string[]][] = [
     ['default-src', "'self'"],
@@ -137,6 +135,8 @@ export const CACHE_RULES: readonly (readonly [string, string])[] = [
   ['/', 'no-cache'],
   ['/index.html', 'no-cache'],
   ['/assets/*', 'public, max-age=31536000, immutable'],
+  // Postcode area files: the folder is named after the data release and changes with it.
+  ['/pc/*', 'public, max-age=31536000, immutable'],
 ];
 
 /** The `_headers` file for Cloudflare Pages: every path gets the CSP and the headers above, plus the cache rules. */

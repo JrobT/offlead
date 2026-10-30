@@ -36,6 +36,7 @@ import { fixtureDraft, fixtureFinished, fixtureLoop } from '../src/features/summ
 import { WALKING_PATH } from '../src/features/walking/paths';
 import { installFakeGeolocation, type Fix } from './geo-support';
 import { stubBasemap } from './map-support';
+import { POSTCODE_FILES, routePostcodeFiles } from './postcodeFiles';
 
 test.skip(process.env.A11Y_AUDIT !== '1', 'Manual audit driver: set A11Y_AUDIT=1');
 test.describe.configure({ mode: 'parallel' });
@@ -1094,9 +1095,8 @@ const goalStates: AuditState[] = [
     title: 'Postcode, invalid answer',
     geo: 'none',
     setup: async (page) => {
-      await page.route('https://api.postcodes.io/postcodes/**', (route) =>
-        route.fulfill(json(404, { status: 404, error: 'Postcode not found' })),
-      );
+      // ZZ is no postcode area: refused without a request, or (no built data) on a 404.
+      await routePostcodeFiles(page);
     },
     open: async (page) => {
       await goalOpen(page);
@@ -1115,7 +1115,7 @@ const goalStates: AuditState[] = [
     title: 'Postcode lookup in flight (the busy button)',
     geo: 'none',
     setup: async (page) => {
-      await page.route('https://api.postcodes.io/postcodes/**', () => new Promise(() => undefined));
+      await page.route(POSTCODE_FILES, () => new Promise(() => undefined));
     },
     open: async (page) => {
       await goalOpen(page);

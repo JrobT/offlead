@@ -411,16 +411,16 @@ information for Google Play's Data safety section", read 2026-10-29):
 
 **Is the grid square precise or approximate?** **Precise.** A square is
 0.0045° by 0.0075°: about 500 m by 460 to 530 m in Great Britain, so 0.23 to
-0.27 km², far under Play's 3 km² line. A typed postcode (sent to
-postcodes.io) and the park in an off-lead answer are smaller still. That the
+0.27 km², far under Play's 3 km² line. The park in an off-lead answer is
+smaller still. (A typed postcode is looked up on the phone, in files built
+into the app, so it sends nothing: since 2026-10-30.) That the
 square names an area and not a point does not change Play's category.
 
 **Does "processed ephemerally" apply to loop requests?** **No.** The Worker
 uses the square to plan loops and then **keeps the loops in a cache keyed by
 that square** (Cloudflare's Cache API, up to 24 hours): the square is stored
 beyond the request, and not only in memory. That the cache is not linked to
-anyone does not matter to Play's test. The postcode sent to postcodes.io may
-be kept in that service's logs, so it is not ephemeral either. Answer **No**,
+anyone does not matter to Play's test. Answer **No**,
 so location shows in the listing's Data safety section, which is accurate.
 
 **Top-level questions**
@@ -428,7 +428,7 @@ so location shows in the listing's Data safety section, which is accurate.
 | Question                                                                      | Answer                                                                                                                                                                                                                                                                                                                                                            |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Does your app collect or share any of the required user data types?           | **Yes** (collected; nothing shared)                                                                                                                                                                                                                                                                                                                               |
-| Is all of the user data collected by your app encrypted in transit?           | **Yes**. HTTPS to the Worker, to `api.postcodes.io` and to `tiles.openfreemap.org`; release builds block cleartext                                                                                                                                                                                                                                                |
+| Is all of the user data collected by your app encrypted in transit?           | **Yes**. HTTPS to the Worker and to `tiles.openfreemap.org`; release builds block cleartext                                                                                                                                                                                                                                                                       |
 | Which methods of account creation does your app support?                      | **None**: the app has no accounts                                                                                                                                                                                                                                                                                                                                 |
 | Do you provide a way for users to request that their data is deleted?         | **No**. Nothing that leaves the phone is linked to a person, so there is nothing per person to delete; off-lead answers are deleted after 90 days and daily tallies after 13 months anyway. Everything the app keeps on the phone is deleted with Settings → **Delete all data**: say so if the form offers a free-text field. Check the screen's current wording |
 | Has your app's data been independently validated against a security standard? | **No**                                                                                                                                                                                                                                                                                                                                                            |
@@ -438,7 +438,7 @@ so location shows in the listing's Data safety section, which is accurate.
 
 | Data type                                      | Collected | Shared | Processed ephemerally | Required or optional | Purposes          | What it is                                                                                                                                                                                                                  |
 | ---------------------------------------------- | --------- | ------ | --------------------- | -------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Location: **Precise location**                 | Yes       | No     | No                    | Required             | App functionality | The ~500 m grid square sent to find loops (cached per square); a postcode the user types, sent to postcodes.io; the park in an off-lead answer. Never the walker's position; the walk itself never leaves the phone         |
+| Location: **Precise location**                 | Yes       | No     | No                    | Required             | App functionality | The ~500 m grid square sent to find loops (cached per square); the park in an off-lead answer. Never the walker's position or a typed postcode (looked up on the phone); the walk itself never leaves the phone             |
 | Location: **Approximate location**             | Yes       | No     | No                    | Required             | App functionality | The park-scores box: the ~500 m square's centre ± the walk length, widened outwards to a 0.01° (~1 km) grid, usually over 3 km²; never the position. Map tiles requested from OpenFreeMap follow the map view               |
 | App activity: **App interactions**             | Yes       | No     | No                    | **Optional**         | Analytics         | Plain daily tallies of a fixed list of events (app opened, loops shown, loop chosen, walk started or finished, share, off-lead answer) with a small band. No identifier. Off with Settings → "Share anonymous usage counts" |
 | App activity: **Other user-generated content** | Yes       | No     | No                    | **Optional**         | App functionality | Off-lead answers (yes, no or not sure) for a park, only when the user answers. Stored as park, answer and day; deleted after 90 days, per-park totals kept                                                                  |
@@ -460,17 +460,16 @@ decision 67); other app performance data; **device or other IDs** (there is
 no install id; the random number sent with a loop search is new for every
 search and relates to that search, not to a device, browser or app).
 
-**Why nothing is "shared":** postcodes.io and OpenFreeMap receive data
-straight from the app, but only to do a job for the app (look up the
-postcode, serve the map) on our instructions: Play's service-provider
-exemption. Cloudflare and the routing providers act for us in the same way.
+**Why nothing is "shared":** OpenFreeMap receives data straight from the
+app, but only to do a job for the app (serve the map) on our instructions:
+Play's service-provider exemption. Cloudflare and the routing providers act for us in the same way.
 Nobody receives data for their own use, for ads or for sale. The off-lead
 totals the app shows other walkers are fully anonymised (counts per park).
 
 **IP addresses.** Play asks that IP addresses be disclosed "based on their
 particular usage". The app's code never reads, stores or uses them, and
-infers no location from them, so they add no row; Cloudflare, postcodes.io
-and OpenFreeMap see them only to deliver traffic, which the privacy policy
+infers no location from them, so they add no row; Cloudflare and
+OpenFreeMap see them only to deliver traffic, which the privacy policy
 says.
 
 **Keep these in step.** If you change what the app sends, change this form,

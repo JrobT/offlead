@@ -41,13 +41,13 @@ describe('legal content', () => {
     ]);
   });
 
-  it('leaves nothing to the owner: dated for the release, and no draft note', () => {
+  it('leaves nothing to the owner: dated for the last change, and no draft note', () => {
     expect(foundersPlaceholders()).toEqual([]);
-    expect(EFFECTIVE_DATE).toBe('29 October 2026');
+    expect(EFFECTIVE_DATE).toBe('30 October 2026');
     expect(legalIsDraft()).toBe(false);
     for (const doc of [privacy, terms]) {
       const html = renderLegalArticle(doc);
-      expect(html).toContain('29 October 2026');
+      expect(html).toContain('30 October 2026');
       expect(html).not.toContain(legalStrings.reviewNote);
       expect(html).not.toContain('<mark>');
     }
@@ -88,7 +88,6 @@ describe('legal content', () => {
       'openrouteservice',
       'graphhopper',
       'openfreemap',
-      'postcodes.io',
       'google play',
       'ip address',
       'off-lead answers',
@@ -120,10 +119,16 @@ describe('legal content', () => {
       expect(sent).not.toContain('a box around the area shown on the map');
     });
 
-    it('sends postcodes straight to postcodes.io and works out the way home on the phone', () => {
+    it('looks postcodes up on the phone (no postcode service) and works out the way home there', () => {
       const sent = sectionText('sent');
-      expect(sent).toContain('straight from your phone to postcodes.io');
+      expect(sent).toContain('looked up on your phone and is never sent anywhere');
+      expect(sent).toContain('all our website can see is the area');
       expect(sent).toContain('our server never sees the postcode');
+      expect(sectionText('summary')).toContain('looked up on your phone and never leaves it');
+      // postcodes.io is no longer anyone's processor or recipient.
+      expect(privacyText).not.toContain('postcodes.io');
+      expect(privacyText).not.toContain('ideal postcodes');
+      expect(sectionText('processors')).not.toContain('postcode');
       expect(sent).toContain('worked out on your phone');
       expect(privacyText).not.toMatch(/way home[^"]*routing provider/);
     });
@@ -226,8 +231,24 @@ describe('app routes', () => {
     // The legal pages are lazy chunks (the shell budget, SPEC §13).
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
     // Dated for the release, with no "Draft for review" note.
-    expect(screen.getByText(/29 October 2026/)).toBeTruthy();
+    expect(screen.getByText(/30 October 2026/)).toBeTruthy();
     expect(screen.queryByText(legalStrings.reviewNote)).toBeNull();
     expect(screen.queryByText(/\[OWNER:/)).toBeNull();
+  });
+});
+
+describe('terms credits', () => {
+  it('credits the postcode data as its licences ask (OGL for Code-Point Open, ODbL for OpenStreetMap)', () => {
+    const credits = sectionText('credits', terms);
+    expect(credits).toContain('os code-point open');
+    expect(credits).toContain('open government licence');
+    expect(credits).toContain('contains os data © crown copyright and database right 2026');
+    expect(credits).toContain(
+      'contains royal mail data © royal mail copyright and database right 2026',
+    );
+    expect(credits).toContain(
+      'contains national statistics data © crown copyright and database right 2026',
+    );
+    expect(credits).toContain('© openstreetmap contributors, under the open database licence');
   });
 });

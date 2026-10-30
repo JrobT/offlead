@@ -37,7 +37,7 @@ new run is in `docs/evidence/D67-worker/abuse-run.txt`.
 | D1 (Free plan)      | 5M rows read and 100k written a day; 5 GB  | **$0**: D1 stops, it doesn't bill                   | Free plan hard limit; global daily caps keep all endpoints under 90k writes a day                   |
 | openrouteservice    | Free key, 2,000 directions a day           | **$0**: no payment method, quota refusals only      | Daily budget of 1,800; fails open (20 a minute per isolate)                                         |
 | GraphHopper host    | Oracle Always Free (London): 4 OCPU, 24 GB | **£0**: quota policy allows only Always Free sizes  | Oracle quota `always-free-only`, budget alert of 1 a month; never upgrade; call budget 30,000 a day |
-| postcodes.io        | Free, no key, fair use                     | **$0**                                              | Not called by the Worker since decision 67: the app asks it directly                                |
+| postcodes.io        | No longer used (2026-10-30)                | **$0**                                              | Postcodes are looked up on the phone from our own static files on Pages (free, unlimited requests)  |
 | Sentry              | Removed (decision 67)                      | **$0**: no SDK, no DSN                              | Nothing to cap                                                                                      |
 
 **These guards depend on four things staying true:**

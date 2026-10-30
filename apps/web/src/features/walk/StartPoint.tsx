@@ -40,8 +40,8 @@ export function LocationExplainer({
 const lookupError: Record<Exclude<PostcodeResult, { ok: true }>['reason'], string> = {
   empty: t.postcodeEmpty,
   invalid: t.postcodeInvalid,
+  unsupported: t.postcodeUnsupported,
   offline: strings.errors.noSignal,
-  busy: strings.errors.routingBusy,
   error: t.postcodeError,
 };
 

@@ -1,3 +1,4 @@
+import { encodePostcodeShard } from '@offlead/core';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -143,21 +144,13 @@ describe('GoalScreen', () => {
 
   it('a postcode that fails shows an inline error; a good one navigates', async () => {
     geoMock.permission.mockResolvedValue('denied');
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ status: 404, error: 'Postcode not found' }), {
-          status: 404,
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            status: 200,
-            result: { postcode: 'SW1A 1AA', latitude: 51.4, longitude: -0.14 },
-          }),
-        ),
-      );
+    // Our own area files (startPointApi.ts): ZZ has none, SW has the landmark.
+    const sw = encodePostcodeShard('SW', [{ postcode: 'SW1A 1AA', lat: 51.4, lng: -0.14 }]);
+    const fetchMock = vi.fn(async (url: string) =>
+      url.endsWith('/SW.json')
+        ? new Response(JSON.stringify(sw))
+        : new Response('Not found', { status: 404 }),
+    );
     vi.stubGlobal('fetch', fetchMock);
     mount();
     fireEvent.click(screen.getByRole('radio', { name: t.minutes(60) }));
