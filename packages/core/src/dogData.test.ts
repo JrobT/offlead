@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   DOG_GREEN_KINDS,
@@ -171,5 +173,45 @@ describe('mergeDogData', () => {
       { pins: [a, { ...a, id: 'osm:n2' }], green: [] },
     ]);
     expect(merged.pins.map((p) => p.id)).toEqual(['osm:n1', 'osm:n2']);
+  });
+});
+
+// A tile of the live pins archive (…/data/pins-gb.pmtiles on the production Worker, built
+// 2026-10-30, schema version 2: one layer `pins`, z12-14, properties id, type, source, name):
+// the z14 tile over the Serpentine and Knightsbridge in Hyde Park, saved as the archive serves
+// it (63 features: 54 plain bins, 8 water points, 1 dog bin). If the pipeline's schema drifts
+// from what the app reads, this is the test that fails.
+describe('a real tile of the live pins archive (Hyde Park)', () => {
+  const HYDE_PARK_SOUTH = { z: 14, x: 8184, y: 5448 };
+  const real = gunzipSync(
+    readFileSync(new URL('../test-fixtures/pins-gb-14-8184-5448.pbf.gz', import.meta.url)),
+  );
+  const pins = pinsFromTile(real, HYDE_PARK_SOUTH);
+  const serpentine = pins.find((p) => p.id === 'osm:n1504407992');
+
+  it('reads its 8 water points and 1 dog bin, and none of the 54 plain bins', () => {
+    expect(pins).toHaveLength(9);
+    expect(pins.filter((p) => p.type === 'water')).toHaveLength(8);
+    expect(pins.filter((p) => p.type === 'dog_bin').map((p) => p.id)).toEqual(['osm:n7891079789']);
+    expect(pins.every((p) => /^osm:n\d+$/.test(p.id))).toBe(true);
+  });
+
+  it('keeps the name and the position', () => {
+    expect(serpentine).toMatchObject({ type: 'water', name: 'The Serpentine' });
+    expect(serpentine!.lng).toBeCloseTo(-0.16643, 4);
+    expect(serpentine!.lat).toBeCloseTo(51.5061, 4);
+  });
+
+  it('counts a spot for a loop that passes it, and none for one 450 m north of it', () => {
+    const at = (dLng: number, dLat: number): Position => [
+      serpentine!.lng + dLng,
+      serpentine!.lat + dLat,
+    ];
+    // About 20 m south of the Serpentine's drinking fountain, 130 m long.
+    const passing = [at(-0.0009, -0.00018), at(0.0009, -0.00018)];
+    expect(pinsNearLine(passing, pins).map((p) => p.id)).toEqual(['osm:n1504407992']);
+    // Loops from W2 2UH run north of the lake: none of this tile's spots is within 50 m.
+    const north = [at(-0.0009, 0.004), at(0.0009, 0.004)];
+    expect(pinsNearLine(north, pins)).toEqual([]);
   });
 });
