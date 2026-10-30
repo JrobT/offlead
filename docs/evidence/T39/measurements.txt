@@ -1,0 +1,131 @@
+# T39 raw measurements (M-series Mac, 18 cores, 64 GB, macOS, Java 21, GraphHopper 11.1)
+# base = main (59b19e5) services/graphhopper; t39 = this branch. Same GB extract (gb.osm.pbf, Geofabrik
+# 2026-10-28), build-graph.sh with its UK defaults (areas 12g, import 8g, smoke 3g).
+# Other builders ran e2e on the machine during both builds: wall times are not comparable, memory is.
+
+## base: build-graph.sh
+rc=0 wall=1827s
+green: read 1966974, kept 1131647, simplify 5.0 m, min 1000.0 m2, 814689 pieces, 14081553 vertices, 173554 ms
+busy: read 2353583, kept 653566, simplify 1.6698 m, min 0.0 m2, 84468 pieces, 4508421 vertices, 51288 ms
+water: read 1120464, kept 1006354, simplify 5.0 m, min 1000.0 m2, 334556 pieces, 11726098 vertices, 1130199 ms
+residential: read 419598, kept 419598, simplify 5.0 m, min 1000.0 m2, 412401 pieces, 4978600 vertices, 121764 ms
+     1826.59 real      2352.74 user        55.62 sys
+         13383991296  maximum resident set size
+per step (2 s RSS samples; GC log):
+areas   pid  58107: peak resident    4606 MB, most heap after a collection   3318 MB, full collections 0
+areas   pid  62516: peak resident    3007 MB, most heap after a collection   1633 MB, full collections 0
+areas   pid  63799: peak resident   12721 MB, most heap after a collection  12070 MB, full collections 0
+areas   pid  25976: peak resident    4213 MB, most heap after a collection    842 MB, full collections 0
+import  pid  35358: peak resident    7992 MB, most heap after a collection   5995 MB, full collections 0
+smoke   pid  46277: peak resident      74 MB, most heap after a collection   1415 MB, full collections 0
+import log:
+c.g.r.o.WaySegmentParser - pass2 - finished, processed ways: 36,345,508, way nodes: 49,862,075, nodes with tags: 1,616,167, node tag capacity: 27,271,168, ignored barriers at junctions: 20,560
+c.g.r.o.WaySegmentParser - pass2 - finished, took: 2min 8s
+OffleadImport - offlead_green: 814689 pieces, 14081553 points, read in 2.9 s; 2338481 of 17505880 edges in the area, tested in 3.5 s
+OffleadImport - offlead_busy: 84468 pieces, 4508421 points, read in 2.6 s; 4704466 of 17505880 edges in the area, tested in 1.7 s
+OffleadImport - offlead_water: 334556 pieces, 11726098 points, read in 4.2 s; 1745768 of 17505880 edges in the area, tested in 2.6 s
+OffleadImport - offlead_residential: 412401 pieces, 4978600 points, read in 1.0 s; 6584204 of 17505880 edges in the area, tested in 2.5 s
+OffleadImport - areas as encoded values (offlead_green, offlead_busy, offlead_water, offlead_residential) in 21.0 s, 18 threads
+c.g.r.s.PrepareRoutingSubnetworks - Finished finding and marking subnetworks for 1 jobs, took: 9.090918s, totalMB:6868, usedMB:5305
+graph on disk: 1.1G; edges file 683671652 bytes
+
+## base: serving (production GH_JAVA_OPTS: -Xmx6g -Xms6g -XX:+AlwaysPreTouch -XX:G1HeapRegionSize=4m)
+pid 46694
+healthy after 1 s
+at rest, after a full GC:  garbage-first heap   total 6291456K, used 1214399K [0x0000007000800000, 0x0000007180800000)
+resident at rest: 6435 MB
+modes=none worst batch 0.035 s, failed requests 0
+Trafalgar Square 2000 one: [0.116, 0.017, 0.012, 0.01, 0.009] batches: [0.017, 0.017, 0.018, 0.025, 0.017, 0.02] livestock paths: 0 
+Trafalgar Square 3000 one: [0.008, 0.008, 0.009, 0.011, 0.011] batches: [0.016, 0.016, 0.018, 0.029, 0.035, 0.032] livestock paths: 0 
+Edinburgh Castle 2000 one: [0.006, 0.005, 0.008, 0.008, 0.006] batches: [0.017, 0.011, 0.008, 0.01, 0.011, 0.011] livestock paths: 0 
+Edinburgh Castle 3000 one: [0.007, 0.004, 0.008, 0.007, 0.005] batches: [0.008, 0.01, 0.011, 0.009, 0.009, 0.017] livestock paths: 0 
+Cardiff Castle 2000 one: [0.008, 0.005, 0.006, 0.006, 0.005] batches: [0.006, 0.006, 0.009, 0.007, 0.007, 0.007] livestock paths: 0 
+Cardiff Castle 3000 one: [0.006, 0.005, 0.006, 0.005, 0.005] batches: [0.006, 0.007, 0.007, 0.008, 0.008, 0.008] livestock paths: 0 
+resident after the benches: 6517 MB
+most heap after a collection, whole run: 1567 MB
+after the benches, after a full GC:  garbage-first heap   total 6291456K, used 1215624K [0x0000007000800000, 0x0000007180800000)
+rejected: 400
+normal: 400
+log lines with 48.8566/2.3522/51.508/-0.128: 0
+log lines from com.graphhopper.http or .resources: 11
+stopped 46694
+
+## t39: build-graph.sh
+rc=0 wall=1495s
+green: read 1966974, kept 1131647, simplify 5.0 m, min 1000.0 m2, 814689 pieces, 14081553 vertices, 235708 ms
+busy: read 2353583, kept 653566, simplify 1.6698 m, min 0.0 m2, 84468 pieces, 4508421 vertices, 50424 ms
+water: read 1120464, kept 1006354, simplify 5.0 m, min 1000.0 m2, 334556 pieces, 11726098 vertices, 803807 ms
+residential: read 419598, kept 419598, simplify 5.0 m, min 1000.0 m2, 412401 pieces, 4978600 vertices, 44688 ms
+livestock: read 485409, kept 485409, simplify 5.0 m, min 1000.0 m2, 384793 pieces, 5773541 vertices, 53948 ms
+meet: read 101004, kept 101004, simplify 5.0 m, min 1000.0 m2, 79839 pieces, 914314 vertices, 6392 ms
+     1494.17 real      2337.84 user        65.40 sys
+         12173492224  maximum resident set size
+per step (2 s RSS samples; GC log):
+areas   pid  47532: peak resident    5778 MB, most heap after a collection   3837 MB, full collections 0
+areas   pid  54264: peak resident    2564 MB, most heap after a collection   1700 MB, full collections 0
+areas   pid  55144: peak resident   11610 MB, most heap after a collection   7872 MB, full collections 0
+areas   pid  72944: peak resident    1935 MB, most heap after a collection    856 MB, full collections 0
+areas   pid  73123: peak resident    4291 MB, most heap after a collection   1022 MB, full collections 0
+areas   pid  73632: peak resident    1288 MB, most heap after a collection    211 MB, full collections 0
+import  pid  73662: peak resident    7852 MB, most heap after a collection   6394 MB, full collections 0
+import log:
+c.g.r.o.WaySegmentParser - pass2 - finished, processed ways: 36,345,508, way nodes: 49,862,075, nodes with tags: 1,616,167, node tag capacity: 27,271,168, ignored barriers at junctions: 20,560
+c.g.r.o.WaySegmentParser - pass2 - finished, took: 59.40s
+OffleadImport - offlead_green: 814689 pieces, 14081553 points, read in 2.3 s; 2338481 of 17505880 edges in the area, tested in 2.2 s
+OffleadImport - offlead_busy: 84468 pieces, 4508421 points, read in 1.5 s; 4704466 of 17505880 edges in the area, tested in 1.1 s
+OffleadImport - offlead_water: 334556 pieces, 11726098 points, read in 3.7 s; 1745768 of 17505880 edges in the area, tested in 1.7 s
+OffleadImport - offlead_residential: 412401 pieces, 4978600 points, read in 0.8 s; 6584204 of 17505880 edges in the area, tested in 1.6 s
+OffleadImport - offlead_livestock: 384793 pieces, 5773541 points, read in 1.0 s; 409486 of 17505880 edges in the area, tested in 1.7 s
+OffleadImport - offlead_meet: 79839 pieces, 914314 points, read in 0.3 s; 971912 of 17505880 edges in the area, tested in 0.6 s
+OffleadImport - areas as encoded values (offlead_green, offlead_busy, offlead_water, offlead_residential, offlead_livestock, offlead_meet) in 18.5 s, 18 threads
+c.g.r.s.PrepareRoutingSubnetworks - Finished finding and marking subnetworks for 1 jobs, took: 6.70733s, totalMB:6320, usedMB:6064
+graph on disk: 1.2G; edges file 700448868 bytes
+
+## t39: serving (production GH_JAVA_OPTS: -Xmx6g -Xms6g -XX:+AlwaysPreTouch -XX:G1HeapRegionSize=4m)
+pid 74366
+healthy after 1 s
+at rest, after a full GC:  garbage-first heap   total 6291456K, used 1230750K [0x0000007000800000, 0x0000007180800000)
+resident at rest: 6454 MB
+modes=none worst batch 0.021 s, failed requests 0
+Trafalgar Square 2000 one: [0.067, 0.01, 0.01, 0.006, 0.007] batches: [0.017, 0.016, 0.016, 0.021, 0.012, 0.013] livestock paths: 0 
+Trafalgar Square 3000 one: [0.005, 0.008, 0.006, 0.006, 0.007] batches: [0.011, 0.009, 0.008, 0.009, 0.009, 0.01] livestock paths: 0 
+Edinburgh Castle 2000 one: [0.004, 0.004, 0.004, 0.004, 0.003] batches: [0.008, 0.005, 0.005, 0.006, 0.005, 0.005] livestock paths: 0 
+Edinburgh Castle 3000 one: [0.004, 0.003, 0.004, 0.004, 0.003] batches: [0.006, 0.006, 0.008, 0.007, 0.007, 0.009] livestock paths: 0 
+Cardiff Castle 2000 one: [0.005, 0.004, 0.003, 0.003, 0.003] batches: [0.004, 0.004, 0.004, 0.006, 0.006, 0.006] livestock paths: 0 
+Cardiff Castle 3000 one: [0.005, 0.003, 0.003, 0.003, 0.003] batches: [0.005, 0.005, 0.006, 0.006, 0.006, 0.008] livestock paths: 0 
+modes=['lit', 'paved', 'hot', 'quiet'] worst batch 0.011 s, failed requests 0
+Trafalgar Square 2000 one: [0.027, 0.006, 0.006, 0.005, 0.004] batches: [0.01, 0.008, 0.011, 0.008, 0.009, 0.007] livestock paths: 0 
+Trafalgar Square 3000 one: [0.003, 0.006, 0.005, 0.005, 0.006] batches: [0.006, 0.009, 0.008, 0.007, 0.008, 0.008] livestock paths: 0 
+Edinburgh Castle 2000 one: [0.005, 0.003, 0.003, 0.003, 0.002] batches: [0.01, 0.004, 0.004, 0.006, 0.005, 0.006] livestock paths: 0 
+Edinburgh Castle 3000 one: [0.004, 0.003, 0.004, 0.004, 0.003] batches: [0.005, 0.005, 0.006, 0.007, 0.006, 0.007] livestock paths: 0 
+Cardiff Castle 2000 one: [0.004, 0.003, 0.003, 0.003, 0.002] batches: [0.004, 0.004, 0.005, 0.007, 0.005, 0.006] livestock paths: 0 
+Cardiff Castle 3000 one: [0.004, 0.003, 0.004, 0.004, 0.004] batches: [0.005, 0.005, 0.005, 0.006, 0.007, 0.008] livestock paths: 0 
+resident after the benches: 6506 MB
+most heap after a collection, whole run: 1585 MB
+after the benches, after a full GC:  garbage-first heap   total 6291456K, used 1232220K [0x0000007000800000, 0x0000007180800000)
+rejected: 400
+normal: 200
+log lines with 48.8566/2.3522/51.508/-0.128: 0
+log lines from the request loggers (MultiExceptionMapper, RouteResource, out of bounds): 0
+stopped 74366
+
+## t39: GH-WIRE negative control (config.yml with com.graphhopper.http and .resources at INFO)
+pid 75055
+healthy after 1 s
+at rest, after a full GC:  garbage-first heap   total 6291456K, used 1230809K [0x0000007000800000, 0x0000007180800000)
+resident at rest: 6457 MB
+resident after the benches: 6457 MB
+most heap after a collection, whole run: 1583 MB
+after the benches, after a full GC:  garbage-first heap   total 6291456K, used 1230809K [0x0000007000800000, 0x0000007180800000)
+rejected: 400
+normal: 200
+log lines with 48.8566/2.3522/51.508/-0.128: 1
+log lines from the request loggers (MultiExceptionMapper, RouteResource, out of bounds): 2
+stopped 75055
+the negative control's logged line, with the point replaced:
+14:39:22.588 INFO  c.g.h.MultiExceptionMapper - bad request: [com.graphhopper.util.exceptions.PointNotFoundException: Cannot find point 0: <the reject
+
+## t39: hot-day model variants (8 London places x 5 seeds, 3 km; green share of length)
+g25: 71.4 % green with hot (70.3% without)
+g4: 71.7 % green with hot (70.3% without)
+g25road: 71.0 % green with hot (70.3% without)

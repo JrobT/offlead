@@ -1,0 +1,13 @@
+area,group,km,lit_yes_pct,lit_no_pct,untagged_pct,other_pct,sidewalk_footways_km
+inner,paths,1317.2,44.1,7.2,48.7,0.0,609.7
+inner,roads,1203.8,66.6,0.8,32.6,0.0,
+inner,all,2521.0,54.8,4.1,41.0,0.0,
+southwest,paths,650.0,17.4,16.2,66.4,0.0,156.0
+southwest,roads,919.4,40.4,1.4,58.2,0.0,
+southwest,all,1569.3,30.9,7.5,61.6,0.0,
+east,paths,359.3,8.5,4.4,87.2,0.0,37.2
+east,roads,916.4,26.5,0.5,72.9,0.0,
+east,all,1275.7,21.5,1.6,76.9,0.0,
+north,paths,818.9,7.8,9.6,82.6,0.0,156.6
+north,roads,1469.0,32.4,1.1,66.4,0.0,
+north,all,2287.9,23.6,4.2,72.2,0.0,
