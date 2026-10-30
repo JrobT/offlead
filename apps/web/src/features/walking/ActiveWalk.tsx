@@ -15,6 +15,8 @@ import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { useScrollable } from '../../ui/useScrollable';
 import { useMapSignals } from '../loops/useMapSignals';
+import { AddPlaceButton } from '../places/AddPlaceButton';
+import { usePlaceTools } from '../places/usePlaceTools';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MapZoom } from '../../lib/map/MapZoom';
 import { MapCredits } from '../loops/MapCredits';
@@ -69,6 +71,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
   const follow = useFollowCamera(mapRef, view.position, reduced);
   const signals = useMapSignals(mapRef, 0);
   const wayHome = useWayHome();
+  const placeTools = usePlaceTools();
   const wakeLock = useWakeLock(live);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
@@ -434,6 +437,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           zoomControls
           route={routeLine}
           pinsUrl={configuredDogData()?.pins ?? null}
+          {...placeTools.mapProps}
           walked={walked}
           track={view.walkedLine}
           position={view.position}
@@ -509,6 +513,18 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           />
         </div>
 
+        {/* My places: drops a private pin at the walker's own position. Above the credits "i" on a
+            phone, bottom left; only once there is a fix to drop it at. Before the credits, so their
+            open panel draws over it. */}
+        {view.position && live && (
+          <AddPlaceButton
+            className="absolute bottom-[calc(var(--ol-space-2)*2+var(--ol-touch))] left-[max(var(--ol-space-3),var(--ol-inset-left))] z-20 md:bottom-space-6"
+            onPress={() => {
+              const here = view.position;
+              if (here) placeTools.addAt({ lat: here[1], lng: here[0] });
+            }}
+          />
+        )}
         <MapCredits
           placement="above"
           align="left"
@@ -554,6 +570,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
         confirmLabel={t.confirmEnd.end}
         onConfirm={() => void finish()}
       />
+      {placeTools.dialog}
     </main>
   );
 }

@@ -235,6 +235,41 @@ describe('walksToGpx', () => {
   });
 });
 
+describe('waypoints (my places)', () => {
+  const place = { name: 'Gate sticks', lat: 51.4612345, lng: -0.1478901, t: T0 };
+
+  it('writes each place as a <wpt> with its time and name, before the tracks', () => {
+    const out = walksToGpx([walk()], { exportedAt: T0, waypoints: [place] });
+    expect(out).toContain(
+      '<wpt lat="51.4612345" lon="-0.1478901"><time>2026-10-29T08:15:00Z</time><name>Gate sticks</name></wpt>',
+    );
+    expect(out.indexOf('<wpt ')).toBeGreaterThan(out.indexOf('</metadata>'));
+    expect(out.indexOf('</wpt>')).toBeLessThan(out.indexOf('<trk>'));
+  });
+
+  it('escapes the name, keeps the order given, and leaves out a bad position', () => {
+    const out = walksToGpx([], {
+      exportedAt: T0,
+      waypoints: [
+        { name: 'Bins & <bags>', lat: 51.46, lng: -0.14 },
+        { name: 'Nowhere', lat: 91, lng: 0 },
+        { name: 'Cafe', lat: 51.47, lng: -0.15, t: Number.NaN },
+      ],
+    });
+    expect(out).toContain('<name>Bins &amp; &lt;bags&gt;</name>');
+    expect(out).not.toContain('Nowhere');
+    expect(out).toContain('<wpt lat="51.47" lon="-0.15"><name>Cafe</name></wpt>');
+    expect(out.indexOf('Bins')).toBeLessThan(out.indexOf('Cafe'));
+    expect(count(out, '<wpt ')).toBe(2);
+  });
+
+  it('is unchanged when there are no waypoints', () => {
+    expect(walksToGpx([walk()], { exportedAt: T0, waypoints: [] })).toBe(
+      walksToGpx([walk()], { exportedAt: T0 }),
+    );
+  });
+});
+
 describe('gpxFileName', () => {
   it('names one walk or all of them by date', () => {
     expect(gpxFileName('walk', '2026-10-29')).toBe('offlead-walk-2026-10-29.gpx');

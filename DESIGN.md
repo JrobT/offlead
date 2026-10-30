@@ -295,6 +295,9 @@ never removed.
   loop (§9, "Mapped dog rule"; `dog:conditional` says "conditions for dogs"
   instead of "on lead"). Always "mapped rule", never "banned" or "illegal",
   and a loop through a mapped `dog=no` is left out of the three shown.
+- **My places pin (the walker's own, T36):** a 32px `primary` circle with a 2px
+  `bg` ring and an 18px `MapPin` glyph in `on-primary`, so it never reads as
+  one of the shared dog pins. Kept in its own layer, under the route.
 - **Teemo, a black Labrador** (hand-made SVG by the builder from Labrador
   references, animated with Motion; SPEC decision 50, which replaces Rive):
   - **Duolingo's rules:** about 15 shapes built from rounded rectangles,

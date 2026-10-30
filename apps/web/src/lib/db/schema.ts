@@ -12,7 +12,13 @@
 //   so a finished walk is one row, as before.
 // - The upgrade turns each existing draft's `recording: true` into 1 and moves its track into
 //   one chunk. Finished walks are untouched.
-import type { Favourite, Loop, ParkSeen, Settings, TrackPoint, Walk } from '@offlead/core';
+//
+// Version 3 (T36, "My places", owner-approved): one new table, `places`, the walker's private
+// pins (`&id, createdAt`). Additive only: no existing table, index or row changes, so there is
+// no upgrade function; an existing database opens with its walks, loops and settings as they
+// were and an empty `places`. "Delete all data" clears every table in `db.tables`, so it clears
+// this one too.
+import type { Favourite, Loop, ParkSeen, Place, Settings, TrackPoint, Walk } from '@offlead/core';
 import { Dexie, type DBCoreMutateRequest, type EntityTable } from 'dexie';
 
 /** Fixes appended to a draft in one save. `seq` orders them; reads merge by `t` anyway. */
@@ -37,6 +43,7 @@ export class OffleadDB extends Dexie {
   favourites!: EntityTable<Favourite, 'loopId'>;
   parksSeen!: EntityTable<ParkSeen, 'parkId'>;
   settings!: EntityTable<Settings, 'key'>;
+  places!: EntityTable<Place, 'id'>;
 
   constructor(name = 'offlead') {
     super(name);
@@ -62,6 +69,8 @@ export class OffleadDB extends Dexie {
           await walks.put({ ...draft, track: [] });
         }
       });
+    // Additive: a new table and nothing else, so no existing row is touched.
+    this.version(3).stores({ places: '&id, createdAt' });
     // Writes: `recording: true` goes down as 1. Reads: 1 comes back as `true`.
     this.use({
       stack: 'dbcore',

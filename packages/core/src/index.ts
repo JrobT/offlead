@@ -12,6 +12,7 @@ export * from './nearestBin';
 export * from './offLead';
 export * from './offRoute';
 export * from './pace';
+export * from './places';
 export * from './polyline';
 export * from './postcodes';
 export * from './progress';

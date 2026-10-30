@@ -16,6 +16,7 @@ import { cx, focusRing } from '../../ui/cx';
 import { Sheet, type SheetSnap } from '../../ui/Sheet';
 import { Teemo } from '../../ui/teemo/Teemo';
 import { useMediaQuery, WIDE_QUERY } from '../../ui/useMediaQuery';
+import { usePlaceTools } from '../places/usePlaceTools';
 import { SendLoop } from '../share/SendLoop';
 import { WALKING_PATH } from '../walking/paths';
 import { type LoopQuery, type LoopsState, type UseLoopsResult } from './contract';
@@ -166,6 +167,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
   const docked = useMediaQuery(WIDE_QUERY);
   const { settings } = useSettings();
   const mapRef = useRef<WalkMapHandle>(null);
+  const placeTools = usePlaceTools();
   const insetProbe = useRef<HTMLDivElement>(null);
   const insetTop = useInsetTop(insetProbe);
   const backRef = useRef<HTMLButtonElement>(null);
@@ -377,6 +379,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
           position={walker}
           connector={connector}
           pinsUrl={configuredDogData()?.pins ?? null}
+          {...placeTools.mapProps}
           initialView={{ center: [query.start.lng, query.start.lat], zoom: 14 }}
           padding={padding}
           coveredBottom={docked ? 0 : sheetHeight}
@@ -459,6 +462,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
           </div>
         )}
       </Sheet>
+      {placeTools.dialog}
     </main>
   );
 }

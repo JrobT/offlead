@@ -4,6 +4,8 @@
 // into separate <trkseg> elements, so a viewer doesn't draw a line across the
 // pause. Opens in Strava, Komoot, Garmin Connect, OsmAnd and the like.
 //
+// A walker's own places go in as <wpt> elements before the tracks (GPX 1.1 order).
+//
 // GPX 1.1 has no <time> on <trk> (only on <metadata>, <wpt> and <trkpt>), so a
 // walk's start time is the first point's <time> and is also named in <desc>.
 
@@ -28,9 +30,20 @@ export interface GpxWalk {
   pauses?: readonly { from: number; to: number }[];
 }
 
+/** A named point written as a `<wpt>` (a walker's own place). Bad positions are left out. */
+export interface GpxWaypoint {
+  name: string;
+  lat: number;
+  lng: number;
+  /** When the point was made (epoch ms); written as `<time>` when valid. */
+  t?: number;
+}
+
 export interface GpxOptions {
   /** When the file was made (epoch ms); written as the file's `<metadata><time>`. Default: now. */
   exportedAt?: number;
+  /** Points to write before the tracks, in the order given (GPX 1.1 puts `<wpt>` before `<trk>`). */
+  waypoints?: readonly GpxWaypoint[];
 }
 
 export const GPX_MIME_TYPE = 'application/gpx+xml';
@@ -128,11 +141,26 @@ function track(walk: GpxWalk): string {
   return lines.join('\n');
 }
 
-/** A GPX 1.1 document with one `<trk>` per walk, in the order given. */
+function waypoint(w: GpxWaypoint): string | undefined {
+  if (!validPoint({ lat: w.lat, lng: w.lng, t: 0 })) return undefined;
+  const time = w.t !== undefined ? gpxTime(w.t) : undefined;
+  // GPX 1.1 orders a `<wpt>`'s children: time before name.
+  return (
+    `  <wpt lat="${decimal(w.lat, 7)}" lon="${decimal(w.lng, 7)}">` +
+    `${time ? `<time>${time}</time>` : ''}<name>${escapeXml(w.name)}</name></wpt>`
+  );
+}
+
+/**
+ * A GPX 1.1 document with one `<trk>` per walk, in the order given, after one `<wpt>` for each
+ * of `options.waypoints`.
+ */
 export function walksToGpx(walks: readonly GpxWalk[], options: GpxOptions = {}): string {
   const made = gpxTime(options.exportedAt ?? Date.now());
   const metadata = made ? `  <metadata><time>${made}</time></metadata>\n` : '';
-  return `${GPX_HEADER}${metadata}${walks.map(track).join('\n')}${walks.length > 0 ? '\n' : ''}</gpx>\n`;
+  const points = (options.waypoints ?? []).flatMap((w) => waypoint(w) ?? []);
+  const waypoints = points.map((line) => `${line}\n`).join('');
+  return `${GPX_HEADER}${metadata}${waypoints}${walks.map(track).join('\n')}${walks.length > 0 ? '\n' : ''}</gpx>\n`;
 }
 
 /** A GPX 1.1 document of one walk. */

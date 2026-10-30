@@ -30,9 +30,11 @@ import {
   type CameraOptions,
 } from './helpers';
 import { lineBounds, toLine, type Bounds, type LineInput } from './lines';
-import type { Line, Position } from '@offlead/core';
+import type { Line, Place, Position } from '@offlead/core';
 import { prefersReducedMotion, resolveReducedMotion } from './motion';
 import { PinsController, type PinsState } from './pinsLayer';
+import { readPlaceTokens } from './placeImage';
+import { PlacesController } from './placesLayer';
 import { RouteController, type SetRouteOptions } from './routeLayer';
 import {
   readPinTokens,
@@ -120,6 +122,14 @@ export interface WalkMapProps {
    * absent: no pins, and no requests.
    */
   pinsUrl?: string | null;
+  /**
+   * The walker's own places ("My places": private pins from the phone's database). Absent: no
+   * places layer and no press-and-hold gesture on this map. `onPlacePress` gets a tapped
+   * place's id; `onPlaceLongPress` the spot the walker pressed and held.
+   */
+  places?: readonly Place[];
+  onPlacePress?: (id: string) => void;
+  onPlaceLongPress?: (at: { lat: number; lng: number }) => void;
   onBasemapStatus?: (status: BasemapStatus) => void;
   'aria-label'?: string;
   /**
@@ -155,6 +165,9 @@ export default function WalkMap({
   allowedHosts: extraHosts,
   extraAttribution,
   pinsUrl = null,
+  places,
+  onPlacePress,
+  onPlaceLongPress,
   onBasemapStatus,
   'aria-label': ariaLabel = 'Map',
   description,
@@ -197,6 +210,9 @@ export default function WalkMap({
     extraHosts,
     pinsUrl,
     connector,
+    places,
+    onPlacePress,
+    onPlaceLongPress,
   });
   useEffect(() => {
     live.current = {
@@ -212,6 +228,9 @@ export default function WalkMap({
       extraHosts,
       pinsUrl,
       connector,
+      places,
+      onPlacePress,
+      onPlaceLongPress,
     };
   });
   // The padding the camera was last framed with, so a change of it frames again (once).
@@ -523,6 +542,35 @@ export default function WalkMap({
     };
   }, [pinsUrl]);
 
+  // My places (placesLayer.ts): the walker's private pins and the gestures that make them. Only
+  // on a map whose screen passes `places`; the list reaches the layer through the second effect.
+  const placesOn = places !== undefined;
+  const placesLayer = useRef<PlacesController | null>(null);
+  const [placesRendered, setPlacesRendered] = useState<{ count: number; at?: string }>({
+    count: 0,
+  });
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !placesOn) return;
+    const controller = new PlacesController(map, {
+      tokens: readPlaceTokens,
+      onPress: (id) => live.current.onPlacePress?.(id),
+      onLongPress: (at) => live.current.onPlaceLongPress?.(at),
+      onRendered: (count, first) =>
+        setPlacesRendered({ count, at: first && `${Math.round(first.x)},${Math.round(first.y)}` }),
+    });
+    controller.setPlaces(live.current.places ?? []);
+    placesLayer.current = controller;
+    return () => {
+      controller.dispose();
+      placesLayer.current = null;
+      setPlacesRendered({ count: 0 });
+    };
+  }, [placesOn]);
+  useEffect(() => {
+    placesLayer.current?.setPlaces(places ?? []);
+  }, [places]);
+
   useEffect(() => {
     firstRender.current = false;
   }, []);
@@ -588,6 +636,9 @@ export default function WalkMap({
       data-map-loaded={loaded ? 'true' : 'false'}
       data-pins={pins.state}
       data-pins-rendered={pins.rendered}
+      data-places={places?.length}
+      data-places-rendered={placesOn ? placesRendered.count : undefined}
+      data-places-at={placesOn ? placesRendered.at : undefined}
       onFocus={(event) => setCanvasFocused(isKeyboardFocusOnCanvas(event.target))}
       onBlur={() => setCanvasFocused(false)}
     >
