@@ -849,8 +849,8 @@ unchanged.** The routing server holds no personal data and keeps no logs: it
 receives only a square's centre and a rounded walk length from the Worker, and
 the only address it sees is Cloudflare's. Oracle is a host in the UK, like
 Cloudflare for the website: it adds no use of personal information by the
-operator. The one person with access is the owner, over SSH from the owner's
-own address, so there is no staff, tester or contact data. Turning on any
+operator. The one person with access is the owner, over key-only SSH, so
+there is no staff, tester or contact data. Turning on any
 request logging on that server would change this answer: re-run the
 self-assessment first.
 

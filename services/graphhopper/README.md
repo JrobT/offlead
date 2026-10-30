@@ -303,7 +303,7 @@ proxy compares the header as plain text). To rotate: put the new value in
 `wrangler secret put GRAPHHOPPER_TOKEN`. Between those two steps the proxy
 answers 401 and the Worker falls back to ORS, so do them one after the other.
 
-**Network.** Open only 80 and 443 (and 22 from your own address). The
+**Network.** Open only 80 and 443, and 22 for key-only SSH (production allows 22 from anywhere, with password logins off; limit it to your address if yours is fixed). The
 alternative, a Cloudflare Tunnel (`cloudflared`) to a hostname, opens no inbound
 port at all; it is not built here, and keeps the same Caddy rules or a Cloudflare
 Access policy.

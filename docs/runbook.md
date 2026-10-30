@@ -180,9 +180,10 @@ in a tracked file; use `<ip>.sslip.io` as the pattern.
   until there is a domain. It is the Worker secret `GRAPHHOPPER_URL`; the token
   is the Worker secret `GRAPHHOPPER_TOKEN` and `GRAPHHOPPER_TOKEN` in the VM's
   `deploy/.env`.
-- **SSH.** From the owner's Mac only (the firewall allows port 22 from that one
-  address; if the Mac's address changes, update the rule in the VCN security
-  list), with the key `~/.ssh/offlead-gh`:
+- **SSH.** Key only, from any address (since 2026-10-30: limiting port 22 to
+  the Mac's address broke whenever that address changed). Password and
+  keyboard-interactive logins are off (`sshd -T`), so only the key
+  `~/.ssh/offlead-gh` gets in:
   `ssh -i ~/.ssh/offlead-gh ubuntu@<ip>`. The repo is in `/opt/offlead`; the
   compose file is in `/opt/offlead/services/graphhopper/deploy`.
 - **Health check.** `curl -s https://<host>/health` answers `OK`. If it
