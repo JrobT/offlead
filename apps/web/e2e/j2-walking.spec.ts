@@ -18,6 +18,7 @@ import { WALKING_PATH } from '../src/features/walking/paths';
 import { walkingStrings } from '../src/features/walking/walkingStrings';
 import { installFakeGeolocation, type Fix } from './geo-support';
 import { stubBasemap } from './map-support';
+import { settled } from './motion-support';
 
 /** Where the page's fake clock starts. */
 const T0 = Date.UTC(2026, 9, 28, 9, 0, 0);
@@ -480,6 +481,8 @@ test('"GPS is weak here" shows after 15 s of poor accuracy and goes with a good 
   await expect(screen(page)).toHaveAttribute('data-weak-gps', 'true');
   // The screenshot waits for animation frames, which a paused clock holds back.
   await page.clock.resume();
+  // The banner fades in (M3): axe reads its colour, so wait until it has stopped moving.
+  await settled(page.getByTestId('walk-notices'));
   await shot(page, testInfo, 'walking-gps-weak');
   await noAxeViolations(page);
   await page.clock.runFor(1000);

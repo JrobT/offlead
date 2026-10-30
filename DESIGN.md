@@ -339,11 +339,25 @@ reduced-motion form (reduced: "fade" is opacity over `dur-reduced`).
   `data-exiting` drive them in CSS. The loop options panel and the credits
   panel grow from their button: `transform-origin` at the trigger, from 0.9
   and faded, on `spring-enter`; out to 0.95 over `dur-quick`. Reduced: fade.
+  Built (M23): `ol-scrim` and `ol-dialog` (styles/overlays.css) on the
+  ModalOverlay and Modal. The scrim fades its colour, never its opacity (the
+  panel is inside it), and a leaving dialog takes no pointer events, so what is
+  under it works at once. A dialog whose state is cleared as it closes keeps
+  its content until it has gone (`useHeld`). The two panels are `<GrowPanel>`
+  (`features/loops`): `ol-grow` with `data-state`, kept mounted until the exit
+  has played, `inert` while it leaves, `data-motion` for `settled()`.
 - **Notices and lines (M3).** The screen-on notice, the bin result, the rule,
   livestock, access and water lines, "options not applied": `<Presence>`.
   They fade in and rise 8px on `spring-enter`; they leave by fading while
   their space closes over `dur-quick`, so nothing below jumps. Several arriving
-  together stagger 40ms. Reduced: fade, the space closing after it.
+  together stagger 40ms. Reduced: fade, the space closing after it. Built
+  (M23): a parent's `gap` stays until the item unmounts, so an item carries its
+  own space inside (`pt-` or `pb-`) and cancels the gap with a negative margin
+  (`NoticeSlot` over the walking map, the loop card's lines, the loop rule line);
+  the live region stays outside, and text that is emptied as it leaves is held
+  (`useHeld`). Lines already on a card at mount enter with it; the lines do not
+  open their space (`grow`) inside the loops sheet, so it never changes height
+  as they arrive, only as they leave.
 - **Loops screen (M5).** Cards arrive staggered when loops land
   (`staggerMs(i, STAGGER_CARDS)`: 40ms, the first 3), fading and rising 8px on
   `spring-enter`. Shuffle swaps old for new: the old cards fade out over

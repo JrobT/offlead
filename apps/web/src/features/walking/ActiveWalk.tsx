@@ -26,6 +26,7 @@ import { useNearestBin } from './useNearestBin';
 import { nudgeVisible, OffRouteNudge } from './OffRouteNudge';
 import { shownOffRoute } from './offRouteShown';
 import { offRouteStrings } from './offRouteStrings';
+import { NoticeSlot } from './NoticeSlot';
 import { PowerNotice } from './PowerNotice';
 import { StartFailed } from './StartFailed';
 import { useFollowCamera } from './useFollowCamera';
@@ -468,7 +469,8 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
             noticesScroll && focusRing,
           )}
         >
-          {weak && (
+          {/* Each notice is a NoticeSlot (M3): it fades in and rises, and leaves by closing its space. */}
+          <NoticeSlot show={weak}>
             <Banner
               tone="warning"
               testId="gps-weak"
@@ -476,8 +478,8 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
             >
               {t.gpsWeak}
             </Banner>
-          )}
-          {view.locationLost && (
+          </NoticeSlot>
+          <NoticeSlot show={view.locationLost} index={1}>
             <Banner
               testId="location-lost"
               tone="error"
@@ -487,12 +489,12 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
               <strong className="font-semibold">{t.locationLost.title}.</strong>{' '}
               {t.locationLost.body}
             </Banner>
-          )}
-          {showNotice && !nudging && (
+          </NoticeSlot>
+          <NoticeSlot show={showNotice && !nudging} index={2}>
             <Banner testId="screen-on-notice" onDismiss={() => setNoticeDismissed(true)}>
               <strong className="font-semibold">{t.screenOn.title}.</strong> {noticeText}
             </Banner>
-          )}
+          </NoticeSlot>
           {/* One card over the map at a time (at large text two covered it): finding the
               way back matters more than the screen-on and power notices, which return afterwards
               (the screen-on text was already spoken when it first appeared). */}

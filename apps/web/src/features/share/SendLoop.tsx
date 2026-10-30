@@ -56,9 +56,9 @@ export function SendLoop({ loop, units, className }: SendLoopProps) {
         </Button>
         <ModalOverlay
           isDismissable
-          className="fixed inset-0 z-50 flex items-end justify-center bg-text/40 p-space-3 pb-[max(var(--ol-space-3),var(--ol-inset-bottom))] min-[600px]:items-center"
+          className="ol-scrim fixed inset-0 z-50 flex items-end justify-center bg-text/40 p-space-3 pb-[max(var(--ol-space-3),var(--ol-inset-bottom))] min-[600px]:items-center"
         >
-          <Modal className="max-h-full w-full max-w-[420px] overflow-y-auto rounded-lg">
+          <Modal className="ol-dialog max-h-full w-full max-w-[420px] overflow-y-auto rounded-lg">
             <Dialog
               aria-label={t.open}
               data-testid="send-loop-panel"

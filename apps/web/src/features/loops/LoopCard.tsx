@@ -11,6 +11,8 @@ import { ArrowSquareOut } from '@phosphor-icons/react/dist/csr/ArrowSquareOut';
 import type { Line } from '@offlead/core';
 import { Badge } from '../../ui/Badge';
 import { cx } from '../../ui/cx';
+import { Presence } from '../../ui/motion/Presence';
+import { STAGGER_CARDS } from '../../ui/motion/tokens';
 import { loopNotes, WATER_GAP_OK_M, type LoopNotes } from './loopNotes';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
@@ -209,25 +211,34 @@ function LoopNoteLines({ loop, units }: { loop: Loop; units: Units }) {
   const notes = loopNotes(loop);
   const water = waterLine(notes, units);
   const accessLand = useAccessLand(loop);
+  const livestock = !accessLand && notes.livestockM !== undefined;
+  // Each line is a `Presence` (M3): it fades in and rises, and leaves by closing its space, so
+  // nothing below jumps. The card's `gap` would stay until a line unmounted and then drop out
+  // as a jump, so the lines carry their own space (`pt-space-3`, inside) and this box cancels
+  // the one gap it sits behind (`-mt-space-3`), whether it holds lines or none.
   return (
-    <>
-      {accessLand && <AccessLandNote />}
-      {notes.modesIgnored && (
-        <p data-testid="loop-modes-ignored" className="m-0 text-small text-text-muted">
+    <div className="-mt-space-3">
+      <Presence show={accessLand} index={0} stagger={STAGGER_CARDS}>
+        <div className="pt-space-3">
+          <AccessLandNote />
+        </div>
+      </Presence>
+      <Presence show={notes.modesIgnored === true} index={1} stagger={STAGGER_CARDS}>
+        <p data-testid="loop-modes-ignored" className="m-0 pt-space-3 text-small text-text-muted">
           {loopStrings.modesIgnored}
         </p>
-      )}
-      {water && (
-        <p data-testid="loop-water" className="m-0 text-small text-text">
+      </Presence>
+      <Presence show={water !== null} index={2} stagger={STAGGER_CARDS}>
+        <p data-testid="loop-water" className="m-0 pt-space-3 text-small text-text">
           {water}
         </p>
-      )}
-      {!accessLand && notes.livestockM !== undefined && (
-        <p data-testid="loop-livestock" className="m-0 text-small text-text">
+      </Presence>
+      <Presence show={livestock} index={3} stagger={STAGGER_CARDS}>
+        <p data-testid="loop-livestock" className="m-0 pt-space-3 text-small text-text">
           {loopStrings.livestock}
         </p>
-      )}
-    </>
+      </Presence>
+    </div>
   );
 }
 
@@ -267,11 +278,12 @@ export function LoopCard({ loop, units, position, count, className }: LoopCardPr
         <LoopThumbnail line={line} />
         <div className="min-w-0">
           <h2 className="m-0 font-display text-subtitle font-extrabold">{loop.autoName}</h2>
-          {away !== null && (
+          {/* Nothing sits beside the h2 in a gap, so the line needs no space of its own. */}
+          <Presence show={away !== null}>
             <p data-testid="loop-starts-away" className="m-0 text-small text-text-muted">
-              {loopStrings.startsAway(formatDistance(away, units, { nbsp: true }))}
+              {away !== null && loopStrings.startsAway(formatDistance(away, units, { nbsp: true }))}
             </p>
-          )}
+          </Presence>
         </div>
       </div>
       <Stats>

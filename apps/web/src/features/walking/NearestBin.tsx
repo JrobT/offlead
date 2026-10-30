@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { compassPoint, formatDistance, type Units } from '@offlead/core';
+import { compassPoint, formatDistance, type Position, type Units } from '@offlead/core';
 import { Button } from '../../ui/Button';
+import { Presence } from '../../ui/motion/Presence';
+import { useHeld } from '../../ui/useHeld';
 import { binStrings, fixMapStrings } from './binStrings';
 import { FixTheMapLink } from './FixTheMap';
 import type { UseNearestBin } from './useNearestBin';
@@ -21,12 +23,13 @@ export function BinButton({ bin }: { bin: UseNearestBin }) {
 
 /**
  * What the search found, in words. A live region that stays mounted (a message written into one
- * is spoken); empty, it takes no room.
+ * is spoken); empty, it takes no room. The words fade in and rise, and leave by fading while
+ * their space closes (M3, `Presence`), so what is below does not jump.
  */
 export function BinNote({ bin, units }: { bin: UseNearestBin; units: Units }) {
   const { view } = bin;
   let text = '';
-  let extra = null;
+  let fixAt: Position | null = null;
   switch (view.status) {
     case 'searching':
       text = binStrings.searching;
@@ -41,7 +44,7 @@ export function BinNote({ bin, units }: { bin: UseNearestBin; units: Units }) {
     }
     case 'none':
       text = binStrings.none;
-      extra = <FixTheMapLink at={view.at}>{fixMapStrings.addBin}</FixTheMapLink>;
+      fixAt = view.at;
       break;
     case 'noData':
       text = binStrings.noData;
@@ -55,6 +58,8 @@ export function BinNote({ bin, units }: { bin: UseNearestBin; units: Units }) {
     case 'idle':
       break;
   }
+  // The words stay while they fade out, after the search has gone back to idle.
+  const held = useHeld(text ? { text, fixAt } : null, text);
   // At large text the numbers above scroll and the note can be out of sight: bring it in view
   // when it says something new.
   const ref = useRef<HTMLDivElement>(null);
@@ -71,8 +76,19 @@ export function BinNote({ bin, units }: { bin: UseNearestBin; units: Units }) {
       data-bin-id={view.status === 'found' ? view.bin.pin.id : ''}
       className="m-0 shrink-0 text-body text-text"
     >
-      {text}
-      {extra && <> {extra}.</>}
+      <Presence show={text !== ''}>
+        {held && (
+          <>
+            {held.text}
+            {held.fixAt && (
+              <>
+                {' '}
+                <FixTheMapLink at={held.fixAt}>{fixMapStrings.addBin}</FixTheMapLink>.
+              </>
+            )}
+          </>
+        )}
+      </Presence>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { Info } from '@phosphor-icons/react/dist/csr/Info';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { cx, focusRing } from '../../ui/cx';
+import { GrowPanel } from './GrowPanel';
 
 /**
  * The map's credits, compact: a 48 px "i" button that opens the credit line in a small panel.
@@ -100,40 +101,41 @@ export function MapCredits({
             <Info size={18} weight="regular" aria-hidden />
           </span>
         </button>
-        {open && (
-          <div
-            id={panelId}
-            data-testid="credits-panel"
-            className={cx(
-              'pointer-events-auto absolute m-0 w-max max-w-[min(22rem,calc(100vw-var(--ol-space-5)))]',
-              'rounded-md bg-bg px-space-3 py-space-2 text-left font-body text-small text-text-muted shadow-sheet',
-              align === 'left' ? 'left-0' : 'right-0',
-              placement === 'above' ? 'bottom-full' : 'top-full',
-              // More than the credit line (the walking screen's "Fix the map" help): at large text
-              // it scrolls inside the map instead of running off its top.
-              Boolean(children) && 'max-h-[50dvh] overflow-y-auto overscroll-contain',
-            )}
-          >
-            <p className="m-0">
-              {CREDITS.map(({ name, href, before }, i) => (
-                <span key={name}>
-                  {i === 0 ? '' : ' · '}
-                  {before}
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline underline-offset-2"
-                  >
-                    {name}
-                  </a>
-                  {i === 0 ? ' contributors' : ''}
-                </span>
-              ))}
-            </p>
-            {children}
-          </div>
-        )}
+        <GrowPanel
+          open={open}
+          // The panel grows from the middle of the button it is lined up with.
+          origin={`${align === 'left' ? 'calc(var(--ol-touch) / 2)' : 'calc(100% - var(--ol-touch) / 2)'} ${placement === 'above' ? 'calc(100% + var(--ol-touch) / 2)' : 'calc(var(--ol-touch) / -2)'}`}
+          id={panelId}
+          data-testid="credits-panel"
+          className={cx(
+            'pointer-events-auto absolute m-0 w-max max-w-[min(22rem,calc(100vw-var(--ol-space-5)))]',
+            'rounded-md bg-bg px-space-3 py-space-2 text-left font-body text-small text-text-muted shadow-sheet',
+            align === 'left' ? 'left-0' : 'right-0',
+            placement === 'above' ? 'bottom-full' : 'top-full',
+            // More than the credit line (the walking screen's "Fix the map" help): at large text
+            // it scrolls inside the map instead of running off its top.
+            Boolean(children) && 'max-h-[50dvh] overflow-y-auto overscroll-contain',
+          )}
+        >
+          <p className="m-0">
+            {CREDITS.map(({ name, href, before }, i) => (
+              <span key={name}>
+                {i === 0 ? '' : ' · '}
+                {before}
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  {name}
+                </a>
+                {i === 0 ? ' contributors' : ''}
+              </span>
+            ))}
+          </p>
+          {children}
+        </GrowPanel>
       </div>
     </div>
   );

@@ -20,8 +20,10 @@ import { useSettings } from '../../lib/settings';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
+import { Presence } from '../../ui/motion/Presence';
 import { Sheet, type SheetSnap } from '../../ui/Sheet';
 import { Teemo } from '../../ui/teemo/Teemo';
+import { useHeld } from '../../ui/useHeld';
 import { useMediaQuery, WIDE_QUERY } from '../../ui/useMediaQuery';
 import { usePlaceTools } from '../places/usePlaceTools';
 import { SendLoop } from '../share/SendLoop';
@@ -228,6 +230,7 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
   const selected = loops[index] ?? null;
   // What the mapped dog rules say about it (T38): a "mapped rule" line, never the legal position.
   const ruleNote = useLoopRuleNote(selected);
+  const heldRule = useHeld(ruleNote);
   const routeLine = selected ? decodeLoopLine(selected.geometry) : null;
   const line = routeLine && routeLine.length >= 2 ? routeLine : null;
   // Where the walker is (their start: GPS or the postcode), as the walking map's position dot.
@@ -458,11 +461,13 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
                   {loopStrings.alsoPasses(selected.alsoPasses)}
                 </p>
               )}
-            {fresh && ruleNote && (
-              <p data-testid="loop-rule-note" className="m-0 text-small text-text-muted">
-                {loopStrings.ruleNote[ruleNote]}
+            {/* M3: fades in and rises; leaves by closing its space. The header's gap stays until a
+                line unmounts, so the line carries its own (`pt-space-1`) and cancels one gap. */}
+            <Presence show={fresh !== null && ruleNote !== null} className="-mt-space-1">
+              <p data-testid="loop-rule-note" className="m-0 pt-space-1 text-small text-text-muted">
+                {heldRule && loopStrings.ruleNote[heldRule]}
               </p>
-            )}
+            </Presence>
             {mapRetry && (
               <div role="alert" className="flex flex-wrap items-center gap-x-space-2">
                 <p className="m-0 text-body">{loopStrings.mapFailed}</p>

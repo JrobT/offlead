@@ -20,6 +20,7 @@ import { Capacitor } from '@capacitor/core';
 import { useEffect, useState } from 'react';
 import { Button } from '../../ui/Button';
 import { OffleadNative } from '../../lib/platform/offleadNative';
+import { NoticeSlot } from './NoticeSlot';
 
 /** New copy: needs founder sign-off (DESIGN.md §9 has no line for these yet). */
 export const powerStrings = {
@@ -121,77 +122,72 @@ export function PowerNotice({ suppressed = false }: PowerNoticeProps) {
     !state.powerSaveMode;
 
   // The live region is always mounted, and the saver warning is written into it, so it is spoken
-  // (a region that appears already full often is not). The cards themselves are plain boxes.
+  // (a region that appears already full often is not). The cards themselves are plain boxes,
+  // each a NoticeSlot (M3): it fades in and rises, and leaves by closing its space.
   return (
     <>
       <div role="status" className="sr-only" data-testid="power-live">
         {saver ? `${powerStrings.saverTitle}. ${powerStrings.saverBody}` : ''}
       </div>
-      {(saver || showTip) && (
-        <PowerCards saver={saver} showTip={showTip} onHideTip={() => setTipHidden(true)} />
-      )}
+      <NoticeSlot show={saver} data-testid="power-notice">
+        <SaverCard />
+      </NoticeSlot>
+      <NoticeSlot show={showTip} data-testid="power-notice">
+        <SleepTipCard onHide={() => setTipHidden(true)} />
+      </NoticeSlot>
     </>
   );
 }
 
-function PowerCards({
-  saver,
-  showTip,
-  onHideTip,
-}: {
-  saver: boolean;
-  showTip: boolean;
-  onHideTip: () => void;
-}) {
+function SaverCard() {
   return (
-    <div className="flex flex-col gap-space-2" data-testid="power-notice">
-      {saver && (
-        <div className={card}>
-          <BatteryWarning
-            aria-hidden="true"
-            size={24}
-            weight="bold"
-            className="shrink-0 text-warning"
-          />
-          <div className="flex flex-col items-start">
-            <p className="font-semibold">{powerStrings.saverTitle}</p>
-            <p className="text-text-muted">{powerStrings.saverBody}</p>
-            <Button
-              variant="quiet"
-              className="-ml-space-3"
-              onPress={() => void OffleadNative.openPowerSettings({ target: 'batterySaver' })}
-            >
-              {powerStrings.saverAction}
-            </Button>
-          </div>
+    <div className={card}>
+      <BatteryWarning
+        aria-hidden="true"
+        size={24}
+        weight="bold"
+        className="shrink-0 text-warning"
+      />
+      <div className="flex flex-col items-start">
+        <p className="font-semibold">{powerStrings.saverTitle}</p>
+        <p className="text-text-muted">{powerStrings.saverBody}</p>
+        <Button
+          variant="quiet"
+          className="-ml-space-3"
+          onPress={() => void OffleadNative.openPowerSettings({ target: 'batterySaver' })}
+        >
+          {powerStrings.saverAction}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function SleepTipCard({ onHide }: { onHide: () => void }) {
+  return (
+    <div className={card}>
+      <Info aria-hidden="true" size={24} weight="bold" className="shrink-0 text-primary" />
+      <div className="flex flex-col items-start">
+        <p className="font-semibold">{powerStrings.sleepTitle}</p>
+        <p className="text-text-muted">{powerStrings.sleepBody}</p>
+        <div className="-ml-space-3 flex flex-wrap">
+          <Button
+            variant="quiet"
+            onPress={() => void OffleadNative.openPowerSettings({ target: 'app' })}
+          >
+            {powerStrings.sleepAction}
+          </Button>
+          <Button
+            variant="quiet"
+            onPress={() => {
+              dismissTip();
+              onHide();
+            }}
+          >
+            {powerStrings.sleepDismiss}
+          </Button>
         </div>
-      )}
-      {showTip && (
-        <div className={card}>
-          <Info aria-hidden="true" size={24} weight="bold" className="shrink-0 text-primary" />
-          <div className="flex flex-col items-start">
-            <p className="font-semibold">{powerStrings.sleepTitle}</p>
-            <p className="text-text-muted">{powerStrings.sleepBody}</p>
-            <div className="-ml-space-3 flex flex-wrap">
-              <Button
-                variant="quiet"
-                onPress={() => void OffleadNative.openPowerSettings({ target: 'app' })}
-              >
-                {powerStrings.sleepAction}
-              </Button>
-              <Button
-                variant="quiet"
-                onPress={() => {
-                  dismissTip();
-                  onHideTip();
-                }}
-              >
-                {powerStrings.sleepDismiss}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

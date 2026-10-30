@@ -24,7 +24,9 @@ import { binStrings, fixMapStrings } from '../src/features/walking/binStrings';
 import { DATA_BASE_STORAGE_KEY } from '../src/lib/dogData/config';
 import { buildGreenArchive, buildPinsArchive, rangeResponse } from '../src/lib/dogData/fixture';
 import { installFakeGeolocation, type Fix } from './geo-support';
+import { held, holdFrames, releaseFrames } from './hold-support';
 import { stubBasemap } from './map-support';
+import { settled } from './motion-support';
 
 const T0 = Date.UTC(2026, 9, 30, 9, 0, 0);
 const DATA_PATH = '/__e2e-data__';
@@ -138,8 +140,19 @@ test('Bin shows the nearest dog bin, not a nearer plain bin: distance, direction
   const seen = await stubData(page, DOG_AND_PLAIN);
   await openWalking(page);
   await expect(binButton(page)).toHaveText(binStrings.button);
+  // M3: the words fade in and rise; a frame 100 ms in, held by the page.
+  await holdFrames(page, '[data-testid=bin-note] .ol-presence', 100);
   await binButton(page).click();
+  await held(page);
   await expect(note(page)).toHaveAttribute('data-bin-status', 'found');
+  expect(
+    await note(page)
+      .locator('.ol-presence-inner')
+      .evaluate((n) => Number(getComputedStyle(n).opacity)),
+  ).toBeLessThan(1);
+  await shot(page, testInfo, 'bin-mid-enter');
+  await releaseFrames(page);
+  await settled(note(page));
   await expect(note(page)).toHaveAttribute('data-bin-id', 'osm:n2');
   await expect(note(page)).toContainText('Dog bin');
   await expect(note(page)).toContainText('north-east');
@@ -147,11 +160,19 @@ test('Bin shows the nearest dog bin, not a nearer plain bin: distance, direction
   expect(metres).toBeGreaterThan(170);
   expect(metres).toBeLessThan(190);
   await expect(binButton(page)).toHaveText(binStrings.hide);
+  await settled(note(page));
   await shot(page, testInfo, 'bin-found');
   await noAxeViolations(page);
 
+  // Hiding: the words fade while their space closes (a frame 80 ms in), then the note is empty.
+  await holdFrames(page, '[data-testid=bin-note] .ol-presence', 80);
   await binButton(page).click();
+  await held(page);
   await expect(note(page)).toHaveAttribute('data-bin-status', 'idle');
+  await expect(note(page)).toContainText('Dog bin');
+  await expect(note(page).locator('.ol-presence')).toHaveAttribute('inert', '');
+  await shot(page, testInfo, 'bin-mid-exit');
+  await releaseFrames(page);
   await expect(note(page)).toBeEmpty();
   expect(seen.r2).toEqual([]);
   expect(seen.other).toEqual([]);
@@ -184,6 +205,7 @@ test('with no location, says so calmly', async ({ page }, testInfo) => {
   await binButton(page).click();
   await expect(note(page)).toHaveAttribute('data-bin-status', 'noLocation');
   await expect(note(page)).toHaveText(binStrings.noLocation);
+  await settled(note(page));
   await shot(page, testInfo, 'bin-no-location');
   await noAxeViolations(page);
 });
@@ -200,6 +222,7 @@ test('with nothing mapped nearby, says so and offers the OpenStreetMap editor at
   await expect(link).toHaveAttribute('href', osmEditUrl(HERE.lat, HERE.lng));
   await expect(link).toHaveAttribute('target', '_blank');
   await expect(link).toHaveAttribute('rel', /noopener/);
+  await settled(note(page));
   await shot(page, testInfo, 'bin-none');
   await noAxeViolations(page);
 });
@@ -220,6 +243,7 @@ test('the credits hold "Fix the map": how, the credit, and when it reaches every
   expect(href).toMatch(
     /^https:\/\/www\.openstreetmap\.org\/edit\?editor=id#map=19\/51\.4\d{3}\/-0\.1\d{3}$/,
   );
+  await settled(page.getByTestId('credits-panel'));
   await shot(page, testInfo, 'fix-map-credits');
   await noAxeViolations(page);
 });
@@ -254,11 +278,13 @@ for (const scale of [130, 200] as const) {
       );
       expect((await note(page).boundingBox())!.height).toBeGreaterThanOrEqual(lineHeight * 1.9);
     }
+    await settled(note(page));
     await shot(page, testInfo, `bin-${scale}`);
     await page.getByTestId('credits-button').click();
     // At large text the panel scrolls inside the map; the link is one scroll away.
     await page.getByTestId('fix-map-link').scrollIntoViewIfNeeded();
     await expect(page.getByTestId('fix-map-link')).toBeInViewport();
+    await settled(page.getByTestId('credits-panel'));
     await shot(page, testInfo, `fix-map-${scale}`);
   });
 }
@@ -274,8 +300,10 @@ for (const scale of [100, 130, 200] as const) {
       await page.addStyleTag({ content: `html { font-size: ${scale}% !important; }` });
     await binButton(page).click();
     await expect(note(page)).toHaveAttribute('data-bin-status', 'found');
+    await settled(note(page));
     await shot(page, testInfo, `dark-bin-${scale}`);
     await page.getByTestId('credits-button').click();
+    await settled(page.getByTestId('credits-panel'));
     await shot(page, testInfo, `dark-fix-map-${scale}`);
   });
 }
