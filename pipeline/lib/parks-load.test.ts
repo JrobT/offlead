@@ -5,7 +5,9 @@ import {
   DEFAULT_RESERVE,
   LOAD_CEILING,
   PRODUCTION_FLAG,
+  REMOTE_TARGET,
   emptyTarget,
+  nextParksStep,
   parseD1Info,
   parseLoadArgs,
   planRun,
@@ -244,6 +246,54 @@ describe('runsNeeded', () => {
     expect(runsNeeded(many, 40_000)).toBe(2); // 40 batches (40k) a day
     expect(runsNeeded(many, 999)).toBe(Infinity);
     expect(runsNeeded([], 1)).toBe(0);
+  });
+});
+
+describe('nextParksStep (weekly CI refresh)', () => {
+  const completed = (id: string) => ({
+    manifestId: id,
+    snapshotSha256: `snap-${id}`,
+    rows: 10,
+    at: '2026-10-29T00:00:00Z',
+  });
+  const stateWith = (target: Partial<ReturnType<typeof emptyTarget>>) => ({
+    version: 1 as const,
+    targets: { [REMOTE_TARGET]: { ...emptyTarget(), ...target } },
+  });
+  const all = () => true;
+
+  it('loads a full manifest when there is no state', () => {
+    expect(nextParksStep(null, all)).toMatchObject({ kind: 'full' });
+    expect(nextParksStep({ version: 1, targets: {} }, all)).toMatchObject({ kind: 'full' });
+    expect(nextParksStep(stateWith({ manifestId: null }), all)).toMatchObject({ kind: 'full' });
+  });
+
+  it('builds a diff on the last completed load', () => {
+    const s = stateWith({ manifestId: 'a', completed: completed('a') });
+    expect(nextParksStep(s, all)).toEqual({ kind: 'diff', baseId: 'a' });
+  });
+
+  it('finishes a part-loaded manifest before building another (a week over the cap)', () => {
+    const s = stateWith({ manifestId: 'b', done: ['batch-0001.sql'], completed: completed('a') });
+    expect(nextParksStep(s, all)).toEqual({ kind: 'continue', manifestId: 'b' });
+    const first = stateWith({ manifestId: 'a', done: ['batch-0001.sql'] });
+    expect(nextParksStep(first, all)).toEqual({ kind: 'continue', manifestId: 'a' });
+  });
+
+  it('falls back when manifest files are missing', () => {
+    const s = stateWith({ manifestId: 'b', completed: completed('a') });
+    expect(nextParksStep(s, (id) => id === 'a')).toEqual({ kind: 'diff', baseId: 'a' });
+    expect(nextParksStep(s, () => false)).toMatchObject({ kind: 'full' });
+    const first = stateWith({ manifestId: 'a' });
+    expect(nextParksStep(first, () => false)).toMatchObject({ kind: 'full' });
+  });
+
+  it('only reads its own target', () => {
+    const s = {
+      version: 1 as const,
+      targets: { 'local:/x': { ...emptyTarget(), manifestId: 'a', completed: completed('a') } },
+    };
+    expect(nextParksStep(s, all)).toMatchObject({ kind: 'full' });
   });
 });
 

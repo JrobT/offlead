@@ -27,6 +27,7 @@ import {
   parseD1Info,
   parseLoadArgs,
   planRun,
+  REMOTE_TARGET,
   runBudget,
   runsNeeded,
   utcDay,
@@ -105,7 +106,7 @@ async function main() {
   await mkdir(dirname(statePath), { recursive: true });
   const targetKey =
     opts.target === 'remote'
-      ? 'remote:production'
+      ? REMOTE_TARGET
       : `local:${opts.persistTo ? resolve(opts.persistTo) : join(WORKER, '.wrangler', 'state')}`;
   const now = new Date();
   const today = utcDay(now);

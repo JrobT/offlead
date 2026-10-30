@@ -67,12 +67,16 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
   (`apps/web/site.config.ts`) at it; update the SEO audit's domain list.
 - Move GraphHopper to a hostname on the new domain (replacing its
   `<ip>.sslip.io` name): steps in `services/graphhopper/README.md`.
-- Automatic deploy from GitHub, and the weekly parks refresh in the dog-data
-  Action (decision 56). Both need a scoped Cloudflare token.
+- Automatic deploy (`deploy.yml`, after CI passes on `main`) and the weekly
+  parks refresh (`dog-data.yml`, job `parks`), decision 56: **done, pending
+  the owner's tokens.** First the owner decides on GitHub Pro (environment
+  secrets need it for a private repo), then creates the tokens and sets the
+  secrets: runbook, "Automatic deploys".
 - ~~Dog data: publish to R2 and turn on `DATA_SERVING`~~ Done 2026-10-30
-  with the owner's OK (spend audit, "R2 is live"). Left: the weekly Action
-  can't upload the 470 MiB green file with Wrangler (runbook), and the
-  daily `r2-usage` job needs its analytics token in `data-prod`.
+  with the owner's OK (spend audit, "R2 is live"). The weekly Action now
+  uploads with `publish-data.ts` (in parts), so it can take the green file;
+  it stays off until the owner sets its token. The daily `r2-usage` job
+  needs its analytics token in `data-prod` (same runbook section).
 - Delete the Sentry project `properapps/offlead` (it holds one test event).
 - DPIA recommendation: postcode lookup from our own outcode data instead of
   postcodes.io.

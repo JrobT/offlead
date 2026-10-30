@@ -118,7 +118,7 @@ describe('no trackers', () => {
       for (const [, host] of text.matchAll(/['"`]https?:\/\/([a-z0-9.-]+)/gi)) {
         // Links people tap (credits) are not requests the app makes.
         if (
-          /openstreetmap\.org|openfreemap\.org$|openmaptiles\.org|protomaps\.com|w3\.org|sitemaps\.org/.test(
+          /openstreetmap\.org|openfreemap\.org$|openmaptiles\.org|protomaps\.com|^openrouteservice\.org$|w3\.org|sitemaps\.org/.test(
             host!,
           )
         )

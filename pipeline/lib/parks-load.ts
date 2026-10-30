@@ -292,3 +292,41 @@ export function runsNeeded(batches: readonly ManifestBatch[], budgetWrites: numb
   }
   return runs;
 }
+
+/** The loader's state key for the production D1 (load-parks.ts). */
+export const REMOTE_TARGET = 'remote:production';
+
+/** What the weekly CI refresh (pipeline/scripts/parks-ci-prepare.ts) loads next. */
+export type NextParksStep =
+  /** A manifest is part loaded (last week's cap ran out): finish it before building another. */
+  | { kind: 'continue'; manifestId: string }
+  /** Build this week's diff on the last manifest loaded to the end. */
+  | { kind: 'diff'; baseId: string }
+  /** No usable base: a full manifest (unchanged parks write 0 rows, but it is budgeted at the worst case). */
+  | { kind: 'full'; reason: string };
+
+/**
+ * The weekly refresh's next step for a target, from its load state and which
+ * manifest folders are still on disk. A manifest that isn't finished is always
+ * finished first, so a week with more changes than the cap carries on the next
+ * week; a new diff is only ever built on a completed load (planRun refuses
+ * anything else).
+ */
+export function nextParksStep(
+  state: LoadState | null,
+  hasManifest: (id: string) => boolean,
+  targetKey: string = REMOTE_TARGET,
+): NextParksStep {
+  const target = state?.targets[targetKey];
+  if (!target) return { kind: 'full', reason: `no load state for ${targetKey}` };
+  const completedId = target.completed?.manifestId ?? null;
+  const pendingId = target.manifestId !== completedId ? target.manifestId : null;
+  if (pendingId && hasManifest(pendingId)) return { kind: 'continue', manifestId: pendingId };
+  if (completedId && hasManifest(completedId)) return { kind: 'diff', baseId: completedId };
+  return {
+    kind: 'full',
+    reason: completedId
+      ? `the files of the last completed manifest ${completedId} are missing`
+      : `${targetKey} has never finished a load`,
+  };
+}

@@ -376,8 +376,11 @@ analysed only that case, and one address could do almost as much:
 
 ### Loading parks (operator writes, not an endpoint)
 
-- The `parks` table is filled by `pipeline/scripts/load-parks.ts`, run by
-  hand. It is not an endpoint, so it is not in the table above.
+- The `parks` table is filled by `pipeline/scripts/load-parks.ts`: the
+  first load by hand, then weekly by the `parks` job of `dog-data.yml`
+  (`--max-writes 8000`, once a week; runbook, "Weekly parks refresh (CI)").
+  It is not an endpoint, so it is not in the table above. D1 Free stops
+  rather than bills, so its worst case is still $0.
 - Each run reads the day's rows written (`wrangler d1 info`) and writes at
   most **10k worst case**.
 - It refuses to take the day past **60k**, and it keeps 90k free for the app
@@ -772,10 +775,12 @@ that allows only that path.
    2. Under **Public Development URL**, make sure it is **Disabled**. If it
       isn't, select **Disable** and type `disallow`.
    3. Under **Custom Domains**, there should be **none**.
-3. **Scope the CI token.**
-   1. Go to My Profile → API Tokens.
-   2. Give the CI token **R2 Object Read & Write on `offlead-data` only**.
-   3. Keep it unset until you approve publishing (see `docs/runbook.md`).
+3. **Scope the CI tokens.** One account-owned token per job, with the exact
+   permissions in `docs/runbook.md`, "Automatic deploys" (step 2). The
+   publish token (`offlead-ci-data-publish`) stays unset until you approve
+   publishing. (A bucket-only "Object Read & Write" R2 token, the plan
+   here before, can't be used: Cloudflare allows those permissions on the
+   S3 API only, and the job uploads with Wrangler.)
 4. **Add the lifecycle rules.** Run these in a terminal at
    `/Users/truteordare/code/offlead`; these commands act on the real bucket:
 

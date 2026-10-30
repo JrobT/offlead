@@ -87,6 +87,9 @@ was, with status notes.
   app-private storage.
 - **CI → R2.** The only writer, gated by the `data-prod` environment and the
   publish guard. It's off until the founder approves it.
+- **CI → Workers, Pages and D1** (2026-10-30). `deploy.yml` and the
+  weekly parks refresh, in the `production` environment, after CI passes
+  on `main` (see "2026-10-30" under the CI changes).
 
 ## Findings
 
@@ -337,6 +340,51 @@ whose isolates start with the breaker closed.
     that way.
 - **C-6** Turn on GitHub secret scanning with push protection, and
   Dependabot alerts, in the repo settings. These are founder settings.
+
+### 2026-10-30: `deploy.yml` and the weekly parks refresh, against C-1 to C-5
+
+New: `.github/workflows/deploy.yml`; in `dog-data.yml` the `parks-base` and
+`parks` jobs and the publish step moved to `publish-data.ts`.
+`actionlint` 1.7.12 (with shellcheck) passes on every workflow.
+
+- **C-1:** every action pinned to the same full SHAs as the other
+  workflows, with the tag in a comment. No new action.
+- **C-2:** `persist-credentials: false` on every checkout. No job pushes.
+- **C-3, C-4:** unchanged (no new dependency).
+- **C-5:** `contents: read` at the top and on each job.
+  - `parks-base` adds **`actions: read`**, the only wider grant: it lists
+    `dog-data` runs on `main` and downloads last week's `parks-state`
+    artifact with `gh`. It checks out nothing and runs no project code,
+    and has no Cloudflare secret. The build job, which runs third-party
+    code (pnpm packages, tippecanoe), gets the artifact through
+    `download-artifact` within the run instead, so it needs no grant.
+  - `deploy.yml` runs on `workflow_run` only when CI **succeeded** for a
+    **push** to `main` of **this** repository (`head_repository` checked: a
+    fork's PR from a branch named `main` also reports `head_branch ==
+main`), or by hand on `main`. It checks out `workflow_run.head_sha`, the
+    commit CI tested; `workflow_run` always runs the workflow file from the
+    default branch, so a PR can't change what runs with the token.
+  - Inputs and event fields reach shell steps only through `env:`.
+  - Cloudflare secrets are set in `env:` of the steps that call Cloudflare
+    only: the web build and `pnpm install` run without them.
+  - Tokens are per job (runbook, "Automatic deploys"): `production`
+    (Workers Scripts, Pages, D1 Edit; Account Analytics Read), `data-prod`
+    (Account Analytics Read for `r2-usage`; Workers Scripts Edit for the
+    publish, only once approved).
+- **Open (owner):** environment secrets and `main`-only branch rules need
+  GitHub Pro for a private repo; the account is on Free. Until then the
+  environments can't hold the tokens (runbook, "Automatic deploys").
+- **Open (follow-up):** the publish token needs Workers Scripts Edit for
+  Wrangler's remote bindings, which could also deploy over the production
+  Worker. The S3 API with a bucket-only R2 token would be narrower.
+- **Found:** `wrangler d1 info` (4.152.0) reports `rows_written_24h: 0`
+  when the analytics query returns GraphQL errors (it ignores them), so a
+  token without Account Analytics Read would make the parks loader think
+  the day was empty. The `parks` job runs the same query first and stops
+  unless it returns no errors and exactly one account (fail closed). A
+  manual load uses the owner's `wrangler login`, whose analytics access
+  was not checked here, and the loader itself still trusts the figure: a
+  follow-up for the loader (`docs/evidence/lessons.md`).
 
 ## Shared files touched
 

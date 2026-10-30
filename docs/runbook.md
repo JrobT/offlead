@@ -392,23 +392,22 @@ workflow**.
 
 **Turn it on (founder only, after approving):**
 
-1. Create a Cloudflare API token with **R2 Object Read & Write on
-   `offlead-data` only**.
-2. Add the token, as `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_ACCOUNT_ID` as
-   environment secrets of `data-prod`.
-3. Run the workflow manually once.
+1. Create the token `offlead-ci-data-publish` ("Automatic deploys", step 2).
+   A bucket-only R2 token does not work here: the job uploads with
+   `apps/worker/scripts/publish-data.ts`, through Wrangler's remote
+   bindings.
+2. Set it as `CLOUDFLARE_API_TOKEN` in `data-prod` (with
+   `CLOUDFLARE_ACCOUNT_ID`; "Automatic deploys", step 3).
+3. Run the workflow manually once, on `main`.
 
-**It can't upload the green file yet.** Its upload step uses `wrangler r2
-object put`, which stops at 300 MiB, and `green-gb.pmtiles` is about
-470 MiB, so the job would fail after uploading pins. Before turning it on,
-change that step to upload in parts: either the S3 API (`aws s3 cp` with the
-R2 token's S3 access key, which splits large files itself), or
-`apps/worker/scripts/publish-data.ts` (that needs a token that can also run
-Wrangler's remote bindings, so more than R2). Until then, refresh from the
-Mac ("Refresh the dog data" above). The bucket already has its baseline, so
-`allow_no_baseline` is no longer needed.
+**How it uploads:** the same script as "Refresh the dog data" from the Mac:
+a dry run (guard and plan) in the log, then the drop check against the
+baseline in R2, the tiles (`green-gb.pmtiles`, about 470 MiB, in 16 MiB
+parts: the object API and `wrangler r2 object put` stop at 300 MiB), and
+the baseline last, each checked by size. The bucket already has its
+baseline, so `allow_no_baseline` is no longer needed.
 
-The publish guard (`pipeline/publish-guard.ts`, caps in
+The publish guard (`pipeline/lib/publish-guard.ts`, caps in
 `pipeline/publish-files.json`) fails the run before any R2 call if a file is
 unknown or too large.
 
@@ -444,10 +443,46 @@ runs). The full reasoning is in `docs/evidence/PARKS/README.md`.
    - Run it once a day until it says "load complete" (GB: about 6 days).
    - It reads the day's rows written first. It applies at most 10k a run and
      never takes the day past 60k.
-3. Weekly: run `parks:batches -- --country gb --since <last completed
-manifest>`, then `parks:load` as in step 2.
+3. Weekly: the `dog-data` workflow does it ("Weekly parks refresh (CI)"
+   below). By hand only while CI can't: `parks:batches -- --country gb
+--since <last completed manifest>`, then `parks:load` as in step 2.
 4. If a run fails, re-run the same command: it resumes. Exit 2 means
    today's budget is used up; try again after 00:30 UTC.
+
+### Weekly parks refresh (CI)
+
+The `parks` job of `.github/workflows/dog-data.yml` (Mondays, after the GB
+build; decision 56), in the `production` environment with the same token as
+the deploys.
+
+- **What it runs:** the build job makes the manifest
+  (`pipeline/scripts/parks-ci-prepare.ts`); the `parks` job checks the token
+  can read D1 analytics, prints a dry run, then runs the loader with
+  `--max-writes 8000`. The loader reads the day's rows written
+  (`wrangler d1 info`), keeps 90k for the app and never takes the day past
+  60k, as by hand. Exit 2 (budget smaller than one batch) is a warning.
+- **Which manifest:** from the loader's state of the last run (artifact
+  `parks-state`, kept 90 days):
+  - a manifest not finished last week is **finished first** (a week with
+    more changes than 8,000 rows carries on the next week);
+  - otherwise a **diff** on the last completed manifest (the usual week:
+    a few hundred rows, one run; it refuses over 5% deletes);
+  - with no state (the first run, or after 90 days without one) a **full
+    manifest**. Unchanged parks write 0 rows, but the loader budgets the
+    worst case (2 a park), so GB (28.8k parks, 58 batches) takes **8 weekly
+    runs**. Nothing is lost meanwhile: D1 already holds every park from the
+    first load; new parks arrive in id order and deletes wait for the first
+    diff. A manual run of the workflow (Actions → `dog-data` → Run workflow,
+    on `main`, no region) carries it on sooner, at most once a day.
+- **The state lives only in CI from now on.** Don't load parks by hand as
+  well: your `pipeline/out/parks-d1/load-state.json` doesn't know what CI
+  loaded. (The upserts are idempotent and the day's limits still hold, so a
+  stray manual run wastes writes but can't break the table.)
+- **Stop it:** delete `CLOUDFLARE_API_TOKEN` from the `production`
+  environment (this also stops deploys), or disable the `dog-data` workflow.
+- **The wrangler logs** (they hold the SQL, so park names and positions)
+  stay on the runner; the artifacts hold the manifests (OSM names and
+  positions, no personal data) and the state.
 
 ## Day 1: does the cache work on `*.workers.dev`? (review S2)
 
@@ -486,22 +521,26 @@ spend the 3,000 daily R2 reads in about 100 sessions).
 
 ## Deploy (free Cloudflare addresses, until a domain is bought)
 
+Every push to `main` that passes CI deploys both, once the owner's tokens are
+in place ("Automatic deploys" below). These are the same steps by hand.
+
 - **Worker:** `https://offlead-worker-production.offlead-worker.workers.dev`
   - `cd apps/worker && npx wrangler deploy --env production`
   - Secrets (already set): `ORS_API_KEY`, `LIMITS_SECRET` (request ids).
     `REPORTS_SECRET` is no longer read (decision 67): delete it with
     `npx wrangler secret delete REPORTS_SECRET --env production`.
   - D1 `offlead` (WEUR): `npx wrangler d1 migrations apply offlead --env production --remote`
-    after any new migration (approval first). Applied: 0001 to 0007.
-  - Pending: `0008_no_personal_data.sql` (decision 67) drops `report_guards`,
-    `events_seen` and `events_daily.installs_buckets`, and deletes every
-    limit counter keyed by an IP, an install hash or a request id. **Deploy
-    the decision-67 Worker first, then apply 0008 straight away:** the old
-    Worker writes both dropped tables on every report and event. The new
-    Worker needs app builds that send a grid square (`cell`) to `/loops`;
-    an older build's `start` gets `400`.
+    after any new migration (approval first). Applied: 0001 to 0008
+    (`0008_no_personal_data.sql`, decision 67, drops `report_guards`,
+    `events_seen` and `events_daily.installs_buckets`).
+  - **A migration the new Worker needs first** (as 0008 did: deploy, then
+    migrate straight away): the automatic deploy refuses while a migration
+    is pending, so deploy that one by hand, apply the migration, then
+    re-run the `deploy` workflow.
 - **Web (Pages, classic project `offlead`):** `https://offlead.pages.dev`
-  - `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev VITE_DATA_BASE=https://offlead-worker-production.offlead-worker.workers.dev/data npx vite build`
+  - `scripts/build-web-release.sh` (sets `VITE_API_BASE` and
+    `VITE_DATA_BASE` below, builds, and checks `dist/_headers`). By hand it
+    is `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev VITE_DATA_BASE=https://offlead-worker-production.offlead-worker.workers.dev/data npx vite build`
   - `VITE_DATA_BASE` turns on dog pins and green areas in the app (since
     2026-10-30). Leave it out and the app shows "Dog spots aren't mapped
     here yet" and sends no data request, whatever `DATA_SERVING` says.
@@ -514,3 +553,143 @@ spend the 3,000 daily R2 reads in about 100 sessions).
     an older Worker writes the tables 0008 dropped, so every report and event
     would fail with `500`. Roll forward, or turn reports and events off with
     their kill switches.
+
+## Automatic deploys
+
+`.github/workflows/deploy.yml` deploys after CI passes on `main` (decision 56).
+
+- **When:** CI finished with success for a **push** to `main` of this repo.
+  Pull requests and forks never deploy. Also by hand: Actions → `deploy` →
+  Run workflow on `main` (deploys main's tip; check its CI is green first).
+- **What, in order:** check out the commit CI tested; build the web app
+  (`scripts/build-web-release.sh`); **stop if a D1 migration is pending**
+  (migrations stay manual, with approval: "Deploy" above); `wrangler deploy
+--env production`; `wrangler pages deploy` from a folder with no
+  `wrangler.toml`; then smoke checks: the Worker's `/health`, and
+  `https://offlead.pages.dev/` answering 200 with the Worker in its CSP.
+- **One at a time:** a newer deploy waits for the running one.
+- **Without the token** the job skips with a notice; it never fails for that.
+- **Pause deploys** (an incident, a manual rollback, a dashboard change):
+  `gh workflow disable deploy.yml --repo JrobT/offlead`; turn them back on
+  with `gh workflow enable`. After a manual rollback, disable first, or the
+  next push deploys again.
+- **Dashboard changes don't survive a push.** `wrangler deploy` sets the
+  Worker's variables from `wrangler.toml`, so a kill switch set only in the
+  dashboard is undone by the next green push. Put the change in
+  `wrangler.toml` on `main` too, or pause deploys first.
+
+### GitHub: environments need GitHub Pro (owner decision)
+
+The repo is private on GitHub Free (the branch protection API answers
+"Upgrade to GitHub Pro or make this repository public"). GitHub's docs say
+environment secrets and deployment branch rules in a private repo need Pro,
+Team or Enterprise. The workflows read their tokens from the `production`
+and `data-prod` environments, so:
+
+- **With Pro ($4 a month):** follow the steps below as they are.
+- **Without:** don't put the tokens in repository secrets instead. Every
+  workflow on every branch could then read them, and both environments
+  use the name `CLOUDFLARE_API_TOKEN`, so the publish job would get the
+  deploy token. Ask the developer to change the workflows first.
+
+No required reviewers: deploys are meant to run unattended, and GitHub
+offers reviewers only on public repos at these plans.
+
+### 1. Create the environments (main only)
+
+```sh
+for env in production data-prod; do
+  gh api -X PUT "repos/JrobT/offlead/environments/$env" \
+    -F 'deployment_branch_policy[protected_branches]=false' \
+    -F 'deployment_branch_policy[custom_branch_policies]=true'
+  gh api -X POST "repos/JrobT/offlead/environments/$env/deployment-branch-policies" \
+    -f name=main -f type=branch
+done
+gh api repos/JrobT/offlead/environments --jq '.environments[] | [.name, .deployment_branch_policy.custom_branch_policies] | @tsv'
+```
+
+### 2. Create the tokens (the owner, in the Cloudflare dashboard)
+
+One **account-owned** token per job, so a leaked token can do only that
+job. For each:
+
+1. Select the account, then **Manage Account** → **Account API Tokens** →
+   **Create Token** → **Create Custom Token** → **Get started**.
+2. **Token name** as below. Under **Permissions**, add one row per line of
+   the table: the first box **Account**, then the permission, then the
+   level.
+3. Leave **Client IP Address Filtering** empty (GitHub's runners have no
+   fixed address).
+4. **TTL:** start today, end **one year from today**. Put a reminder in
+   your calendar a week before: create a new token, set the secret again
+   (step 3), then delete the old token.
+5. **Continue to summary** → **Create Token** → **Copy**. Set it straight
+   away (step 3); Cloudflare shows it only once.
+
+**`offlead-ci-production`** → environment `production`, secret
+`CLOUDFLARE_API_TOKEN`. Used by `deploy.yml` and by the parks refresh in
+`dog-data.yml`.
+
+| Permission        | Level | Why                                                                                                                   |
+| ----------------- | ----- | --------------------------------------------------------------------------------------------------------------------- |
+| Workers Scripts   | Edit  | `wrangler deploy` (the script, its cron and its workers.dev route)                                                    |
+| Cloudflare Pages  | Edit  | `wrangler pages deploy`                                                                                               |
+| D1                | Edit  | `wrangler d1 migrations list` (runs queries: it creates `d1_migrations` if missing) and the parks loader's upserts    |
+| Account Analytics | Read  | the day's rows written (`wrangler d1 info`, and the job's own check: without it wrangler reports 0 and the job stops) |
+
+No R2 permission: the deploy never calls R2 (the Worker's bucket binding is
+kept from the current version).
+
+**`offlead-ci-analytics`** → environment `data-prod`, secret
+`CLOUDFLARE_ANALYTICS_TOKEN`. Used by `r2-usage.yml` (daily R2 use check).
+
+| Permission        | Level | Why                                     |
+| ----------------- | ----- | --------------------------------------- |
+| Account Analytics | Read  | month-to-date R2 operations and storage |
+
+**`offlead-ci-data-publish`** → environment `data-prod`, secret
+`CLOUDFLARE_API_TOKEN`. **Only when you approve the weekly publish** ("Kill
+switch: the weekly R2 publish"); until then leave it unset.
+
+| Permission      | Level | Why                                                                                                                                          |
+| --------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workers Scripts | Edit  | `apps/worker/scripts/publish-data.ts` uploads through a Worker R2 binding (Wrangler's remote bindings: a temporary preview Worker), in parts |
+
+- It needs no R2 permission: the uploads go through the binding. If the
+  first run is refused on the bucket, add **Workers R2 Storage: Edit**.
+- **The cost:** Workers Scripts Edit could also deploy over the
+  production Worker. The narrower route is the S3 API with an R2 token
+  (R2 → **Manage API tokens** → **Object Read & Write**, `offlead-data`
+  only), which `aws s3 cp` can use for large files. A bucket-scoped R2
+  token does **not** work with Wrangler: Cloudflare supports those
+  permissions on the S3 API only, and `wrangler r2 object` uses the REST
+  API.
+
+**`CLOUDFLARE_ACCOUNT_ID`** in both environments: Workers & Pages →
+**Overview** shows **Account ID** on the right (or `npx wrangler whoami`).
+
+### 3. Set the secrets (values from the clipboard, never on screen)
+
+Copy each value in the dashboard, then run its line:
+
+```sh
+pbpaste | gh secret set CLOUDFLARE_API_TOKEN --env production --repo JrobT/offlead        # offlead-ci-production
+pbpaste | gh secret set CLOUDFLARE_ACCOUNT_ID --env production --repo JrobT/offlead
+pbpaste | gh secret set CLOUDFLARE_ANALYTICS_TOKEN --env data-prod --repo JrobT/offlead   # offlead-ci-analytics
+pbpaste | gh secret set CLOUDFLARE_ACCOUNT_ID --env data-prod --repo JrobT/offlead
+# Only after approving the weekly publish:
+# pbpaste | gh secret set CLOUDFLARE_API_TOKEN --env data-prod --repo JrobT/offlead      # offlead-ci-data-publish
+pbcopy </dev/null   # clear the clipboard
+gh secret list --env production --repo JrobT/offlead
+gh secret list --env data-prod --repo JrobT/offlead
+```
+
+### 4. Check
+
+```sh
+gh workflow run deploy.yml --ref main --repo JrobT/offlead
+gh run watch --repo JrobT/offlead "$(gh run list --workflow deploy.yml --repo JrobT/offlead --limit 1 --json databaseId --jq '.[0].databaseId')"
+```
+
+The run should end with both smoke checks `ok`. The parks refresh first
+runs on the next Monday's `dog-data` run (or run that workflow on `main`).

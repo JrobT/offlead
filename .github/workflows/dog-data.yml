@@ -3,17 +3,26 @@ name: dog-data
 # Weekly rebuild of the dog pins and green polygons (SPEC F13, T22).
 # Own file, own concurrency group: independent of ci.yml.
 #
-# Two jobs, so the Cloudflare token never reaches the build:
-#   build    builds the PMTiles (no secrets), uploads them and counts.json as artifacts.
-#   publish  main only, in the `data-prod` environment: drop check against the
-#            baseline kept in R2, upload the tiles, then write the new baseline.
+# Jobs, so no Cloudflare token ever reaches the build:
+#   build       builds the PMTiles (no secrets), uploads them and counts.json as
+#               artifacts; on main, also the parks manifest for D1 (below).
+#   publish     main only, in the `data-prod` environment: drop check against the
+#               baseline kept in R2, upload the tiles, then write the new baseline.
+#   parks-base  main only: last week's parks load state (the `parks-state`
+#               artifact of an earlier run) for the build job. Reads artifacts
+#               only (`actions: read`), no Cloudflare token.
+#   parks       main only, in the `production` environment: the weekly parks
+#               refresh (decision 56). Applies the manifest to the production D1
+#               with the budgeted loader (dry run first, --max-writes 8000, its
+#               own day checks), then saves the state as `parks-state` (90 days).
+#               A week with more changes than the cap carries on the next week.
+#               docs/runbook.md, "Weekly parks refresh (CI)".
 #
-# PUBLISHING STAYS OFF until the founder approves it (T33, docs/audits/spend.md):
-# the `data-prod` environment has no CLOUDFLARE_API_TOKEN, so `publish` skips
-# every R2 step. Do not add the token until the billing alerts in
-# docs/audits/spend.md are set up and the founder has said yes. When it is on,
-# the publish guard (pipeline/publish-guard.ts) runs before any R2 call: only the
-# files in pipeline/publish-files.json, each under its size cap, are uploaded.
+# PUBLISHING IS OFF while the `data-prod` environment has no CLOUDFLARE_API_TOKEN:
+# `publish` then skips every R2 step. Only the owner adds it (docs/runbook.md,
+# "Kill switch: the weekly R2 publish" and "Automatic deploys" for the token).
+# When it is on, the publish guard runs before any R2 call: only the files in
+# pipeline/publish-files.json, each under its size cap, are uploaded.
 on:
   schedule:
     - cron: '17 4 * * 1' # Mondays 04:17 UTC
@@ -42,12 +51,52 @@ env:
   # go-pmtiles publishes no checksum file, so this is the sha256 of the release tarball
   # as downloaded on 2026-10-27 (pinned trust-on-first-use).
   PMTILES_SHA256: '3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f'
-  R2_BUCKET: offlead-data
+  # The loader's most D1 rows written a run while the app is live (docs/runbook.md, "Loading parks").
+  PARKS_MAX_WRITES: '8000'
 
 jobs:
+  # Only finds and re-shares an artifact: no checkout, no project code, no Cloudflare token.
+  parks-base:
+    if: github.ref == 'refs/heads/main' && inputs.region == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Fetch the newest parks-state artifact of a dog-data run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          dir="$RUNNER_TEMP/parks-base"
+          mkdir -p "$dir"
+          echo "The parks-state artifact of an earlier dog-data run, if any." > "$dir/README.txt"
+          run_id=""
+          for id in $(gh api "repos/$REPO/actions/workflows/dog-data.yml/runs?branch=main&per_page=30" --jq '.workflow_runs[].id'); do
+            n=$(gh api "repos/$REPO/actions/runs/$id/artifacts?name=parks-state" --jq '[.artifacts[] | select(.expired | not)] | length')
+            if [ "$n" -gt 0 ]; then run_id=$id; break; fi
+          done
+          if [ -n "$run_id" ]; then
+            gh run download "$run_id" --repo "$REPO" --name parks-state --dir "$dir"
+            echo "parks state from dog-data run $run_id"
+          else
+            echo "::notice title=No parks state::no earlier parks-state artifact, so this week builds a full parks manifest (docs/runbook.md, \"Weekly parks refresh (CI)\")."
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parks-base
+          path: ${{ runner.temp }}/parks-base
+          retention-days: 1
+          if-no-files-found: error
+
   build:
+    needs: parks-base
+    # parks-base is skipped for a dry-run region and may fail; the tiles are built either way.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      parks: ${{ steps.parks.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -130,14 +179,40 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+      # The parks manifest needs out/work/gb/green.geojsonseq (about 1 GB), so it is
+      # made here. After the tiles, and continue-on-error, so a parks problem never
+      # stops the tile publish; the parks job reports it as a failure instead.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.parks-base.result == 'success'
+        with:
+          name: parks-base
+          path: pipeline/out/parks-d1
+      - name: Parks manifest for the production D1 (continue, diff or full)
+        id: parks
+        if: needs.parks-base.result == 'success'
+        continue-on-error: true
+        run: pnpm --filter @offlead/pipeline exec tsx scripts/parks-ci-prepare.ts --country gb
+      - name: Upload the parks manifest for the parks job
+        if: steps.parks.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parks-work
+          path: |
+            pipeline/out/parks-d1
+            !pipeline/out/parks-d1/README.txt
+          retention-days: 3
+          if-no-files-found: error
+
   publish:
     needs: build
     # Scheduled runs and manual runs on main only. A dry-run region is never published:
     # it would overwrite the national files with a city.
-    if: github.ref == 'refs/heads/main' && inputs.region == ''
+    # needs.build.result explicitly: build runs even when parks-base doesn't, and an
+    # implicit success() would also look at parks-base.
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' && inputs.region == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # The founder adds branch / reviewer rules to this environment (see pipeline/README.md).
+    # A main-only branch rule on this environment: docs/runbook.md, "Automatic deploys".
     environment: data-prod
     permissions:
       contents: read
@@ -146,12 +221,13 @@ jobs:
         id: cf
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=R2 publish skipped::CLOUDFLARE_API_TOKEN is not set, so the PMTiles were built but not checked or uploaded."
+            echo "::notice title=R2 publish skipped::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set in data-prod, so the PMTiles were built but not checked or uploaded."
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -181,61 +257,152 @@ jobs:
           name: counts
           path: pipeline/out
 
-      # Before any R2 call: exactly the known files, none over its cap (spend guard, T33).
-      - name: Publish guard (known files only, size caps)
+      # apps/worker/scripts/publish-data.ts, as from the Mac (docs/runbook.md, "Refresh
+      # the dog data"): the publish guard (known files only, size caps) before any
+      # Cloudflare call, the drop check against the baseline in R2, then the tiles
+      # (green-gb.pmtiles in 16 MiB parts: the object API stops at 300 MiB) and the
+      # new baseline last, each checked by size. Through a Worker R2 binding
+      # (Wrangler's remote bindings), so the token needs Workers Scripts Edit.
+      - name: Publish dry run (guard and plan, no Cloudflare call)
         if: steps.cf.outputs.enabled == 'true'
-        run: |
-          pnpm --filter @offlead/pipeline exec tsx publish-guard.ts --dir "$GITHUB_WORKSPACE/pipeline/out"
+        run: node apps/worker/scripts/publish-data.ts --dir "$GITHUB_WORKSPACE/pipeline/out" --dry-run
 
-      - name: Fetch the baseline from R2
+      - name: Publish to R2 (drop check, tiles, then the baseline)
         if: steps.cf.outputs.enabled == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/baseline"
-          if pnpm --filter @offlead/worker exec wrangler r2 object get "$R2_BUCKET/counts-gb.json" \
-              --file "$RUNNER_TEMP/baseline/counts-gb.json" --remote; then
-            echo "Fetched baseline counts-gb.json"
-          else
-            echo "::warning title=No baseline::could not fetch counts-gb.json from R2"
-            rm -f "$RUNNER_TEMP/baseline/counts-gb.json"
-          fi
-
-      - name: Drop check (fails on a more than 20% drop, or on a missing baseline)
-        if: steps.cf.outputs.enabled == 'true'
-        env:
+          WRANGLER_SEND_METRICS: 'false'
           ALLOW_NO_BASELINE: ${{ inputs.allow_no_baseline }}
         run: |
           flag=""
           if [ "$ALLOW_NO_BASELINE" = "true" ]; then flag="--allow-no-baseline"; fi
-          pnpm --filter @offlead/pipeline exec tsx check.ts \
-            --counts "$GITHUB_WORKSPACE/pipeline/out/counts.json" \
-            --baseline "$RUNNER_TEMP/baseline/counts-gb.json" $flag
+          node apps/worker/scripts/publish-data.ts --dir "$GITHUB_WORKSPACE/pipeline/out" \
+            --i-understand-this-writes-to-production $flag
 
-      - name: Upload tiles to R2
+  # Weekly parks refresh (decision 56): the same safety as a manual load
+  # (docs/runbook.md, "Load parks into the production D1"). Writes only the
+  # production D1's `parks` table; never touches R2.
+  parks:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' && inputs.region == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Same environment and token as deploy.yml (D1 Edit, Account Analytics Read).
+    environment: production
+    permissions:
+      contents: read
+    env:
+      # apps/worker/wrangler.toml [env.production] database_id (not a secret).
+      D1_DATABASE_ID: dbf0637b-35bf-4d85-afaf-41d4cefaf330
+    steps:
+      - name: Check the build job made the parks manifest
+        env:
+          PREPARED: ${{ needs.build.outputs.parks }}
+        run: |
+          if [ "$PREPARED" != "success" ]; then
+            echo "::error title=Parks refresh::the build job did not make the parks manifest (step outcome: ${PREPARED:-not run}). See its \"Parks manifest\" step; the tiles are not affected."
+            exit 1
+          fi
+
+      - name: Check for Cloudflare credentials
+        id: cf
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Parks refresh skipped::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set in the production environment, so the manifest was built but not loaded."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.cf.outputs.enabled == 'true'
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        if: steps.cf.outputs.enabled == 'true'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.cf.outputs.enabled == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      # The loader runs wrangler from apps/worker, pinned by pnpm-lock.yaml.
+      - name: Install workspace dependencies
+        if: steps.cf.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        id: work
+        if: steps.cf.outputs.enabled == 'true'
+        with:
+          name: parks-work
+          path: pipeline/out/parks-d1
+
+      # wrangler d1 info reports 0 rows written when the analytics query is refused
+      # (it ignores GraphQL errors), which would let the loader think the day is
+      # empty. So check the same query works with this token first (fail closed).
+      - name: Check D1 analytics can be read
         if: steps.cf.outputs.enabled == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        # Only these two keys (pipeline/publish-files.json); never a glob over the folder.
         run: |
-          for layer in pins green; do
-            pnpm --filter @offlead/worker exec wrangler r2 object put "$R2_BUCKET/$layer-gb.pmtiles" \
-              --file "$GITHUB_WORKSPACE/pipeline/out/$layer-gb.pmtiles" \
-              --content-type application/octet-stream \
-              --cache-control "public, max-age=3600" \
-              --remote
-          done
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          body=$(jq -n --arg acc "$CLOUDFLARE_ACCOUNT_ID" --arg db "$D1_DATABASE_ID" --arg since "$since" --arg now "$now" '{
+            query: "query getD1MetricsOverviewQuery($accountTag: string, $filter: ZoneWorkersRequestsFilter_InputObject) { viewer { accounts(filter: {accountTag: $accountTag}) { d1AnalyticsAdaptiveGroups(limit: 10000, filter: $filter) { sum { rowsWritten } } } } }",
+            operationName: "getD1MetricsOverviewQuery",
+            variables: { accountTag: $acc, filter: { AND: [ { datetimeHour_geq: $since, datetimeHour_leq: $now, databaseId: $db } ] } }
+          }')
+          resp=$(curl -fsS https://api.cloudflare.com/client/v4/graphql \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data "$body")
+          if ! jq -e '((.errors // []) | length) == 0 and ((.data.viewer.accounts // []) | length) == 1' <<<"$resp" >/dev/null; then
+            jq -r '.errors[]?.message' <<<"$resp" | head -3
+            echo "::error title=Parks refresh stopped::the token cannot read D1 analytics (it needs Account Analytics Read), so the day's writes are unknown. Nothing was loaded."
+            exit 1
+          fi
+          echo "D1 rows written in the last 24 h (analytics): $(jq '[.data.viewer.accounts[0].d1AnalyticsAdaptiveGroups[].sum.rowsWritten] | add // 0' <<<"$resp")"
 
-      # Last on purpose: the baseline only moves once both tiles are safely uploaded.
-      - name: Write the new baseline to R2
+      - name: Dry run (counts only, no calls)
+        if: steps.cf.outputs.enabled == 'true'
+        run: |
+          pnpm --filter @offlead/pipeline parks:load -- --manifest "$(cat pipeline/out/parks-d1/next-manifest.txt)" \
+            --remote --i-understand-this-writes-to-production --dry-run --max-writes "$PARKS_MAX_WRITES"
+
+      # Exit 2: today's budget is smaller than one batch. Not an error: the next run carries on.
+      - name: Load (reads the day's rows written first; at most 8,000; never past 60,000 a day)
+        id: load
         if: steps.cf.outputs.enabled == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          pnpm --filter @offlead/worker exec wrangler r2 object put "$R2_BUCKET/counts-gb.json" \
-            --file "$GITHUB_WORKSPACE/pipeline/out/counts.json" \
-            --content-type application/json \
-            --remote
+          set +e
+          pnpm --filter @offlead/pipeline parks:load -- --manifest "$(cat pipeline/out/parks-d1/next-manifest.txt)" \
+            --remote --i-understand-this-writes-to-production --max-writes "$PARKS_MAX_WRITES"
+          code=$?
+          set -e
+          if [ "$code" -eq 2 ]; then
+            echo "::warning title=Parks refresh::today's D1 budget is smaller than one batch; the load carries on next week."
+            exit 0
+          fi
+          exit "$code"
+
+      # Even after a failed load: progress is saved batch by batch, and the next run resumes.
+      # Not the wrangler logs (they hold the SQL, so park positions and names).
+      - name: Save the parks load state for next week
+        if: ${{ !cancelled() && steps.work.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parks-state
+          path: |
+            pipeline/out/parks-d1
+            !pipeline/out/parks-d1/*.log
+            !pipeline/out/parks-d1/*.lock
+            !pipeline/out/parks-d1/*.tmp
+            !pipeline/out/parks-d1/next-manifest.txt
+          retention-days: 90
+          if-no-files-found: error

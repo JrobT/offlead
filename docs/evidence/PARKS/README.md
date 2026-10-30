@@ -206,9 +206,12 @@ pnpm --filter @offlead/pipeline parks:load -- --manifest out/parks-d1/gb/<id>/ma
     case, so it takes as many days as the first load.
   - A full manifest has no deletes. Parks that have gone stay in the table,
     which does no harm.
-- **Not automated.** CI would need the base snapshot kept between runs (as an
-  artifact, or in R2, which needs the owner's OK) and a D1 token. Until the
-  owner decides on those, it stays a manual weekly step.
+- **Automated since 2026-10-30** (decision 56): the `parks` job of
+  `dog-data.yml` keeps the state and the base snapshot as a 90-day
+  artifact (`parks-state`), finishes a part-loaded manifest before building
+  the next diff, and loads with `--max-writes 8000`. It runs once the
+  owner's `production` token is set. Details: `docs/runbook.md`, "Weekly
+  parks refresh (CI)".
 
 ## Local test (`local-load.txt`)
 

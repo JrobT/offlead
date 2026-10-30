@@ -1,0 +1,147 @@
+name: deploy
+
+# Deploys the Worker and the web app after CI passes on main (decision 56).
+#
+# Runs only when the CI workflow finished with success for a PUSH to main of
+# this repository (never a pull request, never a fork's branch called main), or
+# by hand on main. It deploys exactly the commit CI tested.
+#
+# In the `production` environment: CLOUDFLARE_API_TOKEN (Workers Scripts,
+# Cloudflare Pages, D1 and Account Analytics; docs/runbook.md, "Automatic
+# deploys") and CLOUDFLARE_ACCOUNT_ID. Without the token the job skips with a
+# notice. D1 migrations stay manual, with approval: the job fails before
+# deploying anything if one is pending.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a newer one waits, it never cancels one half done.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  WORKER_URL: https://offlead-worker-production.offlead-worker.workers.dev
+  PAGES_URL: https://offlead.pages.dev
+
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Check for Cloudflare credentials
+        id: cf
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Deploy skipped::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set in the production environment (docs/runbook.md, \"Automatic deploys\")."
+          fi
+
+      # The commit CI tested; on a manual run, main's tip.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.cf.outputs.enabled == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6 (version from package.json packageManager)
+        if: steps.cf.outputs.enabled == 'true'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.cf.outputs.enabled == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      # wrangler comes from the workspace (apps/worker), pinned by pnpm-lock.yaml.
+      - name: Install workspace dependencies
+        if: steps.cf.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
+
+      # First, and with no secrets: a broken web build stops the run before anything is deployed.
+      - name: Build the web app
+        if: steps.cf.outputs.enabled == 'true'
+        run: scripts/build-web-release.sh
+
+      - name: Refuse if a D1 migration is pending (migrations stay manual)
+        if: steps.cf.outputs.enabled == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          out=$(pnpm --filter @offlead/worker exec wrangler d1 migrations list offlead --env production --remote 2>&1) || {
+            echo "$out"
+            echo "::error title=Deploy stopped::could not list the D1 migrations"
+            exit 1
+          }
+          echo "$out"
+          if ! grep -q 'No migrations to apply' <<<"$out"; then
+            echo "::error title=Deploy stopped::a D1 migration is pending. Apply it by hand with approval (docs/runbook.md, \"Deploy\"), then re-run this workflow."
+            exit 1
+          fi
+
+      - name: Deploy the Worker
+        if: steps.cf.outputs.enabled == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: pnpm --filter @offlead/worker exec wrangler deploy --env production
+
+      # From a folder with no wrangler.toml: in apps/worker, Pages would read the
+      # Worker's config (docs/runbook.md, "Deploy").
+      - name: Deploy the web app (Pages)
+        if: steps.cf.outputs.enabled == 'true'
+        working-directory: ${{ runner.temp }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          "$GITHUB_WORKSPACE/apps/worker/node_modules/.bin/wrangler" pages deploy \
+            "$GITHUB_WORKSPACE/apps/web/dist" \
+            --project-name offlead --branch main --commit-hash "$COMMIT_SHA" --commit-dirty=true
+
+      - name: Smoke check the Worker
+        if: steps.cf.outputs.enabled == 'true'
+        run: |
+          body=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$WORKER_URL/health")
+          echo "/health: $body"
+          grep -q '"ok":true' <<<"$body"
+
+      # Pages takes a few seconds to move the production alias, so retry for a minute.
+      - name: Smoke check the web app (200, and the CSP allows the Worker)
+        if: steps.cf.outputs.enabled == 'true'
+        run: |
+          for _ in $(seq 1 12); do
+            headers=$(curl -sS -D - -o /dev/null "$PAGES_URL/" || true)
+            if grep -q '^HTTP/[0-9.]* 200' <<<"$headers" \
+              && grep -i '^content-security-policy:' <<<"$headers" | grep -q "connect-src[^;]*$WORKER_URL"; then
+              echo "ok: $PAGES_URL answers 200 and its CSP allows $WORKER_URL"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "$headers" | grep -iE '^(HTTP|content-security-policy)' || true
+          echo "::error title=Smoke check failed::$PAGES_URL did not answer 200 with the Worker origin in its CSP"
+          exit 1
