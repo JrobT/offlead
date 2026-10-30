@@ -29,3 +29,6 @@ pipeline/out/
 
 # Postcode area files, built by `pnpm --filter @offlead/pipeline postcodes:build` before `vite build`
 apps/web/public/pc/
+
+# Working plans and to-dos for Claude, kept local only
+tasks/
