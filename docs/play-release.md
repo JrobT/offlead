@@ -706,9 +706,8 @@ Also:
 - **Tablet screenshots** (7-inch and 10-inch): optional but recommended, as they
   help with tablet visibility. Add them if you have time.
 - **Off-lead pins and green areas** only show when dog data is on
-  (`DATA_SERVING`, `docs/runbook.md`). Today the production Worker has it
-  `off`, and the app says "Dog spots aren't mapped here yet". Decide whether
-  screenshots 2 and 3 should wait until it's on, so the store matches the app.
+  (`DATA_SERVING`, `docs/runbook.md`). It is on since 2026-10-30, so take
+  screenshots 2 and 3 with pins showing.
 
 ---
 
@@ -723,7 +722,7 @@ Also:
 | 5   | Category: Health & Fitness or Maps & Navigation                                                                   | Section 4.3                                           |
 | 6   | ~~Privacy policy effective date~~ Done: 29 October 2026; names Oracle Cloud, London (decision 69)                 | Before the first public release                       |
 | 7   | ~~Sentry for the release~~ Removed by decision 67: no crash reporting (section 6)                                 | Sections 2, 6                                         |
-| 8   | Turn dog data (`DATA_SERVING`) on before the screenshots, or leave pins out                                       | Section 12                                            |
+| 8   | ~~Turn dog data on before the screenshots~~ Done: on since 2026-10-30                                             | Section 12                                            |
 | 9   | ~~Who builds the icon and feature graphic~~ Done (ICONS): `docs/play-assets/`. Look at them once before uploading | Section 12                                            |
 | 10  | Domain: if you buy one, update the privacy policy URL in Play and `SITE_URL`                                      | Section 3                                             |
 | 11  | Pay the ICO data protection fee (tier 1, £52; `docs/audits/privacy.md`, last section)                             | Before the closed test                                |

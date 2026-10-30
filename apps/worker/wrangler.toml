@@ -85,9 +85,10 @@ name = "offlead-worker-production"
   # https://localhost is the Android WebView. No capacitor://localhost: that is
   # iOS only, and release 1 is Android (security audit L-6).
   ALLOWED_ORIGINS = "https://offlead.pages.dev,https://localhost"
-  # OFF until the founder approves serving dog data (billing alerts set,
-  # docs/audits/spend.md signed off). Turning it on: docs/runbook.md.
-  DATA_SERVING = "off"
+  # ON since 2026-10-30 (owner's OK; budget alerts, the R2 read cap and the
+  # daily r2-usage check in place: docs/audits/spend.md). Set "off" to stop
+  # every R2 read at once (docs/runbook.md, "Kill switch: dog data").
+  DATA_SERVING = "on"
   # On at launch; set "off" to stop a feature (docs/runbook.md).
   ROUTING_SERVING = "on"
   REPORTS_SERVING = "on"
