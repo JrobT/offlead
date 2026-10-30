@@ -1,4 +1,4 @@
-import type { LatLng, LoopCandidate } from '@offlead/core';
+import type { LatLng, LoopCandidate, LoopMode } from '@offlead/core';
 
 export type RouterId = 'graphhopper' | 'ors';
 
@@ -18,6 +18,8 @@ export interface RequestOptions {
    * `targetMeters`. ORS ignores it.
    */
   lengthScale?: number | undefined;
+  /** Loop options (T39). GraphHopper adds their rules to the request's model; ORS ignores them. */
+  modes?: readonly LoopMode[] | undefined;
 }
 
 export interface LoopRouter {

@@ -14,10 +14,10 @@ graphhopper:
   # Profiles' custom models (the spike's, with in_<area> written offlead_<area>;
   # a Worker test keeps them equal).
   custom_models.directory: models
-  # The areas, as encoded values: offlead_green, offlead_busy, offlead_water and
-  # offlead_residential (graph.encoded_values below) are set at import from
-  # green.geojson, busy.geojson, water.geojson and residential.geojson in this
-  # folder, built from the same OSM extract (see README.md). Only the Offlead
+  # The areas, as encoded values: offlead_green, offlead_busy, offlead_water,
+  # offlead_residential, offlead_livestock and offlead_meet (graph.encoded_values
+  # below) are set at import from <area>.geojson in this folder, built from the
+  # same OSM extract (see README.md). Only the Offlead
   # import (ext/OffleadImport.java) reads this key, and the import fails without
   # the files; the server never loads an area. No custom_areas.directory:
   # GraphHopper 11.1 would test those areas again on every request
@@ -40,8 +40,12 @@ graphhopper:
   profiles_lm: []
 
   # What the profiles' rules and the Worker's `details` need; the offlead_* are
-  # the areas, set by the Offlead import (the stock import refuses them).
-  graph.encoded_values: foot_access, foot_priority, foot_average_speed, foot_road_access, foot_network, hike_rating, mtb_rating, road_class, footway, country, offlead_green, offlead_busy, offlead_water, offlead_residential
+  # set by the Offlead import (the stock import refuses them): the areas, and
+  # offlead_lit / offlead_unlit from each way's lit tag. The loop options (T39)
+  # use surface (paved where possible), offlead_lit and offlead_unlit (well-lit),
+  # offlead_meet (fewer likely meeting points) in the Worker's per-request model;
+  # offlead_livestock is only read back as a path detail (the livestock notice).
+  graph.encoded_values: foot_access, foot_priority, foot_average_speed, foot_road_access, foot_network, hike_rating, mtb_rating, road_class, footway, country, surface, offlead_green, offlead_busy, offlead_water, offlead_residential, offlead_livestock, offlead_meet, offlead_lit, offlead_unlit
 
   prepare.min_network_size: 200
   # The box's 4 cores. GraphHopper 11.1 runs one subnetwork job per profile,

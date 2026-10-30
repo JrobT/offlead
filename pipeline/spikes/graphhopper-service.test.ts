@@ -53,21 +53,40 @@ describe('services/graphhopper packaging', () => {
     expect(build).toContain('md5 mismatch');
   });
 
-  it('uses the same osmium filters for the four areas as router-setup.sh', () => {
+  // T39's two areas (livestock, and meeting points for the quiet option) are the service's own:
+  // the router spike never had them.
+  const T39_FILTERS = [
+    'a/landuse=farmland',
+    'a/meadow=pasture',
+    'a/leisure=dog_park,playground',
+    'a/amenity=school',
+  ];
+
+  it('uses the same osmium filters for the four routing areas as router-setup.sh', () => {
     const filters = build.match(/\b[aw]\/[a-z]+=[a-z_,]+/g) ?? [];
     expect(filters.length).toBeGreaterThanOrEqual(8);
-    for (const f of new Set(filters)) expect(setup, f).toContain(f);
+    for (const f of new Set(filters)) if (!T39_FILTERS.includes(f)) expect(setup, f).toContain(f);
+  });
+
+  it('builds the livestock and meeting-point areas from farmland, pasture, dog parks, playgrounds and schools', () => {
+    for (const f of T39_FILTERS) expect(build, f).toContain(f);
+    // Playgrounds and schools mapped as points count too (the areas tool draws a 25 m circle).
+    expect(build).toContain('n/leisure=dog_park,playground n/amenity=school');
+    expect(build).toContain('"$A/livestock.geojson"');
+    expect(build).toContain('"$A/meet.geojson"');
+    const config = service('config.yml');
+    expect(config).toMatch(/offlead_livestock, offlead_meet, offlead_lit, offlead_unlit\n/);
   });
 
   it('exports every area as GeoJSON lines, which the areas tool streams and builds a cell at a time', () => {
     // A whole UK file read as one JSON tree ran out of an 8 GB heap, and one union of
     // all the UK's green parts ran for over an hour (docs/evidence/GH-WEEKLY).
-    for (const [name, script] of [
-      ['build-graph.sh', build],
-      ['router-setup.sh', setup],
+    for (const [name, script, areas] of [
+      ['build-graph.sh', build, 6],
+      ['router-setup.sh', setup, 4],
     ] as const) {
       const exports = script.replace(/\\\n\s*/g, ' ').match(/osmium export [^\n]+/g) ?? [];
-      expect(exports, name).toHaveLength(4);
+      expect(exports, name).toHaveLength(areas);
       for (const e of exports) {
         expect(e, name).toContain('-f geojsonseq');
         expect(e, name).toContain('print_record_separator=false');

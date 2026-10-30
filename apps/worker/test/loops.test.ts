@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { env as workerEnv } from 'cloudflare:workers';
 import {
   ApiErrorSchema,
+  LOOP_MODES,
   LOOPS_CALLS_PER_REQUEST,
   LoopsResponseSchema,
   cellOf,
+  distanceMeters,
 } from '@offlead/core';
 import {
   BUSY_STATUSES,
@@ -29,11 +31,15 @@ import {
 } from '../src/select';
 import { orsRequestLength } from '../src/router/ors';
 import {
+  GRAPHHOPPER_DETAILS,
   GRAPHHOPPER_KEEP_LENGTH,
+  GRAPHHOPPER_MODE_MODELS,
   GRAPHHOPPER_REQUEST_MODEL,
   graphHopperRequestLength,
   keepGraphHopperLength,
+  metersWhereTrue,
 } from '../src/router/graphhopper';
+import serviceConfig from '../../../services/graphhopper/config.yml?raw';
 import tuningDelta from '../src/router/graphhopper-delta.json';
 import tunedProfile from '../../../pipeline/spikes/graphhopper/foot-green-tuned.json';
 import spikeDelta from '../../../pipeline/spikes/graphhopper/tuning-water-estates.json';
@@ -310,8 +316,8 @@ describe('POST /loops with GraphHopper', () => {
       'ch.disable': true,
       points_encoded: false,
       instructions: false,
-      // `surface` is not in the graph's encoded values: GraphHopper would answer 400.
-      details: ['road_class', 'road_environment'],
+      // Only details among the graph's encoded values: GraphHopper would answer 400.
+      details: ['road_class', 'road_environment', 'offlead_livestock'],
       // [lng, lat]: the square's centre, never the walker's position.
       points: [[CELL_CENTRE.lng, CELL_CENTRE.lat]],
     });
@@ -1750,7 +1756,7 @@ describe('POST /loops secrets and privacy', () => {
     }
   });
 
-  it('logs only bucket, counts, pool, cache operations, charged, router, fallback, budget flag, upstream statuses, latency and status', async () => {
+  it('logs only bucket, counts, pool, cache operations, charged, router, fallback, budget flag, loop options, upstream statuses, latency and status', async () => {
     h.mock({
       ors: (call) => (seedOf(call) === 1 ? new Response('boom', { status: 500 }) : undefined),
     });
@@ -1774,6 +1780,7 @@ describe('POST /loops secrets and privacy', () => {
         'fallback',
         'latencyMs',
         'lengthPercent',
+        'modes',
         'pool',
         'route',
         'router',
@@ -1793,6 +1800,124 @@ describe('POST /loops secrets and privacy', () => {
     await post(ghBody, ghEnv());
     const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
     expect(line).toMatchObject({ router: 'cache', cached: true, fallback: false });
+  });
+});
+
+describe('POST /loops loop options (T39)', () => {
+  type Rule = { if?: string; else_if?: string; multiply_by: string };
+  const rulesOf = (call: { body: Record<string, unknown> }) =>
+    (call.body.custom_model as { priority: Rule[] }).priority;
+
+  it('adds each option’s rules after the ferry rule, once each, in a fixed order', async () => {
+    await post({ ...ghBody, count: 1, modes: ['quiet', 'lit', 'quiet'] }, ghEnv());
+    const [call] = h.callsOf('graphhopper');
+    expect(rulesOf(call!)).toEqual([
+      ...GRAPHHOPPER_REQUEST_MODEL.priority,
+      ...GRAPHHOPPER_MODE_MODELS.lit.priority,
+      ...GRAPHHOPPER_MODE_MODELS.quiet.priority,
+    ]);
+    // Still the square's centre only: the options are flags, never a position (decision 67).
+    expect(call!.body.points).toEqual([[CELL_CENTRE.lng, CELL_CENTRE.lat]]);
+    const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
+    expect(line).toMatchObject({ modes: 'lit+quiet', router: 'graphhopper' });
+  });
+
+  it('sends no option rules and logs "none" without options', async () => {
+    await post({ ...ghBody, count: 1, modes: [] }, ghEnv());
+    expect(rulesOf(h.callsOf('graphhopper')[0]!)).toEqual(GRAPHHOPPER_REQUEST_MODEL.priority);
+    const line = JSON.parse(h.logs.find((l) => l.includes('POST /loops'))!);
+    expect(line.modes).toBe('none');
+  });
+
+  it('refuses an unknown option', async () => {
+    const res = await post({ ...ghBody, modes: ['unlit'] }, ghEnv());
+    expect(res.status).toBe(400);
+    expect(ApiErrorSchema.parse(await res.json()).error).toBe('invalid_request');
+    expect(h.callsOf('graphhopper')).toHaveLength(0);
+  });
+
+  it('caches GraphHopper loops per set of options, and the usual ones apart', async () => {
+    await post({ ...ghBody, count: 2, modes: ['hot'] }, ghEnv());
+    expect(h.callsOf('graphhopper')).toHaveLength(2);
+    // The same options again: from the cache.
+    await post({ ...ghBody, count: 2, modes: ['hot'] }, ghEnv());
+    expect(h.callsOf('graphhopper')).toHaveLength(2);
+    // Other options, or none, are other loops: routed afresh.
+    await post({ ...ghBody, count: 2, modes: ['hot', 'paved'] }, ghEnv());
+    expect(h.callsOf('graphhopper')).toHaveLength(4);
+    await post({ ...ghBody, count: 2 }, ghEnv());
+    expect(h.callsOf('graphhopper')).toHaveLength(6);
+    expect(blockKey('graphhopper', CELL, 3300, 0, 100, ['hot', 'paved']).url).toContain(
+      '&m=hot.paved',
+    );
+    expect(blockKey('graphhopper', CELL, 3300, 0).url).not.toContain('&m=');
+  });
+
+  it('marks ORS loops when options were asked for, since ORS ignores them', async () => {
+    h.mock({ graphhopper: () => new Response('boom', { status: 500 }) });
+    const res = await post({ ...ghBody, count: 8, modes: ['lit'] }, ghEnv());
+    const out = LoopsResponseSchema.parse(await res.json());
+    expect(out.candidates.length).toBeGreaterThan(0);
+    expect(out.candidates.every((c) => c.modesIgnored === true)).toBe(true);
+    // Without options, ORS loops carry no mark (and what was cached carries none either).
+    const plain = LoopsResponseSchema.parse(
+      await (await post({ ...ghBody, count: 8 }, ghEnv())).json(),
+    );
+    expect(plain.candidates.length).toBeGreaterThan(0);
+    expect(plain.candidates.some((c) => 'modesIgnored' in c)).toBe(false);
+  });
+
+  it('returns the metres in farmland or pasture from GraphHopper’s offlead_livestock detail', async () => {
+    h.mock({
+      graphhopper: (call) => {
+        const reply = graphHopperLoop(seedOf(call)) as {
+          paths: { details: Record<string, unknown[]> }[];
+        };
+        reply.paths[0]!.details.offlead_livestock = [
+          [0, 5, false],
+          [5, 15, true],
+          [15, 48, false],
+        ];
+        return Response.json(reply);
+      },
+    });
+    const res = await post({ ...ghBody, count: 1 }, ghEnv());
+    const [loop] = LoopsResponseSchema.parse(await res.json()).candidates;
+    const c = loop!.coordinates as [number, number][];
+    let expected = 0;
+    for (let i = 5; i < 15; i++) expected += distanceMeters(c[i]!, c[i + 1]!);
+    expect(loop!.livestockMeters).toBe(Math.round(expected));
+    expect(loop!.livestockMeters).toBeGreaterThan(0);
+  });
+
+  it('leaves livestockMeters out when the loop crosses none', async () => {
+    const res = await post({ ...ghBody, count: 1 }, ghEnv());
+    const [loop] = LoopsResponseSchema.parse(await res.json()).candidates;
+    expect(loop).not.toHaveProperty('livestockMeters');
+    expect(metersWhereTrue([[0, 0]], [[0, 1, true]])).toBe(0);
+  });
+
+  it('names only encoded values the service’s graph has, and never forbids a way', () => {
+    const evs = new Set(
+      /^\s*graph\.encoded_values: (.+)$/m.exec(serviceConfig)?.[1]?.split(/,\s*/) ?? [],
+    );
+    expect(Object.keys(GRAPHHOPPER_MODE_MODELS).sort()).toEqual([...LOOP_MODES].sort());
+    for (const [mode, model] of Object.entries(GRAPHHOPPER_MODE_MODELS)) {
+      for (const rule of model.priority as Rule[]) {
+        const expression = rule.if ?? rule.else_if ?? '';
+        // Lower-case words are encoded values; upper case are their enum constants.
+        for (const name of expression.match(/\b[a-z][a-z_]*\b/g) ?? []) {
+          expect(evs, `${mode}: ${name}`).toContain(name);
+        }
+        expect(Number(rule.multiply_by), mode).toBeGreaterThan(0);
+      }
+    }
+    // road_environment is one of GraphHopper's own (always in a graph); the rest must be listed.
+    for (const detail of GRAPHHOPPER_DETAILS) {
+      if (detail !== 'road_environment') expect(evs, detail).toContain(detail);
+    }
+    // No area is tested per request (GraphHopper 11.1 rebuilds every area for each one).
+    expect(JSON.stringify(GRAPHHOPPER_MODE_MODELS)).not.toMatch(/\bin_[a-z]/);
   });
 });
 

@@ -36,6 +36,13 @@
 // The edges are tested in parallel, one area at a time (one area's geometry in
 // memory at once), after the graph is sorted (the edge ids are final) and before
 // the subnetwork step, which then reads the values instead of testing areas.
+//
+// Two more values come from each way's own tags, not from an area (T39, the
+// "well-lit" loop option): `offlead_lit` (lit=yes, 24/7, automatic, limited,
+// interval, a schedule ...) and `offlead_unlit` (lit=no or disused). A way with
+// no lit tag gets neither: untagged is not unlit (most lit streets are not
+// tagged, docs/evidence/T39). They are set while the extract is read, as
+// GraphHopper's own tag values (road_class, surface) are.
 import com.carrotsearch.hppc.IntArrayList;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
@@ -44,6 +51,7 @@ import com.graphhopper.GraphHopper;
 import com.graphhopper.GraphHopperConfig;
 import com.graphhopper.application.GraphHopperServerConfiguration;
 import com.graphhopper.http.GraphHopperBundle;
+import com.graphhopper.reader.ReaderWay;
 import com.graphhopper.routing.ev.BooleanEncodedValue;
 import com.graphhopper.routing.ev.DefaultImportRegistry;
 import com.graphhopper.routing.ev.EdgeIntAccess;
@@ -51,8 +59,10 @@ import com.graphhopper.routing.ev.ImportRegistry;
 import com.graphhopper.routing.ev.ImportUnit;
 import com.graphhopper.routing.ev.SimpleBooleanEncodedValue;
 import com.graphhopper.routing.util.EncodingManager;
+import com.graphhopper.routing.util.parsers.TagParser;
 import com.graphhopper.routing.weighting.custom.CustomWeightingHelper;
 import com.graphhopper.storage.BaseGraph;
+import com.graphhopper.storage.IntsRef;
 import io.dropwizard.core.Application;
 import io.dropwizard.core.cli.ConfiguredCommand;
 import io.dropwizard.core.setup.Bootstrap;
@@ -81,6 +91,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ForkJoinPool;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -88,6 +100,15 @@ import java.util.stream.IntStream;
 public final class OffleadImport extends Application<GraphHopperServerConfiguration> {
     static final String PREFIX = "offlead_";
     static final String AREAS_KEY = "offlead.areas.directory";
+    /** Set from the way's lit tag (not an area): lit=yes and the like. */
+    static final String LIT = "offlead_lit";
+    /** Set from the way's lit tag (not an area): lit=no or lit=disused. */
+    static final String UNLIT = "offlead_unlit";
+    /** The offlead_* values that come from way tags; every other offlead_<name> is an area. */
+    static final Set<String> WAY_TAG_VALUES = Set.of(LIT, UNLIT);
+    static final Set<String> LIT_YES = Set.of("yes", "24/7", "automatic", "limited", "interval",
+            "sunset-sunrise", "dusk-dawn");
+    static final Set<String> LIT_NO = Set.of("no", "disused");
     /** Pieces with more points than this are tested with JTS's indexes (built on first use); smaller ones directly. */
     static final int INDEXED_POINTS = 64;
     /** The grid of the piece index, in degrees (the areas tool's cell); larger for very large areas. */
@@ -139,9 +160,14 @@ public final class OffleadImport extends Application<GraphHopperServerConfigurat
         AreaGraphHopper(String areasDirectory) {
             this.areasDirectory = areasDirectory;
             ImportRegistry stock = new DefaultImportRegistry();
-            setImportRegistry(name -> name.startsWith(PREFIX)
-                    ? ImportUnit.create(name, props -> new SimpleBooleanEncodedValue(name), null)
-                    : stock.createImportUnit(name));
+            setImportRegistry(name -> {
+                if (WAY_TAG_VALUES.contains(name))
+                    return ImportUnit.create(name, props -> new SimpleBooleanEncodedValue(name),
+                            (lookup, props) -> new LitParser(lookup.getBooleanEncodedValue(name), name.equals(LIT)));
+                if (name.startsWith(PREFIX))
+                    return ImportUnit.create(name, props -> new SimpleBooleanEncodedValue(name), null);
+                return stock.createImportUnit(name);
+            });
         }
 
         @Override
@@ -151,9 +177,39 @@ public final class OffleadImport extends Application<GraphHopperServerConfigurat
         }
     }
 
+    /**
+     * Sets `offlead_lit` (or `offlead_unlit`) from the way's lit tag. A schedule
+     * ("Mo-Su 16:00-24:00", "sunset-01:00") counts as lit: it is lit in the evening.
+     */
+    static final class LitParser implements TagParser {
+        private final BooleanEncodedValue ev;
+        private final boolean lit;
+
+        LitParser(BooleanEncodedValue ev, boolean lit) {
+            this.ev = ev;
+            this.lit = lit;
+        }
+
+        static boolean isLit(String value) {
+            if (value == null) return false;
+            String v = value.trim().toLowerCase(Locale.ROOT);
+            return LIT_YES.contains(v) || (!LIT_NO.contains(v) && v.matches(".*\\d.*"));
+        }
+
+        static boolean isUnlit(String value) {
+            return value != null && LIT_NO.contains(value.trim().toLowerCase(Locale.ROOT));
+        }
+
+        @Override
+        public void handleWayTags(int edgeId, EdgeIntAccess access, ReaderWay way, IntsRef relationFlags) {
+            String value = way.getTag("lit");
+            if (lit ? isLit(value) : isUnlit(value)) ev.setBool(false, edgeId, access, true);
+        }
+    }
+
     static void tagAreas(BaseGraph graph, EncodingManager em, String directory) {
         List<BooleanEncodedValue> evs = em.getEncodedValues().stream()
-                .filter(ev -> ev.getName().startsWith(PREFIX))
+                .filter(ev -> ev.getName().startsWith(PREFIX) && !WAY_TAG_VALUES.contains(ev.getName()))
                 .map(ev -> (BooleanEncodedValue) ev)
                 .toList();
         if (evs.isEmpty()) {

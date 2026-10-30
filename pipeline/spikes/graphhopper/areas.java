@@ -6,6 +6,8 @@
 //   java -cp graphhopper-web-11.1.jar areas.java busy roads.geojsonseq out.geojson
 //   java -cp graphhopper-web-11.1.jar areas.java water water.geojsonseq out.geojson
 //   java -cp graphhopper-web-11.1.jar areas.java residential residential.geojsonseq out.geojson
+//   java -cp graphhopper-web-11.1.jar areas.java livestock livestock.geojsonseq out.geojson
+//   java -cp graphhopper-web-11.1.jar areas.java meet meet.geojsonseq out.geojson
 //
 // Options (after the paths): --simplify-m=<m>, the simplification tolerance,
 // and --min-m2=<m2>, the smallest polygon kept. Defaults: 5 m and 1,000 m2 for
@@ -26,6 +28,12 @@
 // water: a 25 m band along rivers, streams and canals and round the edges
 //        of lakes and ponds (>= 500 m2), for "by the water" paths.
 // residential: landuse=residential, for walks through housing estates.
+// livestock: farmland and pasture (landuse=farmland, meadow=pasture), so a
+//        loop that crosses them carries a livestock notice (services/graphhopper,
+//        T39). Advice only: the models do not use it.
+// meet:  dog parks, playgrounds and schools, and a 25 m band round them (a
+//        playground or school mapped as a point gets a 25 m circle), for the
+//        "fewer likely meeting points" loop option (T39).
 //
 // Polygons must be unioned: GraphHopper tests areas with a JTS
 // PreparedPolygon, whose point-in-polygon test is even-odd, so overlapping
@@ -74,6 +82,8 @@ public class GhAreas {
     /** Paths within this of a waterway or a lake's edge are "by the water". */
     static final double WATER_BAND_M = 25;
     static final double MIN_POND_M2 = 500;
+    /** Paths within this of a dog park, playground or school pass a likely meeting point. */
+    static final double MEET_BAND_M = 25;
     /** Areas are built a grid cell of this many degrees at a time (tiles). */
     static final double CELL_DEG = 0.02;
     /** Parts are clipped this far outside a cell, so its simplified edges are not cut short. */
@@ -282,14 +292,22 @@ public class GhAreas {
                 }
                 parts.add(g);
             });
-        } else if (mode.equals("residential")) {
+        } else if (mode.equals("residential") || mode.equals("livestock")) {
             read = forEachFeature(mapper, args[1], f -> {
                 Geometry g = geometry(mapper, f);
                 if (g == null || g.isEmpty() || g.getDimension() != 2) return;
                 parts.add(g.isValid() ? g : g.buffer(0));
             });
+        } else if (mode.equals("meet")) {
+            // Polygons and points alike, with a band round them: the path past the fence counts.
+            read = forEachFeature(mapper, args[1], f -> {
+                Geometry g = geometry(mapper, f);
+                if (g == null || g.isEmpty()) return;
+                if (g.getDimension() == 2 && !g.isValid()) g = g.buffer(0);
+                parts.add(band(g, MEET_BAND_M));
+            });
         } else {
-            throw new IllegalArgumentException("mode must be green, busy, water or residential");
+            throw new IllegalArgumentException("mode must be green, busy, water, residential, livestock or meet");
         }
         long t0 = System.currentTimeMillis();
         GeometryFactory factory = new GeometryFactory();

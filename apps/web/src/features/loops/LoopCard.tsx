@@ -9,6 +9,7 @@ import {
 import type { Line } from '@offlead/core';
 import { Badge } from '../../ui/Badge';
 import { cx } from '../../ui/cx';
+import { loopNotes, WATER_GAP_OK_M, type LoopNotes } from './loopNotes';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
 import { STARTS_AWAY_M } from './startNearest';
@@ -147,6 +148,44 @@ function Stats({ children }: { children: ReactNode }) {
   );
 }
 
+/** The hot-day line: how far apart the loop's mapped drinking water is (T39). */
+export function waterLine(notes: LoopNotes, units: Units): string | null {
+  if (notes.waterGapM === undefined) return null;
+  if (!notes.waterStops) return loopStrings.waterNone;
+  const gap = formatDistance(notes.waterGapM, units, { nbsp: true });
+  return notes.waterGapM <= WATER_GAP_OK_M
+    ? loopStrings.waterEvery(gap)
+    : loopStrings.waterSparse(gap);
+}
+
+/**
+ * The card's notes beyond the badges (T39): the backup router ignored the loop options, the
+ * hot-day water stops, and the livestock advice. Plain lines, so they wrap at any text size.
+ */
+function LoopNoteLines({ loop, units }: { loop: Loop; units: Units }) {
+  const notes = loopNotes(loop);
+  const water = waterLine(notes, units);
+  return (
+    <>
+      {notes.modesIgnored && (
+        <p data-testid="loop-modes-ignored" className="m-0 text-small text-text-muted">
+          {loopStrings.modesIgnored}
+        </p>
+      )}
+      {water && (
+        <p data-testid="loop-water" className="m-0 text-small text-text">
+          {water}
+        </p>
+      )}
+      {notes.livestockM !== undefined && (
+        <p data-testid="loop-livestock" className="m-0 text-small text-text">
+          {loopStrings.livestock}
+        </p>
+      )}
+    </>
+  );
+}
+
 export interface LoopCardProps {
   loop: Loop;
   units: Units;
@@ -210,6 +249,7 @@ export function LoopCard({ loop, units, position, count, className }: LoopCardPr
           {loopStrings.noPins}
         </p>
       )}
+      <LoopNoteLines loop={loop} units={units} />
     </div>
   );
 }

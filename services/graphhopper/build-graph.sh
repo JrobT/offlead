@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Weekly graph build: download the OSM extract, build the four custom areas,
+# Weekly graph build: download the OSM extract, build the six custom areas,
 # import a new graph, smoke-test it, then swap it in atomically.
 #
 #   build-graph.sh                          the UK (regions.json "gb"), the default
@@ -166,7 +166,7 @@ SMOKE_XMX=${SMOKE_XMX:-$def_smoke}
 AREAS_XMX=${AREAS_XMX:-$def_areas}
 say "extract $((size / 1048576)) MB; heaps: areas $AREAS_XMX, import $IMPORT_XMX, smoke server $SMOKE_XMX"
 
-# ---- 2. the four custom areas ----------------------------------------------
+# ---- 2. the six custom areas -----------------------------------------------
 # The osmium filters are those of pipeline/spikes/router-setup.sh (green,
 # roads, water, residential); the geometry is GhAreas (areas.java). Keep them in step.
 # Every export is GeoJSON lines, which the tool reads one feature at a time: the
@@ -215,6 +215,25 @@ osmium export -O -o "$WORK/residential.geojsonseq" -f geojsonseq -x print_record
   --geometry-types=polygon "$WORK/residential.osm.pbf"
 run_areas residential "$WORK/residential.geojsonseq" "$A/residential.geojson" ${LIGHT[@]+"${LIGHT[@]}"}
 rm -f "$WORK/residential."*
+
+# T39: two areas the models do not route on by default. Livestock (farmland and
+# pasture) is only read back as a path detail, for the loop's livestock notice;
+# meet (dog parks, playgrounds and schools, with a 25 m band, points included) is
+# avoided by the "fewer likely meeting points" option.
+say "area: livestock"
+osmium tags-filter -O -o "$WORK/livestock.osm.pbf" "$PBF" a/landuse=farmland a/meadow=pasture
+osmium export -O -o "$WORK/livestock.geojsonseq" -f geojsonseq -x print_record_separator=false \
+  --geometry-types=polygon "$WORK/livestock.osm.pbf"
+run_areas livestock "$WORK/livestock.geojsonseq" "$A/livestock.geojson" ${LIGHT[@]+"${LIGHT[@]}"}
+rm -f "$WORK/livestock."*
+
+say "area: meeting points"
+osmium tags-filter -O -o "$WORK/meet.osm.pbf" "$PBF" \
+  n/leisure=dog_park,playground n/amenity=school a/leisure=dog_park,playground a/amenity=school
+osmium export -O -o "$WORK/meet.geojsonseq" -f geojsonseq -x print_record_separator=false \
+  --geometry-types=point,polygon "$WORK/meet.osm.pbf"
+run_areas meet "$WORK/meet.geojsonseq" "$A/meet.geojson" ${LIGHT[@]+"${LIGHT[@]}"}
+rm -f "$WORK/meet."*
 
 # ---- 3. import into the new directory ---------------------------------------
 # The Offlead import (ext/OffleadImport.java, on the pinned jar) stores the areas

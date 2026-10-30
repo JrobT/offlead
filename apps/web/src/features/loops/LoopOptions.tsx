@@ -1,6 +1,13 @@
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { Shuffle } from '@phosphor-icons/react/dist/csr/Shuffle';
-import { formatDistance, type Goal, type Line, type Loop, type Position } from '@offlead/core';
+import {
+  formatDistance,
+  type Goal,
+  type Line,
+  type Loop,
+  type LoopMode,
+  type Position,
+} from '@offlead/core';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { useDocumentTitle } from '../../app/Screen';
@@ -22,6 +29,8 @@ import { WALKING_PATH } from '../walking/paths';
 import { type LoopQuery, type LoopsState, type UseLoopsResult } from './contract';
 import { startsAwayM } from './LoopCard';
 import { LoopCarousel } from './LoopCarousel';
+import { LoopModesControl } from './LoopModesControl';
+import { useLoopModes } from './loopModes';
 import { MapCredits } from './MapCredits';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
@@ -62,11 +71,22 @@ export function readLoopQuery(state: unknown): LoopQuery | null {
  * it goes back to Walk.
  */
 export function LoopOptions() {
-  const query = readLoopQuery(useLocation().state);
+  const base = readLoopQuery(useLocation().state);
+  // Loop options (T39) are chosen here and remembered on the phone; a change is a new load.
+  const [modes, setModes] = useLoopModes();
+  const query = base ? { ...base, modes } : null;
   const result = useLoops(query);
   if (!query) return <Navigate to="/" replace />;
-  // Keyed by the query, so a new goal starts with nothing left over from the last.
-  return <LoopOptionsView key={JSON.stringify(query)} query={query} result={result} />;
+  // Keyed by the goal and start, so a new goal starts with nothing left over from the last. Not
+  // by the options: changing one keeps the map and the sheet, and loads loops afresh.
+  return (
+    <LoopOptionsView
+      key={JSON.stringify(base)}
+      query={query}
+      result={result}
+      onModesChange={setModes}
+    />
+  );
 }
 
 type WithLoops = Extract<LoopsState, { loops: Loop[] }>;
@@ -156,10 +176,12 @@ function useControlsBottom(back: React.RefObject<HTMLElement | null>, inset: num
 export interface LoopOptionsViewProps {
   query: LoopQuery;
   result: UseLoopsResult;
+  /** Shows the loop options control (T39) beside Back; without it there is none. */
+  onModesChange?: ((modes: LoopMode[]) => void) | undefined;
 }
 
 /** The screen without the hook, so tests can hand it any state. */
-export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
+export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsViewProps) {
   useDocumentTitle(loopStrings.title);
   const { state, shuffle, shuffling, retry } = result;
   const navigate = useNavigate();
@@ -180,9 +202,18 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
   // The last loops we had. A shuffle that fails (the Worker allows 6 /loops a minute and a
   // shuffle can use 2) replaces the state with busy, offline or error; the loops are still
   // good, so they stay on the cards and the message goes in the header.
+  // Loops found with other loop options are not held while the new ones load (T39).
+  const modes = query.modes ?? [];
+  const modesKey = modes.join('.');
   const fresh = state.status === 'ready' || state.status === 'partial' ? state : null;
-  const [kept, setKept] = useState<WithLoops | null>(null);
-  if (fresh && (!kept || keyOf(kept.loops) !== keyOf(fresh.loops))) setKept(fresh);
+  const [held, setHeld] = useState<{ state: WithLoops; modes: string } | null>(null);
+  if (
+    fresh &&
+    (!held || held.modes !== modesKey || keyOf(held.state.loops) !== keyOf(fresh.loops))
+  ) {
+    setHeld({ state: fresh, modes: modesKey });
+  }
+  const kept = held?.modes === modesKey ? held.state : null;
   const failed = state.status === 'busy' || state.status === 'offline' || state.status === 'error';
   const holding = !fresh && kept !== null && (failed || state.status === 'loading');
   const shown: WithLoops | null = fresh ?? (holding ? kept : null);
@@ -317,6 +348,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
     <main
       data-testid="loop-options"
       data-loops-state={state.status}
+      data-loop-modes={modesKey}
       data-holding={holding ? 'true' : 'false'}
       data-shuffling={busyShuffle ? 'true' : 'false'}
       data-selected-loop={selected?.id ?? ''}
@@ -354,6 +386,14 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
         >
           <CaretLeft size={24} weight="regular" aria-hidden />
         </button>
+        {/* The loop options (T39), beside Back: on the map, so the sheet keeps its height. */}
+        {onModesChange && (
+          <LoopModesControl
+            modes={modes}
+            onChange={onModesChange}
+            className="absolute left-[calc(max(var(--ol-space-3),var(--ol-inset-left))+var(--ol-touch)+var(--ol-space-2))] top-[calc(var(--ol-inset-top)+var(--ol-space-3))] z-20"
+          />
+        )}
         {/* Back is top-left; the map's controls are top-right, in the same row, so they are always
             above the sheet (it never rises into them: its `topReserve`), whatever the snap or text size. */}
         <div className="pointer-events-none absolute right-[max(var(--ol-space-2),var(--ol-inset-right))] top-[calc(var(--ol-inset-top)+var(--ol-space-3))] z-20 flex items-start gap-space-2 md:right-space-3">
@@ -437,7 +477,7 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
             </div>
           )
         }
-        expanded={selected && <LoopDetails />}
+        expanded={selected && <LoopDetails modes={modes} />}
       >
         {shown ? (
           <>
@@ -471,13 +511,23 @@ export function LoopOptionsView({ query, result }: LoopOptionsViewProps) {
  * What only the full sheet has room for: why "estimate". The parks on the way are named in the
  * "Passes …" line above (`alsoPasses`); `parksPassed` holds ids, never shown.
  */
-function LoopDetails() {
+function LoopDetails({ modes }: { modes: readonly LoopMode[] }) {
   return (
     <section
       aria-label={loopStrings.detailsTitle}
       className="flex flex-col gap-space-2 px-space-3 pb-space-3"
     >
       <p className="m-0 text-small text-text-muted">{loopStrings.offLeadWhy}</p>
+      {/* What each loop option on does, and what it can't promise (T39). */}
+      {modes.map((mode) => (
+        <p
+          key={mode}
+          data-testid={`loop-mode-help-${mode}`}
+          className="m-0 text-small text-text-muted"
+        >
+          {loopStrings.modesHelp[mode]}
+        </p>
+      ))}
     </section>
   );
 }

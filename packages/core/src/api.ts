@@ -38,6 +38,16 @@ export const GridCellSchema = z.object({
   x: z.number().int().min(-24_000).max(24_000),
   y: z.number().int().min(-20_000).max(20_000),
 });
+/**
+ * Loop options (T39), chosen on the loops screen. Each only changes how the router weighs ways
+ * (none carries a position): `lit` favours ways mapped as lit, `paved` paved ways where possible,
+ * `hot` more green (the app adds water stops), `quiet` paths and quiet streets away from dog parks,
+ * playgrounds and schools. Only GraphHopper applies them; ORS ignores them.
+ */
+export const LoopModeSchema = z.enum(['lit', 'paved', 'hot', 'quiet']);
+export type LoopMode = z.infer<typeof LoopModeSchema>;
+export const LOOP_MODES = LoopModeSchema.options;
+
 export const LoopsRequestSchema = z.object({
   /** The square the walker is in. The Worker plans loops around its centre. */
   cell: GridCellSchema,
@@ -77,6 +87,11 @@ export const LoopsRequestSchema = z.object({
     .string()
     .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
     .optional(),
+  /**
+   * Loop options (T39), each at most once. Left out or empty: the usual loops. Optional; older
+   * Workers ignore it.
+   */
+  modes: z.array(LoopModeSchema).max(LOOP_MODES.length).optional(),
 });
 export type LoopsRequest = z.infer<typeof LoopsRequestSchema>;
 /**
@@ -99,6 +114,17 @@ export const LoopCandidateSchema = z.object({
   wayKinds: z
     .array(z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative(), WayKindSchema]))
     .optional(),
+  /**
+   * Metres of the loop that cross farmland or pasture (OSM landuse=farmland, meadow=pasture), for
+   * the app's livestock notice (T39, advice only). GraphHopper only; left out when none, or when
+   * the router cannot tell.
+   */
+  livestockMeters: z.number().nonnegative().optional(),
+  /**
+   * True when the request asked for `modes` and this loop came from a router that ignores them
+   * (ORS, the fallback). Optional.
+   */
+  modesIgnored: z.boolean().optional(),
 });
 export type LoopCandidate = z.infer<typeof LoopCandidateSchema>;
 

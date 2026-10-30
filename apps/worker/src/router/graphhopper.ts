@@ -1,6 +1,13 @@
 import { z } from 'zod';
-import type { LatLng, LoopCandidate } from '@offlead/core';
+import {
+  distanceMeters,
+  LOOP_MODES,
+  type LatLng,
+  type LoopCandidate,
+  type LoopMode,
+} from '@offlead/core';
 import tuningDelta from './graphhopper-delta.json';
+import modeModels from './graphhopper-modes.json';
 import { postJson } from './http';
 import { mergeWayKinds, type LoopRouter, type RequestOptions, type WayKindRange } from './types';
 
@@ -99,6 +106,30 @@ export const GRAPHHOPPER_REQUEST_MODEL = {
   priority: [{ if: 'road_environment == FERRY', multiply_by: '0' }],
 } as const;
 
+/**
+ * A loop option's rules (T39), added to the request's model after the ferry rule; GraphHopper
+ * multiplies them into the profile's. They name the graph's encoded values (services/graphhopper
+ * config.yml): `offlead_lit` and `offlead_unlit` from each way's lit tag (untagged is neither:
+ * most lit streets are not tagged, docs/evidence/T39), `surface`, `offlead_green`,
+ * `offlead_busy` and `offlead_meet` (dog parks, playgrounds and schools, with a 25 m band).
+ * None forbids a way (no factor of 0): a loop may still pass a school where it is the only way.
+ */
+export const GRAPHHOPPER_MODE_MODELS: Readonly<
+  Record<LoopMode, { priority: readonly { multiply_by: string }[] }>
+> = modeModels;
+
+/** The modes as a request carries them: each once, in `LOOP_MODES` order (so a cache key is stable). */
+export function normalizeModes(modes: readonly LoopMode[] = []): LoopMode[] {
+  const wanted = new Set(modes);
+  return LOOP_MODES.filter((m) => wanted.has(m));
+}
+
+/**
+ * The details asked of GraphHopper: way kinds come from `road_class`, the livestock notice from
+ * `offlead_livestock` (the graph must have it: GraphHopper answers 400 for a detail it does not have).
+ */
+export const GRAPHHOPPER_DETAILS = ['road_class', 'road_environment', 'offlead_livestock'] as const;
+
 export interface LoopBodyInput {
   profile: string;
   start: LatLng;
@@ -107,6 +138,8 @@ export interface LoopBodyInput {
   seed: number;
   points: number;
   sendCustomModel?: boolean | undefined;
+  /** Loop options (T39); their rules follow the ferry rule and the tuning delta. */
+  modes?: readonly LoopMode[] | undefined;
 }
 
 /** The `/route` body for one round-trip loop. Shared with the calibration spike. */
@@ -124,9 +157,10 @@ export function graphHopperLoopBody(input: LoopBodyInput): Record<string, unknow
       priority: [
         ...GRAPHHOPPER_REQUEST_MODEL.priority,
         ...(input.sendCustomModel ? tuningDelta.priority : []),
+        ...normalizeModes(input.modes).flatMap((mode) => GRAPHHOPPER_MODE_MODELS[mode].priority),
       ],
     },
-    details: ['road_class', 'road_environment'],
+    details: [...GRAPHHOPPER_DETAILS],
     points_encoded: false,
     instructions: false,
     elevation: false,
@@ -179,6 +213,27 @@ export function mapGraphHopperWayKinds(details: readonly (readonly unknown[])[])
     ranges.push([from, to, graphHopperWayKind(value)]);
   }
   return mergeWayKinds(ranges);
+}
+
+/**
+ * Metres of the line inside the ranges whose value is true (`details.offlead_livestock`:
+ * [from, to, boolean] over point indices). 0 when there are none.
+ */
+export function metersWhereTrue(
+  coordinates: readonly (readonly [number, number])[],
+  details: readonly (readonly unknown[])[],
+): number {
+  let total = 0;
+  for (const [from, to, value] of details) {
+    if (value !== true || typeof from !== 'number' || typeof to !== 'number') continue;
+    for (let i = Math.max(0, from); i < Math.min(to, coordinates.length - 1); i++) {
+      total += distanceMeters(
+        coordinates[i] as [number, number],
+        coordinates[i + 1] as [number, number],
+      );
+    }
+  }
+  return total;
 }
 
 const PointSchema = z.array(z.number()).min(2);
@@ -252,9 +307,8 @@ export class GraphHopperRouter implements LoopRouter {
    * One round-trip loop from `/route` with `algorithm=round_trip` (flexible
    * mode, hence `ch.disable`): four points, a first heading spread by seed,
    * and the length corrected for GraphHopper's overshoot. `details` carries the way info mapped to
-   * `wayKinds`: only `road_class` (used) and `road_environment`; `surface` is
-   * not among the graph's encoded values, and GraphHopper answers 400 for a
-   * detail it does not have.
+   * `wayKinds` (`road_class`) and the metres in farmland or pasture (`offlead_livestock`).
+   * `options.modes` adds the loop options' rules to the request's model (T39).
    */
   async loop(
     start: LatLng,
@@ -273,6 +327,7 @@ export class GraphHopperRouter implements LoopRouter {
         seed,
         points: GRAPHHOPPER_ROUND_TRIP_POINTS,
         sendCustomModel: this.sendCustomModel,
+        modes: options.modes,
       }),
       options.timeoutMs ?? GRAPHHOPPER_TIMEOUT_MS,
       options.signal,
@@ -290,6 +345,11 @@ export class GraphHopperRouter implements LoopRouter {
     if (roadClass) {
       const wayKinds = mapGraphHopperWayKinds(roadClass);
       if (wayKinds.length > 0) candidate.wayKinds = wayKinds;
+    }
+    const livestock = parsed.path.details?.['offlead_livestock'];
+    if (livestock) {
+      const meters = Math.round(metersWhereTrue(parsed.coordinates, livestock));
+      if (meters > 0) candidate.livestockMeters = meters;
     }
     return candidate;
   }

@@ -6,6 +6,7 @@ import {
   type GridCell,
   type LatLng,
   type LoopCandidate,
+  type LoopMode,
   type LoopsResponse,
 } from '@offlead/core';
 import type { Env } from './env';
@@ -40,7 +41,7 @@ import {
   reserveRouterCalls,
 } from './limits';
 import { RouterError, createRouters, type LoopRouter, type RouterId } from './router';
-import { GRAPHHOPPER_TIMEOUT_MS } from './router/graphhopper';
+import { GRAPHHOPPER_TIMEOUT_MS, normalizeModes } from './router/graphhopper';
 import { GRAPHHOPPER_POOL, ORS_FALLBACK_MAX_CALLS, poolSize } from './select';
 
 export const DEFAULT_COUNT = 8;
@@ -142,10 +143,11 @@ class BlockStore implements CandidateStore {
     private readonly cell: GridCell,
     private readonly bucket: number,
     private readonly lengthPercent: number,
+    private readonly modes: readonly LoopMode[],
   ) {}
 
   private key(block: number): Request {
-    return blockKey(this.router, this.cell, this.bucket, block, this.lengthPercent);
+    return blockKey(this.router, this.cell, this.bucket, block, this.lengthPercent, this.modes);
   }
 
   async read(seeds: readonly number[]) {
@@ -206,13 +208,14 @@ async function fanOut(
   seeds: readonly number[],
   timeoutMs: number,
   lengthScale: number,
+  modes: readonly LoopMode[],
 ): Promise<FanOut> {
   const abort = new AbortController();
   const breaker = breakerFor(router.id);
   const results = await Promise.allSettled(
     seeds.map((seed) =>
       router
-        .loop(start, bucket, seed, { signal: abort.signal, timeoutMs, lengthScale })
+        .loop(start, bucket, seed, { signal: abort.signal, timeoutMs, lengthScale, modes })
         .catch((err: unknown) => {
           // ORS: a 429 or 403 means "slow down" or "quota gone": stop the siblings too.
           if (
@@ -293,6 +296,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     requestId,
   } = body.data;
   const count = body.data.count ?? DEFAULT_COUNT;
+  // Loop options (T39): each once, in a fixed order, so the cache key is stable.
+  const modes = normalizeModes(body.data.modes);
   const bucket = targetBucket(targetMeters);
   const cacheBypass = excludeSeeds.length > 0 || seedsFrom > 0;
   const start = cellCentre(cell);
@@ -327,6 +332,8 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       budgetExhausted: state.budgetExhausted,
       pool: state.pool,
       lengthPercent,
+      // Which loop options were asked for (no position): "lit+quiet", or "none".
+      modes: modes.length > 0 ? modes.join('+') : 'none',
       charged: state.charged,
       cacheReads: state.cacheReads,
       cacheWrites: state.cacheWrites,
@@ -389,6 +396,9 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
   /** Seeds a router answered without a usable loop: the client adds them to `excludeSeeds`. */
   const emptySeeds = new Set<number>();
   const wanted = Math.min(MIN_CANDIDATES, count);
+  /** ORS ignores the loop options: its loops say so when options were asked for (not cached). */
+  const mark = (router: RouterId, cand: LoopCandidate): LoopCandidate =>
+    router === 'ors' && modes.length > 0 ? { ...cand, modesIgnored: true } : cand;
   const upstreamStatuses: number[] = [];
   const fetchedBy = new Set<RouterId>();
   const stores: CandidateStore[] = [];
@@ -406,13 +416,14 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     // cache is read only for the seeds it may call (review N6: each read is a subrequest).
     const reach =
       router.id === 'ors' && hasGraphHopper ? missing.slice(0, ORS_FALLBACK_MAX_CALLS) : missing;
+    // ORS ignores the loop options, so its loops are cached (and shared) whatever was asked.
     const store: CandidateStore =
       router.id === 'graphhopper'
-        ? new BlockStore(router.id, cell, bucket, lengthPercent)
+        ? new BlockStore(router.id, cell, bucket, lengthPercent, modes)
         : new SeedStore(router.id, cell, bucket);
     stores.push(store);
     const cachedRead = await store.read(reach);
-    cachedRead.hits.forEach((hit) => found.set(hit.seed, hit));
+    cachedRead.hits.forEach((hit) => found.set(hit.seed, mark(router.id, hit)));
     // Seeds this router is known to answer without a usable loop are not asked of it again
     // (a fallback router may still have one).
     const noLoop = new Set(cachedRead.empty);
@@ -443,6 +454,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
       callTimeout(router.id, hasFallback, deadline),
       // Decision 70: a top-up's length scale goes to GraphHopper only; ORS keeps its calibration.
       router.id === 'graphhopper' ? lengthPercent / 100 : 1,
+      modes,
     );
     fetchedBy.add(router.id);
     upstreamStatuses.push(...result.statuses);
@@ -455,7 +467,7 @@ export async function handleLoops(c: Context<{ Bindings: Env }>): Promise<Respon
     if (result.fresh.length === 0) continue; // empty or failed: try the next router
 
     freshBy.add(router.id);
-    result.fresh.forEach((cand) => found.set(cand.seed, cand));
+    result.fresh.forEach((cand) => found.set(cand.seed, mark(router.id, cand)));
     missing = missing.filter((seed) => !found.has(seed));
   }
   state.empty = emptySeeds.size;

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useImperativeHandle } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { decodePolyline, type Line, type Loop } from '@offlead/core';
+import { decodePolyline, type Line, type Loop, type LoopMode } from '@offlead/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOOPS_PATH, type LoopsState, type UseLoopsResult } from './contract';
 import { LONDON_QUERY, makeLoops } from './fixtures';
@@ -586,5 +586,119 @@ describe('the walker on the map (decision 67)', () => {
     const box = screen.getByTestId('loop-options').getAttribute('data-route-box') ?? '';
     const bottom = Number(box.split(',')[3]);
     expect(bottom).toBe(Math.round((mapSpy.north - start.lat) / PX));
+  });
+});
+
+describe('route options: loop options (T39)', () => {
+  function viewWithModes(r: UseLoopsResult, modes: LoopMode[], onModesChange = vi.fn()) {
+    render(
+      <MemoryRouter initialEntries={[LOOPS_PATH]}>
+        <Routes>
+          <Route
+            path={LOOPS_PATH}
+            element={
+              <LoopOptionsView
+                query={{ ...LONDON_QUERY, modes }}
+                result={r}
+                onModesChange={onModesChange}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    return onModesChange;
+  }
+
+  const openOptions = () => fireEvent.click(screen.getByTestId('loop-modes-toggle'));
+
+  it('opens the four options as toggles, in every state, and says which are on', () => {
+    viewWithModes(result({ status: 'loading' }), ['lit']);
+    const toggle = screen.getByTestId('loop-modes-toggle');
+    // Closed at first: the map button says how many are on.
+    expect(toggle.getAttribute('aria-label')).toBe(loopStrings.modesToggle(1));
+    expect(toggle.textContent).toBe('1');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('loop-modes')).toBeNull();
+    openOptions();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const group = screen.getByRole('group', { name: loopStrings.modes.label });
+    const toggles = within(group).getAllByRole('button');
+    expect(toggles.map((b) => b.textContent)).toEqual([
+      'Well-lit',
+      'Paved where possible',
+      'Hot day',
+      'Fewer likely meeting points',
+    ]);
+    expect(toggles.map((b) => b.getAttribute('aria-pressed'))).toEqual([
+      'true',
+      'false',
+      'false',
+      'false',
+    ]);
+    expect(screen.getByTestId('loop-options').getAttribute('data-loop-modes')).toBe('lit');
+  });
+
+  it('a press turns an option on or off, keeping the others', () => {
+    const onChange = viewWithModes(result({ status: 'ready', loops }), ['lit']);
+    openOptions();
+    fireEvent.click(screen.getByRole('button', { name: 'Hot day' }));
+    expect(onChange).toHaveBeenLastCalledWith(['lit', 'hot']);
+    fireEvent.click(screen.getByRole('button', { name: 'Well-lit' }));
+    expect(onChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it('has no options without a handler (the screen as other tests render it)', () => {
+    view(result({ status: 'ready', loops }));
+    expect(screen.queryByTestId('loop-modes-toggle')).toBeNull();
+  });
+
+  it('puts the livestock, water and backup-router notes on the card', () => {
+    const [first, ...others] = loops;
+    const noted = {
+      ...first!,
+      livestockM: 400,
+      waterGapM: 1200,
+      waterStops: 2,
+      modesIgnored: true as const,
+    };
+    viewWithModes(result({ status: 'ready', loops: [noted, ...others] }), ['hot']);
+    const card = screen.getAllByTestId('loop-card')[0]!;
+    expect(within(card).getByTestId('loop-livestock').textContent).toBe(loopStrings.livestock);
+    expect(within(card).getByTestId('loop-water').textContent).toBe(
+      loopStrings.waterEvery('1.2 km'),
+    );
+    expect(within(card).getByTestId('loop-modes-ignored').textContent).toBe(
+      loopStrings.modesIgnored,
+    );
+    // The other cards have none of them.
+    const second = screen.getAllByTestId('loop-card')[1]!;
+    expect(within(second).queryByTestId('loop-livestock')).toBeNull();
+    expect(within(second).queryByTestId('loop-water')).toBeNull();
+  });
+
+  it('does not hold loops found with other options while the new ones load', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <MemoryRouter initialEntries={[LOOPS_PATH]}>
+        <LoopOptionsView
+          query={{ ...LONDON_QUERY, modes: [] }}
+          result={result({ status: 'ready', loops })}
+          onModesChange={onChange}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByTestId('loop-card')).toHaveLength(3);
+    rerender(
+      <MemoryRouter initialEntries={[LOOPS_PATH]}>
+        <LoopOptionsView
+          query={{ ...LONDON_QUERY, modes: ['quiet'] }}
+          result={result({ status: 'loading' })}
+          onModesChange={onChange}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId('loop-card')).toBeNull();
+    expect(screen.getByTestId('loop-teemo').getAttribute('data-pose')).toBe('sniff');
   });
 });

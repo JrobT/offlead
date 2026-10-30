@@ -1,4 +1,4 @@
-import type { Goal, LatLng, Loop, ShortfallReason } from '@offlead/core';
+import type { Goal, LatLng, Loop, LoopMode, ShortfallReason } from '@offlead/core';
 
 /**
  * The contract between the goal screen (T9), the loops hook (T10) and the
@@ -14,6 +14,11 @@ export interface LoopQuery {
   goal: Goal;
   start: LatLng;
   startSource: StartSource;
+  /**
+   * Loop options (T39), set on the route options screen itself (`useLoopModes`), never by the
+   * goal screen. Left out: the usual loops.
+   */
+  modes?: readonly LoopMode[];
 }
 
 /** The route options screen. T9 navigates here with `LoopQuery` as router state. */
