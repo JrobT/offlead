@@ -2,11 +2,12 @@ import {
   lineLengthMeters,
   type DogData,
   type DogGreenFeature,
+  type DogRuleFeature,
   type GreenFeature,
   type LatLng,
   type Line,
   type LoopCandidate,
-  type Pin,
+  type DogPin,
 } from '@offlead/core';
 import { describe, expect, it } from 'vitest';
 import { smoothLoop } from './fixtures';
@@ -40,7 +41,7 @@ function park(parkId: string, kind = 'park'): DogGreenFeature {
   };
 }
 
-const pin = (id: string, type: Pin['type'], [lng, lat]: [number, number]): Pin => ({
+const pin = (id: string, type: DogPin['type'], [lng, lat]: [number, number]): DogPin => ({
   id,
   type,
   lat,
@@ -76,7 +77,7 @@ describe('rankLoops with dog data (T23)', () => {
   ];
 
   it('lists the pins within 50 m of the loop on it', () => {
-    const { loops } = rankLoops(input({ dog: { pins, green: [park('osm:w1')] } }));
+    const { loops } = rankLoops(input({ dog: { pins, green: [park('osm:w1')], rules: [] } }));
     expect(loops).toHaveLength(1);
     expect(loops[0]!.pins.map((p) => p.id).sort()).toEqual(['osm:n1', 'osm:n2']);
     expect(loops[0]!.pins[0]).toMatchObject({ type: expect.any(String), lat: expect.any(Number) });
@@ -103,10 +104,10 @@ describe('rankLoops with dog data (T23)', () => {
       pin(`osm:n${10 + i}`, 'dog_bin', lineA[Math.floor(lineA.length * f)] as [number, number]),
     );
     const base = rankLoops(
-      input({ candidates: [b, a], dog: { pins: [], green: [park('osm:w1')] } }),
+      input({ candidates: [b, a], dog: { pins: [], green: [park('osm:w1')], rules: [] } }),
     );
     const withSpots = rankLoops(
-      input({ candidates: [b, a], dog: { pins: spots, green: [park('osm:w1')] } }),
+      input({ candidates: [b, a], dog: { pins: spots, green: [park('osm:w1')], rules: [] } }),
     );
     const scoreOf = (r: ReturnType<typeof rankLoops>, seed: number) =>
       r.scored.find((s) => s.candidate.seed === seed)!.score.total;
@@ -118,7 +119,11 @@ describe('rankLoops with dog data (T23)', () => {
   it('adds the dog-data green (OS Greenspace) to the basemap green', () => {
     const none = rankLoops(input({ area: { green: [], roads: [], places: [], coverage: 1 } }));
     expect(none.scored[0]!.metrics.greenShare).toBe(0);
-    const dog: DogData = { pins: [], green: [park('os:{GUID}', 'public_park_or_garden')] };
+    const dog: DogData = {
+      pins: [],
+      green: [park('os:{GUID}', 'public_park_or_garden')],
+      rules: [],
+    };
     const withOs = rankLoops(input({ dog }));
     expect(withOs.scored[0]!.metrics.greenShare).toBeGreaterThan(0.9);
     expect(withOs.loops).toHaveLength(1);
@@ -133,11 +138,13 @@ describe('rankLoops with dog data (T23)', () => {
       properties: { parkId: 'osm:w7', kind: 'park', source: 'osm', tile: '14/0/0' },
     };
     const loop = lineWalk();
-    const plain = rankLoops(input({ candidates: [loop], dog: { pins: [], green: [small] } }));
+    const plain = rankLoops(
+      input({ candidates: [loop], dog: { pins: [], green: [small], rules: [] } }),
+    );
     const withDogPark = rankLoops(
       input({
         candidates: [loop],
-        dog: { pins: [pin('osm:n9', 'dog_park', at(100, 0))], green: [small] },
+        dog: { pins: [pin('osm:n9', 'dog_park', at(100, 0))], green: [small], rules: [] },
       }),
     );
     const o = (r: ReturnType<typeof rankLoops>) => r.scored[0]!.metrics.offLead;
@@ -160,3 +167,86 @@ function lineWalk(): LoopCandidate {
   const distanceMeters = lineLengthMeters(coordinates);
   return { seed: 5, distanceMeters, durationSeconds: distanceMeters / 1.2, coordinates };
 }
+
+describe('rankLoops with mapped dog rules and the new pins (T38)', () => {
+  const a = candidate(1, 0);
+  const b = candidate(2, 180);
+  const lineA = a.coordinates as Line;
+  const middle = lineA[Math.floor(lineA.length * 0.5)] as [number, number];
+  /** A square of `half` metres either side of a point, as a rule. */
+  const around = (
+    [lng, lat]: [number, number],
+    half: number,
+    rule: 'no' | 'leashed' | 'conditional',
+  ): DogRuleFeature => ({
+    type: 'Feature',
+    geometry: {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [lng - half / KX, lat - half / KY],
+          [lng + half / KX, lat - half / KY],
+          [lng + half / KX, lat + half / KY],
+          [lng - half / KX, lat + half / KY],
+          [lng - half / KX, lat - half / KY],
+        ],
+      ],
+    },
+    properties: { id: `osm:w${rule}`, rule, tile: '14/0/0' },
+  });
+  const dogWith = (rules: DogRuleFeature[], pins: DogPin[] = []): DogData => ({
+    pins,
+    green: [park('osm:w1')],
+    rules,
+  });
+
+  it('keeps a loop that runs through a mapped no-dogs area out of the picks, and says why', () => {
+    const ranked = rankLoops(
+      input({ candidates: [a, b], dog: dogWith([around(middle, 60, 'no')]) }),
+    );
+    expect(ranked.loops.map((l) => l.seed)).toEqual([2]);
+    expect(ranked.scored.map((s) => s.candidate.seed)).toEqual([2]);
+    expect(ranked.dropped).toContainEqual({
+      seed: 1,
+      reason: 'dog_no',
+      detail: 'runs through a mapped no-dogs rule',
+    });
+  });
+
+  it('lets a loop brush a small no-dogs area (under 30 m of it inside)', () => {
+    // A 16 m square on the loop: the longest chord through it is 23 m.
+    const ranked = rankLoops(input({ candidates: [a], dog: dogWith([around(middle, 8, 'no')]) }));
+    expect(ranked.loops.map((l) => l.seed)).toEqual([1]);
+  });
+
+  it('does not drop loops for a lead or conditional rule', () => {
+    const ranked = rankLoops(
+      input({
+        candidates: [a],
+        dog: dogWith([around(middle, 60, 'leashed'), around(middle, 80, 'conditional')]),
+      }),
+    );
+    expect(ranked.loops.map((l) => l.seed)).toEqual([1]);
+  });
+
+  it('shows none, with the reason, when every loop runs through a no-dogs area', () => {
+    const everywhere = around(at(0, 0), 3000, 'no');
+    const ranked = rankLoops(input({ candidates: [a, b], dog: dogWith([everywhere]) }));
+    expect(ranked.loops).toEqual([]);
+    expect(ranked.shortfall).not.toBeNull();
+    expect(ranked.dropped.map((d) => d.reason)).toEqual(['dog_no', 'dog_no']);
+  });
+
+  it('leaves vets, dog cafes and bag dispensers on the map only: not in a loop’s pins or its score', () => {
+    const near = lineA[Math.floor(lineA.length * 0.3)] as [number, number];
+    const extras = [
+      pin('osm:n20', 'vet', near),
+      pin('osm:n21', 'dog_cafe', near),
+      pin('osm:n22', 'bag_dispenser', near),
+    ];
+    const base = rankLoops(input({ candidates: [a], dog: dogWith([]) }));
+    const withExtras = rankLoops(input({ candidates: [a], dog: dogWith([], extras) }));
+    expect(withExtras.loops[0]!.pins).toEqual([]);
+    expect(withExtras.scored[0]!.score.total).toBeCloseTo(base.scored[0]!.score.total, 9);
+  });
+});

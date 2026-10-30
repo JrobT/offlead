@@ -279,11 +279,22 @@ never removed.
   - `regular` weight by default; `fill` for active tabs and selected states.
   - 24px (20px in dense rows), coloured `text` or `text-muted`.
   - Useful glyphs: `PawPrint`, `Dog`, `Footprints`, `Path`, `Tree`, `Drop`,
-    `Trash`, `BeerStein`, `MapPin`, `Timer`, `ShareFat`.
+    `Trash`, `BeerStein`, `Stethoscope`, `Coffee`, `Bag`, `MapPin`, `Timer`,
+    `ShareFat`.
   - Fallback if Phosphor goes unmaintained: Tabler.
 - **Dog pins on the map:** a 28px `bg` circle, a 1.5px `border-strong` ring
   and a 16px Phosphor glyph. Types: water (`Drop`), dog bin (`Trash`), dog
-  park (`PawPrint`), dog-friendly pub (`BeerStein`).
+  park (`PawPrint`), dog-friendly pub (`BeerStein`), vet (`Stethoscope`),
+  dog-friendly cafe or restaurant (`Coffee`) and bag dispenser (`Bag`). A
+  crowded spot shows dog park, water, pub, cafe, vet, dog bin, dispenser, in
+  that order. Vets, cafes and dispensers are on the map only: a loop's "dog
+  spots" count stays water, dog bins, dog parks and pubs. The map has no
+  legend: the glyphs carry the meaning.
+  Playgrounds and schools (avoid-areas for quiet mode) and the mapped dog
+  rules are not drawn on the map: a rule appears as a line of text on the
+  loop (§9, "Mapped dog rule"; `dog:conditional` says "conditions for dogs"
+  instead of "on lead"). Always "mapped rule", never "banned" or "illegal",
+  and a loop through a mapped `dog=no` is left out of the three shown.
 - **Teemo, a black Labrador** (hand-made SVG by the builder from Labrador
   references, animated with Motion; SPEC decision 50, which replaces Rive):
   - **Duolingo's rules:** about 15 shapes built from rounded rectangles,
@@ -373,6 +384,7 @@ never removed.
 | Weak loops hidden    | "Only one loop here is worth walking. Try 30 or 50 minutes for more."                                                                       |
 | No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                       |
 | Loop starts away     | "Starts 220 m away" (on the loop card, only when the loop's nearest point is more than 150 m from you)                                      |
+| Mapped dog rule      | "Mapped rule: dogs on lead on part of this loop. Check the signs." (under "Passes …"; from OSM's `dog=leashed`)                             |
 | Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.")        |
 | Start                | "Start walk"                                                                                                                                |
 | Off route            | "Back this way"                                                                                                                             |

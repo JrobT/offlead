@@ -1,15 +1,32 @@
-// Test support: tiny pins and green PMTiles archives built in memory from a few
+// Test support: tiny pins (with dog rules) and green PMTiles archives built in memory from a few
 // features, so unit and e2e tests read dog data without the real extract, the
 // pipeline or (above all) the real R2 bucket. Never imported by app code.
-import { lngLatToTile, tilesForBbox, type Position, type TileId } from '@offlead/core';
+import {
+  lngLatToTile,
+  tilesForBbox,
+  type DogPinType,
+  type DogRuleKind,
+  type Position,
+  type TileId,
+} from '@offlead/core';
 import { encodeMvtTile, type MvtFeature } from '@offlead/core/mvt';
 import { gzipSync } from 'node:zlib';
 import { buildPmtiles } from '../map/pmtiles-fixture';
 
 export interface PinSpec {
   id: string;
-  type: 'water' | 'dog_bin' | 'dog_park' | 'dog_pub' | 'bin';
+  type: DogPinType | 'bin';
   at: Position;
+  name?: string;
+}
+
+/** A dog rule (`dog=no`, `dog=leashed`, `dog:conditional`) as the pipeline's `rules` layer has it. */
+export interface RuleSpec {
+  id: string;
+  rule: DogRuleKind;
+  /** A closed ring of [lng, lat] (an area), or a line of at least two positions (a way). */
+  shape: { ring: Position[] } | { line: Position[] };
+  cond?: string;
   name?: string;
 }
 
@@ -22,22 +39,6 @@ export interface GreenSpec {
   name?: string;
 }
 
-function group<T>(
-  items: readonly T[],
-  at: (item: T) => Position,
-): Map<string, { tile: TileId; items: T[] }> {
-  const tiles = new Map<string, { tile: TileId; items: T[] }>();
-  for (const item of items) {
-    const [lng, lat] = at(item);
-    const tile = lngLatToTile(lng, lat, 14);
-    const key = `${tile.x}/${tile.y}`;
-    const entry = tiles.get(key) ?? { tile, items: [] };
-    entry.items.push(item);
-    tiles.set(key, entry);
-  }
-  return tiles;
-}
-
 /** A PMTiles archive always has a tile; an empty fixture gets one empty tile far from everything. */
 const EMPTY_TILE = { z: 14, x: 0, y: 0 };
 function archive(tiles: { z: number; x: number; y: number; data: Uint8Array }[]): Uint8Array {
@@ -46,10 +47,24 @@ function archive(tiles: { z: number; x: number; y: number; data: Uint8Array }[])
   );
 }
 
-/** A pins archive (z14, gzip MVT, layer `pins`). */
-export function buildPinsArchive(pins: readonly PinSpec[]): Uint8Array {
-  const tiles = [...group(pins, (p) => p.at).values()].map(({ tile, items }) => {
-    const features: MvtFeature[] = items.map((p) => ({
+/**
+ * A pins archive (z14, gzip MVT, layers `pins` and `rules`). Like tippecanoe's tiles, every tile a
+ * rule touches holds it (unclipped: tiles may carry coordinates outside their extent).
+ */
+export function buildPinsArchive(
+  pins: readonly PinSpec[],
+  rules: readonly RuleSpec[] = [],
+): Uint8Array {
+  const byTile = new Map<string, { tile: TileId; pins: MvtFeature[]; rules: MvtFeature[] }>();
+  const entry = (tile: TileId) => {
+    const key = `${tile.x}/${tile.y}`;
+    const found = byTile.get(key) ?? { tile, pins: [], rules: [] };
+    byTile.set(key, found);
+    return found;
+  };
+  for (const p of pins) {
+    const [lng, lat] = p.at;
+    entry(lngLatToTile(lng, lat, 14)).pins.push({
       geometry: { type: 'Point', coordinates: p.at },
       properties: {
         id: p.id,
@@ -57,10 +72,37 @@ export function buildPinsArchive(pins: readonly PinSpec[]): Uint8Array {
         source: 'osm',
         ...(p.name ? { name: p.name } : {}),
       },
-    }));
-    return { ...tile, data: gzipSync(encodeMvtTile(tile, { pins: features })) };
-  });
-  return archive(tiles);
+    });
+  }
+  for (const r of rules) {
+    const points = 'ring' in r.shape ? r.shape.ring : r.shape.line;
+    const lngs = points.map((p) => p[0]);
+    const lats = points.map((p) => p[1]);
+    const feature: MvtFeature = {
+      geometry:
+        'ring' in r.shape
+          ? { type: 'Polygon', coordinates: [r.shape.ring] }
+          : { type: 'LineString', coordinates: r.shape.line },
+      properties: {
+        id: r.id,
+        rule: r.rule,
+        ...(r.cond ? { cond: r.cond } : {}),
+        ...(r.name ? { name: r.name } : {}),
+      },
+    };
+    for (const tile of tilesForBbox(
+      [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)],
+      14,
+    )) {
+      entry(tile).rules.push(feature);
+    }
+  }
+  return archive(
+    [...byTile.values()].map(({ tile, pins: pinFeatures, rules: ruleFeatures }) => ({
+      ...tile,
+      data: gzipSync(encodeMvtTile(tile, { pins: pinFeatures, rules: ruleFeatures })),
+    })),
+  );
 }
 
 /**

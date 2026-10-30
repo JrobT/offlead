@@ -1,6 +1,9 @@
+import { Bag } from '@phosphor-icons/react/dist/csr/Bag';
 import { BeerStein } from '@phosphor-icons/react/dist/csr/BeerStein';
+import { Coffee } from '@phosphor-icons/react/dist/csr/Coffee';
 import { Drop } from '@phosphor-icons/react/dist/csr/Drop';
 import { PawPrint } from '@phosphor-icons/react/dist/csr/PawPrint';
+import { Stethoscope } from '@phosphor-icons/react/dist/csr/Stethoscope';
 import { Trash } from '@phosphor-icons/react/dist/csr/Trash';
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -23,15 +26,29 @@ const ICONS: Record<string, ComponentType<{ weight: 'regular' }>> = {
   Trash,
   PawPrint,
   BeerStein,
+  Stethoscope,
+  Coffee,
+  Bag,
 };
 
 describe('pin glyphs (DESIGN.md §7)', () => {
-  it('has the four types: water Drop, dog bin Trash, dog park PawPrint, dog pub BeerStein', () => {
-    expect(SHOWN_PIN_TYPES.sort()).toEqual(['dog_bin', 'dog_park', 'dog_pub', 'water']);
+  it('has the seven types: Drop, Trash, PawPrint, BeerStein, and Stethoscope, Coffee, Bag', () => {
+    expect([...SHOWN_PIN_TYPES].sort()).toEqual([
+      'bag_dispenser',
+      'dog_bin',
+      'dog_cafe',
+      'dog_park',
+      'dog_pub',
+      'vet',
+      'water',
+    ]);
     expect(PIN_GLYPHS.water.icon).toBe('Drop');
     expect(PIN_GLYPHS.dog_bin.icon).toBe('Trash');
     expect(PIN_GLYPHS.dog_park.icon).toBe('PawPrint');
     expect(PIN_GLYPHS.dog_pub.icon).toBe('BeerStein');
+    expect(PIN_GLYPHS.vet.icon).toBe('Stethoscope');
+    expect(PIN_GLYPHS.dog_cafe.icon).toBe('Coffee');
+    expect(PIN_GLYPHS.bag_dispenser.icon).toBe('Bag');
     expect(pinImageId('water')).toBe('offlead-pin-water');
   });
 

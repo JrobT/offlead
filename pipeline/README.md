@@ -1,11 +1,14 @@
 # Dog-data pipeline
 
-Builds `pins-<country>.pmtiles` and `green-<country>.pmtiles` (SPEC F13).
+Builds `pins-<country>.pmtiles` and `green-<country>.pmtiles` (SPEC F13), and the
+avoid-areas file for quiet mode (below).
 
 ```sh
 pnpm pipeline:build -- --country gb                          # full GB (CI)
 pnpm pipeline:build -- --country gb --region greater-london  # ~130 MB, local
 pnpm pipeline:build -- --country gb --region greater-london --update-baseline
+# offline, from files already on disk (read-only, no download, no network for either):
+pnpm --filter @offlead/pipeline data:build --country gb --pbf <gb.osm.pbf> --os-zip <opgrsp_gpkg_gb.zip>
 ```
 
 Needs `osmium`, `tippecanoe` and `pmtiles` on PATH, plus `unzip` and Node 22.
@@ -39,3 +42,37 @@ applies them a budget at a time (10k D1 rows written a run by default, never
 past 60k for the day; `--remote` needs `--i-understand-this-writes-to-production`).
 Weekly: `parks:batches -- --since <last manifest>` loads only what changed. See
 `docs/evidence/PARKS/README.md`.
+
+## Pins, dog rules and avoid-areas (T38)
+
+**Pins archive** (`pins-gb.pmtiles`, z12 to z14, two layers, same file as before so the R2
+file set and the publish guard are unchanged):
+
+| Layer   | Features                                                                                                                                                          |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pins`  | Points: `id` (`osm:n123`), `type`, `source`, `name`. Types: `water`, `dog_bin`, `dog_park`, `dog_pub`, `dog_cafe`, `vet`, `bag_dispenser`, and `bin` (not drawn). |
+| `rules` | Areas (Polygon/MultiPolygon) and ways (LineString/MultiLineString) with `id`, `rule` (`no`, `leashed`, `conditional`), `cond` (raw `dog:conditional`), `name`.    |
+
+- `dog_cafe`: `amenity=cafe` or `restaurant` with `dog=yes` (like `dog_pub`).
+- `vet`: every `amenity=veterinary`. OSM opening hours are too patchy to pick out the
+  emergency ones.
+- `bag_dispenser`: `vending=excrement_bags` on its own. On an `amenity=waste_basket` it is
+  still a `dog_bin`.
+- `rules` come from `dog=no`, `dog=leashed` and `dog:conditional` on areas and ways, never
+  points. `dog:conditional` wins over `dog` (it changes with the season, so it is shown as
+  conditions and never keeps a loop out). Premises (buildings, shops, pubs, cafes, ...) are
+  left out: a pub that says `dog=no` says nothing about the path past it (`lib/tags.ts`,
+  `dogRuleFor`). The app words these as "mapped rule", never the legal position.
+
+**Avoid-areas** (for T39's quiet mode) are **not tiled and not uploaded to R2**. Every build
+writes `out/avoid-<key>.geojsonseq` (git-ignored): GeoJSON text sequence, one Feature per
+line, WGS84, no record separator. Properties: `id` (`osm:w123`, `osm:r45`, `osm:n6`),
+`avoid` (`playground` or `school`), `name` (when mapped). Geometry: Polygon or MultiPolygon
+for a mapped area, Point for a school or playground mapped as a node only (buffer it, about
+50 m). Playgrounds with `access=private|no` are left out. `counts.json` has
+`avoid_playground` and `avoid_school`. To look at them in the preview:
+
+```sh
+tippecanoe -o out/avoid-gb-greater-london.pmtiles -l avoid -Z12 -z14 --force out/avoid-gb-greater-london.geojsonseq
+# then http://localhost:5178/?name=gb-greater-london&avoid=1
+```
