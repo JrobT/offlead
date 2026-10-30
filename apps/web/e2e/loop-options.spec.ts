@@ -10,6 +10,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { LOOPS_PATH } from '../src/features/loops/contract';
+import { LOOP_MODES_KEY } from '../src/features/loops/loopModes';
 import { loopStrings } from '../src/features/loops/loopStrings';
 import { strings } from '../src/strings';
 import { stubBasemap } from './map-support';
@@ -98,7 +99,9 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
 });
 
-test('options are flags beside the square, remembered, and the livestock notice shows', async ({
+// Split in two (2026-10-30): as one test it took 44 to 66 s on CI's 2 vCPUs, past the 60 s timeout
+// on a slow runner.
+test('options are flags beside the square, in a fixed order, and the livestock notice shows', async ({
   page,
 }, testInfo) => {
   const bodies = await stubWorker(page);
@@ -152,6 +155,26 @@ test('options are flags beside the square, remembered, and the livestock notice 
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('loop-modes')).toHaveCount(0);
   await expect(toggle(page)).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('options are remembered on the phone; the full sheet explains them, in light and dark', async ({
+  page,
+}, testInfo) => {
+  const bodies = await stubWorker(page);
+  const errors: string[] = [];
+  page.on('console', (msg) => msg.type() === 'error' && errors.push(msg.text()));
+  // Chosen on an earlier visit (the previous test presses them).
+  await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [
+    LOOP_MODES_KEY,
+    JSON.stringify(['lit', 'hot', 'quiet']),
+  ] as const);
+  await page.goto('/');
+  await page.getByRole('radio', { name: strings.goal.minutes(20), exact: true }).click();
+  await ready(page);
+  // Remembered: the first load already asks for them, and the button counts them.
+  expect(bodies.at(-1)!.modes).toEqual(['lit', 'hot', 'quiet']);
+  await expect(toggle(page)).toHaveAttribute('aria-label', loopStrings.modesToggle(3));
 
   // The full sheet explains each option on, and what it can't promise.
   await page.getByRole('button', { name: loopStrings.handleLabel }).press('ArrowUp');
@@ -174,14 +197,6 @@ test('options are flags beside the square, remembered, and the livestock notice 
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
-
-  // Remembered on the phone: back home and in again, the options are still on.
-  await page.goto('/');
-  await page.getByRole('radio', { name: strings.goal.minutes(20), exact: true }).click();
-  await ready(page);
-  expect(bodies.at(-1)!.modes).toEqual(['lit', 'hot', 'quiet']);
-  await expect(toggle(page)).toHaveAttribute('aria-label', loopStrings.modesToggle(3));
-  await toggle(page).click();
   await expect(option(page, loopStrings.modes.hot)).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });
