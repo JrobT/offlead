@@ -15,6 +15,8 @@ import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { useScrollable } from '../../ui/useScrollable';
 import { useMapSignals } from '../loops/useMapSignals';
+import { AddPlaceButton } from '../places/AddPlaceButton';
+import { usePlaceTools } from '../places/usePlaceTools';
 import { ConfirmDialog } from './ConfirmDialog';
 import { MapZoom } from '../../lib/map/MapZoom';
 import { MapCredits } from '../loops/MapCredits';
@@ -66,6 +68,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
   const follow = useFollowCamera(mapRef, view.position, reduced);
   const signals = useMapSignals(mapRef, 0);
   const wayHome = useWayHome();
+  const placeTools = usePlaceTools();
   const wakeLock = useWakeLock(live);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
@@ -400,6 +403,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           zoomControls
           route={routeLine}
           pinsUrl={configuredDogData()?.pins ?? null}
+          {...placeTools.mapProps}
           walked={walked}
           track={view.walkedLine}
           position={view.position}
@@ -479,6 +483,17 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
           placement="above"
           className="absolute bottom-space-2 left-[max(var(--ol-space-3),var(--ol-inset-left))] z-20 md:hidden"
         />
+        {/* My places: drops a private pin at the walker's own position. Above the credits "i" on a
+            phone, bottom left; only once there is a fix to drop it at. */}
+        {view.position && live && (
+          <AddPlaceButton
+            className="absolute bottom-[calc(var(--ol-space-2)*2+var(--ol-touch))] left-[max(var(--ol-space-3),var(--ol-inset-left))] z-20 md:bottom-space-6"
+            onPress={() => {
+              const here = view.position;
+              if (here) placeTools.addAt({ lat: here[1], lng: here[0] });
+            }}
+          />
+        )}
         {/* Bottom right: zoom (a phone's pair, side by side) and "Centre on me". Opposite the credits
             "i", clear of the notices above and of the panel below. */}
         <div className="pointer-events-none absolute right-[max(var(--ol-space-3),var(--ol-inset-right))] bottom-space-2 z-20 flex items-center gap-space-2 md:bottom-space-6">
@@ -515,6 +530,7 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
         confirmLabel={t.confirmEnd.end}
         onConfirm={() => void finish()}
       />
+      {placeTools.dialog}
     </main>
   );
 }

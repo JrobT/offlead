@@ -284,6 +284,9 @@ never removed.
 - **Dog pins on the map:** a 28px `bg` circle, a 1.5px `border-strong` ring
   and a 16px Phosphor glyph. Types: water (`Drop`), dog bin (`Trash`), dog
   park (`PawPrint`), dog-friendly pub (`BeerStein`).
+- **My places pin (the walker's own, T36):** a 32px `primary` circle with a 2px
+  `bg` ring and an 18px `MapPin` glyph in `on-primary`, so it never reads as
+  one of the shared dog pins. Kept in its own layer, under the route.
 - **Teemo, a black Labrador** (hand-made SVG by the builder from Labrador
   references, animated with Motion; SPEC decision 50, which replaces Rive):
   - **Duolingo's rules:** about 15 shapes built from rounded rectangles,

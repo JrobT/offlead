@@ -38,15 +38,16 @@ export const settingsStrings = {
   terms: 'Terms of use',
   exportLabel: 'Export your walks',
   exportIntro:
-    'Save your walks as a GPX file to keep a copy, or to open them in another app. The file is made on this phone, and it shows each whole route, including where you started and finished.',
+    'Save your walks as a GPX file to keep a copy, or to open them in another app. The file is made on this phone, and it shows each whole route, including where you started and finished. Your places go in too, as waypoints.',
   exportButton: 'Export all walks (GPX)',
   exportWorking: 'Making the file…',
   exportEmpty: 'No walks to export yet. Finished walks will show up here.',
   exportError: "Couldn't make the file. Try again.",
   dataLabel: 'Your data',
   dataBody:
-    'Your walks stay on this phone. Deleting wipes them, your saved loops, your settings and the offline map.',
-  confirmBody: 'Your walks, saved loops, settings and offline map go from this phone for good.',
+    'Your walks and places stay on this phone. Deleting wipes them, your saved loops, your settings and the offline map.',
+  confirmBody:
+    'Your walks, places, saved loops, settings and offline map go from this phone for good.',
   deleteAll: {
     ...strings.settings.deleteAll,
     button: 'Delete all data',

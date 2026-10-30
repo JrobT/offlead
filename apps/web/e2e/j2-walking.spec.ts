@@ -449,7 +449,8 @@ test('a draft saved before schema v2 is still offered after the upgrade, and sav
         },
       ),
   );
-  expect(raw).toEqual({ version: 20, recording: 1, rowFixes: 0, chunks: [20] });
+  // Dexie's version 3 (My places, T36) is IndexedDB version 30; the draft is upgraded all the way.
+  expect(raw).toEqual({ version: 30, recording: 1, rowFixes: 0, chunks: [20] });
 
   await page.getByRole('button', { name: walkingStrings.recovery.save }).click();
   await expect(page).toHaveURL(new RegExp(`/walk/summary/${id}$`));

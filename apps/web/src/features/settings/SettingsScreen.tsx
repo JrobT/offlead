@@ -13,6 +13,7 @@ import { MapCredits } from '../loops/MapCredits';
 import { ConfirmDialog } from '../walking/ConfirmDialog';
 import { Field } from '../walk/Field';
 import { exportAllWalks } from '../history/gpxExport';
+import { PlacesSection } from '../places/PlacesSection';
 import { deleteAllData, reloadAfterDelete } from './deleteAllData';
 import {
   convertPaceForm,
@@ -293,6 +294,8 @@ export function SettingsScreen() {
               </li>
             </ul>
           </Section>
+
+          <PlacesSection />
 
           <Section id="export-heading" title={t.exportLabel}>
             <p className="mt-space-2 font-body text-body text-text-muted">{t.exportIntro}</p>

@@ -138,6 +138,7 @@ export const privacy: LegalDocument = {
         ul(
           'Your walks: start and end time, distance, duration, and the recorded track (a list of points with time and GPS accuracy).',
           'Loops you were shown or saved, your favourites, and the parks you have passed. A loop you were shown but did not walk or save is deleted from your phone after 7 days.',
+          'Your places: pins you drop on the map, each with a name you choose and its position. They are private to your phone and are written into a GPX file only when you export one.',
           'Which parks you have answered "Was off-lead OK?" for today, so the app does not ask again.',
           'Your settings (units, theme, walking pace, and whether usage counts are on).',
           'On Android, a copy of the map around the loops you walk, so the map still draws with no signal. It holds up to 800 map tiles, the oldest dropped first.',

@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OffleadDB } from '../../lib/db/schema';
+import { resetPlaces } from '../../lib/places';
 import {
   currentSettings,
   initSettings,
@@ -132,10 +133,17 @@ describe('deleteAllData', () => {
     await db.loops.put({ id: 'l1' } as never);
     await db.favourites.put({ loopId: 'l1', savedAt: 1 });
     await db.parksSeen.put({ parkId: 'p1', firstSeenAt: 1, visits: 1 });
+    // My places (T36): the walker's private pins are a table too, and go with the rest.
+    await db.places.bulkPut([
+      { id: 'pl1', lat: 51.46, lng: -0.14, label: 'Good bin', createdAt: 1 },
+      { id: 'pl2', lat: 51.47, lng: -0.15, label: 'Gate sticks', createdAt: 2 },
+    ]);
+    expect(await db.places.count()).toBe(2);
     journal.ids = ['a', 'b'];
 
     await deleteAllData(db);
 
+    expect(await db.places.count()).toBe(0);
     expect(await db.walks.count()).toBe(0);
     expect(await db.loops.count()).toBe(0);
     expect(await db.favourites.count()).toBe(0);
@@ -190,6 +198,8 @@ describe('SettingsScreen', () => {
     const schema = await import('../../lib/db/schema');
     await schema.db.settings.clear();
     await schema.db.walks.clear();
+    await schema.db.places.clear();
+    resetPlaces();
     await initSettings(schema.db);
     render(
       <MemoryRouter>
@@ -375,6 +385,7 @@ describe('SettingsScreen', () => {
   it('asks first, keeps everything on cancel, and wipes on confirm', async () => {
     const appDb = await open();
     await appDb.walks.put(walk(1, 80));
+    await appDb.places.put({ id: 'pl1', lat: 51.46, lng: -0.14, label: 'Good bin', createdAt: 1 });
     journal.ids = ['j1'];
 
     fireEvent.click(screen.getByRole('button', { name: t.deleteAll.button }));
@@ -382,6 +393,7 @@ describe('SettingsScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: t.deleteAll.cancel }));
     await waitFor(() => expect(screen.queryByText(t.deleteAll.prompt)).toBeNull());
     expect(await appDb.walks.count()).toBe(1);
+    expect(await appDb.places.count()).toBe(1);
     expect(journal.clear).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: t.deleteAll.button }));
@@ -391,6 +403,7 @@ describe('SettingsScreen', () => {
     });
     expect(await screen.findByText(t.deleteAll.done)).toBeTruthy();
     expect(await appDb.walks.count()).toBe(0);
+    expect(await appDb.places.count()).toBe(0);
     expect(journal.clear).toHaveBeenCalledWith('j1');
     // A hard reload follows (S8), and the reloaded screen says it is done.
     expect(reload).toHaveBeenCalledWith('/settings');
