@@ -14,9 +14,12 @@ detail.
 - [ ] "Delete all data" with real walks
 - [ ] Tell people
 
-## Blocked on the owner
+## The owner, any time
 
-Nothing at the moment.
+- [ ] Create the two Cloudflare tokens and set them (runbook, "Automatic
+      deploys")
+- [ ] Delete the Sentry project `properapps/offlead`
+- [ ] Check the UK IPO register for "Offlead" (`docs/audits/trademark.md`)
 
 ## Parked: Android on Play
 
@@ -24,15 +27,8 @@ Nothing at the moment.
 
 ## Post-release
 
-- [ ] Buy a domain; point Pages, the Worker and `SITE_URL` at it
-- [ ] Move GraphHopper to a hostname on the new domain
-- [ ] Automatic deploy and weekly parks refresh (scoped Cloudflare token)
-- [x] Dog data on (R2 publish, `DATA_SERVING`), with the owner's OK (2026-10-30)
-- [ ] `data-prod` secrets for the daily `r2-usage` check (`CLOUDFLARE_ANALYTICS_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`)
-- [ ] Weekly dog-data publish: an upload step that works over 300 MiB (runbook)
-- [ ] Delete the Sentry project `properapps/offlead`
-- [x] Own postcode lookup instead of postcodes.io (DPIA): area files from OS Code-Point Open on our own Pages site (2026-10-30)
-- [ ] Strict loop shape: check loops hidden on live routes
-- [ ] UK IPO trademark search; openrouteservice terms
+- [ ] Fewer empty results in city centres (green bar, or 60% road limit)
+- [ ] Watch Worker CPU after the 30-candidate change
+- [ ] Buy a domain; move Pages, the Worker and GraphHopper to it
 - [ ] Company set-up, if any
 - [ ] Release 2 items (SPEC §6), after re-running the ICO self-assessment

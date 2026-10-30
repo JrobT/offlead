@@ -6,22 +6,22 @@ Decisions are in the [SPEC decision log](../docs/spec/SPEC.md#17-decision-log);
 done work is in the audits, reviews and `docs/evidence/`. Open items, as
 checkboxes, are in [`todo.md`](todo.md).
 
-## 1. Status (2026-10-29)
+## 1. Status (2026-10-30)
 
 The app is built (SPEC §8) and live. Release 1 is the web app (decision 68).
 Everything that can be done without a real walk is done, including an
 automated release test on the A15
 ([record](../docs/evidence/RELEASE-A15/README.md)).
 
-| What    | Where                                                                                                                 |
-| ------- | --------------------------------------------------------------------------------------------------------------------- |
-| Web app | `https://offlead.pages.dev` (Pages project `offlead`); policy effective 29 October 2026                               |
-| Worker  | `https://offlead-worker-production.offlead-worker.workers.dev`                                                        |
-| D1      | `offlead` (WEUR), migrations 0001–0008 applied; all 28,845 GB parks loaded                                            |
-| R2      | Dog data live (2026-10-30): GB pins and green in `offlead-data`, `DATA_SERVING` on; budget alerts, daily usage check  |
-| Privacy | The server gets only a ~500 m square and a distance bucket (decision 67); no contact address, no ICO fee (68)         |
-| Android | Signed release build passes `scripts/release-check.sh`; Play is parked (§4). Keystore `~/.android/offlead-upload.jks` |
-| Routing | Our GraphHopper on Oracle Always Free, UK London (decision 69); openrouteservice is the fallback                      |
+| What    | Where                                                                                                                      |
+| ------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Web app | `https://offlead.pages.dev` (Pages project `offlead`); policy effective 29 October 2026                                    |
+| Worker  | `https://offlead-worker-production.offlead-worker.workers.dev`                                                             |
+| D1      | `offlead` (WEUR), migrations 0001–0008 applied; all 28,845 GB parks loaded                                                 |
+| R2      | Dog data live (2026-10-30): GB pins and green in `offlead-data`, `DATA_SERVING` on; budget alerts, daily usage check       |
+| Privacy | Server gets only a ~500 m square and a distance bucket (67); postcodes looked up on the phone; no contact, no ICO fee (68) |
+| Android | Signed release build passes `scripts/release-check.sh`; Play is parked (§4). Keystore `~/.android/offlead-upload.jks`      |
+| Routing | Our GraphHopper on Oracle Always Free, UK London (decision 69); openrouteservice is the fallback                           |
 
 **Read these for detail:** [`docs/runbook.md`](../docs/runbook.md)
 (deploys, kill switches, caps, parks loading); the audits
@@ -63,27 +63,27 @@ each journey, and Samsung Auto Blocker back on afterwards. Run
 
 ## 5. Post-release
 
-- Buy a domain; point Pages, the Worker and `SITE_URL`
-  (`apps/web/site.config.ts`) at it; update the SEO audit's domain list.
-- Move GraphHopper to a hostname on the new domain (replacing its
-  `<ip>.sslip.io` name): steps in `services/graphhopper/README.md`.
-- Automatic deploy (`deploy.yml`, after CI passes on `main`) and the weekly
-  parks refresh (`dog-data.yml`, job `parks`), decision 56: **done, pending
-  the owner's tokens.** First the owner decides on GitHub Pro (environment
-  secrets need it for a private repo), then creates the tokens and sets the
-  secrets: runbook, "Automatic deploys".
-- ~~Dog data: publish to R2 and turn on `DATA_SERVING`~~ Done 2026-10-30
-  with the owner's OK (spend audit, "R2 is live"). The weekly Action now
-  uploads with `publish-data.ts` (in parts), so it can take the green file;
-  it stays off until the owner sets its token. The daily `r2-usage` job
-  needs its analytics token in `data-prod` (same runbook section).
-- Delete the Sentry project `properapps/offlead` (it holds one test event).
-- DPIA recommendation: postcode lookup from our own outcode data instead of
-  postcodes.io.
-- Strict loop shape (57): check how many loops it hides on live routes (the
-  synthetic fixtures went from 29 to 16).
-- UK IPO trademark search for "Offlead"; confirm openrouteservice's
-  commercial terms (decision 66).
+- **The owner's tokens** (runbook, "Automatic deploys"): `offlead-ci-production`
+  into environment `production` and `offlead-ci-analytics` into `data-prod`.
+  Then automatic deploys (`deploy.yml`), the weekly parks refresh and the
+  daily R2 usage check start. GitHub Free is fine (only the owner pushes).
+  The weekly dog-data publish needs a third token, only if wanted.
+- **Delete the Sentry project** `properapps/offlead` (the owner: Settings →
+  Projects → offlead → General → Remove Project).
+- **Name:** an iOS app called "offlead" (dog fields, UK) already exists
+  (`docs/audits/trademark.md`). Search the UK IPO register by hand before
+  filing; consider coexistence or a rename.
+- **Thin results:** after 30 GraphHopper candidates a call, 54% of searches
+  show 3 loops and 22% none (`docs/evidence/MORE-LOOPS/`). The rest is the
+  green bar and the length window, mostly in city centres: next levers are
+  a lower green bar in dense areas, or the 60% road limit
+  (`docs/evidence/STRICT-LIVE/`).
+- **Watch Worker CPU** (Free plan, 10 ms nominal): /loops ran at 14 ms p50
+  on the first calls after the change, with 0 errors (yesterday 4 ms p50,
+  59 ms p99.9, also 0 errors). If "exceeded CPU" errors appear, lower
+  `GRAPHHOPPER_POOL` in `apps/worker/src/select.ts`.
+- Buy a domain; point Pages, the Worker, GraphHopper's hostname and
+  `SITE_URL` at it (steps in `services/graphhopper/README.md`).
 - Any company set-up.
 - Release 2 (SPEC §6): accounts with upload of local walks, synced history,
   public walk links, dog data for more countries. Re-run the ICO
