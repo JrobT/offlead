@@ -113,7 +113,10 @@ export function IntroScreen() {
                 key={i}
                 aria-hidden="true"
                 className={cx(
-                  'h-space-2 rounded-pill transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none',
+                  // The current step's dot morphs from 8 to 24 px on spring-glide, like the loop
+                  // carousel's (DESIGN.md §5); under reduced motion it changes at once.
+                  'h-space-2 rounded-pill',
+                  '[transition:width_var(--ol-spring-glide),background-color_var(--ol-dur-instant)_var(--ol-ease-out)] motion-reduce:[transition:none]',
                   i === index ? 'w-space-4 bg-primary' : 'w-space-2 bg-border-strong',
                 )}
               />
@@ -127,7 +130,9 @@ export function IntroScreen() {
         <div
           key={index}
           data-testid="intro-body"
-          className="flex min-h-0 flex-1 flex-col animate-[ol-enter_300ms_var(--ol-ease-out)_both] motion-reduce:animate-[ol-fade_150ms_linear_both]"
+          // A new step slides 24 px in from the right and fades over dur-screen (DESIGN.md §5,
+          // screens); reduced motion fades over dur-reduced.
+          className="flex min-h-0 flex-1 flex-col animate-[ol-enter_var(--ol-dur-screen)_var(--ol-ease-out)_both] motion-reduce:animate-[ol-fade_var(--ol-dur-reduced)_linear_both]"
         >
           <HomeMap
             variant={step.map}

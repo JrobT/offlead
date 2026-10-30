@@ -1,0 +1,46 @@
+/*
+ * The illustrated home map's motion (M6, DESIGN.md §5 "Home and intro"). CSS only: the home
+ * screen is in the first load, which carries no animation engine. In the components layer, like
+ * styles/motion.css.
+ */
+
+@layer components {
+  /* The loop draws itself on first paint (dur-route for a 3 km loop, ease-in-out). */
+  .ol-home-route {
+    stroke-dasharray: 1;
+    animation: ol-draw var(--ol-home-route, 1600ms) var(--ol-ease-in-out) both;
+  }
+
+  /*
+   * Then its pins pop in from 0.5 on spring-pop, 40ms apart (--ol-pin-delay: the draw, then the
+   * stagger), fading in over dur-instant. Each scales about its own middle.
+   */
+  .ol-home-pin {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation:
+      ol-home-pin-fade var(--ol-dur-instant) var(--ol-ease-out) var(--ol-pin-delay, 0ms) both,
+      ol-home-pin-pop var(--ol-spring-pop) var(--ol-pin-delay, 0ms) both;
+  }
+}
+
+@keyframes ol-home-pin-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ol-home-pin-pop {
+  from {
+    scale: 0.5;
+  }
+}
+
+/* Reduced motion: the loop and its pins are simply there. */
+@media (prefers-reduced-motion: reduce) {
+  @layer components {
+    .ol-home-route,
+    .ol-home-pin {
+      animation: none;
+    }
+  }
+}

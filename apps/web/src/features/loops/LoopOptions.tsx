@@ -32,6 +32,7 @@ import { LoopCarousel } from './LoopCarousel';
 import { LoopModesControl } from './LoopModesControl';
 import { useLoopModes } from './loopModes';
 import { MapCredits } from './MapCredits';
+import { SwapIn } from './SwapIn';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
 import { contains, useMapSignals } from './useMapSignals';
@@ -482,33 +483,36 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
         }
         expanded={selected && <LoopDetails loop={selected} modes={modes} />}
       >
-        {shown ? (
-          <>
-            <LoopCarousel
-              key={loopsKey}
-              loops={loops}
-              units={units}
-              activeIndex={index}
-              onActiveChange={(i) => setPick({ key: loopsKey, index: i })}
-            />
-            {selected && (
-              <SendLoop
-                key={`send-${selected.id}`}
-                loop={selected}
+        {/* Loading to loops, and a shuffle's old loops to new, cross-fade through a light blur (M5, M9). */}
+        <SwapIn swapKey={shown ? `loops:${loopsKey}` : 'teemo'}>
+          {shown ? (
+            <>
+              <LoopCarousel
+                key={loopsKey}
+                loops={loops}
                 units={units}
-                className="px-space-3"
+                activeIndex={index}
+                onActiveChange={(i) => setPick({ key: loopsKey, index: i })}
               />
-            )}
-          </>
-        ) : (
-          <div
-            data-testid="loop-teemo"
-            data-pose={state.status === 'loading' ? 'sniff' : 'oops'}
-            className="flex justify-center pt-space-2 pb-space-3"
-          >
-            <Teemo pose={state.status === 'loading' ? 'sniff' : 'oops'} size={96} />
-          </div>
-        )}
+              {selected && (
+                <SendLoop
+                  key={`send-${selected.id}`}
+                  loop={selected}
+                  units={units}
+                  className="px-space-3"
+                />
+              )}
+            </>
+          ) : (
+            <div
+              data-testid="loop-teemo"
+              data-pose={state.status === 'loading' ? 'sniff' : 'oops'}
+              className="flex justify-center pt-space-2 pb-space-3"
+            >
+              <Teemo pose={state.status === 'loading' ? 'sniff' : 'oops'} size={96} />
+            </div>
+          )}
+        </SwapIn>
       </Sheet>
       {placeTools.dialog}
     </main>

@@ -1,0 +1,21 @@
+First load (index.html and everything it imports statically):
+     95.1 KB gzip    302.9 KB  app-qHNqvA0q.js
+     16.7 KB gzip     49.3 KB  Button-DgPSKqPW.js
+     10.3 KB gzip     26.6 KB  Screen-BFoXv389.js
+      4.5 KB gzip     14.5 KB  FocusScope-fb-xV_cz.js
+      3.6 KB gzip      8.9 KB  components-BTo2SnDv.js
+      3.1 KB gzip      7.8 KB  dist-BNQ5r8k5.js
+      3.0 KB gzip      7.9 KB  react-DlmbjZJV.js
+      2.5 KB gzip      6.3 KB  art-BtQHRl2f.js
+      1.8 KB gzip      4.7 KB  SharedElementTransition-CezVYWHn.js
+      1.2 KB gzip      2.4 KB  Teemo-CVst3Pch.js
+      1.2 KB gzip      2.6 KB  TeemoSvg-D1rjqn1u.js
+      0.8 KB gzip      1.5 KB  preload-helper-BLdHbfdN.js
+      0.4 KB gzip      0.7 KB  rolldown-runtime-XKyaHtl9.js
+      0.4 KB gzip      0.6 KB  cx-K4l3xswU.js
+      0.4 KB gzip      0.5 KB  network-C547fuhF.js
+      0.2 KB gzip      0.2 KB  goal-BiO1a7Xd.js
+      0.1 KB gzip      0.1 KB  geoError-gaSGXYVD.js
+      0.1 KB gzip      0.1 KB  offleadNative-DMA2GfxK.js
+    145.6 KB gzip    437.7 KB  TOTAL
+

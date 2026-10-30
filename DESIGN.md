@@ -345,17 +345,31 @@ reduced-motion form (reduced: "fade" is opacity over `dur-reduced`).
   their space closes over `dur-quick`, so nothing below jumps. Several arriving
   together stagger 40ms. Reduced: fade, the space closing after it.
 - **Loops screen (M5).** Cards arrive staggered when loops land
-  (`staggerMs(i, STAGGER_CARDS)`: 40ms, the first 3), fading and rising 8px on
-  `spring-enter`. Shuffle swaps old for new: the old cards fade out over
-  `dur-quick` into a 4px `blur`, the new ones fade in out of it over
-  `dur-base`. The carousel's active dot morphs (widens from 8 to 24px) on
-  `spring-glide`. Badges fade in over `dur-base` when the dog data arrives.
-  Map pins fade in as tiles load (MapLibre `icon-opacity-transition`, 250ms).
-  Reduced: fades only, no blur; the dot changes at once.
+  (`staggerMs(i, STAGGER_CARDS)`: 40ms, the first 3), fading in over
+  `dur-base` and rising 8px on `spring-enter`; each card's badges (green
+  share, off-lead, dog spots: their data comes with the loop) then pop in from
+  0.8 on `spring-pop`, 120ms after their card and 40ms apart
+  (`features/loops/loopsMotion.css`). Shuffle swaps old for new, and so does
+  the loading state handing over to the loops (M9): the old content, as a
+  still copy laid over the new (out of the layout, `inert`, `aria-hidden`),
+  fades out over `dur-quick` into a 4px `blur`, the new fades in out of it
+  over `dur-base` (`SwapIn`, Web Animations). The sheet's height follows the
+  new content only; the copy is clipped to it. The carousel's active dot
+  morphs (widens from 8 to 24px, inside its 48px button) on `spring-glide`;
+  the intro's step dots do the same. Map pins fade in as their first tiles
+  load (MapLibre `icon-opacity` 0 to 1 on `icon-opacity-transition`, 250ms,
+  once per style); tiles that load later bring their pins in on MapLibre's
+  own symbol fade (`fadeDuration`, 300ms). Reduced: the cards fade over
+  `dur-reduced` together, no badge pop, the swap crossfades over
+  `dur-reduced` with no blur, the dot changes at once, the pins fade over
+  `dur-reduced`.
 - **Home and intro (M6).** The home map's loop draws in on first paint
-  (`dur-route` on `ease-in-out`); its pins then pop in from 0.5 on
-  `spring-pop`, 40ms apart (the first 6). Teemo's idle stays as it is.
-  Reduced: the loop and pins appear.
+  (`dur-route` for 3 km, 1.6s, on `ease-in-out`); its pins then pop in from
+  0.5 on `spring-pop` once it has drawn, 40ms apart (the first 6), each about
+  its own middle (`features/walk/homeMap.css`, CSS only: the home screen is in
+  the first load). The intro's next step slides 24px in and fades over
+  `dur-screen` on `ease-out`. Teemo's idle stays as it is. Reduced: the loop
+  and pins appear; a step fades over `dur-reduced`.
 - **Lists (M7).** Walks history, places in Settings, stats cards: rows fade
   and rise in (`<Presence index>`, `STAGGER_ROWS`: 40ms, the first 6). A
   deleted row fades while its space closes (`usePresentItems`); an added
@@ -363,8 +377,12 @@ reduced-motion form (reduced: "fade" is opacity over `dur-reduced`).
   fade.
 - **Walking (M8).** The bin line draws from the walker towards the bin
   (`stroke-dashoffset`, 600ms `ease-in-out`, a route line). A dropped place
-  pin lands with a small bounce: falls 12px and lands on `spring-pop`. The
-  panel's notices follow M3. Reduced: the line and the pin appear.
+  pin lands with a small bounce: falls 12px and lands on `spring-pop`, fading
+  in over `dur-instant` (a place made in the last 5s and never drawn before:
+  `placesLayer.ts` plays it on its own one-pin layer, frame by frame on
+  MapLibre's `icon-translate`, the curve read from the CSS token; any map with
+  places, loops screen included). The panel's notices follow M3. Reduced: the
+  line and the pin appear.
 - **Loading to content (M9).** Wherever a loading state hands over to content
   (loops, walk detail, stats): the loading state fades out over `dur-quick`;
   the content fades in from a 4px `blur` over `dur-base`. Never a cut.

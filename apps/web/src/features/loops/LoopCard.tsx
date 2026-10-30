@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import {
   accessLandSeason,
   distanceMeters,
@@ -231,6 +231,9 @@ function LoopNoteLines({ loop, units }: { loop: Loop; units: Units }) {
   );
 }
 
+/** A badge's place in its row, for its pop-in delay (`.ol-badge-in`, loopsMotion.css). */
+const badgeAt = (i: number) => ({ '--ol-badge-i': i }) as CSSProperties;
+
 export interface LoopCardProps {
   loop: Loop;
   units: Units;
@@ -281,13 +284,24 @@ export function LoopCard({ loop, units, position, count, className }: LoopCardPr
         />
         <Stat value={loopStrings.minutes(loopMinutes(loop))} label={loopStrings.timeLabel} />
       </Stats>
+      {/* In the loops carousel the badges pop in after their card, 40 ms apart (M5, loopsMotion.css). */}
       <div className="flex flex-wrap gap-space-2">
-        <Badge variant="green">{loopStrings.green(percent)}</Badge>
+        <Badge variant="green" className="ol-badge-in" style={badgeAt(0)}>
+          {loopStrings.green(percent)}
+        </Badge>
         {/* Our estimate always carries its "Estimate" label; walkers' reports and "unknown" don't. */}
-        <Badge variant={fromReports || verdict === 'unknown' ? 'pins' : 'estimate'}>
+        <Badge
+          variant={fromReports || verdict === 'unknown' ? 'pins' : 'estimate'}
+          className="ol-badge-in"
+          style={badgeAt(1)}
+        >
           {fromReports ? loopStrings.fromReports(verdictText) : verdictText}
         </Badge>
-        {pins > 0 && <Badge variant="pins">{loopStrings.pins(pins)}</Badge>}
+        {pins > 0 && (
+          <Badge variant="pins" className="ol-badge-in" style={badgeAt(2)}>
+            {loopStrings.pins(pins)}
+          </Badge>
+        )}
       </div>
       {pins === 0 && (
         <p data-testid="loop-no-pins" className="m-0 text-small text-text-muted">
