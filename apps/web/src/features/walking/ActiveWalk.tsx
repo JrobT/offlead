@@ -13,6 +13,7 @@ import { WalkMap, type WalkMapHandle } from '../../lib/map';
 import { useSettings } from '../../lib/settings';
 import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
+import { useFocusRescue } from '../../ui/useFocusRescue';
 import { useScrollable } from '../../ui/useScrollable';
 import { useMapSignals } from '../loops/useMapSignals';
 import { AddPlaceButton } from '../places/AddPlaceButton';
@@ -80,6 +81,15 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
   const [statsRef, statsScroll] = useScrollable<HTMLDivElement>();
   const [noticesRef, noticesScroll] = useScrollable<HTMLDivElement>();
   useDocumentTitle(loop?.autoName ?? t.title);
+  // A notice's own button can take it away ("Dismiss", "Not now") or turn it into another ("Find
+  // a way home" becomes the way home): focus goes to the card's heading, or to the walk's title,
+  // rather than to the top of the page (WCAG 2.4.3; A1).
+  useFocusRescue(
+    () => document.querySelector('[data-testid=walk-notices]'),
+    () =>
+      document.querySelector<HTMLElement>('[data-testid=walk-notices] [data-focus-fallback]') ??
+      document.querySelector<HTMLElement>('[data-testid=walk-title]'),
+  );
 
   // -- the nearest bin, from the pins on the phone ----------------------------------------------
   // A line from the walker to it on the map (the map's dashed connector); if it is off the

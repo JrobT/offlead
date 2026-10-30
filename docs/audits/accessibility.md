@@ -1,3 +1,236 @@
+# Accessibility audit
+
+Two passes, newest first: **A1** (2026-10-30, the app after T34 to T41, the motion pass, S1 and
+B1; audited and fixed) and **pass A** (T26, 2026-10-28, report only; its findings are all marked
+fixed or partly fixed in place). Standard for both: **WCAG 2.2 Level AA**.
+
+## Pass A1 (2026-10-30)
+
+Audited and fixed on branch `worktree-agent-a61de4fbb23cdc704`, from main at `16b4624` (the S1
+merge). Evidence: [`docs/evidence/A1/`](../evidence/A1/README.md).
+
+**Verdict: PASS for AA in the browser, with one open Minor (A1-M6) and the TalkBack run still to
+do on the A15.** The pass found 11 issues: 5 Serious, 6 Minor, no Blocker. 10 are fixed, one is
+open. Nothing the motion pass added breaks contrast at rest, focus or reduced motion; the
+regressions were all of one kind: a control that had focus was swapped for another element, or
+removed, and focus fell to the top of the page.
+
+| Severity | ID    | Finding                                                                                                                           | SC           | Where                         | Status |
+| -------- | ----- | --------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----------------------------- | ------ |
+| Serious  | A1-S1 | Focus falls to the page when a shuffle comes back busy (Shuffle is replaced by "Try again in N s")                                | 2.4.3        | Loops                         | Fixed  |
+| Serious  | A1-S2 | Focus falls to the page after "Find a way home from here" and after "Not now" on the off-route card                               | 2.4.3        | Walking                       | Fixed  |
+| Serious  | A1-S3 | Focus falls to the page after a place is deleted from its own dialog (its row and edit button leave)                              | 2.4.3        | Settings, My places           | Fixed  |
+| Serious  | A1-S4 | The open loop options panel (and the credits panel) cover the sheet handle, the dots and "Add a place here"; Tab moves under them | 2.4.11       | Loops, Walking                | Fixed  |
+| Serious  | A1-S5 | "All your data is deleted." is never heard: the page reloads and the message is in a live region at load                          | 4.1.3        | Settings                      | Fixed  |
+| Minor    | A1-M1 | Static pages' header runs 30 px off a 375 px screen at 200% text (B1's open item)                                                 | 1.4.10       | /landing/, /privacy/, /terms/ | Fixed  |
+| Minor    | A1-M2 | A long word in a heading ("responsibility") pushes the in-app terms 4 px sideways at 320 px and 200%                              | 1.4.10       | /terms (in-app)               | Fixed  |
+| Minor    | A1-M3 | The loop options count badge is a fixed 12 px and does not grow with the text size                                                | 1.4.4        | Loops                         | Fixed  |
+| Minor    | A1-M4 | The off-route card stays readable and focusable while it fades out (a leaving copy)                                               | 1.3.1, 2.4.3 | Walking                       | Fixed  |
+| Minor    | A1-M5 | The tab pill makes the page 23 to 42 px wide for a frame when the screen is resized (a phone turned)                              | 1.4.10       | Walk, Walks, Stats            | Fixed  |
+| Minor    | A1-M6 | A place can only be added at an arbitrary spot by a long press on the map; the keyboard can add one only where the walker stands  | 2.1.1        | Loops, Walking map            | Open   |
+
+### How it was measured
+
+The T26 driver, `apps/web/e2e/a11y-audit.spec.ts`, extended (not part of CI; `A11Y_AUDIT=1`):
+
+```sh
+cd apps/web
+A11Y_AUDIT=1 A11Y_OUT=/some/dir PORT=5174 pnpm exec playwright test e2e/a11y-audit.spec.ts \
+  --project=mobile-light --workers=3
+```
+
+- **States:** 77 (was 60): the T26 states and B1's in-app legal pages, plus the first-run intro (3 steps), the loop options
+  panel, "Send this loop", a shared loop and a broken link, "Bin" found and none, the walking
+  credits with "Fix the map", the off-route offer dismissed from the keyboard, My places, a place's
+  dialog, a place deleted from the keyboard, and the static landing, privacy and terms pages. The
+  two recovery states had silently opened Walk since T34 (a draft seeded as `recording: true` is
+  not in the schema-2 index); the seed now writes `recording: 1`.
+- **Each state, 10 settings:** 375 px light and dark at 100% and 200%, reduced motion, WCAG 1.4.12
+  text spacing, 320 px at 200%, and 1280 px light, dark and 200%. Each runs axe 4.14
+  (`wcag2a/aa`, `wcag21a/aa`, `wcag22aa`, best practice) and the DOM checks (targets, covered
+  controls, sideways scroll, clipped text, measured contrast, live regions, running animations),
+  then a Tab walk at 375, 375/200% and 1280, and a dialog or focus probe where the state has one.
+  Where focus is after the state's last press (`activeAfterOpen`) is recorded for every state.
+- **Mid-animation (new):** eight `moment-*` tests freeze an animation part-way, right after a
+  key press (`hold-support.ts`), in light, dark, 200% and reduced motion, and record axe colour
+  contrast in that frame, where focus is, where Tab goes next and which properties are moving.
+- **Keyboard journeys** J1 to J3 and J4, at 375 and 1280 (unchanged, re-run).
+- **By hand:** close-ups of the on-card focus ring, reflow of the static pages, the probes'
+  JSON read for every focus change.
+
+Limits as in pass A: Chromium only, no assistive technology was run (what a screen reader says is
+read from the accessibility tree), "200% text" is `html { font-size: 200% }`, and the map is
+rendered in software. The A15 was not attached at the start and was then in use for the
+pre-deploy check, so TalkBack is left for the owner (below).
+
+### Findings
+
+**A1-S1. Shuffle turns into "Try again in N s" and focus is lost** (2.4.3, Serious). When a
+shuffle came back busy, offline or with an error, the footer swapped the Shuffle button for a
+different `RetryButton` element; React removed the focused one and focus went to `<body>`
+(`loops-shuffle-busy`: `activeAfterOpen` was `body`). **Fix:** `ui/useFocusRescue.ts`, a hook that
+sees the focused control in a region removed with focus on `<body>`, and focuses what took its
+place (here the footer's first button). `LoopOptions.tsx`. Test: `LoopOptions.test.tsx` ("keeps
+focus on the button when Shuffle turns into Try again", fails without the fix). Re-run: focus is on
+"Try again in 3 s".
+
+**A1-S2. The off-route card's buttons lose focus** (2.4.3, Serious). "Find a way home from here"
+is replaced by the way-home card, and "Not now" and "Back to the loop" take their part of the card
+away; each time the pressed button left and focus fell to `<body>` (`walking-way-home`:
+`body`). On a walk, with the phone in one hand, this is the moment a screen reader user most needs
+to hear what happened. **Fix:** `ActiveWalk.tsx` uses `useFocusRescue` over the notices column:
+focus goes to the card's heading ("Heading home", "Back this way"), marked `data-focus-fallback`
+in `OffRouteNudge.tsx`, or else to the walk's title. The live region still says the new state once.
+Re-run: `walking-way-home` focus on h2 "Heading home"; `walking-off-route-dismissed` on h2 "Back
+this way". Unit test of the hook: `ui/useFocusRescue.test.tsx`.
+
+**A1-S3. Deleting a place loses focus** (2.4.3, Serious). The dialog closes and React Aria returns
+focus to the edit button that opened it, but that button is in the deleted row, which is `inert`
+while it fades (M7) and then gone; focus ended on `<body>`. **Fix:** `PlacesSection` passes an
+`onDone` to `usePlaceTools`; after a delete, `focusAfterClose` (`ui/useFocusRescue.ts`) waits for
+the dialog to go and focuses the "My places" heading if focus was lost. "Place deleted." is still
+said by the persistent live region. Test: `places.test.tsx`. Re-run: `settings-place-deleted` focus
+on h2 "My places", region says "Place deleted.".
+
+**A1-S4. Panels over the map hide what Tab goes to next** (2.4.11 Focus Not Obscured, Serious).
+The loop options panel (T39) is open over the sheet: tabbing on past its chips reached the sheet
+handle and, at 200%, the "Loop options" body and the three dots, all under the panel. The map
+credits panel on Walking covers "Add a place here" (T36) in the same way. **Fix:** both panels
+close when focus leaves them for something outside (`onBlur` with a `relatedTarget` outside the
+control) in `LoopModesControl.tsx` and `MapCredits.tsx`; Escape and a press elsewhere close them as
+before. Tests: `LoopModesControl.test.tsx`, `MapCredits.test.tsx`. Re-run: the Tab walk no longer
+reports the handle or dots covered. **Left as it is:** with a panel open and nothing focused, the
+DOM check still reports the handle under it, which is what a sighted user sees and can close.
+
+**A1-S5. "All your data is deleted." is not announced** (4.1.3, Serious). Delete all data
+reloads the page (S8), and the reloaded Settings screen shows the message in an `aria-live`
+region that already holds it, which screen readers do not read; focus starts at the top.
+**Fix:** on the reloaded screen the message takes focus once (a landing point, no ring;
+`SettingsScreen.tsx`). Test: `settings.test.tsx`. Re-run: focus on the message.
+
+**A1-M1. Static header overflow at 200%** (1.4.10, Minor). B1 reported 14 px; measured here it is
+30 px on `/privacy/` (405 px page on a 375 px screen), with "Terms" cut off. **Fix:** `.bar` and its
+`nav` wrap (`site/site.css`); the links go under the wordmark. Test: `pages.spec.ts` ("no page
+scrolls sideways at 200% text on a 320 px phone"). Evidence: `static-header-375-200--{before,after}.png`.
+
+**A1-M2. Long words** (1.4.10, Minor). "Our responsibility to you" (T41's terms) is wider than a
+320 px screen at 200%. **Fix:** `overflow-wrap: break-word` on `body` in the app
+(`styles/global.css`) and the static pages; only a word longer than its line breaks. Same test.
+Evidence: `terms-heading-320-200--{before,after}.png`.
+
+**A1-M3. Count badge in px** (1.4.4, Minor). The number on the loop options button was
+`text-[12px]`; it is now `0.75rem` (and its box in rem), so it grows with the text size. Test:
+`LoopModesControl.test.tsx`.
+
+**A1-M4. The leaving off-route card** (Minor). Motion's `AnimatePresence` kept the card readable
+and focusable through its 200 ms fade. **Fix:** the card is `inert` while it leaves
+(`useIsPresent`, `NudgeCard` in `OffRouteNudge.tsx`), as `Presence` already does everywhere else.
+Checked: `SwapIn`'s ghost copies are `aria-hidden` and `inert`, deleted walk rows are an
+`aria-hidden` div, `Presence` and the place rows are `inert` while they leave; no state reports
+focus inside a hidden copy.
+
+**A1-M5. Tab pill on resize** (1.4.10, Minor). `stats-empty` at 320 px reported 42 px of sideways
+scroll: the pill sat where the 375 px layout had put it for one frame. **Fix:** the bar's inner box
+is `overflow-x-clip` (`TabBar.tsx`). Re-run: no sideways scroll in any state.
+
+**A1-M6. Adding a place at a chosen spot needs a long press** (2.1.1, Minor, **open**). On the
+loops and walking maps a place is added where the map is pressed and held. From the keyboard (and
+with a switch or voice control) a place can be added only where the walker stands ("Add a place
+here" on Walking), then renamed or deleted in Settings. Not fixed: a "drop a pin at the map's
+centre" control with a crosshair is a design change for the owner to decide.
+
+### Mid-animation
+
+Frames held 90 to 150 ms into each animation, right after the key press, at 375 px (light, dark,
+200% text, reduced motion). Screenshots: `docs/evidence/A1/moment-*.png`.
+
+| Moment                       | Focus in the frame                     | Tab next            | Moving (motion on)              | Reduced motion                         | Contrast in the frame (light, dark)       |
+| ---------------------------- | -------------------------------------- | ------------------- | ------------------------------- | -------------------------------------- | ----------------------------------------- |
+| Walk to Walks (tab, VT)      | h1 "Walks"                             | first walk row      | screens crossfade, list rises   | opacity                                | picture only (View Transition)            |
+| Walk to Settings (gear, VT)  | h1 "Settings"                          | first control       | new screen slides               | opacity                                | picture only (View Transition)            |
+| Intro, Next                  | the new step's h1                      | Next                | transform, opacity              | opacity                                | 4.35:1 on muted text mid-fade; dark clean |
+| Delete all data dialog opens | "Keep my walks" (ring visible)         | "Delete everything" | scale, opacity, scrim colour    | opacity, scrim                         | 4.3 and 4.1:1 mid-fade; dark clean        |
+| Loop options panel opens     | "Loop options" button                  | "Well-lit"          | scale, opacity                  | opacity                                | clean; 4.29:1 mid-fade under reduce       |
+| Shuffle, old cards blur out  | "Shuffle" (busy)                       | "Start walk"        | translate, scale, opacity       | opacity                                | 3.4:1 on the leaving copy (hidden)        |
+| Map credits panel opens      | "Map credits" button                   | first credit link   | scale, opacity                  | opacity                                | clean                                     |
+| A place's row leaves         | `<body>` for ~100 ms, then "My places" | next place's edit   | the row's space closes, opacity | opacity, then the space closes at once | 2.4 to 3.6:1 on the dialog fading out     |
+
+- **Contrast:** every failure is text inside a fade, in light mode, for 90 to 300 ms; nothing is
+  left faded at rest (the per-state runs measure contrast at rest: clean). This is the fade, not a
+  failure of 1.4.3, and is recorded so a later change that leaves something half-faded stands out.
+- **Focus during screen transitions:** `RouteFocus` focuses the new screen's h1 inside the View
+  Transition's update, so even mid-transition focus is on the new heading and Tab moves through
+  the new screen (the old one is only a picture). Never in a leaving copy.
+- **Reduced motion leaves only fades** (DESIGN.md §5): the only other properties that change are
+  a background colour (the scrim), and the `grid-template-rows` step that closes a leaving item's
+  space at once after its fade (0 s, delayed). The View Transition group's own size and position
+  animations are the browser's defaults between equal boxes: nothing moves.
+- **2.2.2, nothing moves over 5 s:** Teemo's idle ends within 5 s (`IDLE_LIMIT_S`); the loading
+  dots and Teemo's sniff run only while loops are loading, as a loading indicator, and stop under
+  reduced motion; the confetti and the summary's draw-in run once. No flashing.
+
+### What passed (re-run after the fixes)
+
+- **axe:** no violation in any of the 77 states in any of the 10 settings, the new static pages
+  included (light and dark). (One run of `goal-postcode-loading` reported no `main` and no h1 in
+  one setting: the dev server reloaded the page while fixes were being saved; re-run alone, clean.)
+- **Reflow and text size:** no sideways scroll anywhere at 320 px/200% or with 1.4.12 spacing,
+  static pages included. T34's open question stands as a design choice: at 200% on a small phone
+  the home map keeps its 176 px and the chips are reached by scrolling.
+- **Focus:** the intro moves focus to each new step's heading; dialogs ("Send this loop", a
+  place's dialog, all confirms) take focus in, trap Tab, close on Escape and return focus; the
+  options and credits panels return focus to their button on Escape; Bin keeps focus as it turns
+  into "Hide bin"; the summary heart keeps focus as it toggles; "Save anyway?" takes focus and
+  gives it back.
+- **Focus visible:** every stop has a ring at 3:1 or more. The audit reports 1:1 for the heart and
+  "Add a photo" on the share card because it measures against the element's own background; the
+  ring is white on a 6 px dark halo and is clear on every card and photo
+  (`focus-on-card-pill--{light,dark}.png`).
+- **Live regions:** the bin result, the off-route card, the loops status, "Place saved / changed /
+  deleted", the share and save notices and "Saved to favourites" are written into regions that
+  stay mounted, so each is said once. Regions that open already holding a loading line ("Counting
+  up your walk…", the loops status) are as pass A left them.
+- **Busy buttons:** "Find loops" while busy keeps its name and hides its label behind the
+  loading dots (the audit's 1:1 is that hidden label, not visible text).
+- **Targets:** nothing under 24 px; controls are 48 px. Inline links (map credits, "Add one on
+  OpenStreetMap", the legal pages' contents list at 30 px) use the inline exception or are over 24 px.
+- **2.5.7 Dragging:** the sheet has its handle button, both carousels have dots and arrow keys, the
+  map has zoom buttons, Re-centre and arrow keys.
+- **Screen reader names (from the ARIA tree):** the summary card is a slider with value text and
+  a description, Home and End included; the heart is a toggle ("Save loop", pressed); achievement
+  chips are a list; the intro's dots are hidden and "Step 2 of 3" is read; the PropaApps mark is one
+  image named "PropaApps".
+
+### Regression checks added
+
+- Unit: `ui/useFocusRescue.test.tsx`, `features/loops/LoopModesControl.test.tsx`, and new cases in
+  `LoopOptions.test.tsx`, `MapCredits.test.tsx`, `places.test.tsx`, `settings.test.tsx`.
+- e2e (CI): `pages.spec.ts`, one test, four page loads: no page scrolls sideways at 200% on 320 px.
+- Audit driver (manual): the new states, the focus probes and the `moment-*` tests above.
+
+### Still for a human: TalkBack on the A15
+
+Everything in [TalkBack on the A15](#talkback-on-the-a15) below still applies. New since T26:
+
+- **Intro:** each step's heading is read after Next; "Step 2 of 3" is read once; Skip works.
+- **Screen transitions:** after a tab or the gear, TalkBack lands on the new screen's heading,
+  not on the old screen's picture; Android Back does the same.
+- **Loops:** the options button says how many are on; the chips read as toggles with their
+  state; swiping past the open panel closes it. "Send this loop": the privacy line is read before
+  the button, then the share sheet.
+- **Shared loop:** "A loop from a friend" is read, then the loop and Start walk.
+- **Walking:** "Bin" then the result, once ("Dog bin 180 m north-east"); "Fix the map" in the
+  credits; after "Find a way home" TalkBack is on "Heading home"; after "Not now" on "Back this way".
+- **Summary:** the card slider (swipe up and down to change layout), the heart ("Save loop,
+  toggle"), "Add a photo" and the photo picker, the chips, "Share to stories" and the share sheet.
+- **Settings:** My places rows ("Edit Good bin"), the dialog, and after a delete, "Place
+  deleted." then "My places"; after Delete all data, "All your data is deleted." is read on the
+  reloaded screen.
+- **Large text on the phone** (1.3 and the largest): the static pages' header, the intro, the
+  options panel.
+
+---
+
 # Accessibility audit, pass A (Task 26)
 
 Standard: **WCAG 2.2 Level AA**. Pass A is audit and report only: no app code was changed.

@@ -75,6 +75,11 @@ export function MapCredits({
   return (
     <div
       ref={root}
+      // Tabbing on past the panel closes it, so focus never goes under it (WCAG 2.4.11; A1).
+      onBlur={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (open && next && !root.current?.contains(next)) setOpen(false);
+      }}
       data-testid="sheet-credits"
       data-open={open ? 'true' : 'false'}
       className={cx('pointer-events-none flex justify-end', className)}

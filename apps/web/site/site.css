@@ -38,6 +38,8 @@ body {
   font-size: 1rem;
   line-height: 1.5rem;
   -webkit-font-smoothing: antialiased;
+  /* A word longer than its line breaks instead of pushing the page sideways (WCAG 1.4.10). */
+  overflow-wrap: break-word;
 }
 h1,
 h2,
@@ -87,10 +89,14 @@ a:hover {
 }
 
 /* Header */
+/* At 200% text on a phone the wordmark and the links do not fit on one line: the links wrap
+   under the wordmark instead of running off the screen (WCAG 1.4.10; A1). */
 .bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  column-gap: var(--ol-space-3);
   min-height: 72px;
 }
 .wordmark {
@@ -106,7 +112,8 @@ a:hover {
 }
 .bar nav {
   display: flex;
-  gap: var(--ol-space-3);
+  flex-wrap: wrap;
+  gap: 0 var(--ol-space-3);
 }
 .bar nav a {
   display: inline-flex;

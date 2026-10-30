@@ -424,6 +424,13 @@ describe('route options: a refused or failed shuffle', () => {
     expect(screen.getByTestId('walk-map').getAttribute('data-has-route')).toBe('true');
   });
 
+  it('keeps focus on the button when Shuffle turns into Try again (A1, WCAG 2.4.3)', async () => {
+    const { to } = withState(loopsReady);
+    act(() => screen.getByRole('button', { name: 'Shuffle' }).focus());
+    to({ status: 'busy', retryAfterSec: 30 });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('loop-retry')));
+  });
+
   it.each([
     ['offline', { status: 'offline' } as LoopsState],
     ['error', { status: 'error' } as LoopsState],

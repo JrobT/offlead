@@ -424,6 +424,8 @@ describe('SettingsScreen', () => {
     cleanup();
     await open();
     expect(screen.getByText(t.deleteAll.done)).toBeTruthy();
+    // After the reload nothing would say it: focus takes a screen reader to it (A1).
+    expect(document.activeElement).toBe(screen.getByText(t.deleteAll.done));
     expect(sessionStorage.getItem(DELETE_DONE_KEY)).toBeNull();
   });
 });

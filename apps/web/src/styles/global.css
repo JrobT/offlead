@@ -130,6 +130,9 @@
     font-size: 1rem;
     line-height: 1.5rem;
     -webkit-font-smoothing: antialiased;
+    /* A word longer than its line ("responsibility" in a heading at 200% text on a 320 px
+       screen) breaks instead of pushing the page sideways (WCAG 1.4.10; A1). Only such words. */
+    overflow-wrap: break-word;
   }
   h1,
   h2,

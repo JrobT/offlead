@@ -1,7 +1,9 @@
 import { PencilSimple } from '@phosphor-icons/react/dist/csr/PencilSimple';
+import { useRef } from 'react';
 import { cx, focusRing } from '../../ui/cx';
 import { Presence } from '../../ui/motion/Presence';
 import { usePresentItems } from '../../ui/motion/usePresentItems';
+import { focusAfterClose } from '../../ui/useFocusRescue';
 import { placeStrings } from './placeStrings';
 import { usePlaceTools } from './usePlaceTools';
 
@@ -17,11 +19,22 @@ const t = placeStrings.settings;
  * walker leaves Settings) loses nothing.
  */
 export function PlacesSection() {
-  const { places, edit, dialog } = usePlaceTools();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { places, edit, dialog } = usePlaceTools({
+    // The deleted place's row, and the edit button that opened the dialog, leave with it: focus
+    // goes to the section's heading instead of the top of the page (A1). "Place deleted." is said.
+    onDone: (outcome) => {
+      if (outcome !== 'deleted') return;
+      focusAfterClose(
+        () => !document.querySelector('[data-testid=place-dialog]'),
+        () => heading.current,
+      );
+    },
+  });
   const rows = usePresentItems(places, (p) => p.id);
   return (
     <section className="mt-space-5" aria-labelledby="places-heading" data-testid="places-section">
-      <h2 id="places-heading" className="font-display text-subtitle font-extrabold">
+      <h2 ref={heading} id="places-heading" className="font-display text-subtitle font-extrabold">
         {t.title}
       </h2>
       <p className="mt-space-2 font-body text-body text-text-muted">{t.intro}</p>

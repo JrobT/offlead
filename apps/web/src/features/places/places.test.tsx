@@ -204,6 +204,12 @@ describe('PlacesSection (Settings)', () => {
     );
     await waitFor(() => expect(screen.getByTestId('places-count').textContent).toBe('1 place'));
     expect(await db.places.count()).toBe(1);
+    // The row and its edit button have gone: focus lands on the section's heading (A1, 2.4.3).
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { name: placeStrings.settings.title }),
+      ),
+    );
   });
 
   it('opens a place that is added later, but not the ones that were there', async () => {

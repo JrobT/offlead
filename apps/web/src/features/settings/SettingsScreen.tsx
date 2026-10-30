@@ -49,6 +49,13 @@ const paceOptions = [
 const linkClass =
   'flex min-h-touch items-center font-body text-body font-semibold text-primary underline underline-offset-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-accent';
 
+/** A callback ref that focuses its element the first time it mounts, and scrolls it into view. */
+function focusOnce(el: HTMLElement | null) {
+  if (!el || el.dataset.focused) return;
+  el.dataset.focused = 'true';
+  el.focus();
+}
+
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section className="mt-space-5" aria-labelledby={id}>
@@ -328,7 +335,17 @@ export function SettingsScreen() {
               {deleteState === 'working' ? t.deleteAll.working : t.deleteAll.button}
             </Button>
             <div aria-live="polite" className="mt-space-2 font-body text-small">
-              {deleteState === 'done' && <p className="m-0 text-text-muted">{t.deleteAll.done}</p>}
+              {deleteState === 'done' && (
+                <p
+                  // The page has just reloaded, so this would never be heard: focus takes the
+                  // reader to it (a landing point, no ring; A1).
+                  ref={deleteDone ? focusOnce : undefined}
+                  tabIndex={-1}
+                  className="m-0 text-text-muted outline-none"
+                >
+                  {t.deleteAll.done}
+                </p>
+              )}
               {deleteState === 'error' && <p className="m-0 text-error">{t.deleteAll.error}</p>}
             </div>
           </Section>

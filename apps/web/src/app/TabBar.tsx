@@ -93,7 +93,9 @@ export function TabBar() {
       data-tabbar
       className="shrink-0 border-t border-border-subtle bg-bg pb-[var(--ol-inset-bottom)]"
     >
-      <div className="relative mx-auto max-w-[560px]">
+      {/* Clipped sideways: while the screen is resized (a phone turned) the pill is still where the
+          old layout put it for a frame, and must not make the page scroll sideways. */}
+      <div className="relative mx-auto max-w-[560px] overflow-x-clip">
         <span
           ref={pillRef}
           aria-hidden="true"
