@@ -21,3 +21,16 @@ overrides:
   # @capacitor/cli>xcode pulls uuid 7 (GHSA-w5hq-g745-h8pq, moderate; dev CLI only,
   # and xcode never passes a buffer). 11.1.1 keeps the CommonJS v4() xcode calls.
   uuid@<11.1.1: 11.1.1
+  # typescript-eslint pulls minimatch 10 (GHSA-g3hv-75wg-m249, moderate; dev tooling only).
+  # Its 3.x copy (eslint's config-array, eslint-plugin-jsx-a11y) can't move: 11 has no default
+  # export, which they call. See auditConfig below.
+  minimatch@>=10.0.0 <11.0.1: 11.0.2
+  # @capacitor/cli>rimraf pulls glob 13 (GHSA-3g3m-2fjr-6pw4, moderate; dev CLI only).
+  glob@>=9.0.0 <14.0.2: 14.0.3
+
+# Advisories accepted after review (2026-10-31). GHSA-g3hv-75wg-m249: minimatch 3.x has no fixed
+# release; it's only in ESLint (config-array, jsx-a11y), run on this Mac and in CI over glob
+# patterns we write ourselves, never shipped. Drop this when ESLint moves to minimatch 10+.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-g3hv-75wg-m249
