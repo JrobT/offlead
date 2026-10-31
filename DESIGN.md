@@ -877,7 +877,7 @@ its heading.
   (`title` on phones, `display-l` from 480px, as before), the toggle, the chips and the privacy line, 24px apart. The chips share
   the row's width and wrap when the text is large.
 
-**Copy changes from S1, the summary as the share card** (need founder sign-off): "Share
+**Copy changes from S1, the summary as the share card** (approved by the owner, 2026-10-31): "Share
 your walk" (a button that opened the composer) and "Share" became one primary "Share to
 stories"; "Save loop" is now the heart's name, and it can take the loop out again
 ("Removed from favourites."); "Done" is the close (X), named "Close". New: the four
