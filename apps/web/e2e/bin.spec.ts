@@ -27,6 +27,7 @@ import { installFakeGeolocation, type Fix } from './geo-support';
 import { held, holdFrames, releaseFrames } from './hold-support';
 import { stubBasemap } from './map-support';
 import { settled } from './motion-support';
+import { realMotion } from './storage';
 
 const T0 = Date.UTC(2026, 9, 30, 9, 0, 0);
 const DATA_PATH = '/__e2e-data__';
@@ -134,81 +135,92 @@ const DOG_AND_PLAIN: Pins = [
   { id: 'osm:n4', type: 'water', at: m(10, 10) },
 ];
 
-test('Bin shows the nearest dog bin, not a nearer plain bin: distance, direction and a line', async ({
-  page,
-}, testInfo) => {
-  const seen = await stubData(page, DOG_AND_PLAIN);
-  await openWalking(page);
-  await expect(binButton(page)).toHaveText(binStrings.button);
-  // M3: the words fade in and rise; a frame 100 ms in, held by the page.
-  await holdFrames(page, '[data-testid=bin-note] .ol-presence', 100);
-  await binButton(page).click();
-  await held(page);
-  await expect(note(page)).toHaveAttribute('data-bin-status', 'found');
-  expect(
-    await note(page)
-      .locator('.ol-presence-inner')
-      .evaluate((n) => Number(getComputedStyle(n).opacity)),
-  ).toBeLessThan(1);
-  await shot(page, testInfo, 'bin-mid-enter');
-  await releaseFrames(page);
-  await settled(note(page));
-  await expect(note(page)).toHaveAttribute('data-bin-id', 'osm:n2');
-  await expect(note(page)).toContainText('Dog bin');
-  await expect(note(page)).toContainText('north-east');
-  const metres = Number(await note(page).getAttribute('data-bin-distance'));
-  expect(metres).toBeGreaterThan(170);
-  expect(metres).toBeLessThan(190);
-  await expect(binButton(page)).toHaveText(binStrings.hide);
-  await settled(note(page));
-  await shot(page, testInfo, 'bin-found');
-  await noAxeViolations(page);
+// Holds frames of the note's entrance and exit (M3): the app's real motion, not the e2e suite's
+// fast motion (e2e/storage.ts).
+test.describe('with real motion', () => {
+  test.use({ storageState: realMotion });
 
-  // Hiding: the words fade while their space closes (a frame 80 ms in), then the note is empty.
-  await holdFrames(page, '[data-testid=bin-note] .ol-presence', 80);
-  await binButton(page).click();
-  await held(page);
-  await expect(note(page)).toHaveAttribute('data-bin-status', 'idle');
-  await expect(note(page)).toContainText('Dog bin');
-  await expect(note(page).locator('.ol-presence')).toHaveAttribute('inert', '');
-  await shot(page, testInfo, 'bin-mid-exit');
-  await releaseFrames(page);
-  await expect(note(page)).toBeEmpty();
-  expect(seen.r2).toEqual([]);
-  expect(seen.other).toEqual([]);
+  test('Bin shows the nearest dog bin, not a nearer plain bin: distance, direction and a line', async ({
+    page,
+  }, testInfo) => {
+    const seen = await stubData(page, DOG_AND_PLAIN);
+    await openWalking(page);
+    await expect(binButton(page)).toHaveText(binStrings.button);
+    // M3: the words fade in and rise; a frame 100 ms in, held by the page.
+    await holdFrames(page, '[data-testid=bin-note] .ol-presence', 100);
+    await binButton(page).click();
+    await held(page);
+    await expect(note(page)).toHaveAttribute('data-bin-status', 'found');
+    expect(
+      await note(page)
+        .locator('.ol-presence-inner')
+        .evaluate((n) => Number(getComputedStyle(n).opacity)),
+    ).toBeLessThan(1);
+    await shot(page, testInfo, 'bin-mid-enter');
+    await releaseFrames(page);
+    await settled(note(page));
+    await expect(note(page)).toHaveAttribute('data-bin-id', 'osm:n2');
+    await expect(note(page)).toContainText('Dog bin');
+    await expect(note(page)).toContainText('north-east');
+    const metres = Number(await note(page).getAttribute('data-bin-distance'));
+    expect(metres).toBeGreaterThan(170);
+    expect(metres).toBeLessThan(190);
+    await expect(binButton(page)).toHaveText(binStrings.hide);
+    await settled(note(page));
+    await shot(page, testInfo, 'bin-found');
+    await noAxeViolations(page);
+
+    // Hiding: the words fade while their space closes (a frame 80 ms in), then the note is empty.
+    await holdFrames(page, '[data-testid=bin-note] .ol-presence', 80);
+    await binButton(page).click();
+    await held(page);
+    await expect(note(page)).toHaveAttribute('data-bin-status', 'idle');
+    await expect(note(page)).toContainText('Dog bin');
+    await expect(note(page).locator('.ol-presence')).toHaveAttribute('inert', '');
+    await shot(page, testInfo, 'bin-mid-exit');
+    await releaseFrames(page);
+    await expect(note(page)).toBeEmpty();
+    expect(seen.r2).toEqual([]);
+    expect(seen.other).toEqual([]);
+  });
 });
 
 /** Holds the page's clock (4 s ahead: a slow runner's round trips must not overtake it). */
 const holdClock = async (page: Page) =>
   page.clock.pauseAt((await page.evaluate(() => Date.now())) + 4_000);
 
-test('the line to the bin draws towards it, and fades out on "Hide bin"', async ({
-  page,
-}, testInfo) => {
-  await stubData(page, DOG_AND_PLAIN);
-  await openWalking(page);
-  const map = page.getByTestId('walk-map');
-  await expect(map).toHaveAttribute('data-connector-motion', 'settled');
-  // Hold the page's clock: the line's frames are the clock's (M8), so they can be stepped.
-  await holdClock(page);
-  await binButton(page).click();
-  await expect(note(page)).toHaveAttribute('data-bin-status', 'found');
-  await expect(map).toHaveAttribute('data-connector-motion', 'entering');
-  await page.clock.runFor(300);
-  await expect(map).toHaveAttribute('data-connector-motion', 'entering');
-  await shot(page, testInfo, 'bin-line-drawing');
-  await page.clock.runFor(400);
-  await expect(map).toHaveAttribute('data-connector-motion', 'settled');
-  await shot(page, testInfo, 'bin-line-drawn');
+// Times the bin line's draw and fade: the app's real motion, not the e2e suite's fast motion (e2e/storage.ts).
+test.describe('with real motion', () => {
+  test.use({ storageState: realMotion });
 
-  await binButton(page).click();
-  await expect(map).toHaveAttribute('data-connector-motion', 'exiting');
-  await page.clock.runFor(100);
-  await expect(map).toHaveAttribute('data-connector-motion', 'exiting');
-  await shot(page, testInfo, 'bin-line-fading');
-  await page.clock.runFor(200);
-  await expect(map).toHaveAttribute('data-connector-motion', 'settled');
-  await expect(note(page)).toHaveAttribute('data-bin-status', 'idle');
+  test('the line to the bin draws towards it, and fades out on "Hide bin"', async ({
+    page,
+  }, testInfo) => {
+    await stubData(page, DOG_AND_PLAIN);
+    await openWalking(page);
+    const map = page.getByTestId('walk-map');
+    await expect(map).toHaveAttribute('data-connector-motion', 'settled');
+    // Hold the page's clock: the line's frames are the clock's (M8), so they can be stepped.
+    await holdClock(page);
+    await binButton(page).click();
+    await expect(note(page)).toHaveAttribute('data-bin-status', 'found');
+    await expect(map).toHaveAttribute('data-connector-motion', 'entering');
+    await page.clock.runFor(300);
+    await expect(map).toHaveAttribute('data-connector-motion', 'entering');
+    await shot(page, testInfo, 'bin-line-drawing');
+    await page.clock.runFor(400);
+    await expect(map).toHaveAttribute('data-connector-motion', 'settled');
+    await shot(page, testInfo, 'bin-line-drawn');
+
+    await binButton(page).click();
+    await expect(map).toHaveAttribute('data-connector-motion', 'exiting');
+    await page.clock.runFor(100);
+    await expect(map).toHaveAttribute('data-connector-motion', 'exiting');
+    await shot(page, testInfo, 'bin-line-fading');
+    await page.clock.runFor(200);
+    await expect(map).toHaveAttribute('data-connector-motion', 'settled');
+    await expect(note(page)).toHaveAttribute('data-bin-status', 'idle');
+  });
 });
 
 test('reduced motion: the line to the bin fades in whole, and out', async ({ page }) => {

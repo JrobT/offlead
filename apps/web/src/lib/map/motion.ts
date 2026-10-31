@@ -1,3 +1,5 @@
+import { fastMotionOn } from '../../app/e2eMotionFlag';
+
 // Route-draw timing from DESIGN.md §5: `dur-route` is 1.2–2.0 s, scaled by loop
 // length (1.6 s for 3 km), eased with `ease-in-out` cubic-bezier(0.45, 0, 0.2, 1).
 
@@ -56,6 +58,16 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
 }
 
 export const easeInOut = cubicBezier(...EASE_IN_OUT);
+
+/**
+ * A map animation's length in ms: as given, or 1 ms under the e2e suite's fast motion
+ * (app/e2eMotion.ts), so the route, flights and fades land on their end state in one frame
+ * instead of software-rendering the map at full rate for their length. Dev builds only: a
+ * production build always gets `ms`.
+ */
+export function mapMs(ms: number): number {
+  return import.meta.env.DEV && fastMotionOn() ? Math.min(ms, 1) : ms;
+}
 
 /** `prefers-reduced-motion: reduce`, read live. */
 export function prefersReducedMotion(win: Pick<Window, 'matchMedia'> = window): boolean {

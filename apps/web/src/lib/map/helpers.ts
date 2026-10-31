@@ -4,7 +4,7 @@
 import type { Map as MapLibreMap, PaddingOptions } from 'maplibre-gl';
 import type { Line } from '@offlead/core';
 import { lineBounds, toLine, type Bounds, type LineInput } from './lines';
-import { FLY_DURATION_MS, prefersReducedMotion } from './motion';
+import { FLY_DURATION_MS, mapMs, prefersReducedMotion } from './motion';
 import { RouteController, type SetRouteOptions } from './routeLayer';
 
 export interface CameraOptions {
@@ -96,7 +96,7 @@ export function flyToLoop(map: MapLibreMap, bounds: Bounds, options: CameraOptio
   }
   map.flyTo({
     ...camera,
-    duration: FLY_DURATION_MS,
+    duration: mapMs(FLY_DURATION_MS),
     // We handle reduced motion ourselves (above); don't let MapLibre cancel the
     // fly a second time with its own check.
     essential: true,

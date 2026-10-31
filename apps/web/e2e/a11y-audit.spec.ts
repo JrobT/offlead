@@ -41,10 +41,12 @@ import { installFakeGeolocation, type Fix } from './geo-support';
 import { held, holdFrames, releaseFrames } from './hold-support';
 import { stubBasemap } from './map-support';
 import { POSTCODE_FILES, routePostcodeFiles } from './postcodeFiles';
+import { firstVisitRealMotion, realMotion } from './storage';
 
 test.skip(process.env.A11Y_AUDIT !== '1', 'Manual audit driver: set A11Y_AUDIT=1');
 test.describe.configure({ mode: 'parallel' });
-test.use({ video: 'off', trace: 'off', screenshot: 'off' });
+// The audit looks at the app as people get it: real motion, not the e2e fast motion (storage.ts).
+test.use({ video: 'off', trace: 'off', screenshot: 'off', storageState: realMotion });
 
 const OUT = path.resolve(process.env.A11Y_OUT ?? 'test-results/a11y-audit');
 const BASE_URL = `http://localhost:${process.env.PORT ?? 5173}`;
@@ -2192,7 +2194,7 @@ for (const state of STATES) {
         colorScheme: 'light',
         reducedMotion: state.reducedStart ? 'reduce' : 'no-preference',
         ...(state.geo === 'none' ? {} : { geolocation: LONDON, permissions: ['geolocation'] }),
-        ...(state.firstVisit ? { storageState: { cookies: [], origins: [] } } : {}),
+        ...(state.firstVisit ? { storageState: firstVisitRealMotion } : {}),
       };
       const context = await browser.newContext(contextOptions);
       const page = await context.newPage();
@@ -2682,7 +2684,7 @@ async function momentRun(browser: Browser, moment: Moment, cfg: Cfg) {
     reducedMotion: cfg.reduced ? 'reduce' : 'no-preference',
     geolocation: LONDON,
     permissions: ['geolocation'],
-    ...(moment.firstVisit ? { storageState: { cookies: [], origins: [] } } : {}),
+    ...(moment.firstVisit ? { storageState: firstVisitRealMotion } : {}),
   });
   const page = await context.newPage();
   try {

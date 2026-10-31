@@ -3,6 +3,11 @@ import { expect, test, type Locator, type TestInfo } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { evidence } from './evidence';
+import { realMotion } from './storage';
+
+// The gallery checks the motion tokens' transitions too: the app's real motion, not the e2e
+// suite's fast motion (e2e/storage.ts).
+test.use({ storageState: realMotion });
 
 // Hex values live here (and only here) to prove the tokens resolve to the
 // DESIGN.md colours; components never contain them.

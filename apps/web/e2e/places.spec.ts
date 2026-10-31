@@ -14,6 +14,7 @@ import { WALKING_PATH } from '../src/features/walking/paths';
 import { walkingStrings } from '../src/features/walking/walkingStrings';
 import { installFakeGeolocation } from './geo-support';
 import { stubBasemap } from './map-support';
+import { settled } from './motion-support';
 
 const PHONE = { width: 375, height: 812 };
 const T0 = Date.UTC(2026, 9, 30, 9, 0, 0);
@@ -387,7 +388,7 @@ test.describe('on a walk', () => {
     await page.evaluate(() => document.fonts.ready);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(600);
+    await settled(page.locator('body'));
     await shot(page, testInfo, 'dialog-new-dark');
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
@@ -440,7 +441,7 @@ test.describe('Settings and exports', () => {
     await page.emulateMedia({ colorScheme: 'light' });
     await shot(page, testInfo, 'settings-places-light');
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(600);
+    await settled(page.locator('body'));
     await shot(page, testInfo, 'settings-places-dark');
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.emulateMedia({ colorScheme: 'light' });

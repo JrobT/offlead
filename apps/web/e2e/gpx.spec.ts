@@ -5,6 +5,7 @@ import { historyStrings as t } from '../src/features/history/historyStrings';
 import { settingsStrings } from '../src/features/settings/settingsStrings';
 import { fixtureFinished, fixtureLoop } from '../src/features/summary/fixtures';
 import { evidence } from './evidence';
+import { settled } from './motion-support';
 
 // GPX export (decision 55): one walk from its detail screen, every walk from Settings. On the
 // web the file is a download. London fixtures go into Dexie with raw IndexedDB.
@@ -66,7 +67,7 @@ async function shots(page: Page, testInfo: Parameters<typeof evidence>[1], name:
   await evidence(page, testInfo, `${name}-light-375`);
   await page.emulateMedia({ colorScheme: 'dark' });
   // Let the colour transitions finish, so the screenshot shows the settled dark theme.
-  await page.waitForTimeout(600);
+  await settled(page.locator('body'));
   await evidence(page, testInfo, `${name}-dark-375`);
   await page.emulateMedia({ colorScheme: 'light' });
 }

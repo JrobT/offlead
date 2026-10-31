@@ -27,7 +27,7 @@ import {
   partialLine,
   type ConnectorMotionState,
 } from './connectorMotion';
-import { easeInOut, routeDrawDuration } from './motion';
+import { easeInOut, mapMs, routeDrawDuration } from './motion';
 import type { RouteTokens } from './tokens';
 
 export const ROUTE_LINE_WIDTH = 5;
@@ -410,7 +410,7 @@ export class RouteController {
       this.options.onState?.('drawn');
       return;
     }
-    const duration = routeDrawDuration(this.routeLengthMeters);
+    const duration = mapMs(routeDrawDuration(this.routeLengthMeters));
     const start = this.now();
     this.drawn = 0;
     this.readColours(); // once per draw (the theme may have changed), not per frame
@@ -438,12 +438,13 @@ export class RouteController {
   /** Plays the bin line's draw (`draw`), fade in (`in`, reduced motion) or fade out (`out`). */
   private animateConnector(kind: 'draw' | 'in' | 'out'): void {
     this.stopConnectorMotion();
-    const duration =
+    const duration = mapMs(
       kind === 'draw'
         ? CONNECTOR_DRAW_MS
         : kind === 'in' || this.options.reducedMotion()
           ? CONNECTOR_FADE_REDUCED_MS
-          : CONNECTOR_FADE_OUT_MS;
+          : CONNECTOR_FADE_OUT_MS,
+    );
     const start = this.now();
     this.connectorDrawn = kind === 'draw' ? 0 : 1;
     this.connectorFade = kind === 'in' ? 0 : 1;

@@ -17,6 +17,10 @@ import { placeStrings } from '../src/features/places/placeStrings';
 import { strings } from '../src/strings';
 import { stubBasemap } from './map-support';
 import { freezeAt, release, settled } from './motion-support';
+import { realMotion } from './storage';
+
+// About motion itself: the app's real motion, not the e2e suite's fast motion (e2e/storage.ts).
+test.use({ storageState: realMotion });
 
 const LONDON = { latitude: 51.4618, longitude: -0.1384 };
 test.use({ geolocation: LONDON, permissions: ['geolocation'] });
@@ -94,6 +98,8 @@ async function openLoops(page: Page) {
 test('loops land staggered, Shuffle swaps them through a blur, the dot morphs and a dropped place lands', async ({
   page,
 }, testInfo) => {
+  // The page's clock, running in real time until the dropped place (see that step).
+  await page.clock.install();
   await openLoops(page);
   const cards = page.getByTestId('loop-card');
   await expect(cards).toHaveCount(3);
@@ -213,9 +219,16 @@ test('loops land staggered, Shuffle swaps them through a blur, the dot morphs an
     const dialog = page.getByTestId('place-dialog');
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: placeStrings.presets[0] }).click();
+    // The drop plays on the map's frames. Its overshoot is about 80 ms of its 300, which one slow
+    // frame on a 2-vCPU runner steps right over (it failed so on CI, and locally under load): hold
+    // the page's clock and play it 16 ms at a time, so every frame of the curve is drawn.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
     await dialog.getByRole('button', { name: placeStrings.dialog.save }).click();
+    const landed = page.locator('[data-place-drop="landed"]');
+    for (let i = 0; i < 500 && (await landed.count()) === 0; i++) await page.clock.runFor(16);
+    await page.clock.resume();
     await expect(dialog).toBeHidden();
-    await expect(page.locator('[data-place-drop="landed"]')).toHaveCount(1);
+    await expect(landed).toHaveCount(1);
     const drop = await page.evaluate(() => (window as unknown as { __drop: string[] }).__drop);
     const ys = drop.filter((v) => /^-?[\d.]+$/.test(v)).map(Number);
     expect(drop[0]).toBe('dropping');

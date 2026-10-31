@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Position } from '@offlead/core';
 import type { WalkMapHandle } from '../../lib/map';
+import { mapMs } from '../../lib/map/motion';
 
 /** Street level: close enough to see which path you're on. */
 export const FOLLOW_ZOOM = 16.5;
@@ -69,7 +70,7 @@ export function useFollowCamera(
     } else if (latest.current.reducedMotion) {
       map.jumpTo({ center: position });
     } else {
-      map.easeTo({ center: position, duration: FOLLOW_MOVE_MS, essential: true });
+      map.easeTo({ center: position, duration: mapMs(FOLLOW_MOVE_MS), essential: true });
     }
   }, [attached, following, position, handle]);
 
@@ -86,7 +87,7 @@ export function useFollowCamera(
           map.easeTo({
             center: here,
             zoom: FOLLOW_ZOOM,
-            duration: FOLLOW_MOVE_MS,
+            duration: mapMs(FOLLOW_MOVE_MS),
             essential: true,
           });
       }

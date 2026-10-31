@@ -31,7 +31,7 @@ import {
 } from './helpers';
 import { lineBounds, toLine, type Bounds, type LineInput } from './lines';
 import type { Line, Place, Position } from '@offlead/core';
-import { easingFrom, prefersReducedMotion, resolveReducedMotion } from './motion';
+import { easingFrom, mapMs, prefersReducedMotion, resolveReducedMotion } from './motion';
 import { springTiming } from '../../ui/motion/pop';
 import { PinsController, type PinsState } from './pinsLayer';
 import { readPlaceTokens } from './placeImage';
@@ -332,7 +332,7 @@ export default function WalkMap({
       canvasContextAttributes: { antialias: true, preserveDrawingBuffer: initial.current.capture },
       // Cap the pixel ratio: it keeps panning smooth on mid-range phones.
       pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-      fadeDuration: isReduced() ? 0 : 300,
+      fadeDuration: isReduced() ? 0 : mapMs(300),
     });
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();

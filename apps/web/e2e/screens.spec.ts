@@ -6,6 +6,10 @@ import { WALKING_PATH } from '../src/features/walking/paths';
 import { strings } from '../src/strings';
 import { stubBasemap } from './map-support';
 import { settled } from './motion-support';
+import { realMotion } from './storage';
+
+// About motion itself: the app's real motion, not the e2e suite's fast motion (e2e/storage.ts).
+test.use({ storageState: realMotion });
 
 // Screen transitions (DESIGN.md §5, "Screens", M1): View Transitions started by the router, named
 // on <html data-nav> while they run. Frames are held mid-way the moment a transition's animations

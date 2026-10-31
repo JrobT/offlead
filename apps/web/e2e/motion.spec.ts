@@ -1,6 +1,10 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { evidence } from './evidence';
 import { freezeAt, release, settled } from './motion-support';
+import { realMotion } from './storage';
+
+// About motion itself: the app's real motion, not the e2e suite's fast motion (e2e/storage.ts).
+test.use({ storageState: realMotion });
 
 // M0: the shared motion pieces (DESIGN.md §5, "Shared pieces") on /dev/motion. Press, the
 // segmented glide, a chip's pop and tick, and Presence settle, checked by state (motion-support's

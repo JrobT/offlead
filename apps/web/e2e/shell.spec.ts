@@ -401,7 +401,7 @@ test.describe('theme', () => {
     const bg = await bodyColour(page);
     if (pick === 'dark') expect(luminance(bg)).toBeLessThan(0.1);
     else expect(luminance(bg)).toBeGreaterThan(0.9);
-    await page.waitForTimeout(350); // let the segmented thumb finish sliding
+    await settled(page.locator('body')); // let the segmented thumb finish sliding
     // The browser's theme-color follows the forced theme, not just the system's.
     const metaColours = await page.evaluate(() =>
       [...document.querySelectorAll('meta[name="theme-color"]')].map((m) =>

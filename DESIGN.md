@@ -307,6 +307,30 @@ timeline, which Playwright's fake clock does not hold, so these work with
 `page.clock` installed or paused; Motion's own animations stall on a paused
 clock (lesson CI-E2E). `/dev/motion` shows every piece.
 
+**Fast motion, for e2e** (E1). CI's e2e job runs on 2 vCPUs with a
+software-rendered Chromium, where every frame of motion is drawn on the CPU
+(SwiftShader, mostly in the GPU process): opening a loops screen took about
+9 CPU-seconds on a laptop, 6 of them the map's motion, and after the motion
+pass the job ran past its 30 minutes. So the e2e config starts every test with the
+localStorage flag `offlead-e2e-motion = fast` (`e2e/storage.ts`), and the app
+(`app/e2eMotion.ts`, installed by `main.tsx` in dev builds only, so production
+has none of it and no user has the flag) then: cuts between screens instead of
+running a View Transition; ends every CSS animation and transition at once
+(duration and delay 0) and every Web Animation it starts (`SwapIn`, pops,
+chips); shortens the spring tokens JS reads from CSS to 1ms; skips Motion's
+animations (`MotionGlobalConfig.skipAnimations`: the sheet's snaps, the card's
+draw-in, Teemo); and gives the map's own motion (the route draw, flights, the
+follow camera, the bin line, pin and symbol fades) 1ms (`mapMs` in
+`lib/map/motion.ts`). End states are unchanged and the same code runs, so
+`settled()`, the route's `drawn` state and every assertion about the screen at
+rest hold. Specs about motion itself opt back in with
+`test.use({ storageState: realMotion })`: `motion`, `screens`,
+`m23-dialogs-notices`, `m789-motion`, `loops-arrival`, `dev-ui`, j3-summary's
+draw-in, map's draw and fly, j1's fly and draw, bin's note and line, the whole
+`mobile-reduced-motion` project, and the manual `a11y-audit` driver. A new
+spec that asserts a transition, a frame mid-animation, a duration or a
+`settled` state reached over time does the same.
+
 ### What animates
 
 Each item: what moves, from where, its token, stagger, exit, and its

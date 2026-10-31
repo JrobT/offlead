@@ -7,6 +7,7 @@ import { fixtureFinished, fixtureLoop } from '../src/features/summary/fixtures';
 import { summaryStrings as t } from '../src/features/summary/summaryStrings';
 import { summaryPath } from '../src/features/walking/paths';
 import { settled } from './motion-support';
+import { realMotion } from './storage';
 
 // J3 (S1): the walk summary is the share card. A finished London walk (core's synthetic
 // walker) is put into Dexie, then the summary is opened. The draw-in runs on Motion, which
@@ -111,44 +112,49 @@ const lightOnly = (testInfo: TestInfo) =>
   );
 
 test.describe('J3 summary', () => {
-  test('the card draws itself in: the numbers count up, then it settles on the walk', async ({
-    page,
-  }, testInfo) => {
-    test.skip(reducedMotion(testInfo), 'covered by the reduced-motion test');
-    lightOnly(testInfo);
-    await page.clock.install();
-    await seed(page, [long]);
-    // Freeze time before the summary opens, so the draw-in has not started.
-    await page.clock.pauseAt(Date.now() + 10_000);
-    await page.goto(summaryPath(walkIds.long));
-    const started = async () =>
-      (await card(page).count()) > 0 && (await card(page).getAttribute('data-count')) !== null;
-    for (let i = 0; i < 200 && !(await started()); i++) {
-      await page.clock.runFor(20);
-    }
-    await expect(card(page)).toHaveAttribute('data-motion', 'entering');
-    const early = await count(page);
-    expect(early).toBeLessThan(100);
-    await page.clock.runFor(250);
-    const mid = await count(page);
-    expect(mid).toBeGreaterThan(early);
-    expect(mid).toBeLessThan(100);
-    if (process.env.EVIDENCE_TASK) {
-      await shot(page, testInfo, 'summary-mid-draw-in');
-    }
-    await page.clock.runFor(2_500);
-    await page.clock.resume();
-    await expect(card(page)).toHaveAttribute('data-motion', 'settled');
-    await expect(card(page)).toHaveAttribute('data-count', '100');
-    await expect(card(page)).toHaveAttribute('data-drawing', 'false');
-    // The card says the recorded walk (its description is the card's words).
-    const describedBy = await card(page).getAttribute('aria-describedby');
-    await expect(page.locator(`[id="${describedBy}"]`)).toHaveText(
-      new RegExp(
-        `^Your route share card: 41 min, ${(long.distanceM / 1000).toFixed(1)} km, ` +
-          `${long.stepsEst.toLocaleString('en-GB')} steps, 78% green\\.$`,
-      ),
-    );
+  // The draw-in itself: the app's real motion, not the e2e suite's fast motion (e2e/storage.ts).
+  test.describe('draw-in', () => {
+    test.use({ storageState: realMotion });
+
+    test('the card draws itself in: the numbers count up, then it settles on the walk', async ({
+      page,
+    }, testInfo) => {
+      test.skip(reducedMotion(testInfo), 'covered by the reduced-motion test');
+      lightOnly(testInfo);
+      await page.clock.install();
+      await seed(page, [long]);
+      // Freeze time before the summary opens, so the draw-in has not started.
+      await page.clock.pauseAt(Date.now() + 10_000);
+      await page.goto(summaryPath(walkIds.long));
+      const started = async () =>
+        (await card(page).count()) > 0 && (await card(page).getAttribute('data-count')) !== null;
+      for (let i = 0; i < 200 && !(await started()); i++) {
+        await page.clock.runFor(20);
+      }
+      await expect(card(page)).toHaveAttribute('data-motion', 'entering');
+      const early = await count(page);
+      expect(early).toBeLessThan(100);
+      await page.clock.runFor(250);
+      const mid = await count(page);
+      expect(mid).toBeGreaterThan(early);
+      expect(mid).toBeLessThan(100);
+      if (process.env.EVIDENCE_TASK) {
+        await shot(page, testInfo, 'summary-mid-draw-in');
+      }
+      await page.clock.runFor(2_500);
+      await page.clock.resume();
+      await expect(card(page)).toHaveAttribute('data-motion', 'settled');
+      await expect(card(page)).toHaveAttribute('data-count', '100');
+      await expect(card(page)).toHaveAttribute('data-drawing', 'false');
+      // The card says the recorded walk (its description is the card's words).
+      const describedBy = await card(page).getAttribute('aria-describedby');
+      await expect(page.locator(`[id="${describedBy}"]`)).toHaveText(
+        new RegExp(
+          `^Your route share card: 41 min, ${(long.distanceM / 1000).toFixed(1)} km, ` +
+            `${long.stepsEst.toLocaleString('en-GB')} steps, 78% green\\.$`,
+        ),
+      );
+    });
   });
 
   test('chips say what is true: first walk and new parks, then the stats line', async ({

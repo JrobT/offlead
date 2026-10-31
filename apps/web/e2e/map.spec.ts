@@ -29,6 +29,7 @@ import {
   waitForIdle,
   type RGB,
 } from './map-support';
+import { realMotion } from './storage';
 
 const fixtureDir = path.resolve(import.meta.dirname, '../../../packages/core/test-fixtures');
 const loops = JSON.parse(readFileSync(path.join(fixtureDir, 'loops.json'), 'utf8')) as {
@@ -256,66 +257,71 @@ test('the map renders in this theme with the route on it, reads well, is DESIGN.
   });
 });
 
-test('the route draws over time, or at once with reduced motion', async ({ page }, testInfo) => {
-  // The clock is the page's own (see pauseClock): the draw lasts exactly as long as the app
-  // says, however slowly this machine paints frames.
-  await page.clock.install();
-  await openMap(page);
-  const colours = await palette(page);
-  const early = vertex(0.05);
-  const late = vertex(0.9);
-  const map = page.getByTestId('walk-map');
-  await pauseClock(page);
-  const replay = () =>
-    page.evaluate(() =>
-      (window as unknown as { __walkMap: { replayDraw(): void } }).__walkMap.replayDraw(),
-    );
+// Times the route draw on the page clock: the app's real motion, not the e2e suite's fast motion (e2e/storage.ts).
+test.describe('with real motion', () => {
+  test.use({ storageState: realMotion });
 
-  if (isReduced(testInfo)) {
-    // Replay: the route is complete straight away, with no frame in between. A
-    // MutationObserver sees every route-state change, so a "drawing" phase cannot be missed.
-    await page.evaluate(() => {
-      const el = document.querySelector('[data-testid="walk-map"]') as HTMLElement;
-      const w = window as unknown as { __states: string[] };
-      w.__states = [];
-      new MutationObserver(() => w.__states.push(el.dataset.routeState ?? '')).observe(el, {
-        attributes: true,
-        attributeFilter: ['data-route-state'],
+  test('the route draws over time, or at once with reduced motion', async ({ page }, testInfo) => {
+    // The clock is the page's own (see pauseClock): the draw lasts exactly as long as the app
+    // says, however slowly this machine paints frames.
+    await page.clock.install();
+    await openMap(page);
+    const colours = await palette(page);
+    const early = vertex(0.05);
+    const late = vertex(0.9);
+    const map = page.getByTestId('walk-map');
+    await pauseClock(page);
+    const replay = () =>
+      page.evaluate(() =>
+        (window as unknown as { __walkMap: { replayDraw(): void } }).__walkMap.replayDraw(),
+      );
+
+    if (isReduced(testInfo)) {
+      // Replay: the route is complete straight away, with no frame in between. A
+      // MutationObserver sees every route-state change, so a "drawing" phase cannot be missed.
+      await page.evaluate(() => {
+        const el = document.querySelector('[data-testid="walk-map"]') as HTMLElement;
+        const w = window as unknown as { __states: string[] };
+        w.__states = [];
+        new MutationObserver(() => w.__states.push(el.dataset.routeState ?? '')).observe(el, {
+          attributes: true,
+          attributeFilter: ['data-route-state'],
+        });
       });
-    });
+      await replay();
+      await page.clock.fastForward(300);
+      await expect(map).toHaveAttribute('data-route-state', 'drawn');
+      const states = await page.evaluate(
+        () => (window as unknown as { __states: string[] }).__states,
+      );
+      expect(states).not.toContain('drawing');
+      const snap = await snapshotOnClock(page, [early, late]);
+      expect(near(snap.points[0] as RGB, colours.route)).toBe(true);
+      expect(near(snap.points[1] as RGB, colours.route)).toBe(true);
+      return;
+    }
+
+    // Replay: the draw is under way (the clock is paused, so it cannot be over yet) ...
     await replay();
-    await page.clock.fastForward(300);
+    await expect(map).toHaveAttribute('data-route-state', 'drawing');
+    // ... and 0.4 s in, the start is drawn and the end is not.
+    await page.clock.fastForward(400);
+    const mid = await snapshotOnClock(page, [early, late]);
+    expect(near(mid.points[0] as RGB, colours.route), `early ${mid.points[0]}`).toBe(true);
+    expect(near(mid.points[1] as RGB, colours.route), `late ${mid.points[1]}`).toBe(false);
+
+    // It lasts as long as DESIGN.md gives this loop's length (1.2 s at 1 km, 1.6 s at 3 km):
+    // still drawing 20 ms short of that, drawn 20 ms after.
+    const duration = routeDrawDuration(lineLengthMeters(clapham));
+    expect(duration, 'DESIGN.md dur-route: 1.2 to 2.0 s').toBeGreaterThanOrEqual(1200);
+    expect(duration, 'DESIGN.md dur-route: 1.2 to 2.0 s').toBeLessThanOrEqual(2000);
+    await page.clock.fastForward(duration - 400 - SNAPSHOT_STEP_MS - 20);
+    await expect(map).toHaveAttribute('data-route-state', 'drawing');
+    await page.clock.fastForward(40);
     await expect(map).toHaveAttribute('data-route-state', 'drawn');
-    const states = await page.evaluate(
-      () => (window as unknown as { __states: string[] }).__states,
-    );
-    expect(states).not.toContain('drawing');
-    const snap = await snapshotOnClock(page, [early, late]);
-    expect(near(snap.points[0] as RGB, colours.route)).toBe(true);
-    expect(near(snap.points[1] as RGB, colours.route)).toBe(true);
-    return;
-  }
-
-  // Replay: the draw is under way (the clock is paused, so it cannot be over yet) ...
-  await replay();
-  await expect(map).toHaveAttribute('data-route-state', 'drawing');
-  // ... and 0.4 s in, the start is drawn and the end is not.
-  await page.clock.fastForward(400);
-  const mid = await snapshotOnClock(page, [early, late]);
-  expect(near(mid.points[0] as RGB, colours.route), `early ${mid.points[0]}`).toBe(true);
-  expect(near(mid.points[1] as RGB, colours.route), `late ${mid.points[1]}`).toBe(false);
-
-  // It lasts as long as DESIGN.md gives this loop's length (1.2 s at 1 km, 1.6 s at 3 km):
-  // still drawing 20 ms short of that, drawn 20 ms after.
-  const duration = routeDrawDuration(lineLengthMeters(clapham));
-  expect(duration, 'DESIGN.md dur-route: 1.2 to 2.0 s').toBeGreaterThanOrEqual(1200);
-  expect(duration, 'DESIGN.md dur-route: 1.2 to 2.0 s').toBeLessThanOrEqual(2000);
-  await page.clock.fastForward(duration - 400 - SNAPSHOT_STEP_MS - 20);
-  await expect(map).toHaveAttribute('data-route-state', 'drawing');
-  await page.clock.fastForward(40);
-  await expect(map).toHaveAttribute('data-route-state', 'drawn');
-  const done = await snapshotOnClock(page, [late]);
-  expect(near(done.points[0] as RGB, colours.route)).toBe(true);
+    const done = await snapshotOnClock(page, [late]);
+    expect(near(done.points[0] as RGB, colours.route)).toBe(true);
+  });
 });
 
 test('while walking: walked 5 px full, remaining 3 px at 65%, and a position dot', async ({
@@ -417,47 +423,52 @@ test('the theme toggle restyles the map and keeps the route', async ({ page }, t
   }
 });
 
-test('the map flies to a loop over 600 ms, or jumps with reduced motion', async ({
-  page,
-}, testInfo) => {
-  // On the page's own clock (see pauseClock), so a slow renderer cannot stretch the fly.
-  await page.clock.install();
-  await openMap(page);
-  await pauseClock(page);
-  await page.evaluate(() => {
-    const w = window as unknown as {
-      __walkMap: {
-        map: { jumpTo(o: object): void; on(e: string, f: () => void): void };
-        flyToLoop(): void;
+// Times the fly on the page clock: the app's real motion, not the e2e suite's fast motion (e2e/storage.ts).
+test.describe('with real motion', () => {
+  test.use({ storageState: realMotion });
+
+  test('the map flies to a loop over 600 ms, or jumps with reduced motion', async ({
+    page,
+  }, testInfo) => {
+    // On the page's own clock (see pauseClock), so a slow renderer cannot stretch the fly.
+    await page.clock.install();
+    await openMap(page);
+    await pauseClock(page);
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __walkMap: {
+          map: { jumpTo(o: object): void; on(e: string, f: () => void): void };
+          flyToLoop(): void;
+        };
+        __moves: string[];
       };
-      __moves: string[];
-    };
-    const { map } = w.__walkMap;
-    map.jumpTo({ center: [-0.3, 51.55], zoom: 11 });
-    w.__moves = [];
-    for (const event of ['movestart', 'moveend']) map.on(event, () => w.__moves.push(event));
-    w.__walkMap.flyToLoop();
+      const { map } = w.__walkMap;
+      map.jumpTo({ center: [-0.3, 51.55], zoom: 11 });
+      w.__moves = [];
+      for (const event of ['movestart', 'moveend']) map.on(event, () => w.__moves.push(event));
+      w.__walkMap.flyToLoop();
+    });
+    const moves = () => page.evaluate(() => (window as unknown as { __moves: string[] }).__moves);
+    if (isReduced(testInfo)) {
+      // A jump: there and done before any time has passed.
+      expect(await moves()).toEqual(['movestart', 'moveend']);
+    } else {
+      // 600 ms: still flying 5 ms short of that, landed 20 ms after.
+      await page.clock.fastForward(595);
+      expect(await moves()).toEqual(['movestart']);
+      await page.clock.fastForward(25);
+      expect(await moves()).toEqual(['movestart', 'moveend']);
+    }
+    const lat = await page.evaluate(
+      () =>
+        (
+          window as unknown as { __walkMap: { map: { getCenter(): { lat: number } } } }
+        ).__walkMap.map.getCenter().lat,
+    );
+    // Clapham Common is at about 51.46 N.
+    expect(lat).toBeGreaterThan(51.45);
+    expect(lat).toBeLessThan(51.47);
   });
-  const moves = () => page.evaluate(() => (window as unknown as { __moves: string[] }).__moves);
-  if (isReduced(testInfo)) {
-    // A jump: there and done before any time has passed.
-    expect(await moves()).toEqual(['movestart', 'moveend']);
-  } else {
-    // 600 ms: still flying 5 ms short of that, landed 20 ms after.
-    await page.clock.fastForward(595);
-    expect(await moves()).toEqual(['movestart']);
-    await page.clock.fastForward(25);
-    expect(await moves()).toEqual(['movestart', 'moveend']);
-  }
-  const lat = await page.evaluate(
-    () =>
-      (
-        window as unknown as { __walkMap: { map: { getCenter(): { lat: number } } } }
-      ).__walkMap.map.getCenter().lat,
-  );
-  // Clapham Common is at about 51.46 N.
-  expect(lat).toBeGreaterThan(51.45);
-  expect(lat).toBeLessThan(51.47);
 });
 
 test('the canvas is one named landmark with a visible focus ring', async ({ page }) => {
