@@ -1,6 +1,23 @@
 # SEO audit (Task 32)
 
-Scope: the built site (`pnpm --filter @offlead/web build`, served with `vite preview` on port 5176) and the code that makes it (`apps/web/vite.site.ts`, `site.config.ts`, `landing/`, `privacy/`, `terms/`, `src/site/`). Method: the `seo-audit:technical-seo-code-audit` checklist, a manual check of the built HTML, and Lighthouse 13.5.0 (mobile emulation, Playwright's headless Chromium; installed with `npx` outside `package.json`, 13.5.0 being older than the repo's 3-day release-age bar).
+## 2026-10-31: Site switched to brand page
+
+The deployed site is now the brand page at `/` (built by
+`scripts/build-site-release.sh` into `apps/web/dist-site`). The landing page
+previously at `/landing/` has moved to `/` (a `_redirects` rule handles the
+old URL). The sitemap lists `/`, `/privacy/` and `/terms/`.
+
+The audit's landing-page findings (below) were written when the landing page
+was at `/landing/`. They need re-running after the 3D Teemo page ships on
+the brand site's root. The rest of this audit's findings are left unchanged.
+
+Scope: the built site (`pnpm --filter @offlead/web build:site`, served with
+`vite preview --config vite.brand.config.ts` on port 5176) and the code that
+makes it (`apps/web/vite.brand.config.ts`, `brand/`, `privacy/`, `terms/`,
+`src/site/`). Method: the `seo-audit:technical-seo-code-audit` checklist, a
+manual check of the built HTML, and Lighthouse 13.5.0 (mobile emulation,
+Playwright's headless Chromium; installed with `npx` outside `package.json`,
+13.5.0 being older than the repo's 3-day release-age bar).
 
 ## Result
 

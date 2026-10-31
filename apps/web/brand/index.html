@@ -272,11 +272,16 @@
                 Teemo — let you pick the one that matches your mood. Add a photo from your gallery,
                 or let the graphic card stand on its own.
               </p>
-              <!-- QR placeholder (desktop only). -->
-              <div class="qr-placeholder" aria-label="QR code placeholder">
-                <!-- TODO: replace this box with a QR code linking to the app. -->
-                QR code
-              </div>
+              <!-- QR code to the Play listing (desktop only; shown once PLAY_LIVE is true). -->
+              <figure class="qr" data-qr hidden>
+                <img
+                  src="./assets/qr-play.svg"
+                  width="132"
+                  height="132"
+                  alt="QR code that opens Offlead on Google Play"
+                />
+                <figcaption>Scan to get Offlead on your phone.</figcaption>
+              </figure>
             </div>
             <div class="phone-frame" aria-label="Share card screenshot">
               <div class="phone-screen">

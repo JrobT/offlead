@@ -514,24 +514,24 @@ a:hover {
   line-height: 1.75rem;
 }
 
-/* ---- QR placeholder (desktop only) ---- */
+/* ---- QR code (desktop only) ---- */
 
-.qr-placeholder {
+.qr {
   display: none;
-  width: 120px;
-  height: 120px;
-  border: 2px dashed var(--ol-border-strong);
-  border-radius: var(--ol-radius-md);
-  align-items: center;
-  justify-content: center;
+  margin: var(--ol-space-3) 0 0;
+  width: 132px;
+  text-align: center;
   font-size: 0.75rem;
   color: var(--ol-text-muted);
-  text-align: center;
-  margin-top: var(--ol-space-3);
+}
+.qr img {
+  display: block;
+  border-radius: var(--ol-radius-md);
+  border: 2px solid var(--ol-border-strong);
 }
 @media (min-width: 768px) {
-  .qr-placeholder {
-    display: flex;
+  .qr:not([hidden]) {
+    display: block;
   }
 }
 
@@ -576,6 +576,9 @@ a:hover {
 #scene {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100lvh;
   z-index: 0;
   pointer-events: none;
 }

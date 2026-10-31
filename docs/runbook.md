@@ -619,18 +619,19 @@ Every push to `main` that passes CI deploys both ("Automatic deploys" below; the
     migrate straight away): the automatic deploy refuses while a migration
     is pending, so deploy that one by hand, apply the migration, then
     re-run the `deploy` workflow.
-- **Web (Pages, classic project `offlead`):** `https://offlead.pages.dev`
-  - `scripts/build-web-release.sh` (builds the postcode files, sets
-    `VITE_API_BASE` and `VITE_DATA_BASE` below, builds, and checks
-    `dist/_headers` and `dist/pc/`). By hand it is
-    `pnpm --filter @offlead/pipeline postcodes:build` (see "Postcode data";
-    a production build refuses to run without the files), then
-    `cd apps/web && VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev VITE_DATA_BASE=https://offlead-worker-production.offlead-worker.workers.dev/data npx vite build`
-  - `VITE_DATA_BASE` turns on dog pins and green areas in the app (since
-    2026-10-30). Leave it out and the app shows "Dog spots aren't mapped
-    here yet" and sends no data request, whatever `DATA_SERVING` says.
+- **Brand site (Pages, classic project `offlead`):** `https://offlead.pages.dev`
+  - `scripts/build-site-release.sh` (builds the brand site, checks
+    `dist-site/index.html`, `dist-site/privacy/`, `dist-site/terms/`,
+    `dist-site/_redirects`, `dist-site/_headers`, and `dist-site/sw.js`).
+    By hand: `pnpm --filter @offlead/web build:site`.
   - From a folder with no `wrangler.toml`:
-    `<repo>/apps/worker/node_modules/.bin/wrangler pages deploy <repo>/apps/web/dist --project-name offlead --branch main`
+    `<repo>/apps/worker/node_modules/.bin/wrangler pages deploy <repo>/apps/web/dist-site --project-name offlead --branch main`
+  - `_redirects` routes `/privacy/` and `/terms/` to their HTML; `_headers`
+    sets caching and the CSP (no `script-src` for the Worker; the site is
+    static HTML). `sw.js` is a self-removing service worker (the old PWA one;
+    leave it in place for at least 90 days).
+  - Preview: `pnpm --filter @offlead/web preview:site` (serves `dist-site`
+    on port 5176 with `vite preview --config vite.brand.config.ts`).
   - Never pass `--force` again (it was only for creating the classic project).
 - Rollback: `npx wrangler rollback --env production` (Worker); Pages →
   Deployments → a previous one → Rollback.
@@ -650,12 +651,13 @@ Every push to `main` that passes CI deploys both ("Automatic deploys" below; the
   read-only token) and skips with a notice when CI ran on an older commit,
   such as a re-run of an old CI run: it never deploys an older commit over a
   newer one. The newer commit's own CI run deploys it.
-- **What, in order:** check out the commit CI tested (main's tip); build the web app
-  (`scripts/build-web-release.sh`); **stop if a D1 migration is pending**
-  (migrations stay manual, with approval: "Deploy" above); `wrangler deploy
---env production`; `wrangler pages deploy` from a folder with no
-  `wrangler.toml`; then smoke checks: the Worker's `/health`, and
-  `https://offlead.pages.dev/` answering 200 with the Worker in its CSP.
+- **What, in order:** check out the commit CI tested (main's tip); build the
+  brand site (`scripts/build-site-release.sh`); **stop if a D1 migration is
+  pending** (migrations stay manual, with approval: "Deploy" above);
+  `wrangler deploy --env production`; `wrangler pages deploy` from a folder
+  with no `wrangler.toml` (deploying `apps/web/dist-site`); then smoke
+  checks: the Worker's `/health`, and `https://offlead.pages.dev/privacy/`
+  and `/terms/` returning 200.
 - **One at a time:** a newer deploy waits for the running one.
 - **Without the token** the job skips with a notice; it never fails for that.
 - **Pause deploys** (an incident, a manual rollback, a dashboard change):

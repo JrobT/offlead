@@ -6,6 +6,8 @@
  *   has not requested reduced motion, and data-saver is off.
  */
 import { init as initBeats } from './beats';
+import { initPlay } from './play';
+import { SCENE_ENABLED } from './config';
 
 /* Content is only hidden for the entrance animation once JavaScript is running. */
 document.documentElement.classList.add('js-on');
@@ -13,6 +15,7 @@ document.documentElement.classList.add('js-on');
 /* ---------- 3D scene (lazy, conditional) ---------- */
 
 function tryMountScene(): void {
+  if (!SCENE_ENABLED) return;
   const canvas = document.getElementById('scene') as HTMLCanvasElement | null;
   if (!canvas) return;
 
@@ -39,5 +42,6 @@ function tryMountScene(): void {
 
 document.addEventListener('DOMContentLoaded', () => {
   initBeats();
+  initPlay();
   tryMountScene();
 });

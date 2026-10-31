@@ -1,6 +1,6 @@
 name: deploy
 
-# Deploys the Worker and the web app after CI passes on main (decision 56).
+# Deploys the Worker and the brand site after CI passes on main (decision 56).
 #
 # Runs only when the CI workflow finished with success for a PUSH to main of
 # this repository (never a pull request, never a fork's branch called main), or
@@ -99,10 +99,11 @@ jobs:
         if: steps.cf.outputs.enabled == 'true'
         run: pnpm install --frozen-lockfile
 
-      # First, and with no secrets: a broken web build stops the run before anything is deployed.
-      - name: Build the web app
+      # First, and with no secrets: a broken site build stops the run before
+      # anything is deployed.
+      - name: Build the brand site
         if: steps.cf.outputs.enabled == 'true'
-        run: scripts/build-web-release.sh
+        run: scripts/build-site-release.sh
 
       - name: Refuse if a D1 migration is pending (migrations stay manual)
         if: steps.cf.outputs.enabled == 'true'
@@ -132,7 +133,7 @@ jobs:
 
       # From a folder with no wrangler.toml: in apps/worker, Pages would read the
       # Worker's config (docs/runbook.md, "Deploy").
-      - name: Deploy the web app (Pages)
+      - name: Deploy the brand site (Pages)
         if: steps.cf.outputs.enabled == 'true'
         working-directory: ${{ runner.temp }}
         env:
@@ -142,7 +143,7 @@ jobs:
           COMMIT_SHA: ${{ steps.tip.outputs.sha }}
         run: |
           "$GITHUB_WORKSPACE/apps/worker/node_modules/.bin/wrangler" pages deploy \
-            "$GITHUB_WORKSPACE/apps/web/dist" \
+            "$GITHUB_WORKSPACE/apps/web/dist-site" \
             --project-name offlead --branch main --commit-hash "$COMMIT_SHA" --commit-dirty=true
 
       - name: Smoke check the Worker
@@ -153,18 +154,17 @@ jobs:
           grep -q '"ok":true' <<<"$body"
 
       # Pages takes a few seconds to move the production alias, so retry for a minute.
-      - name: Smoke check the web app (200, and the CSP allows the Worker)
+      - name: Smoke check the brand site
         if: steps.cf.outputs.enabled == 'true'
         run: |
           for _ in $(seq 1 12); do
-            headers=$(curl -sS -D - -o /dev/null "$PAGES_URL/" || true)
-            if grep -q '^HTTP/[0-9.]* 200' <<<"$headers" \
-              && grep -i '^content-security-policy:' <<<"$headers" | grep -q "connect-src[^;]*$WORKER_URL"; then
-              echo "ok: $PAGES_URL answers 200 and its CSP allows $WORKER_URL"
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$PAGES_URL/privacy/" || true)
+            code2=$(curl -sS -o /dev/null -w '%{http_code}' "$PAGES_URL/terms/" || true)
+            if [ "$code" = "200" ] && [ "$code2" = "200" ]; then
+              echo "ok: $PAGES_URL/privacy/ and $PAGES_URL/terms/ return 200"
               exit 0
             fi
             sleep 5
           done
-          echo "$headers" | grep -iE '^(HTTP|content-security-policy)' || true
-          echo "::error title=Smoke check failed::$PAGES_URL did not answer 200 with the Worker origin in its CSP"
+          echo "::error title=Smoke check failed::$PAGES_URL /privacy/ or /terms/ did not return 200"
           exit 1
