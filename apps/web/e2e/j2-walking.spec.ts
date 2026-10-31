@@ -611,6 +611,9 @@ test('following the walker eases the map along, and a drag stops it until "Centr
   await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { steps: 4 });
   await page.mouse.up();
   await expect(screen(page)).toHaveAttribute('data-following', 'false');
+  // Let the clock run before clicking: Playwright waits for the button to stop moving, and a held
+  // clock starves the frames it watches (lesson T36). On CI the click timed out.
+  await page.clock.resume();
   const recentre = page.getByRole('button', { name: walkingStrings.recentre });
   await expect(recentre).toBeVisible();
   await shot(page, testInfo, 'walking-panned');
