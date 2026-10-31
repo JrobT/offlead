@@ -272,7 +272,7 @@ Work down Play's **Set up your app** list:
     app records walks) or **Maps & Navigation**; either is acceptable, but
     Health & Fitness matches the Health declaration. Tags: Walking, Dogs.
     Email: `propaapps@gmail.com`. Website:
-    `https://offlead.pages.dev/landing/` (or your domain).
+    `https://offlead.pages.dev/` (or your domain; `/landing/` redirects to it once the brand site ships, plan.md §3 W1).
 11. **Store listing**: section 5, plus the graphics in section 12.
 
 ### 4.4 First upload: the internal testing track

@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c1410" media="(prefers-color-scheme: dark)" />
+    <title>Offlead: dog walks that fit the time you have</title>
+    <meta
+      name="description"
+      content="Tell Offlead how long you have and get three dog-walk loops from your door through parks and trees. Free, no account, and your walks stay on your phone."
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="%SITE_URL%/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Offlead" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:title" content="Offlead: dog walks that fit the time you have" />
+    <meta
+      property="og:description"
+      content="Three loops from your door in seconds, through parks and trees, with off-lead spots flagged."
+    />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%SITE_URL%/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <!-- 3D background canvas (stub; only mounted when WebGL + no-reduced-motion + no-saveData). -->
+    <canvas aria-hidden="true" id="scene"></canvas>
+
+    <div class="brand-content">
+      <!-- Sticky navigation -->
+      <header class="site-nav wrap" role="banner">
+        <a class="wordmark" href="/" aria-label="Offlead home">offlead</a>
+        <nav aria-label="Site">
+          <a href="/privacy/">Privacy</a>
+          <a href="/terms/">Terms</a>
+          <!-- Play button in nav (hero and last beat also get one). -->
+          <span class="play-pill" id="nav-play-btn">Coming soon to Google Play</span>
+        </nav>
+      </header>
+
+      <main id="main" class="wrap">
+        <!-- ===== HERO ===== -->
+        <section class="hero" aria-labelledby="hero-title">
+          <div>
+            <p
+              class="eyebrow"
+              style="
+                font-weight: 600;
+                font-size: 0.75rem;
+                line-height: 1rem;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                color: var(--ol-accent);
+              "
+            >
+              Dog walks, sorted
+            </p>
+            <h1 id="hero-title">A walk that fits the time you have.</h1>
+            <p class="lede">
+              Say "40 minutes". Offlead finds three loops from your front door through parks and
+              trees, shows where dogs can likely run off-lead, then guides and records the walk.
+            </p>
+            <div
+              class="cta"
+              style="
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: var(--ol-space-3) var(--ol-space-4);
+                margin-top: var(--ol-space-5);
+              "
+            >
+              <!-- Play button: becomes a link when PLAY_LIVE is true. -->
+              <span class="play-pill" id="hero-play-btn">Coming soon to Google Play</span>
+            </div>
+          </div>
+
+          <!-- Phone frame (hero screenshot). -->
+          <div class="phone-frame" aria-label="Offlead app preview">
+            <div class="phone-screen" id="phone-screen">
+              <img
+                src="./assets/light/01-intro1.webp"
+                alt="Offlead app: welcome screen showing how to start a walk"
+                class="phone-still"
+                loading="eager"
+              />
+            </div>
+            <div class="phone-caption" id="phone-caption">Welcome to Offlead</div>
+          </div>
+        </section>
+
+        <!-- ===== EIGHT BEATS ===== -->
+        <div class="beats">
+          <!-- Beat 1: Intro — Three steps to your walk -->
+          <section class="beat-section" data-beat="0" id="beat-intro">
+            <div>
+              <h2>Three steps. Zero sign-up.</h2>
+              <p class="beat-text">
+                First time? Three quick steps get you walking: choose your time or step goal, pick a
+                loop, and go. On return visits, Offlead remembers your last goal so you can start in
+                seconds.
+              </p>
+            </div>
+            <div class="phone-frame" aria-label="App intro screenshots">
+              <div class="phone-screen" id="phone-screen">
+                <img
+                  src="./assets/light/01-intro1.webp"
+                  alt="Offlead: choose your walk time or step goal"
+                  class="phone-still"
+                />
+                <img
+                  src="./assets/light/02-intro2.webp"
+                  alt="Offlead: pick a loop from three options"
+                  class="phone-still"
+                />
+                <img
+                  src="./assets/light/03-intro3.webp"
+                  alt="Offlead: enter a postcode or use your location"
+                  class="phone-still"
+                />
+              </div>
+              <div class="phone-caption" id="phone-caption">Three steps to your walk</div>
+            </div>
+          </section>
+
+          <!-- Beat 2: Home — Pick your goal -->
+          <section class="beat-section" data-beat="1" id="beat-home">
+            <div>
+              <h2>Minutes or steps — your call.</h2>
+              <p class="beat-text">
+                Tell Offlead how long you have, or how many steps you want to take. No forms, no
+                sign-up, and a postcode if you would rather not share where you are.
+              </p>
+            </div>
+            <div class="phone-frame" aria-label="App home screen">
+              <div class="phone-screen">
+                <img
+                  src="./assets/light/06-home40.webp"
+                  alt="Offlead home screen: time goal chips (20, 40, 60 minutes)"
+                  class="phone-still"
+                />
+              </div>
+              <div class="phone-caption" id="phone-caption">Pick 40 minutes</div>
+            </div>
+          </section>
+
+          <!-- Beat 3: Loops — Three loops from your door -->
+          <section class="beat-section" data-beat="2" id="beat-loops">
+            <div>
+              <h2>Three loops. Swipe to compare.</h2>
+              <p class="beat-text">
+                Offlead finds three loops that start at your door, favour parks and trees, and say
+                what they pass. Swipe or tap the dots to compare. When "Off-lead likely" appears,
+                <em>that is an estimate</em> — based on park size and distance from roads — and it
+                gets better as walkers report. The screenshot above shows loop 3 as an example.
+              </p>
+            </div>
+            <div class="phone-frame" aria-label="Loop options screen">
+              <div class="phone-screen">
+                <img
+                  src="./assets/light/08-loops.webp"
+                  alt="Offlead: three loop options with time, distance and off-lead badges"
+                  class="phone-still"
+                />
+              </div>
+              <div class="phone-caption" id="phone-caption">Three loops ready</div>
+            </div>
+          </section>
+
+          <!-- Beat 4: Walking — Follow the route -->
+          <section class="beat-section" data-beat="3" id="beat-walking">
+            <div>
+              <h2>Gentle guidance back to the route.</h2>
+              <p class="beat-text">
+                The map shows your progress in real time: the walked part of the loop in berry, the
+                remaining loop at a lighter opacity, and a position dot so you always know where you
+                are. If you stray, a quiet nudge points you back.
+              </p>
+            </div>
+            <div class="phone-frame" aria-label="Walking screen screenshot">
+              <div class="phone-screen">
+                <img
+                  src="./assets/screenshots/04-walking.png"
+                  alt="Offlead walking screen: route progress with walked and remaining segments"
+                  class="phone-still"
+                />
+              </div>
+              <div class="phone-caption" id="phone-caption">Follow the route</div>
+            </div>
+          </section>
+
+          <!-- Beat 5: Summary — Your walk, summed up -->
+          <section class="beat-section" data-beat="4" id="beat-summary">
+            <div>
+              <h2>Walk done. One very happy dog.</h2>
+              <p class="beat-text">
+                Every completed walk becomes a summary: time, distance, steps and how green the
+                route was. Highlights like "First walk" or "1 new park" appear when they are true.
+                You can share it as an Instagram Story card or save the loop to your favourites.
+              </p>
+            </div>
+            <div class="phone-frame" aria-label="Walk summary screenshot">
+              <div class="phone-screen">
+                <img
+                  src="./assets/screenshots/05-walk-done.png"
+                  alt="Offlead walk summary: 41 minutes, 2.9 km, 82% green"
+                  class="phone-still"
+                />
+              </div>
+              <div class="phone-caption" id="phone-caption">Walk summary</div>
+            </div>
+          </section>
+
+          <!-- Beat 6: Walks — Your history -->
+          <section class="beat-section" data-beat="5" id="beat-walks">
+            <div>
+              <h2>Your walks. Your history.</h2>
+              <p class="beat-text">
+                All your finished walks live on this phone — favourites, history by month, and stats
+                by week or year. Re-run any loop with one tap, or export your walks as GPX files to
+                keep a copy.
+              </p>
+            </div>
+            <div class="phone-frame" aria-label="Walks history screenshot">
+              <div class="phone-screen">
+                <img
+                  src="./assets/screenshots/06-walks.png"
+                  alt="Offlead walks history: list of past walks"
+                  class="phone-still"
+                />
+              </div>
+              <div class="phone-caption" id="phone-caption">Your walks</div>
+            </div>
+          </section>
+
+          <!-- Beat 7: Stats — Patterns over time -->
+          <section class="beat-section" data-beat="6" id="beat-stats">
+            <div>
+              <h2>See the pattern in your walks.</h2>
+              <p class="beat-text">
+                Total distance, average time, favourite spots, and new parks discovered — all by
+                walk, week, month and year. Steps are estimated from your pace, and the app says so
+                plainly.
+              </p>
+            </div>
+            <div class="phone-frame" aria-label="Stats screen screenshot">
+              <div class="phone-screen">
+                <img
+                  src="./assets/screenshots/07-stats.png"
+                  alt="Offlead stats: totals and averages for your walks"
+                  class="phone-still"
+                />
+              </div>
+              <div class="phone-caption" id="phone-caption">Your stats</div>
+            </div>
+          </section>
+
+          <!-- Beat 8: Share — Story-sized cards -->
+          <section class="beat-section" data-beat="7" id="beat-share">
+            <div>
+              <h2>Share to stories.</h2>
+              <p class="beat-text">
+                Turn every walk into an Instagram Story card. Three layouts — route, stats, and
+                Teemo — let you pick the one that matches your mood. Add a photo from your gallery,
+                or let the graphic card stand on its own.
+              </p>
+              <!-- QR placeholder (desktop only). -->
+              <div class="qr-placeholder" aria-label="QR code placeholder">
+                <!-- TODO: replace this box with a QR code linking to the app. -->
+                QR code
+              </div>
+            </div>
+            <div class="phone-frame" aria-label="Share card screenshot">
+              <div class="phone-screen">
+                <img
+                  src="./assets/screenshots/08-share-card.png"
+                  alt="Offlead share card: Instagram Story-sized graphic"
+                  class="phone-still"
+                />
+              </div>
+              <div class="phone-caption" id="phone-caption">Share to stories</div>
+            </div>
+          </section>
+        </div>
+
+        <!-- ===== PRIVACY SECTION ===== -->
+        <section class="privacy-section" aria-labelledby="privacy-title">
+          <div class="wrap" style="display: grid; gap: var(--ol-space-5)">
+            <div>
+              <h2 id="privacy-title">Your walks stay on your phone.</h2>
+              <a class="more-link" href="/privacy/">Read the privacy policy</a>
+            </div>
+            <ul class="facts">
+              <li>
+                <strong>No account</strong>
+                <span>Open it and go. There is nothing to sign in to.</span>
+              </li>
+              <li>
+                <strong>Location stays yours</strong>
+                <span>
+                  Routes and recordings are saved on your device. Delete everything from Settings
+                  whenever you like.
+                </span>
+              </li>
+              <li>
+                <strong>Honest about off-lead</strong>
+                <span>
+                  "Off-lead likely" is an estimate from park size and distance from roads, and it
+                  gets better as walkers report.
+                </span>
+              </li>
+              <li>
+                <strong>No trackers</strong>
+                <span>No adverts and no tracking cookies, on this page or in the app.</span>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- ===== ORIGIN / TEEMO ===== -->
+        <section class="origin wrap" aria-labelledby="origin-title">
+          <div>
+            <!-- Teemo SVG: idle pose, with dark-mode outline variant via CSS. -->
+            <div aria-hidden="true">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 120 120"
+                class="teemo-hero"
+                role="img"
+                aria-label="Teemo, a black Labrador, sitting"
+              >
+                <use href="#teemo-art" />
+              </svg>
+            </div>
+          </div>
+          <div>
+            <h2 id="origin-title">Built for Teemo's walks.</h2>
+            <p>
+              Offlead started with a three-year-old black Labrador in a new city, and a favourite
+              40-minute green, off-lead loop that took far too long to plan by hand. Now it takes a
+              few seconds.
+            </p>
+          </div>
+        </section>
+
+        <!-- ===== FINAL CTA ===== -->
+        <section
+          class="wrap"
+          style="text-align: center; padding-block: var(--ol-space-6)"
+          aria-label="Get Offlead"
+        >
+          <span class="play-pill" id="final-play-btn">Coming soon to Google Play</span>
+          <p
+            style="color: var(--ol-text-muted); font-size: 0.875rem; margin-top: var(--ol-space-3)"
+          >
+            <!-- TODO: when PLAY_LIVE is true, replace with: -->
+            <!-- <a class="play-btn" href="https://play.google.com/store/apps/details?id=app.offlead&referrer=utm_source%3Dsite">Get it on Google Play</a> -->
+            <!-- (Google's official badge artwork to be provided.) -->
+          </p>
+        </section>
+      </main>
+
+      <!-- ===== FOOTER ===== -->
+      <footer class="foot wrap" role="contentinfo">
+        <nav aria-label="Legal">
+          <a href="/privacy/">Privacy policy</a>
+          <a href="/terms/">Terms</a>
+        </nav>
+        <p>
+          Map data © OpenStreetMap contributors · OpenFreeMap · OpenMapTiles. In Great Britain,
+          contains OS data © Crown copyright and database right.
+        </p>
+        <p style="color: var(--ol-text-muted); font-size: 0.8125rem">
+          Contact: <a href="mailto:propaapps@gmail.com">propaapps@gmail.com</a>
+        </p>
+        <!-- PropaApps mark pattern (from current landing). -->
+        <div class="made">
+          <span>Offlead is made by</span>
+          <!-- Placeholder for PropaApps mark SVG. -->
+          <svg
+            class="propaapps"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 120 20"
+            aria-label="PropaApps"
+            role="img"
+          >
+            <text
+              x="0"
+              y="16"
+              font-family="var(--ol-font-display)"
+              font-weight="800"
+              font-size="18"
+              fill="currentColor"
+            >
+              PropaApps
+            </text>
+          </svg>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Hidden Teemo SVG definition (reused in hero and origin sections). -->
+    <svg style="display: none" aria-hidden="true">
+      <defs>
+        <g id="teemo-art">
+          <!-- Shadow -->
+          <ellipse class="shadow" cx="56" cy="110.6" rx="44" ry="3.2" />
+          <g transform="translate(56, 110)">
+            <!-- Tail -->
+            <g transform="translate(-22, -7)">
+              <path
+                class="fur"
+                d="M34 98.4C25 98.6 16.6 99.6 11.6 97C9 95.6 6.4 97.4 7.6 100.4C9.6 105.6 20 108.6 36 108.6Z"
+              />
+            </g>
+            <!-- Far leg -->
+            <rect class="fur-deep" x="8" y="-38" width="10.5" height="38" rx="5.25" />
+            <rect class="fur-deep" x="6" y="13.4" width="15" height="7" rx="3.5" />
+            <!-- Near leg -->
+            <rect class="fur" x="18.6" y="-48" width="12" height="48" rx="6" />
+            <rect class="fur" x="17.4" y="12.4" width="19" height="8" rx="4" />
+            <!-- Torso -->
+            <path
+              class="fur"
+              d="M48 44C37 49 26.5 63 25.5 82C24.6 97 30 109.4 42 109.4H82C83.6 94 85 74 81.4 58C79.6 51 76 46 71 43Z"
+            />
+            <!-- Haunch + paw -->
+            <ellipse class="fur" cx="-12" cy="-17.5" rx="17" ry="15.5" />
+            <rect class="fur" x="4" y="13" width="22" height="7.4" rx="3.7" />
+            <!-- Sheen -->
+            <path class="sheen" d="M29 86Q36 74 55 80.5Q36 74 29 86Z" />
+            <path class="sheen" d="M49 48.5Q33 58 29.5 80Q33 58 49 48.5Z" />
+            <!-- Collar + tag -->
+            <path
+              class="collar"
+              d="M48.6 43.6C57 50.6 69.6 52.4 79.6 47.4L81 54C70.4 59.2 56.4 57.6 46.8 50.8Z"
+            />
+            <ellipse class="tag" cx="10" cy="-51.6" rx="4.2" ry="4.2" />
+            <ellipse class="collar" cx="10" cy="-52.2" rx="1.2" ry="1.2" />
+            <!-- Head -->
+            <g transform="translate(7, -80) rotate(0) scale(1.2)">
+              <path
+                class="fur-deep"
+                d="M2 -13.5C5 -18.5 11.5 -19 14 -15.5C15.5 -13 14 -10.5 11 -10C7 -9.5 2.5 -10 2 -13.5Z"
+              />
+              <path
+                class="fur"
+                d="M-15 8C-19.5 -1 -15 -14.5 -2.5 -16.8C6 -18.3 12.5 -14 15.5 -7.2C17.5 -5 22 -5 29.5 -5C35 -5 37.5 -1.5 37 3C36.6 9.6 33.6 14.6 27.6 15.2L15 15.8C6 16.4 -10.5 16.5 -15 8Z"
+              />
+              <path
+                class="muzzle"
+                d="M15.2 -6.4C19 -5 23.5 -5 29.5 -5C35 -5 37.5 -1.5 37 3C36.6 9.6 33.6 14.6 27.6 15.2L17.5 15.6C12.2 15.9 9.6 9.5 10.4 3.6C11 -0.6 12.6 -4.6 15.2 -6.4Z"
+              />
+              <path class="sheen" d="M-11 -11Q-2 -17.5 9 -12.5Q-2 -17.5 -11 -11Z" />
+              <path
+                class="pupil"
+                d="M35.6 8C31.4 10.6 25.2 11 20.6 9.2C19.4 8.7 18.8 7.6 19.4 6.6"
+                stroke-width="1.6"
+                fill="none"
+              />
+              <path
+                class="nose"
+                d="M29.2 -6.2C33.6 -7.6 39.4 -5.6 39.4 -0.8C39.4 3 36.2 4.8 32.6 4.3C29.2 3.8 27.4 -4.8 29.2 -6.2Z"
+              />
+              <ellipse class="sheen" cx="35" cy="-3.4" rx="1.8" ry="1.1" />
+              <ellipse class="eye" cx="7.4" cy="-5" rx="4.8" />
+              <ellipse class="pupil" cx="8.7" cy="-4.8" rx="3.3" />
+              <ellipse class="eye" cx="9.8" cy="-6" rx="1.15" />
+              <path class="sheen" d="M2.4 -12Q6.8 -14.6 11.6 -11.6Q6.8 -14.6 2.4 -12Z" />
+              <path
+                class="fur-deep"
+                d="M-12.5 -12.5C-6.5 -16.5 2 -15.5 2.2 -9C2.4 -1.5 -1.8 8.5 -7.5 11.6C-12.8 14.5 -18 10.6 -18 3.4C-18 -3.8 -16.8 -9.8 -12.5 -12.5Z"
+              />
+              <path class="sheen" d="M0.4 -8.6Q0.4 0.6 -5.8 8.8Q0.4 0.6 0.4 -8.6Z" />
+            </g>
+          </g>
+        </g>
+      </defs>
+    </svg>
+
+    <!-- Teemo colour-role styles (matches teemo.svg). -->
+    <style>
+      .fur {
+        fill: var(--ol-teemo-fur, #1b1e1c);
+      }
+      .fur-deep {
+        fill: var(--ol-teemo-fur-deep, #0f1211);
+      }
+      .sheen {
+        fill: var(--ol-teemo-sheen, #4a5751);
+      }
+      .muzzle {
+        fill: var(--ol-teemo-muzzle, #3a413c);
+      }
+      .nose {
+        fill: var(--ol-teemo-nose, #0a0c0b);
+      }
+      .eye {
+        fill: var(--ol-teemo-eye, #ffffff);
+      }
+      .pupil {
+        fill: var(--ol-teemo-pupil, #0a0c0b);
+      }
+      .tongue {
+        fill: var(--ol-teemo-tongue, #e9798f);
+      }
+      .mouth {
+        fill: var(--ol-teemo-mouth, #5a1f2c);
+      }
+      .collar {
+        fill: var(--ol-teemo-collar, #1f7a45);
+      }
+      .tag {
+        fill: var(--ol-teemo-tag, #86dca8);
+      }
+      .shadow {
+        fill: var(--ol-teemo-shadow, rgba(18, 33, 23, 0.12));
+      }
+    </style>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

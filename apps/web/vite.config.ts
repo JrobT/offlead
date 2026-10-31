@@ -73,7 +73,7 @@ export default defineConfig({
   preview: { port, strictPort: true },
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'brand/**/*.test.ts'],
     setupFiles: ['src/test-setup.ts'],
     // Tests that run a real `vite build` (bundle budget, dev pages) read the output, not
     // deploy it, so they skip the production API base check (src/security/buildChecks.ts).

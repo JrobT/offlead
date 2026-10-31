@@ -891,3 +891,121 @@ graphic card works on its own." instead.
 units; say what happens next.
 **Don't:** use jargon ("geolocation", "API", "sync failed"), apologise in
 errors, or stack two jokes.
+
+---
+
+## 10. Brand site (the one-page 3D site, SPEC F12, decision 74)
+
+The website is a brand page for the Android app, not an app. It sells the
+feeling of Offlead (a calm morning walk with a black Labrador) and sends
+people to Google Play. It uses **the same design system as the app**: the
+tokens in §1 to §5 (light and dark follow the system), Phosphor icons,
+Teemo, the voice in §9, and the share-card and route styling. Nothing on it
+is a new colour, a new font or a new character. The reference the owner gave
+is https://www.letted.com/. Only its text could be read, so what is taken from
+it is the pattern, not the look: one page, led by what the product does,
+plain-spoken copy, and one clear action repeated. The look is Offlead's own.
+
+**Look: "the Friendly Field in 3D".** A small, low-poly, flat-colour diorama:
+a rolling green park, rounded trees, a pond, a path, a fence and a bench,
+lit like a quiet morning (soft sun, long shadows, a little mist). Materials
+are flat or two-step toon shading in the §1 colours (`primary` greens,
+`surface` ground, `route` berry for the path, sky from `bg` and `primary-soft`),
+no textures except the app's screenshots on a phone. **Dark theme:** the same
+world at dusk (the dark tokens, a warm low sun, fireflies), so Teemo's
+outline rule (§7) applies.
+
+**Teemo in 3D.** The same black Labrador built from the same ~15 rounded
+shapes (spheres, capsules, rounded boxes), same colours and cues as §7
+(`fur`, `muzzle`, `fur-deep`, `sheen`, `tongue`, `collar` and `tag`; the
+thick otter tail; quarter-turn silhouette; nothing pointy), toon-shaded, with
+the dark-mode outline. His moves are the app's: `idle`, `sniff`, `celebrate`,
+`rest`, and a hop when tapped, at `spring-teemo`. His head follows the pointer
+and, on a phone, tilts a little with the scroll. The SVG Teemo remains the
+fallback and the poster. **Check for the 3D Teemo:** before the page is built around him, stills
+are compared with §7's list (silhouette, otter tail, square muzzle, nothing
+pointy, the dark-mode outline); if he reads as a different dog, the SVG Teemo
+on a flat plane is used instead.
+
+**The story: one page, scroll-driven, camera on rails.** The camera moves
+along a short path through the diorama as the page scrolls; each beat pins for
+a screen or so, then moves on. Every beat has a real HTML heading and
+sentence beside the 3D (so the page reads without it), in §9's voice, one
+light dog joke at most, UK English.
+
+| Beat | What the scene does                                                                                                          | Words (draft, voice §9)                                                  |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 0    | Hero: Teemo idles on a hill at the start of a path; wide shot; the Play button and a phone in the corner                     | "How long have you got?" · "Three green dog-walk loops, to the minute."  |
+| 1    | Time chips (20, 40, 60) float up; three loops rise from the ground and draw themselves in `route`                            | "Tell Offlead the time. It finds three loops that fit."                  |
+| 2    | The camera drops low over the park; the trees grow; a green score fills for each loop                                        | "Greener loops, so you pick the leafy one."                              |
+| 3    | A fence and a pond; the "Off-lead likely" badge pops with its "Estimate" label                                               | "Off-lead likely, clearly marked as an estimate. Check the signs."       |
+| 4    | A phone tilts in; Teemo walks the loop, the route draws behind him, the screen goes dark, a "Recording your walk" pill stays | "Put your phone in your pocket. It keeps recording with the screen off." |
+| 5    | The walk card lifts out of the phone like a sticker, tilts, and its numbers count up; its map is a blank shape               | "Share the walk, not where you live. The first and last 200 m are cut."  |
+| 6    | Calm beat: a lead-free Teemo resting under a tree; three short lines appear                                                  | "No accounts. No ads. No tracking. Your walks stay on your phone."       |
+| 7    | End: sunset, the final Play button, and for desktop visitors a QR code; footer with Privacy, Terms, contact, PropaApps       | "Free to download. Teemo works for biscuits." (the one joke)             |
+
+**Real screens, not mock-ups.** The phone in beats 1 to 5 and the feature
+carousels (swipeable loop cards, history, stats, the share-card layouts) show the
+actual app, captured from the running release build on the Samsung A15 (stills
+with `adb screencap`, carousels and the route drawing with `adb screenrecord`,
+encoded to WebP and short muted MP4/WebM for video textures), at a public landmark
+with a typed postcode and a fresh install so no real walk, place or home street
+appears; the walking and summary screens, which need GPS, come from the app's
+fixture renders (`docs/play-assets/screenshots`). Raw captures stay in the
+git-ignored `pipeline/out/`; only the cropped, checked WebP/video assets go in
+the site, so the page never promises something the app doesn't
+do. Off-lead badges are always labelled as estimates, as in §9.
+
+**Motion.** The same tokens and feel as §5 ("more": springy, small overshoots,
+staggered entrances): UI chrome (headings, chips, buttons) uses the CSS
+springs and `rise`; the camera and the scene use eased scroll mapping (no
+lerp lag longer than `dur-screen`); Teemo uses `spring-teemo`. The route
+draws at `dur-route`. **Nothing loops for more than 5 s** except ambient
+scene life that is slow, small and pauses with the tab and off-screen (leaves,
+mist, a tail); pressing the pointer on Teemo triggers the hop. Scroll is never
+hijacked: normal scrolling, keyboard and anchor links work, and the sticky
+beats are plain CSS `position: sticky`.
+
+**Reduced motion, no WebGL, low power.** Under `prefers-reduced-motion`, with
+no WebGL, with the browser's save-data setting, or on a weak device (first
+frames over 24 ms) the page shows the **illustrated static version**: each
+beat is a flat illustration (the SVG Teemo and the app's own art), sections
+crossfade over `dur-reduced`, no camera, no loops. Content and layout are the
+same. The device is never asked to render 3D it can't hold at 30 fps.
+
+**Performance budget** (the app's 150 KB first-load rule is separate):
+the HTML, CSS and first JS before any 3D at **or under 60 KB gzip**; the hero
+paints from a poster (the static illustration) with LCP **at or under 2.5 s**
+on a mid-range phone on 4G; three.js and the scene load as a lazy chunk after
+first paint (**at or under 220 KB gzip** with the models and no textures
+beyond the screenshots, which are WebP); canvas pixel ratio capped at 1.5;
+30 fps cap when the page is idle or the device is weak; rendering stops
+when the tab is hidden or the canvas is off screen; CLS under 0.05;
+Lighthouse mobile performance 90 or more, accessibility 100. Models are
+code-built geometry or tiny glTF with Draco; no downloaded asset packs, no
+remote fonts, no CDN scripts.
+
+**Google Play button.** Google's official badge, unmodified, with its clear
+space, as the one primary call to action: top-right of the hero, in the hero,
+and at the end. Its link is the listing
+(`https://play.google.com/store/apps/details?id=app.offlead&referrer=utm_source%3Dsite`)
+from one constant. Until the listing is live the button is a disabled-looking
+"Coming soon to Google Play" pill that explains itself in text, never a dead
+link. Desktop visitors also get a QR code to the same URL.
+
+**Accessibility.** The canvas is `aria-hidden` and decorative; every beat's
+words are real HTML in reading order; headings form one outline; links and the
+Play button reach by keyboard with a visible focus ring (`accent`); contrast
+at rest and mid-animation follows §1; text scales to 200%; no content only in
+the 3D; no flashing; reduced motion as above. axe on every state.
+
+**Privacy.** No cookies, no analytics scripts, no forms, no third-party
+requests (fonts, scripts or embeds are all self-hosted). Installs from the
+site are counted by Play Console through the `referrer` tag, not by us. The
+page keeps the PropaApps mark (§6) in the footer and links to the privacy
+policy and terms.
+
+**Structure for building it.** One static page (`apps/web/landing`, built by
+`vite.site.ts`), plain TypeScript and three.js, no React on the page; the
+colour and motion tokens are imported from the app's token files so they cannot
+drift. The privacy and terms pages keep their current look and addresses.

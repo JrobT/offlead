@@ -1,0 +1,626 @@
+/*
+ * Brand page styles. Every colour, size and radius comes from --ol-* tokens
+ * copied from tokens.css (never a raw hex outside the variable block).
+ *
+ * Light and dark follow the system setting via prefers-color-scheme.
+ * Reduced motion: everything is off (crossfade only, 150ms).
+ */
+
+/* ---- Tokens (from tokens.css) ---- */
+
+:root {
+  color-scheme: light;
+  --ol-bg: #ffffff;
+  --ol-surface: #f4f7f2;
+  --ol-text: #122117;
+  --ol-text-muted: #4d5c52;
+  --ol-text-disabled: #8a978f;
+  --ol-border-subtle: #dce5dd;
+  --ol-border-strong: #768a7d;
+  --ol-primary: #14532d;
+  --ol-primary-hover: #1b6b3b;
+  --ol-primary-lip: #0b3a1e;
+  --ol-on-primary: #ffffff;
+  --ol-primary-soft: #e3f0e6;
+  --ol-accent: #b0245f;
+  --ol-route: #c2185b;
+  --ol-route-casing: #ffffff;
+  --ol-success: #16794a;
+  --ol-warning: #9a5b00;
+  --ol-error: #b42318;
+  --ol-map-land: #f1f3ee;
+  --ol-map-park: #c9e4cf;
+  --ol-map-wood: #b3d5bc;
+  --ol-map-water: #cde2f0;
+  --ol-map-road: #ffffff;
+  --ol-map-road-casing: #e2e6e0;
+  --ol-map-label: #47554b;
+  --ol-segment-thumb: #ffffff;
+  --ol-surface-hover: color-mix(in srgb, var(--ol-surface), var(--ol-text) 4%);
+  --ol-primary-soft-hover: color-mix(in srgb, var(--ol-primary-soft), var(--ol-text) 6%);
+  --ol-shadow-sheet: 0 -8px 24px rgba(12, 20, 16, 0.12);
+
+  --ol-radius-sm: 8px;
+  --ol-radius-md: 16px;
+  --ol-radius-lg: 22px;
+  --ol-radius-pill: 999px;
+
+  --ol-space-1: 4px;
+  --ol-space-2: 8px;
+  --ol-space-3: 16px;
+  --ol-space-4: 24px;
+  --ol-space-5: 32px;
+  --ol-space-6: 48px;
+  --ol-space-7: 64px;
+
+  --ol-control: 52px;
+  --ol-touch: 48px;
+
+  --ol-font-display: 'Nunito Variable', ui-rounded, system-ui, sans-serif;
+  --ol-font-body: 'Figtree Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --ol-dur-instant: 100ms;
+  --ol-dur-quick: 200ms;
+  --ol-dur-base: 250ms;
+  --ol-dur-screen: 300ms;
+  --ol-dur-reduced: 150ms;
+  --ol-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ol-spring-enter: 300ms
+    linear(
+      0,
+      0.027,
+      0.094,
+      0.186,
+      0.292,
+      0.401,
+      0.507,
+      0.605,
+      0.694,
+      0.771,
+      0.837,
+      0.89,
+      0.933,
+      0.967,
+      0.992,
+      1.009,
+      1.021,
+      1.029,
+      1.032,
+      1.033,
+      1.032,
+      1.03,
+      1.027,
+      1.023,
+      1.02,
+      1.016,
+      1.013,
+      1.01,
+      1.007,
+      1.005,
+      1
+    );
+  --ol-stagger: 40ms;
+  --ol-rise: 8px;
+  --ol-press-scale: 0.97;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --ol-bg: #0c1410;
+    --ol-surface: #142019;
+    --ol-text: #eaf1ec;
+    --ol-text-muted: #a2b3a8;
+    --ol-text-disabled: #6b7a71;
+    --ol-border-subtle: #283930;
+    --ol-border-strong: #5f7a69;
+    --ol-primary: #86dca8;
+    --ol-primary-hover: #a3e7bd;
+    --ol-primary-lip: #4fa877;
+    --ol-on-primary: #08200f;
+    --ol-primary-soft: #173524;
+    --ol-accent: #ff7fb0;
+    --ol-route: #ff5c9a;
+    --ol-route-casing: #0c1410;
+    --ol-success: #74d39c;
+    --ol-warning: #f2b84b;
+    --ol-error: #ff8f85;
+    --ol-map-land: #121916;
+    --ol-map-park: #1a2c25;
+    --ol-map-wood: #21362b;
+    --ol-map-water: #1c2b35;
+    --ol-map-road: #2a342e;
+    --ol-map-road-casing: #1e2722;
+    --ol-map-label: #a2b3a8;
+    --ol-segment-thumb: #1f2d25;
+    --ol-surface-hover: color-mix(in srgb, var(--ol-surface), var(--ol-text) 8%);
+    --ol-primary-soft-hover: color-mix(in srgb, var(--ol-primary-soft), var(--ol-text) 8%);
+    --ol-shadow-sheet: 0 -1px 0 var(--ol-border-subtle);
+  }
+}
+
+/* ---- Reset ---- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--ol-bg);
+  color: var(--ol-text);
+  font-family: var(--ol-font-body);
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--ol-font-display);
+  text-wrap: balance;
+  margin: 0;
+}
+p {
+  margin: 0;
+}
+a {
+  color: var(--ol-primary);
+  text-underline-offset: 2px;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+:focus-visible {
+  outline: 2px solid var(--ol-accent);
+  outline-offset: 2px;
+}
+
+/* ---- Fonts (self-hosted WOFF2) ---- */
+
+@font-face {
+  font-family: 'Nunito Variable';
+  font-style: normal;
+  font-weight: 800 900;
+  font-display: swap;
+  src: url('./assets/fonts/nunito-latin-wght-normal.woff2') format('woff2-variations');
+}
+@font-face {
+  font-family: 'Figtree Variable';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('./assets/fonts/figtree-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+/* ---- Layout ---- */
+
+.wrap {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-inline: max(var(--ol-space-3), env(safe-area-inset-left));
+}
+@media (min-width: 600px) {
+  .wrap {
+    padding-inline: var(--ol-space-4);
+  }
+}
+
+.skip {
+  position: absolute;
+  left: var(--ol-space-3);
+  top: -100px;
+  background: var(--ol-bg);
+  padding: var(--ol-space-2) var(--ol-space-3);
+  border-radius: var(--ol-radius-md);
+  z-index: 10;
+}
+.skip:focus {
+  top: var(--ol-space-2);
+}
+
+/* ---- Navigation ---- */
+
+.site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--ol-space-3);
+  min-height: 56px;
+  padding-block: var(--ol-space-2);
+  background: var(--ol-bg);
+  border-bottom: 1px solid var(--ol-border-subtle);
+}
+.site-nav .wordmark {
+  font-family: var(--ol-font-display);
+  font-weight: 900;
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+  color: var(--ol-primary);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ol-touch);
+}
+.site-nav nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ol-space-3);
+}
+.site-nav nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ol-touch);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+/* ---- Hero ---- */
+
+.hero {
+  display: grid;
+  gap: var(--ol-space-5);
+  padding-block: var(--ol-space-4) var(--ol-space-6);
+  align-items: center;
+}
+@media (min-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ol-space-6);
+    padding-block: var(--ol-space-6) var(--ol-space-7);
+  }
+}
+.hero h1 {
+  font-weight: 900;
+  font-size: clamp(2.25rem, 7vw, 3.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  margin-top: var(--ol-space-2);
+}
+.hero .lede {
+  margin-top: var(--ol-space-3);
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  color: var(--ol-text-muted);
+  max-width: 34rem;
+}
+
+/* ---- Play button (pill badge) ---- */
+
+.play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--ol-control);
+  padding: 0 var(--ol-space-4);
+  border-radius: var(--ol-radius-md);
+  font-family: var(--ol-font-body);
+  font-weight: 600;
+  font-size: 1rem;
+  text-decoration: none;
+  background: var(--ol-primary);
+  color: var(--ol-on-primary);
+  box-shadow: var(--ol-shadow-lip-lg);
+  transition:
+    transform var(--ol-dur-instant) var(--ol-ease-out),
+    box-shadow var(--ol-dur-instant) var(--ol-ease-out);
+  white-space: nowrap;
+}
+.play-btn:hover {
+  background: var(--ol-primary-hover);
+  text-decoration: none;
+}
+.play-btn:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+/* Pill badge when PLAY_LIVE is false. */
+.play-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--ol-space-2) var(--ol-space-4);
+  border-radius: var(--ol-radius-pill);
+  background: var(--ol-primary-soft);
+  color: var(--ol-primary);
+  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/* ---- Phone frame (CSS only) ---- */
+
+.phone-frame {
+  position: sticky;
+  top: 80px;
+  width: 280px;
+  height: 560px;
+  border-radius: 36px;
+  background: var(--ol-text);
+  padding: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ol-space-2);
+}
+@media (max-width: 599px) {
+  .phone-frame {
+    position: relative;
+    top: auto;
+    width: 260px;
+    height: 520px;
+    margin: var(--ol-space-4) auto;
+  }
+}
+.phone-screen {
+  flex: 1;
+  width: 100%;
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--ol-bg);
+  display: flex;
+  flex-direction: column;
+}
+.phone-still {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.phone-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.phone-caption {
+  font-size: 0.75rem;
+  color: var(--ol-text-muted);
+  text-align: center;
+  padding: var(--ol-space-1) var(--ol-space-2);
+}
+
+/* ---- Beat sections ---- */
+
+.beats {
+  display: grid;
+  gap: var(--ol-space-7);
+  padding-block: var(--ol-space-6);
+}
+.beat-section {
+  display: grid;
+  gap: var(--ol-space-5);
+  align-items: center;
+}
+@media (min-width: 860px) {
+  .beat-section {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--ol-space-6);
+    align-items: start;
+  }
+  /* On desktop, phone is sticky — move it out of the flow. */
+  .beat-section .phone-frame {
+    position: sticky;
+    top: 80px;
+  }
+}
+.beat-section h2 {
+  font-weight: 900;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  line-height: 1.15;
+  max-width: 24ch;
+}
+.beat-section .beat-text {
+  max-width: 34rem;
+  color: var(--ol-text-muted);
+  font-size: 1.0625rem;
+  line-height: 1.75rem;
+}
+.beat-section .beat-text em {
+  font-style: normal;
+  color: var(--ol-accent);
+  font-weight: 600;
+}
+
+/* ---- Teemo SVG ---- */
+
+.teemo-hero {
+  width: 160px;
+  height: 160px;
+  flex-shrink: 0;
+}
+@media (min-width: 600px) {
+  .teemo-hero {
+    width: 200px;
+    height: 200px;
+  }
+}
+/* Dark-mode outline variant: a 3px outline on dark so a black dog
+   never disappears into a dark background (tokens.css --ol-teemo-outline). */
+@media (prefers-color-scheme: dark) {
+  .teemo-hero path[stroke-width] {
+    stroke: var(--ol-teemo-outline, #cbd7cf);
+  }
+}
+
+/* ---- Privacy section ---- */
+
+.privacy-section {
+  background: var(--ol-surface);
+  padding-block: var(--ol-space-6);
+}
+@media (min-width: 860px) {
+  .privacy-section {
+    padding-block: var(--ol-space-7);
+  }
+}
+.facts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ol-space-4);
+}
+.facts li {
+  max-width: 34rem;
+}
+.facts strong {
+  display: block;
+  font-family: var(--ol-font-display);
+  font-weight: 800;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+}
+.facts span {
+  color: var(--ol-text-muted);
+}
+.more-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ol-touch);
+  font-weight: 600;
+  margin-top: var(--ol-space-2);
+}
+
+/* ---- Origin / Teemo section ---- */
+
+.origin {
+  display: grid;
+  gap: var(--ol-space-4);
+  align-items: center;
+  padding-block: var(--ol-space-6);
+}
+@media (min-width: 600px) {
+  .origin {
+    grid-template-columns: auto 1fr;
+    gap: var(--ol-space-5);
+  }
+}
+.origin p {
+  max-width: 40rem;
+  color: var(--ol-text-muted);
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+
+/* ---- QR placeholder (desktop only) ---- */
+
+.qr-placeholder {
+  display: none;
+  width: 120px;
+  height: 120px;
+  border: 2px dashed var(--ol-border-strong);
+  border-radius: var(--ol-radius-md);
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  color: var(--ol-text-muted);
+  text-align: center;
+  margin-top: var(--ol-space-3);
+}
+@media (min-width: 768px) {
+  .qr-placeholder {
+    display: flex;
+  }
+}
+
+/* ---- Footer ---- */
+
+.foot {
+  padding-block: var(--ol-space-5) var(--ol-space-6);
+  color: var(--ol-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ol-space-4);
+}
+.foot nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ol-touch);
+  font-weight: 600;
+}
+.foot p {
+  margin-top: var(--ol-space-2);
+  max-width: 40rem;
+}
+.foot .made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ol-space-1) var(--ol-space-2);
+  margin-top: var(--ol-space-3);
+}
+.propaapps {
+  height: 1.25rem;
+  width: auto;
+  flex: none;
+}
+
+/* ---- 3D background canvas ---- */
+
+#scene {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.brand-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- Motion: springy staggered entrances ---- */
+
+/* Visible sections enter with a springy fade + rise. */
+html.js-on [data-beat] {
+  opacity: 0;
+  transform: translateY(var(--ol-rise));
+  transition:
+    opacity var(--ol-dur-screen) var(--ol-ease-out),
+    transform var(--ol-spring-enter);
+}
+html.js-on [data-beat].ol-enter {
+  opacity: 1;
+  transform: translateY(0);
+}
+[data-beat].ol-enter-delay-1 {
+  transition-delay: var(--ol-stagger);
+}
+[data-beat].ol-enter-delay-2 {
+  transition-delay: calc(var(--ol-stagger) * 2);
+}
+[data-beat].ol-enter-delay-3 {
+  transition-delay: calc(var(--ol-stagger) * 3);
+}
+
+/* ---- Reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  [data-beat] {
+    transition: opacity var(--ol-dur-reduced);
+  }
+  /* Crossfade only, no transform. */
+  [data-beat].ol-enter {
+    opacity: 1;
+  }
+  /* No sticky phone animation. */
+  .phone-frame {
+    position: relative !important;
+    top: auto !important;
+  }
+}

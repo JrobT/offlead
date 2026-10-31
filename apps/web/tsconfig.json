@@ -7,8 +7,10 @@
   },
   "include": [
     "src",
+    "brand/src",
     "e2e",
     "vite.config.ts",
+    "vite.brand.config.ts",
     "vite.site.ts",
     "vite.postcodes.ts",
     "site.config.ts",

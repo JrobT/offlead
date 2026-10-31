@@ -8,3 +8,4 @@ docs/spec/design-directions.html
 apps/web/android
 .wrangler
 .claude
+apps/web/dist-site

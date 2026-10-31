@@ -1,0 +1,107 @@
+<!--
+  Teemo, the founder's black Labrador, idle pose (sitting, quarter turn).
+  Extracted from apps/web/src/ui/teemo/art.ts — TEEMO_ART.idle.
+  Same shapes in both themes; dark mode adds a 3px outline via CSS
+  (--ol-teemo-outline from tokens.css).
+
+  Box: 120 x 120, ground at y ≈ 110.6.
+-->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 120 120"
+  class="teemo-hero"
+  role="img"
+  aria-label="Teemo, a black Labrador, sitting"
+>
+  <defs>
+    <style>
+      /* Colour roles mapped to CSS variables from tokens.css. */
+      .fur       { fill: var(--ol-teemo-fur, #1b1e1c); }
+      .fur-deep  { fill: var(--ol-teemo-fur-deep, #0f1211); }
+      .sheen     { fill: var(--ol-teemo-sheen, #4a5751); }
+      .muzzle    { fill: var(--ol-teemo-muzzle, #3a413c); }
+      .nose      { fill: var(--ol-teemo-nose, #0a0c0b); }
+      .eye       { fill: var(--ol-teemo-eye, #ffffff); }
+      .pupil     { fill: var(--ol-teemo-pupil, #0a0c0b); }
+      .tongue    { fill: var(--ol-teemo-tongue, #e9798f); }
+      .mouth     { fill: var(--ol-teemo-mouth, #5a1f2c); }
+      .collar    { fill: var(--ol-teemo-collar, #1f7a45); }
+      .tag       { fill: var(--ol-teemo-tag, #86dca8); }
+      .shadow    { fill: var(--ol-teemo-shadow, rgba(18, 33, 23, 0.12)); }
+    </style>
+  </defs>
+
+  <!-- Ground shadow (pill-shaped, never animated). -->
+  <ellipse class="shadow" cx="56" cy="110.6" rx="44" ry="3.2" />
+
+  <g transform="translate(56, 110)">
+    <!-- Tail: thick at root, tapering, tip lifting off ground. -->
+    <g transform="translate(-22, -7)">
+      <path
+        class="fur"
+        d="M34 98.4C25 98.6 16.6 99.6 11.6 97C9 95.6 6.4 97.4 7.6 100.4C9.6 105.6 20 108.6 36 108.6Z"
+      />
+    </g>
+
+    <!-- Far front leg (one step darker). -->
+    <rect class="fur-deep" x="8" y="-38" width="10.5" height="38" rx="5.25" />
+    <rect class="fur-deep" x="6" y="13.4" width="15" height="7" rx="3.5" />
+
+    <!-- Near front leg. -->
+    <rect class="fur" x="18.6" y="-48" width="12" height="48" rx="6" />
+    <rect class="fur" x="17.4" y="12.4" width="19" height="8" rx="4" />
+
+    <!-- Torso: sloping back, round rump, deep chest. -->
+    <path
+      class="fur"
+      d="M48 44C37 49 26.5 63 25.5 82C24.6 97 30 109.4 42 109.4H82C83.6 94 85 74 81.4 58C79.6 51 76 46 71 43Z"
+    />
+
+    <!-- Haunch + back paw. -->
+    <ellipse class="fur" cx="-12" cy="-17.5" rx="17" ry="15.5" />
+    <rect class="fur" x="4" y="13" width="22" height="7.4" rx="3.7" />
+
+    <!-- Sheen highlights (brush-stroke lenses). -->
+    <path class="sheen" d="M29 86Q36 74 55 80.5Q36 74 29 86Z" />
+    <path class="sheen" d="M49 48.5Q33 58 29.5 80Q33 58 49 48.5Z" />
+
+    <!-- Collar: brand pine with round mint tag. -->
+    <path class="collar" d="M48.6 43.6C57 50.6 69.6 52.4 79.6 47.4L81 54C70.4 59.2 56.4 57.6 46.8 50.8Z" />
+    <ellipse class="tag" cx="10" cy="-51.6" rx="4.2" ry="4.2" />
+    <ellipse class="collar" cx="10" cy="-52.2" rx="1.2" ry="1.2" />
+
+    <!-- Head group (quarter turn). -->
+    <g transform="translate(7, -80) rotate(0) scale(1.2)">
+      <!-- Far ear: top peeking over skull. -->
+      <path class="fur-deep" d="M2 -13.5C5 -18.5 11.5 -19 14 -15.5C15.5 -13 14 -10.5 11 -10C7 -9.5 2.5 -10 2 -13.5Z" />
+
+      <!-- Skull and muzzle: broad skull, defined stop, medium-length muzzle. -->
+      <path class="fur" d="M-15 8C-19.5 -1 -15 -14.5 -2.5 -16.8C6 -18.3 12.5 -14 15.5 -7.2C17.5 -5 22 -5 29.5 -5C35 -5 37.5 -1.5 37 3C36.6 9.6 33.6 14.6 27.6 15.2L15 15.8C6 16.4 -10.5 16.5 -15 8Z" />
+
+      <!-- Muzzle (lighter coat). -->
+      <path class="muzzle" d="M15.2 -6.4C19 -5 23.5 -5 29.5 -5C35 -5 37.5 -1.5 37 3C36.6 9.6 33.6 14.6 27.6 15.2L17.5 15.6C12.2 15.9 9.6 9.5 10.4 3.6C11 -0.6 12.6 -4.6 15.2 -6.4Z" />
+
+      <!-- Sheen on top of skull. -->
+      <path class="sheen" d="M-11 -11Q-2 -17.5 9 -12.5Q-2 -17.5 -11 -11Z" />
+
+      <!-- Soft closed smile. -->
+      <path class="pupil" d="M35.6 8C31.4 10.6 25.2 11 20.6 9.2C19.4 8.7 18.8 7.6 19.4 6.6" stroke-width="1.6" fill="none" />
+
+      <!-- Nose: soft rounded block with glint. -->
+      <path class="nose" d="M29.2 -6.2C33.6 -7.6 39.4 -5.6 39.4 -0.8C39.4 3 36.2 4.8 32.6 4.3C29.2 3.8 27.4 -4.8 29.2 -6.2Z" />
+      <ellipse class="sheen" cx="35" cy="-3.4" rx="1.8" ry="1.1" />
+
+      <!-- Eyes (geometric, quarter turn). -->
+      <ellipse class="eye" cx="7.4" cy="-5" rx="4.8" />
+      <ellipse class="pupil" cx="8.7" cy="-4.8" rx="3.3" />
+      <ellipse class="eye" cx="9.8" cy="-6" rx="1.15" />
+
+      <!-- Brow (sheen). -->
+      <path class="sheen" d="M2.4 -12Q6.8 -14.6 11.6 -11.6Q6.8 -14.6 2.4 -12Z" />
+
+      <!-- Near ear: hangs close to head, set far back. -->
+      <path class="fur-deep" d="M-12.5 -12.5C-6.5 -16.5 2 -15.5 2.2 -9C2.4 -1.5 -1.8 8.5 -7.5 11.6C-12.8 14.5 -18 10.6 -18 3.4C-18 -3.8 -16.8 -9.8 -12.5 -12.5Z" />
+      <path class="sheen" d="M0.4 -8.6Q0.4 0.6 -5.8 8.8Q0.4 0.6 0.4 -8.6Z" />
+    </g>
+  </g>
+</svg>
