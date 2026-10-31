@@ -20,6 +20,10 @@ import { installFakeGeolocation, type Fix } from './geo-support';
 import { held, holdFrames, releaseFrames } from './hold-support';
 import { stubBasemap } from './map-support';
 import { settled } from './motion-support';
+import { realMotion } from './storage';
+
+// About motion itself: the app's real motion, not the e2e suite's fast motion (e2e/storage.ts).
+test.use({ storageState: realMotion });
 
 const COMMON = { latitude: 51.4588, longitude: -0.1475 };
 const KY = 6_371_008.8 * (Math.PI / 180);

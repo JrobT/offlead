@@ -18,6 +18,7 @@ import { FORCED_STATES, type ForcedState } from '../src/features/loops/forcedSta
 import { WALKING_PATH } from '../src/features/walking/paths';
 import { strings } from '../src/strings';
 import { pauseClock, stubBasemap } from './map-support';
+import { realMotion } from './storage';
 
 // Not imported from useLoops.fake.ts: that file reads Vite's env, which Playwright's Node lacks.
 const FAKE_SHUFFLE_MS = 350;
@@ -152,50 +153,55 @@ test('3 taps from opening the app: chip, choose a card, Start walk', async ({ pa
   expect(errors).toEqual([]);
 });
 
-test('swiping flies the map to the loop in 600 ms and draws it (jumps and draws at once under reduced motion)', async ({
-  page,
-}, testInfo) => {
-  phoneOnly(testInfo);
-  // The page's own clock (see pauseClock): a slow renderer can't stretch the fly or the draw.
-  await page.clock.install();
-  await tapChip(page);
-  await waitForLoops(page);
-  await pauseClock(page);
+// Times the fly and the draw on the page clock: the app's real motion, not the e2e suite's fast motion (e2e/storage.ts).
+test.describe('with real motion', () => {
+  test.use({ storageState: realMotion });
 
-  const moves = Number(await attr(page, 'data-map-moves'));
-  const first = await attr(page, 'data-selected-loop');
-  await swipe(page);
-  await expect(screen(page)).toHaveAttribute('data-selected-index', '1');
-  const second = await attr(page, 'data-selected-loop');
-  expect(second).not.toBe(first);
+  test('swiping flies the map to the loop in 600 ms and draws it (jumps and draws at once under reduced motion)', async ({
+    page,
+  }, testInfo) => {
+    phoneOnly(testInfo);
+    // The page's own clock (see pauseClock): a slow renderer can't stretch the fly or the draw.
+    await page.clock.install();
+    await tapChip(page);
+    await waitForLoops(page);
+    await pauseClock(page);
 
-  if (isReduced(testInfo)) {
-    // A jump, and the route is there at once: no time has passed on the paused clock.
-    await expect(screen(page)).toHaveAttribute('data-map-moves', String(moves + 1));
-    await expect(screen(page)).toHaveAttribute('data-map-moving', 'false');
-    expect(Number(await attr(page, 'data-map-last-move-ms'))).toBe(0);
-    await expect(map(page)).toHaveAttribute('data-route-state', 'drawn');
-  } else {
-    // Flying and drawing: both start with the selection and the clock is paused.
-    await expect(screen(page)).toHaveAttribute('data-map-moving', 'true');
-    await expect(map(page)).toHaveAttribute('data-route-state', 'drawing');
-    expect(await attr(page, 'data-map-moves')).toBe(String(moves));
-    // 600 ms: still flying 5 ms short of it, landed 20 ms after.
-    await page.clock.fastForward(595);
-    await expect(screen(page)).toHaveAttribute('data-map-moving', 'true');
-    await page.clock.fastForward(25);
-    await expect(screen(page)).toHaveAttribute('data-map-moving', 'false');
-    await expect(screen(page)).toHaveAttribute('data-map-moves', String(moves + 1));
-    const tookMs = Number(await attr(page, 'data-map-last-move-ms'));
-    expect(tookMs).toBeGreaterThanOrEqual(600);
-    expect(tookMs).toBeLessThan(640);
-    // The route is still drawing itself (1.2-2.0 s, DESIGN.md §5)...
-    await expect(map(page)).toHaveAttribute('data-route-state', 'drawing');
-    await page.clock.fastForward(routeDrawDuration(5000) + 100);
-    await expect(map(page)).toHaveAttribute('data-route-state', 'drawn');
-  }
-  // ...and the camera ends with the whole loop in view.
-  await expect(screen(page)).toHaveAttribute('data-framed-loop', second ?? '');
+    const moves = Number(await attr(page, 'data-map-moves'));
+    const first = await attr(page, 'data-selected-loop');
+    await swipe(page);
+    await expect(screen(page)).toHaveAttribute('data-selected-index', '1');
+    const second = await attr(page, 'data-selected-loop');
+    expect(second).not.toBe(first);
+
+    if (isReduced(testInfo)) {
+      // A jump, and the route is there at once: no time has passed on the paused clock.
+      await expect(screen(page)).toHaveAttribute('data-map-moves', String(moves + 1));
+      await expect(screen(page)).toHaveAttribute('data-map-moving', 'false');
+      expect(Number(await attr(page, 'data-map-last-move-ms'))).toBe(0);
+      await expect(map(page)).toHaveAttribute('data-route-state', 'drawn');
+    } else {
+      // Flying and drawing: both start with the selection and the clock is paused.
+      await expect(screen(page)).toHaveAttribute('data-map-moving', 'true');
+      await expect(map(page)).toHaveAttribute('data-route-state', 'drawing');
+      expect(await attr(page, 'data-map-moves')).toBe(String(moves));
+      // 600 ms: still flying 5 ms short of it, landed 20 ms after.
+      await page.clock.fastForward(595);
+      await expect(screen(page)).toHaveAttribute('data-map-moving', 'true');
+      await page.clock.fastForward(25);
+      await expect(screen(page)).toHaveAttribute('data-map-moving', 'false');
+      await expect(screen(page)).toHaveAttribute('data-map-moves', String(moves + 1));
+      const tookMs = Number(await attr(page, 'data-map-last-move-ms'));
+      expect(tookMs).toBeGreaterThanOrEqual(600);
+      expect(tookMs).toBeLessThan(640);
+      // The route is still drawing itself (1.2-2.0 s, DESIGN.md §5)...
+      await expect(map(page)).toHaveAttribute('data-route-state', 'drawing');
+      await page.clock.fastForward(routeDrawDuration(5000) + 100);
+      await expect(map(page)).toHaveAttribute('data-route-state', 'drawn');
+    }
+    // ...and the camera ends with the whole loop in view.
+    await expect(screen(page)).toHaveAttribute('data-framed-loop', second ?? '');
+  });
 });
 
 test('shuffle brings new loops and starts again from the first', async ({ page }, testInfo) => {

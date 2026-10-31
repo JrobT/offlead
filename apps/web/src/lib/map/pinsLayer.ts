@@ -20,6 +20,7 @@ import {
   SHOWN_PIN_TYPES,
   type ShownPinType,
 } from './pinImages';
+import { mapMs } from './motion';
 import type { PinTokens } from './tokens';
 import { dur } from '../../ui/motion/tokens';
 
@@ -180,7 +181,7 @@ export class PinsController {
   }
 
   private fadeMs(): number {
-    return this.options.reducedMotion?.() ? dur.reduced : PINS_FADE_MS;
+    return mapMs(this.options.reducedMotion?.() ? dur.reduced : PINS_FADE_MS);
   }
 
   dispose(): void {

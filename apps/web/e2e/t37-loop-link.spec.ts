@@ -26,6 +26,7 @@ import { strings } from '../src/strings';
 import { evidence } from './evidence';
 import { stubBasemap } from './map-support';
 import { settled } from './motion-support';
+import { firstVisit } from './storage';
 
 const LONDON = { latitude: 51.4618, longitude: -0.1384 };
 test.use({ geolocation: LONDON, permissions: ['geolocation'] });
@@ -219,7 +220,7 @@ test.describe('opening a loop link', () => {
 
   test.describe('on a first visit', () => {
     // A friend's first visit is often a loop link: the loop wins, and the intro (T34) waits.
-    test.use({ storageState: { cookies: [], origins: [] } });
+    test.use({ storageState: firstVisit });
 
     test('opens the loop, not the intro; "Not now" then shows the intro', async ({ page }) => {
       await page.goto(`/${FRAGMENT}`);

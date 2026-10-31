@@ -7,6 +7,7 @@ import { App } from './app/App';
 import { preloadScreens } from './app/routes';
 import { openIntroOnFirstVisit } from './features/walk/intro';
 import { installStaleChunkHandler } from './app/staleChunk';
+import { installE2eMotion } from './app/e2eMotion';
 import { purgeStaleLoopsOnStart } from './lib/db/loops';
 import { syncThemeChrome } from './lib/platform/themeChrome';
 import { initSettings, readStoredTheme } from './lib/settings';
@@ -33,6 +34,8 @@ void initSettings().then(async (settings) => {
 startTelemetry();
 // The Android bars' icon colours follow the theme from the first frame too.
 syncThemeChrome(readStoredTheme());
+// The e2e suite's fast motion (app/e2eMotion.ts): dev builds only, and only with its flag set.
+if (import.meta.env.DEV) installE2eMotion();
 // A first visit opens on the intro (SPEC J1 step 1), before the router reads the address.
 openIntroOnFirstVisit();
 

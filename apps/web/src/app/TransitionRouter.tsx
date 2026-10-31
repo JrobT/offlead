@@ -13,6 +13,7 @@ import {
   type Location,
   type NavigationType,
 } from 'react-router';
+import { fastMotionOn } from './e2eMotionFlag';
 import { currentHint, navKind, type NavKind } from './navTransition';
 
 interface RouterState {
@@ -34,7 +35,9 @@ function canTransition(): boolean {
   return (
     typeof document !== 'undefined' &&
     typeof document.startViewTransition === 'function' &&
-    document.visibilityState === 'visible'
+    document.visibilityState === 'visible' &&
+    // The e2e suite's fast motion (app/e2eMotion.ts) cuts. Dev builds only: gone from production.
+    !(import.meta.env.DEV && fastMotionOn())
   );
 }
 

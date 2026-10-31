@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { settingsStrings as t } from '../src/features/settings/settingsStrings';
 import { evidence } from './evidence';
+import { settled } from './motion-support';
 
 // J4: settings and data controls. Units and theme stick across a reload, and
 // "Delete all data" empties IndexedDB and puts first-run settings back.
@@ -118,7 +119,7 @@ test('walking pace shows mph and inches in miles, and metres in kilometres', asy
   await expect(page.getByLabel(t.perMinuteLabel.km)).toHaveCount(0);
 
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.waitForTimeout(500);
+  await settled(page.locator('body'));
   await evidence(page, testInfo, 'settings-pace-miles-light');
 
   // A metric number is out of range in miles, and the error speaks miles.
@@ -134,7 +135,7 @@ test('walking pace shows mph and inches in miles, and metres in kilometres', asy
   await page.getByRole('button', { name: t.paceSave }).click();
   await expect(page.getByText(t.paceSaved)).toBeVisible();
   // Let the theme transition settle before the picture.
-  await page.waitForTimeout(600);
+  await settled(page.locator('body'));
   await evidence(page, testInfo, 'settings-pace-miles-saved-dark');
 
   // After a reload the saved 3.0 mph is still 3.0, and kilometres show it in metres.

@@ -4,6 +4,10 @@ import { placeStrings } from '../src/features/places/placeStrings';
 import { fixtureFinished, fixtureLoop } from '../src/features/summary/fixtures';
 import { evidence } from './evidence';
 import { freezeAt, settled } from './motion-support';
+import { realMotion } from './storage';
+
+// About motion itself: the app's real motion, not the e2e suite's fast motion (e2e/storage.ts).
+test.use({ storageState: realMotion });
 
 // M7 lists and M9 loading to content (DESIGN.md §5): walks history, the walk's detail, stats and
 // "My places". Frames are held mid-animation (an observer pauses every animation the moment it

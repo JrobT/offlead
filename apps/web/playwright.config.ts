@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { realMotion, returnVisit } from './e2e/storage';
 
 const port = Number(process.env.PORT ?? 5173);
 const baseURL = `http://localhost:${port}`;
@@ -8,13 +9,18 @@ const baseURL = `http://localhost:${port}`;
 // seconds of CPU. The settings under `ci` below follow from that; the measurements are in
 // docs/evidence/CI-E2E/README.md.
 const ci = Boolean(process.env.CI);
+const evidence = Boolean(process.env.EVIDENCE_TASK);
 
-// Every test but the first-run ones starts as a return visit: the intro (SPEC J1 step 1, T34) has
-// been seen. e2e/onboarding.spec.ts clears this to test a first visit.
-const returnVisit = {
-  cookies: [],
-  origins: [{ origin: baseURL, localStorage: [{ name: 'offlead.introSeen', value: '1' }] }],
-};
+// Every test starts as a return visit (the intro, SPEC J1 step 1, T34, has been seen; first-run
+// tests use `firstVisit`) with the app's fast motion on (src/app/e2eMotion.ts, DESIGN.md §5 "Fast
+// motion, for e2e"): screens cut instead of running a View Transition, and every animation, the
+// map's route draw and flights included, ends at once on its end state. Software-rendered frames
+// of motion were most of the CPU of specs that never look at motion (docs/evidence/E1). Specs and
+// tests about motion itself use `realMotion` (e2e/storage.ts; the list is in DESIGN.md §5), and so
+// does the whole reduced-motion project below.
+
+/** A project's specs by file name, whole names only (`motion` must not match `m789-motion`). */
+const specs = (...names: string[]) => new RegExp(`(^|/)(${names.join('|')})\\.spec\\.ts$`);
 
 export default defineConfig({
   testDir: 'e2e',
@@ -47,19 +53,38 @@ export default defineConfig({
     { name: 'mobile-light', use: { ...devices['Pixel 7'], colorScheme: 'light' } },
     {
       name: 'mobile-dark',
-      testMatch: /(dev-ui|goal|j3-summary|motion|onboarding)\.spec\.ts/,
+      // motion.spec only for the evidence pictures (M0): motion does not change with the theme.
+      testMatch: specs(
+        'dev-ui',
+        'goal',
+        'j3-summary',
+        'onboarding',
+        ...(evidence ? ['motion'] : []),
+      ),
       use: { ...devices['Pixel 7'], colorScheme: 'dark' },
     },
     {
       name: 'mobile-reduced-motion',
-      testMatch: /(dev-ui|j1-find-loop|j2-off-route|j3-summary|motion)\.spec\.ts/,
-      // Only the tests whose behaviour changes under reduced motion.
+      testMatch: specs(
+        'dev-ui',
+        'j1-find-loop',
+        'j2-off-route',
+        'j3-summary',
+        'motion',
+        'm789-motion',
+      ),
+      // Only the tests whose behaviour changes under reduced motion, with the app's real motion:
+      // they check what reduced motion does to it.
       grep: /reduced motion|confetti/i,
-      use: { ...devices['Pixel 7'], contextOptions: { reducedMotion: 'reduce' } },
+      use: {
+        ...devices['Pixel 7'],
+        contextOptions: { reducedMotion: 'reduce' },
+        storageState: realMotion,
+      },
     },
     {
       name: 'desktop-light',
-      testMatch: /(shell|j1-find-loop)\.spec\.ts/,
+      testMatch: specs('shell', 'j1-find-loop'),
       use: { ...devices['Desktop Chrome'], colorScheme: 'light' },
     },
   ],

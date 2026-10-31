@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { LOOPS_PATH } from '../src/features/loops/contract';
 import { strings } from '../src/strings';
 import { evidence } from './evidence';
@@ -20,6 +20,13 @@ const queryShown = (page: Page) =>
         start: { lat: number; lng: number };
         startSource: string;
       },
+  );
+
+/** Dark is for what colour changes (axe); the logic is the same in light (evidence runs take both). */
+const lightOnly = (testInfo: TestInfo) =>
+  test.skip(
+    testInfo.project.name === 'mobile-dark' && !process.env.EVIDENCE_TASK,
+    'Not about colour: the light project covers it.',
   );
 
 async function noAxeViolations(page: Page) {
@@ -63,7 +70,8 @@ test.describe('goal screen', () => {
   test.describe('location allowed', () => {
     test.use({ geolocation: LONDON, permissions: ['geolocation'] });
 
-    test('a chip takes one fix and opens the loops screen', async ({ page }) => {
+    test('a chip takes one fix and opens the loops screen', async ({ page }, testInfo) => {
+      lightOnly(testInfo);
       await page.goto('/');
       await chip(page, t.minutes(40)).click();
       await expect(page).toHaveURL(new RegExp(`${LOOPS_PATH}$`));
@@ -107,7 +115,10 @@ test.describe('goal screen', () => {
       await noAxeViolations(page);
     });
 
-    test('something that is not a postcode is refused before any request', async ({ page }) => {
+    test('something that is not a postcode is refused before any request', async ({
+      page,
+    }, testInfo) => {
+      lightOnly(testInfo);
       const asked: string[] = [];
       await page.route(POSTCODE_FILES, (route) => {
         asked.push(route.request().url());
@@ -125,6 +136,7 @@ test.describe('goal screen', () => {
     test('a valid postcode is looked up on the phone and opens the loops screen', async ({
       page,
     }, testInfo) => {
+      lightOnly(testInfo);
       const asked: string[] = [];
       page.on('request', (request) => asked.push(request.url()));
       await routePostcodeFiles(page);
@@ -190,6 +202,7 @@ test.describe('goal screen', () => {
   }
 
   test('the last goal is remembered after a reload', async ({ page }, testInfo) => {
+    lightOnly(testInfo);
     await page.goto('/');
     await page.getByRole('radio', { name: t.stepsLabel, exact: true }).check({ force: true });
     await chip(page, t.stepsAria(8000)).click();

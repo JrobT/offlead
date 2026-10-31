@@ -12,12 +12,12 @@ import { LOOPS_PATH } from '../src/features/loops/contract';
 import { INTRO_PATH, INTRO_SEEN_KEY } from '../src/features/walk/intro';
 import { strings } from '../src/strings';
 import { evidence } from './evidence';
+import { firstVisit } from './storage';
 
 const t = strings.intro;
 const g = strings.goal;
 // A London start (never a personal location): Clapham Common.
 const LONDON = { latitude: 51.4618, longitude: -0.1384 };
-const FIRST_VISIT = { cookies: [], origins: [] };
 const EVIDENCE = Boolean(process.env.EVIDENCE_TASK);
 
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
@@ -59,7 +59,7 @@ async function noSideScroll(page: Page) {
 }
 
 test.describe('first visit', () => {
-  test.use({ storageState: FIRST_VISIT });
+  test.use({ storageState: firstVisit });
 
   test('the intro shows once, then Walk; a postcode choice opens the postcode field', async ({
     page,
@@ -193,7 +193,7 @@ test.describe('large text', () => {
 
   for (const { scale, width, height } of SIZES) {
     test.describe(`${scale}% at ${width} px`, () => {
-      test.use({ storageState: FIRST_VISIT, viewport: { width, height } });
+      test.use({ storageState: firstVisit, viewport: { width, height } });
 
       test(`${scale}% text at ${width} px: intro and Walk reflow, every control reachable`, async ({
         page,
