@@ -9,6 +9,8 @@
 /* ---- Tokens (from tokens.css) ---- */
 
 :root {
+  --ol-on-device-text: #eaf1ec; /* dark theme text (DESIGN section 1) */
+  --ol-on-device-bg: #0c1410; /* dark theme bg; 16:1 against the text above */
   color-scheme: light;
   --ol-bg: #ffffff;
   --ol-surface: #f4f7f2;
@@ -386,7 +388,10 @@ a:hover {
 }
 .phone-caption {
   font-size: 0.75rem;
-  color: var(--ol-text-muted);
+  /* The caption sits on the dark phone body in both themes, so it uses the dark theme's muted text colour. */
+  color: var(--ol-on-device-text);
+  background: var(--ol-on-device-bg);
+  border-radius: var(--ol-radius-md);
   text-align: center;
   padding: var(--ol-space-1) var(--ol-space-2);
 }

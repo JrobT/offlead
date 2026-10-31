@@ -4,6 +4,27 @@ Two passes, newest first: **A1** (2026-10-30, the app after T34 to T41, the moti
 B1; audited and fixed) and **pass A** (T26, 2026-10-28, report only; its findings are all marked
 fixed or partly fixed in place). Standard for both: **WCAG 2.2 Level AA**.
 
+## Pass B (2026-10-31): the brand site
+
+Scope: the one-page brand site (`apps/web/brand`, built by `build:site`) and its legal pages
+(`/privacy/`, `/terms/`). The app is unchanged since pass A1. Standard: WCAG 2.2 Level AA.
+
+**Method:** axe-core 4.14 (tags wcag2a, wcag2aa, wcag21aa, wcag22aa) through Playwright against the
+built `dist-site`, on `/`, `/privacy/` and `/terms/`, in light at 1280 px, dark at 390 px and with
+reduced motion; entrance animations switched off so contrast is measured at rest.
+
+**Result: PASS, 0 violations** after one fix:
+
+| Severity | ID   | Finding                                                                                                                                                                              | WCAG  | Status                                                                           |
+| -------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- | -------------------------------------------------------------------------------- |
+| Serious  | B-C1 | The phone caption ("Welcome to Offlead" and seven more) used the page's muted text colour on the dark phone body and the screenshots, 8 nodes under the 4.5:1 minimum in both themes | 1.4.3 | Fixed: the caption is a pill with the dark theme's text on its background (16:1) |
+
+**Still to check by hand:** a keyboard-only pass of the page (the Play pill is not a link until the
+listing is live, so the only tab stops are the nav links and the footer), 200% text on a phone, a
+screen reader read-through, and the 3D scene when it is switched on (it is off:
+`SCENE_ENABLED = false`; under reduced motion, without WebGL or with save-data it never loads). The
+paywall (Offlead Unlock) is designed in DESIGN section 11 but not built, so it has not been audited.
+
 ## Pass A1 (2026-10-30)
 
 Audited and fixed on branch `worktree-agent-a61de4fbb23cdc704`, from main at `16b4624` (the S1
