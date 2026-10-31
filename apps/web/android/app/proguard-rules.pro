@@ -35,6 +35,7 @@
 -keep class app.offlead.MainActivity { *; }
 -keep class app.offlead.WalkRecorderService { *; }
 -keep class app.offlead.WalkRecorderService$LocalBinder { *; }
+-keep class app.offlead.BillingPlugin { *; }
 
 # --- Readable stack traces ---------------------------------------------------
 # Keep line numbers; hide the real source file names. Play uses

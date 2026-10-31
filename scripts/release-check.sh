@@ -45,6 +45,8 @@ grep -q "^com.getcapacitor.annotation.CapacitorPlugin -> com.getcapacitor.annota
   && ok "R8 kept @CapacitorPlugin" || bad "R8 renamed or removed @CapacitorPlugin: plugins will not load (app/proguard-rules.pro)"
 grep -q "^app.offlead.WalkRecorderPlugin -> app.offlead.WalkRecorderPlugin:" "$MAP" \
   && ok "R8 kept WalkRecorderPlugin" || bad "R8 renamed WalkRecorderPlugin"
+grep -q "^app.offlead.BillingPlugin -> app.offlead.BillingPlugin:" "$MAP" \
+  && ok "R8 kept BillingPlugin" || bad "R8 renamed BillingPlugin"
 
 printf 'size: apk %s bytes, aab %s bytes\n' "$(stat -f %z "$APK" 2>/dev/null || stat -c %s "$APK")" "$(stat -f %z "$AAB" 2>/dev/null || stat -c %s "$AAB")"
 [ "$fail" = 0 ] && echo "Release check passed." || { echo "Release check FAILED."; exit 1; }
