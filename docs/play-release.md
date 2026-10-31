@@ -1,11 +1,8 @@
 # Play release (Task 28)
 
-> **Parked (decision 68, 2026-10-29).** Release 1 is the web app. A new
-> personal Play account needs a closed test (12+ testers) and a public
-> contact email, and both bring back the ICO data protection fee. Re-run the
-> ICO self-assessment (`docs/audits/privacy.md`, last section) before using
-> this file. The contact address and closed-test steps below are kept only
-> for that day.
+> **Started (2026-10-30).** The PropaApps developer account passed Google's
+> identity check on 2026-10-31. The listing's contact email is
+> `propaapps@gmail.com` (decision 73).
 
 Everything needed to put Offlead 1.0.0 on Google Play, in the order you do it.
 Parts 1 and 2 are done on this Mac. Parts 3 to 12 are for you, in Play
@@ -211,9 +208,8 @@ then be inspected), and with `loggingBehavior: 'production'` in
   (`apps/web/site.config.ts`). The policy has no `[OWNER: …]` placeholders
   left (dated 29 October 2026). It names the GraphHopper host: Oracle Cloud,
   London (decision 69).
-- **A contact email for the listing:** `jacktrute@gmail.com` (decision 51,
-  until there is a domain). Play shows it on the store page, and it is the
-  address in the privacy policy.
+- **A contact email for the listing:** `propaapps@gmail.com` (decision 73).
+  Play shows it on the store page, and it is the address in the privacy policy.
 - **Identity documents** for the Play developer account (below), and a payment
   card for the one-off registration fee.
 - **12 or more testers** with Android phones and Gmail addresses (section 11).
@@ -235,7 +231,7 @@ Check each step on screen. Play changes its layout and rules often.
 3. Enter your legal name and address, accept the agreement, and pay the one-off
    registration fee (about US$25).
 4. Verify your identity (government ID) and your contact phone and email.
-   **Developer name: `PropaApps`.** Contact email: `jacktrute@gmail.com`.
+   **Developer name: `PropaApps`.** Contact email: `propaapps@gmail.com`.
 5. Verify an Android device if asked (the A15 with the Play Store app signed
    in to the same account).
 6. If it asks whether you're a **trader** (EU rules for apps sold to consumers):
@@ -275,7 +271,7 @@ Work down Play's **Set up your app** list:
 10. **App category and contact details**: category **Health & Fitness** (the
     app records walks) or **Maps & Navigation**; either is acceptable, but
     Health & Fitness matches the Health declaration. Tags: Walking, Dogs.
-    Email: `jacktrute@gmail.com`. Website:
+    Email: `propaapps@gmail.com`. Website:
     `https://offlead.pages.dev/landing/` (or your domain).
 11. **Store listing**: section 5, plus the graphics in section 12.
 
@@ -369,7 +365,7 @@ GOOD TO KNOW
 • Off-lead and park information is incomplete in places. Check the signs where you walk, and keep your dog under control
 • Offlead is free. Teemo works for biscuits
 
-Offlead is made by PropaApps. Questions or ideas: jacktrute@gmail.com
+Offlead is made by PropaApps. Questions or ideas: propaapps@gmail.com
 ```
 
 (Check "a screen reader that has been tested" against the T26 accessibility
@@ -578,7 +574,7 @@ sensor isn't used).
 ## 10. Content rating answers
 
 Play Console, **App content → Content rating**. It's a questionnaire (IARC).
-Email: `jacktrute@gmail.com`. Category: pick the one for utility,
+Email: `propaapps@gmail.com`. Category: pick the one for utility,
 productivity or reference apps (not a game, not social). Answers:
 
 | Question                                                  | Answer                                                             |
@@ -714,7 +710,7 @@ Also:
 
 | #   | Decision                                                                                                          | Where it matters                                      |
 | --- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| 1   | ~~Public contact email~~ Done: `jacktrute@gmail.com` (decision 51), until a domain                                | Play account, listing, content rating, privacy policy |
+| 1   | ~~Public contact email~~ Done: `propaapps@gmail.com` (decision 73)                                                | Play account, listing, content rating, privacy policy |
 | 2   | UK IPO name search for "Offlead" in software (SPEC risk)                                                          | Before creating the listing                           |
 | 3   | Trader or non-trader (EU/DSA question in the account)                                                             | Section 4.1                                           |
 | 4   | ~~Target audience~~ Done: 13 and over, UK (decision 63)                                                           | Section 10, privacy policy                            |
@@ -724,4 +720,3 @@ Also:
 | 8   | ~~Turn dog data on before the screenshots~~ Done: on since 2026-10-30                                             | Section 12                                            |
 | 9   | ~~Who builds the icon and feature graphic~~ Done (ICONS): `docs/play-assets/`. Look at them once before uploading | Section 12                                            |
 | 10  | Domain: if you buy one, update the privacy policy URL in Play and `SITE_URL`                                      | Section 3                                             |
-| 11  | Pay the ICO data protection fee (tier 1, £52; `docs/audits/privacy.md`, last section)                             | Before the closed test                                |

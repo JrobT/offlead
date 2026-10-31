@@ -214,17 +214,13 @@ Not made here (no code was changed). In order of value:
 2. **A line on GPX export** (R6): "This file has your whole route, including
    where you started and finished." The share card already trims; the GPX
    file cannot.
-3. **Pay the ICO fee** (tier 1). The self-assessment says it is due
-   (`privacy.md`, "ICO data protection fee"). Decision 67 does not change
-   that, because Cloudflare processes IP addresses for us and the contact
-   mailbox and closed test hold personal data.
-4. **Move the contact address off a personal Gmail** once there is a
-   domain (decision 51 already plans this). A public personal address
-   attracts spam and mixes personal and app mail.
-5. **Keep `wrangler tail` for incidents only**, and never enable Workers
+3. **The contact address is `propaapps@gmail.com`** (decision 73): a mailbox for
+   the app, not a personal one. Google Play requires it on the listing and as the
+   privacy policy's point of contact.
+4. **Keep `wrangler tail` for incidents only**, and never enable Workers
    Logs or Logpush. Note in the runbook that a tail session shows IP
    addresses.
-6. **Re-run this DPIA** when anything new leaves the phone (accounts,
+5. **Re-run this DPIA** when anything new leaves the phone (accounts,
    sync, public walk links in release 2), when the GraphHopper host changes
    (re-run for Oracle Cloud on 2026-10-29: §9; again if it moves to another
    host), or when dog data (`DATA_SERVING`) is switched on.
@@ -237,7 +233,6 @@ Not made here (no code was changed). In order of value:
 | ---------------------- | ------------------------------------------------------- |
 | Measures approved by   | Owner (decision 67, 2026-10-29)                         |
 | Residual risk          | Low; R5 and R6 medium, disclosed (R3 closed, §10)       |
-| ICO prior consultation | Not needed                                              |
 | Review                 | At each change in §7.6, and at least once a year        |
 | GraphHopper on Oracle  | Re-run 2026-10-29 (§9): no new risk; owner, decision 69 |
 | Postcodes on the phone | Re-run 2026-10-30 (§10): R3 closed                      |

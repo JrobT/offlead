@@ -93,14 +93,12 @@ receives is unchanged in kind: the square's centre and the rounded walk
 length, from the Worker, never a walker's position or an IP. It keeps no
 logs (no Caddy access log, GraphHopper loggers at WARN), and the owner alone
 administers it, by SSH from one address. The DPIA was re-run
-([`dpia.md`](dpia.md) §9): no new risk for walkers. The ICO position of
-decision 68 is unchanged (see the last section).
+([`dpia.md`](dpia.md) §9): no new risk for walkers.
 
 **Personal data the operator still processes:** IP addresses, processed by
 Cloudflare as processor (its DPA v6.4 names the customer as controller and
 lists IPs in logs as personal data); the contact mailbox; the closed test's
-tester list and feedback. This is why the ICO fee is still due (see "ICO
-data protection fee self-assessment" at the end).
+tester list and feedback.
 
 ---
 
@@ -288,7 +286,7 @@ another host (tested).
 | **International transfers**            | Cloudflare (US, global), Sentry (US unless the EU region is chosen), Google and Meta (US), HeiGIT (EU, adequate), postcodes.io (UK), OpenFreeMap (unknown), the GraphHopper host (Oracle, London: UK, no transfer; 69)                                                                                                                                                                                                                                                                                                                                                                                | PRIV-08                                                                            |
 | **EU visitors** (web app)              | EU GDPR may apply (Art. 3(2)). An Art. 27 EU representative is probably exempt (occasional, low risk), and EU ePrivacy is stricter on analytics storage                                                                                                                                                                                                                                                                                                                                                                                                                                               | **Lawyer**                                                                         |
 | **Security** (Art. 32)                 | TLS everywhere (Cloudflare; release Android blocks cleartext); secrets only in Worker secrets; HMACs; no backups. The device relies on OS encryption                                                                                                                                                                                                                                                                                                                                                                                                                                                  | T31                                                                                |
-| **Records / ICO**                      | No record of processing yet. The ICO's self-assessment (2026-10-29, after decision 67) says the fee is due: tier 1, £52 (see the last section)                                                                                                                                                                                                                                                                                                                                                                                                                                                        | **Founder**: pay the fee; this file can serve as the record                        |
+| **Records**                            | No record of processing yet.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ---
 
@@ -781,8 +779,7 @@ keeps no logs, and calls openrouteservice the fallback. The test in
     and the wording for the day itself (PRIV-02), given that D1 Time
     Travel keeps the deleted guards restorable for 7 days (S3).
 - **Founder:**
-  - pay the ICO fee;
-  - the controller name and contact address for the policy;
+  - the controller name and contact address for the policy (done: `propaapps@gmail.com`, decision 73);
   - D1, Sentry and GraphHopper regions and DPAs (PRIV-08);
   - Sentry project settings: "Prevent storing of IP addresses", server-side
     scrubbing, EU region (PRIV-01, PRIV-08);
@@ -832,119 +829,3 @@ be deleted from the Sentry dashboard.
 
 Sentry's Data Processing Addendum was accepted by the owner on 2026-10-28.
 Cloudflare's DPA is part of its self-serve terms.
-
----
-
-## ICO data protection fee self-assessment (2026-10-29)
-
-**Release 1 position (owner's decision 68, 2026-10-29): no fee, because the
-operator uses no personal information.** The first walk-through (below)
-found three things that made question 5 "Yes". The owner removed two and
-takes the view that the third doesn't count:
-
-| Trigger                              | Now                                                                                                                                                                                                                                                                                                       |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Testers' email addresses             | **Removed.** No closed test. (Google Play needs one before a new personal account can publish, so release 1 is not on Play.)                                                                                                                                                                              |
-| The contact mailbox                  | **Removed.** No contact address in the policy, terms, app or listing. Nothing the operator holds is linked to anyone, so there is nothing to ask about.                                                                                                                                                   |
-| Visitors' IP addresses at Cloudflare | **Owner's view: not the operator's use of personal information.** Cloudflare sees them only to deliver traffic, as every host does. Checked 2026-10-29: no Web Analytics, no Logpush, Worker logs and tail off, and the Worker's code never reads an IP. The operator never receives, stores or uses one. |
-
-With those, question 5 is answered "No", and the tool's result on that
-branch is "You don't need to pay a fee". **Residual risk, stated plainly:**
-Cloudflare's customer terms call the customer the controller of personal
-data in customer logs, and some read any website as processing visitors'
-IPs. This position relies on the operator keeping no logs and never using
-IPs. **Re-run this** before adding a contact address, testers, accounts,
-analytics, logs, or any income.
-
-**Re-checked for GraphHopper on Oracle (decision 69, 2026-10-29): position
-unchanged.** The routing server holds no personal data and keeps no logs: it
-receives only a square's centre and a rounded walk length from the Worker, and
-the only address it sees is Cloudflare's. Oracle is a host in the UK, like
-Cloudflare for the website: it adds no use of personal information by the
-operator. The one person with access is the owner, over key-only SSH, so
-there is no staff, tester or contact data. Turning on any
-request logging on that server would change this answer: re-run the
-self-assessment first.
-
-**Testers, the owner's view (2026-10-30):** Play's closed test can run on a
-Google Group that testers join themselves. Google then holds the member list
-under its own terms, and if the owner never views, exports or uses it, there
-is a reasonable argument that Google, not the owner, is the controller of
-that list. That would take testers out of question 5. This is a judgement
-call, not settled either way; it is recorded as the owner's position.
-
-**What actually blocks Play is Google's own rule, not the ICO:** every Play
-store listing must show a developer contact email, and the owner has decided
-on no contact address (decision 68). So Android on Play stays parked until
-that changes; the web release needs no contact address.
-
-The first walk-through follows, unchanged, as the record of why.
-
-**How it was done.** The ICO's online
-[data protection fee self-assessment](https://ico.org.uk/for-organisations/data-protection-fee/data-protection-fee-self-assessment/)
-was walked through on 2026-10-29 for Offlead as designed under decision 67
-(the questions below are the ICO's wording on that date; the tool says it
-was recently changed). The law is the Data Protection (Charges and
-Information) Regulations 2018: every controller pays unless exempt, and
-"organisations (including sole traders) that use personal information need
-to pay" (ICO). Fee amounts: tier 1 £52, tier 2 £78, tier 3 £3,763, with £5
-off by direct debit, since 17 February 2025
-([government response](https://www.gov.uk/government/consultations/data-protection-fee-regime-proposed-changes/outcome/data-protection-fee-regime-government-response)),
-and the tool's result page shows £52 for this path.
-
-| #   | ICO question                                                           | Answer                              | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| --- | ---------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | What are you trying to find out?                                       | If I need to pay, and how much      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| 2   | Is your organisation a public authority?                               | No                                  | A sole trader                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| 3   | Are you currently trading, carrying out activity or receiving income?  | Currently trading (from release)    | The ICO: "you are considered to be trading if you're using personal information for commercial reasons, even if you're an individual". Offlead is offered to the public under a trading name to gauge commercial interest, and the closed test is the start of that activity. Before then, "Not started trading" is honest and its result is "You don't need to pay a fee yet ... retake this self assessment" once trading starts                                                                                                                                                                                                                                                                               |
-| 4   | Are you a not-for-profit organisation that qualifies for an exemption? | No                                  | The exemption is for bodies that process data only to run their membership or support. Offlead is a sole trader's app for the public                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| 5   | Are you using personal information?                                    | **Yes**                             | The crux, and why 67 cannot avoid the fee. (a) **IP addresses:** every request to the website and Worker is delivered by Cloudflare, which processes the visitor's IP **as our processor**: its customer DPA (v6.4, 3 April 2026) makes the customer the controller and lists "Personal Data processed in Customer Logs, such as IP addresses". IPs are "online identifiers" (UK GDPR Art. 4(1), Recital 30). (b) **The contact mailbox** (decision 51): emails from users and testers. (c) **The closed test:** 12+ testers' Gmail addresses in the Play tester list or Google Group, and their feedback. The ICO's own test: "Processing means doing anything with personal information, even just keeping it" |
-| 6   | Are you using personal information electronically?                     | Yes                                 | Cloud hosting, email                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| 7   | Do you make any decisions about how personal information is used?      | Yes                                 | The owner decides what the app and server do, so is the controller; Cloudflare only follows instructions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| 8   | Do you use information for legal or financial services?                | No                                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| 9   | Do you use information for health, education or childcare services?    | No                                  | Recording a dog walk is not a health service, and walks never leave the phone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| 10  | Do you use information for property or land services?                  | No                                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| 11  | Do you process information for any of the listed reasons?              | No                                  | The list: membership records, advertising for others, consultancy, credit references, dating, journalism, loyalty cards, property management, recruitment for others, social networking, "software development eg web hosting, web design or IT support", selling or sharing personal information. Building our own app is not providing software or IT services to others, and there is no user-to-user content. (Answering Yes leads to the staff question and the same tier 1 result)                                                                                                                                                                                                                         |
-| 12  | Are you exempt from paying the data protection fee?                    | **No**                              | Exempt only if personal information is used **only** for staff administration; advertising, marketing and PR for yourself; accounts and records; not-for-profit purposes; personal, family or household affairs; a public register; judicial functions. Running a public app and answering its users is none of these. "Personal or household affairs" does not cover making a service available to the public under a trading name                                                                                                                                                                                                                                                                              |
-| 13  | How many members of staff do you have?                                 | No employees or sole trader         |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| 14  | Is your organisation a small occupational pension scheme?              | No                                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| 15  | Is your organisation a charity?                                        | No                                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| 16  | Do you have an existing registration?                                  | No                                  |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-|     | **Result**                                                             | **"You need to pay £52"**, tier one | Payable by direct debit (£5 off), card, cheque or BACS through the ICO's online registration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-
-**What would change the outcome, honestly:**
-
-- **Question 5 to "No"** would need no personal information at all: no
-  host that handles visitors' IP addresses for us, no contact address and
-  no testers. No public web service can meet that; even a static page
-  host processes IPs on its customer's behalf, and the privacy policy must
-  give a contact (UK GDPR Art. 13(1)(a)). So the fee is not avoidable by
-  design. (On that branch, with no CCTV and no ICO letter, the tool says
-  "You don't need to pay a fee".)
-- **Question 3, "Not started trading"**, defers it: honest until the closed
-  test or public release, not after.
-- **Arguing the household exemption** for a personal project is weak: the
-  app is offered to the public, under a trading name, to test interest.
-- **Stopping** the app: the "Dormant or ceased trading" branch then asks
-  whether personal information is still stored electronically (the
-  mailbox would count).
-
-**What decision 67 still achieves:** the operator's own code and database
-hold no personal data, so the fee stays at the lowest tier, a breach of our
-D1 would expose nothing about anyone, and Play's and the policy's answers
-are simple. It just does not take Offlead outside the fee regime.
-
-**If it is not paid:** the ICO can serve a penalty notice for not paying a
-fee that is due (the self-assessment links to "Pay a penalty"). After
-paying, Offlead appears on the ICO's public register of fee payers under the
-owner's name and the trading name; the register shows the name and
-address given at registration, so use a service address if one exists.
-
-**Re-run it** each year at renewal, and whenever the design changes (accounts
-in release 2 would not change the tier for a sole trader).
-
-Sources (read 2026-10-29): [ICO data protection fee](https://ico.org.uk/for-organisations/data-protection-fee/),
-[ICO self-assessment](https://ico.org.uk/for-organisations/data-protection-fee/data-protection-fee-self-assessment/),
-[fee changes 2025, government response](https://www.gov.uk/government/consultations/data-protection-fee-regime-proposed-changes/outcome/data-protection-fee-regime-government-response),
-[Cloudflare customer DPA](https://www.cloudflare.com/cloudflare-customer-dpa/),
-[PECR Schedule A1](https://www.legislation.gov.uk/uksi/2003/2426/schedule/A1).

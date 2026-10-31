@@ -63,7 +63,7 @@ test('the static legal pages are indexable, dated, and no longer drafts', async 
   for (const path of ['/privacy/', '/terms/']) {
     await page.goto(path);
     expect(await robots(page), path).toBe('index, follow');
-    await expect(page.locator('.meta')).toContainText('30 October 2026');
+    await expect(page.locator('.meta')).toContainText('31 October 2026');
     await expect(page.locator('mark')).toHaveCount(0);
     await expect(page.getByText('Draft for review')).toHaveCount(0);
   }

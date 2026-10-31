@@ -44,11 +44,11 @@ describe('legal content', () => {
 
   it('leaves nothing to the owner: dated for the last change, and no draft note', () => {
     expect(foundersPlaceholders()).toEqual([]);
-    expect(EFFECTIVE_DATE).toBe('30 October 2026');
+    expect(EFFECTIVE_DATE).toBe('31 October 2026');
     expect(legalIsDraft()).toBe(false);
     for (const doc of [privacy, terms]) {
       const html = renderLegalArticle(doc);
-      expect(html).toContain('30 October 2026');
+      expect(html).toContain('31 October 2026');
       expect(html).not.toContain(legalStrings.reviewNote);
       expect(html).not.toContain('<mark>');
     }
@@ -73,12 +73,14 @@ describe('legal content', () => {
     expect(sectionText('ip')).toContain('never see it');
   });
 
-  it('names the owner and gives no contact address (decision 68)', () => {
+  it('names the owner, and the only email is the PropaApps contact (decision 73)', () => {
     for (const doc of [privacy, terms]) {
       const text = JSON.stringify(doc);
       expect(text).toContain('Jack Trute, trading as PropaApps');
-      expect(text).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/);
+      const emails = text.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
+      expect(emails.every((e) => e === 'propaapps@gmail.com')).toBe(true);
     }
+    expect(JSON.stringify(privacy)).toContain('propaapps@gmail.com');
   });
 
   it('privacy names everyone who receives data, and the rights', () => {
@@ -232,7 +234,7 @@ describe('app routes', () => {
     // The legal pages are lazy chunks (the shell budget, SPEC §13).
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
     // Dated for the release, with no "Draft for review" note.
-    expect(screen.getByText(/30 October 2026/)).toBeTruthy();
+    expect(screen.getByText(/31 October 2026/)).toBeTruthy();
     expect(screen.queryByText(legalStrings.reviewNote)).toBeNull();
     expect(screen.queryByText(/\[OWNER:/)).toBeNull();
   });

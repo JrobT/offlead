@@ -39,14 +39,16 @@ export interface LegalDocument {
 const p = (text: string): Block => ({ kind: 'p', text });
 const ul = (...items: string[]): Block => ({ kind: 'ul', items });
 
-/** Decision 51: temporary, until the app has a domain of its own. */
 /** A personal project: Jack Trute, trading under the made-up name PropaApps (not a company). */
 export const OWNER_NAME = 'Jack Trute, trading as PropaApps';
+/** Decision 73: required by Google Play, on the listing and as the policy's point of contact. */
+export const CONTACT_EMAIL = 'propaapps@gmail.com';
 /**
  * When the policy or terms last changed (first release 29 October 2026; postcodes looked up on
- * the phone from 30 October 2026). Change it whenever the policy or terms change.
+ * the phone from 30 October 2026; a contact email from 31 October 2026). Change it whenever the
+ * policy or terms change.
  */
-export const EFFECTIVE_DATE = '30 October 2026';
+export const EFFECTIVE_DATE = '31 October 2026';
 
 const PLACEHOLDER = /\[OWNER:[^\]]*\]/g;
 
@@ -150,7 +152,7 @@ export const privacy: LegalDocument = {
       title: 'Who is responsible',
       blocks: [
         p(
-          `Offlead is made by ${OWNER_NAME}, "we" in this policy. We hold no personal data about you: what reaches our server cannot be linked to anyone, and everything about your walks stays on your phone. So there is no account, no contact address and nothing for us to look up.`,
+          `Offlead is made by ${OWNER_NAME}, "we" in this policy. We hold no personal data about you: what reaches our server cannot be linked to anyone, and everything about your walks stays on your phone. So there is no account and nothing for us to look up. Questions about this policy or your rights: ${CONTACT_EMAIL}.`,
         ),
         p(
           'Offlead is for people in the UK aged 13 and over. It is not meant for younger children.',
