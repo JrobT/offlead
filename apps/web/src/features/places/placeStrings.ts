@@ -29,6 +29,13 @@ export const placeStrings = {
   /** The map's long-press hint, for screen readers and the Settings list. */
   holdHint: 'Press and hold on the map to add a place.',
 
+  /** Drop mode: the toggle button label. */
+  dropToggle: 'Choose a spot for a place',
+  /** Drop mode: the confirm button label. */
+  dropHere: 'Drop a place here',
+  /** Drop mode: the live region text, shown when the mode is on. */
+  dropOn: 'Move the map until the cross is over the spot, then press Drop a place here.',
+
   settings: {
     title: 'My places',
     intro: `Pins you drop on the map, like a good bin or a gate that sticks. They stay on this phone, and no one else sees them. Press and hold on the map, or tap the pin button while you walk. They go into your GPX file as waypoints: all of them in "Export all walks", and only those within ${PLACE_EXPORT_RADIUS_M} m of the route in a single walk's file.`,

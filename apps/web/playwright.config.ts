@@ -84,7 +84,7 @@ export default defineConfig({
     },
     {
       name: 'desktop-light',
-      testMatch: specs('shell', 'j1-find-loop'),
+      testMatch: specs('shell', 'j1-find-loop', 'share-render'),
       use: { ...devices['Desktop Chrome'], colorScheme: 'light' },
     },
   ],

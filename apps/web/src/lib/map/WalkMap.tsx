@@ -19,6 +19,7 @@ import {
   type BasemapStatus,
   type MapFallback,
 } from './basemap';
+import { DropPlaceControl } from './DropPlaceControl';
 import { MapZoom } from './MapZoom';
 import {
   DEFAULT_PADDING,
@@ -679,6 +680,21 @@ export default function WalkMap({
           className="absolute top-1/2 right-space-3 z-10 hidden -translate-y-1/2 md:flex"
           onZoomIn={() => mapRef.current?.zoomIn(isReduced() ? { duration: 0 } : undefined)}
           onZoomOut={() => mapRef.current?.zoomOut(isReduced() ? { duration: 0 } : undefined)}
+        />
+      )}
+      {/* A place without a long press (WCAG 2.1.1): move the map under a crosshair, then drop. The
+          spot is the centre of what the sheet leaves visible. Left edge, opposite the zoom pair. */}
+      {placesOn && onPlaceLongPress && (
+        <DropPlaceControl
+          className="absolute top-1/2 left-[max(var(--ol-space-3),var(--ol-inset-left))] z-10 -translate-y-1/2"
+          bottomInset={coveredBottom}
+          onDrop={() => {
+            const map = mapRef.current;
+            if (!map) return;
+            const { clientWidth, clientHeight } = map.getContainer();
+            const at = map.unproject([clientWidth / 2, (clientHeight - coveredBottom) / 2]);
+            onPlaceLongPress({ lat: at.lat, lng: at.lng });
+          }}
         />
       )}
       {canvasFocused && coveredBottom > 0 && (

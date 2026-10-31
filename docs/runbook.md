@@ -76,9 +76,9 @@ the bucket.
 
 ### Refresh the dog data (from the Mac)
 
-The weekly Action can't publish yet (see "Kill switch: the weekly R2
-publish"), so a refresh is a manual run from this Mac, logged in with
-`wrangler login`:
+The weekly Action publishes on its own (see "Kill switch: the weekly R2
+publish"). To refresh sooner, or if the Action is off, run it from this Mac,
+logged in with `wrangler login`:
 
 1. Build: `pnpm pipeline:build -- --country gb` (about 10 minutes, no R2).
    It writes `pipeline/out/pins-gb.pmtiles`, `green-gb.pmtiles`,
@@ -422,9 +422,9 @@ Cloudflare account. Stop any other server on that port first.
 
 ## Kill switch: the weekly R2 publish
 
-Publishing is **off** while the GitHub environment `data-prod` has no
-`CLOUDFLARE_API_TOKEN`. The `publish` job then skips every R2 step and prints
-a notice.
+Publishing is **on**: the GitHub environment `data-prod` has
+`CLOUDFLARE_API_TOKEN`. Without it the `publish` job skips every R2 step and
+prints a notice.
 
 **Turn it off again:** go to GitHub → Settings → Environments → `data-prod`,
 and delete `CLOUDFLARE_API_TOKEN`.
@@ -432,7 +432,7 @@ and delete `CLOUDFLARE_API_TOKEN`.
 **Stop all runs:** go to GitHub → Actions → `dog-data` → **⋯** → **Disable
 workflow**.
 
-**Turn it on (founder only, after approving):**
+**Turn it on again (founder only), if the token was removed:**
 
 1. Create the token `offlead-ci-data-publish` ("Automatic deploys", step 2).
    A bucket-only R2 token does not work here: the job uploads with

@@ -9,9 +9,9 @@ fixed or partly fixed in place). Standard for both: **WCAG 2.2 Level AA**.
 Audited and fixed on branch `worktree-agent-a61de4fbb23cdc704`, from main at `16b4624` (the S1
 merge). Evidence: [`docs/evidence/A1/`](../evidence/A1/README.md).
 
-**Verdict: PASS for AA in the browser, with one open Minor (A1-M6) and the TalkBack run still to
-do on the A15.** The pass found 11 issues: 5 Serious, 6 Minor, no Blocker. 10 are fixed, one is
-open. Nothing the motion pass added breaks contrast at rest, focus or reduced motion; the
+**Verdict: PASS for AA in the browser, with the TalkBack run still to
+do on the A15.** The pass found 11 issues: 5 Serious, 6 Minor, no Blocker. all are fixed (A1-M6 on
+2026-10-31). Nothing the motion pass added breaks contrast at rest, focus or reduced motion; the
 regressions were all of one kind: a control that had focus was swapped for another element, or
 removed, and focus fell to the top of the page.
 
@@ -27,7 +27,7 @@ removed, and focus fell to the top of the page.
 | Minor    | A1-M3 | The loop options count badge is a fixed 12 px and does not grow with the text size                                                | 1.4.4        | Loops                         | Fixed  |
 | Minor    | A1-M4 | The off-route card stays readable and focusable while it fades out (a leaving copy)                                               | 1.3.1, 2.4.3 | Walking                       | Fixed  |
 | Minor    | A1-M5 | The tab pill makes the page 23 to 42 px wide for a frame when the screen is resized (a phone turned)                              | 1.4.10       | Walk, Walks, Stats            | Fixed  |
-| Minor    | A1-M6 | A place can only be added at an arbitrary spot by a long press on the map; the keyboard can add one only where the walker stands  | 2.1.1        | Loops, Walking map            | Open   |
+| Minor    | A1-M6 | A place can only be added at an arbitrary spot by a long press on the map; the keyboard can add one only where the walker stands  | 2.1.1        | Loops, Walking map            | Fixed  |
 
 ### How it was measured
 
@@ -138,6 +138,11 @@ loops and walking maps a place is added where the map is pressed and held. From 
 with a switch or voice control) a place can be added only where the walker stands ("Add a place
 here" on Walking), then renamed or deleted in Settings. Not fixed: a "drop a pin at the map's
 centre" control with a crosshair is a design change for the owner to decide.
+
+**Fixed (2026-10-31).** A "Choose a spot for a place" button on the left edge of both maps turns on
+a crosshair at the centre of the visible map and a "Drop a place here" button under it (focus moves
+to it; Escape or the toggle backs out). Pressing it opens the usual add-a-place dialog at that
+spot. `DropPlaceControl.tsx`; e2e: `places.spec.ts`, "the crosshair drops a place".
 
 ### Mid-animation
 

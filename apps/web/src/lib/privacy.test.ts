@@ -343,9 +343,13 @@ describe('Delete all data', () => {
     expect(existsSync(path.join(repo, 'apps/web/src/legal/content.ts'))).toBe(true);
   });
 
-  // PRIV-13: the Rive runtime (T25) fetches its WASM from a public CDN unless
-  // told otherwise, which the host check above cannot see.
-  it.todo('PRIV-13: the Rive WASM is served from the app, not a CDN');
+  // PRIV-13: Rive would fetch its WASM from a public CDN. Rive was dropped (decision 50, SVG
+  // Teemo); this keeps it out, so the CDN request cannot come back unseen.
+  it('PRIV-13: no Rive runtime ships, so no WASM is fetched from a CDN', () => {
+    const pkg = read('apps/web/package.json');
+    expect(pkg).not.toMatch(/rive/i);
+    expect(read('pnpm-lock.yaml')).not.toMatch(/@rive-app|rive-wasm/);
+  });
 
   it('the audit file this suite points to exists', () => {
     expect(existsSync(path.join(repo, 'docs/audits/privacy.md'))).toBe(true);

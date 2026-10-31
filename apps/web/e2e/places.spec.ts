@@ -338,6 +338,35 @@ test.describe('on a walk', () => {
     await shot(page, testInfo, 'map-place-pin-dark', true);
   });
 
+  test('the crosshair drops a place at the map centre, with no long press (A1-M6)', async ({
+    page,
+  }) => {
+    await resumeFreeWalk(page);
+    await page.getByTestId('drop-place-toggle').click();
+    await expect(page.getByTestId('drop-place-crosshair')).toBeVisible();
+    // Escape backs out without a dialog.
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('drop-place-crosshair')).toBeHidden();
+    await expect(dialog(page)).toBeHidden();
+
+    // Keyboard only: toggle, confirm.
+    await page.getByTestId('drop-place-toggle').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('drop-place-confirm')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog(page)).toBeVisible();
+    await page.getByTestId('place-label').fill('Good bin');
+    await page.getByRole('button', { name: d.save }).click();
+    await expect(dialog(page)).toBeHidden();
+
+    const rows = await readPlaces(page);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ label: 'Good bin' });
+    // The camera keeps the walker near the middle, so the centre is close to them.
+    expect(Math.abs(rows[0]!.lat - lastFix.lat)).toBeLessThan(0.01);
+    expect(Math.abs(rows[0]!.lng - lastFix.lng)).toBeLessThan(0.01);
+  });
+
   test('a walker with no place yet can still cancel, and nothing is kept', async ({ page }) => {
     await resumeFreeWalk(page);
     await page.getByTestId('add-place').click();
