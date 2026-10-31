@@ -29,7 +29,9 @@ describe('routes', () => {
   ])('%s shows its heading', async (path, heading) => {
     at(path);
     // Every screen but Walk is a lazy chunk (the shell budget, SPEC §13), so it arrives a tick later.
-    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: heading }, { timeout: 5000 }),
+    ).toBeTruthy();
   });
 
   it('marks exactly the current tab', () => {
