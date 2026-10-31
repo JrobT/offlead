@@ -1,12 +1,13 @@
 /**
- * The public website's address, in one place (T27). For now the free
- * Cloudflare Pages address: no domain is bought until the app works. When
- * one is, change this constant and rebuild. It feeds the canonical
- * links, the Open Graph URLs, `sitemap.xml` and `robots.txt` (see
- * `vite.site.ts`). No trailing slash.
- *
+ * The public website's address, in one place (T27). The domain offlead.uk was
+ * bought on Cloudflare Domains on 2026-10-31 (decision 76); it must be attached
+ * to the Pages project `offlead` before a build that uses it ships (runbook,
+ * "Domain"). `offlead.pages.dev` keeps answering as the project's own address.
+ * It feeds the canonical links, the Open Graph URLs, `sitemap.xml`,
+ * `robots.txt` and the links the app shares (`sendLoopLink.ts`). No trailing
+ * slash.
  */
-export const SITE_URL = 'https://offlead.pages.dev';
+export const SITE_URL = 'https://offlead.uk';
 
 /** Where the landing page lives. `/` is the app, so the landing page has a path of its own. */
 export const LANDING_PATH = '/landing/';
@@ -15,4 +16,4 @@ export const LANDING_PATH = '/landing/';
 export const LEGAL_PATHS = ['/privacy/', '/terms/'] as const;
 
 /** Every public, indexable page, for the sitemap. App routes are never listed. */
-export const PUBLIC_PATHS = [LANDING_PATH, ...LEGAL_PATHS] as const;
+export const PUBLIC_PATHS = ['/', ...LEGAL_PATHS] as const;

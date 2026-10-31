@@ -42,9 +42,9 @@ describe('brand site build config', () => {
     expect(Array.isArray((brandConfig as { plugins?: unknown }).plugins)).toBe(true);
   });
 
-  it('keeps PUBLIC_PATHS unchanged (landing + legal, no brand paths)', () => {
-    expect(PUBLIC_PATHS).toEqual(['/landing/', '/privacy/', '/terms/']);
-    expect(SITE_URL).toBe('https://offlead.pages.dev');
+  it('lists the brand page and the legal pages only', () => {
+    expect(PUBLIC_PATHS).toEqual(['/', '/privacy/', '/terms/']);
+    expect(SITE_URL).toBe('https://offlead.uk');
     expect(LANDING_PATH).toBe('/landing/');
     expect(LEGAL_PATHS).toEqual(['/privacy/', '/terms/']);
   });

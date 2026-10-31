@@ -203,9 +203,9 @@ then be inspected), and with `loggingBehavior: 'production'` in
   confusingly similar names. The listing title below works for Offlead; change
   it if the check says so.
 - **A privacy policy URL that stays put.** Play needs a public page. Today
-  that is `https://offlead.pages.dev/privacy/`. If you buy a domain later,
-  update the URL in Play Console and the `SITE_URL` constant
-  (`apps/web/site.config.ts`). The policy has no `[OWNER: …]` placeholders
+  that is `https://offlead.uk/privacy/` (domain bought 2026-10-31, decision
+  76; it must be attached to the Pages project first, runbook "Domain"). The
+  `SITE_URL` constant (`apps/web/site.config.ts`) already points at it. The policy has no `[OWNER: …]` placeholders
   left (dated 29 October 2026). It names the GraphHopper host: Oracle Cloud,
   London (decision 69).
 - **A contact email for the listing:** `propaapps@gmail.com` (decision 73).
@@ -254,7 +254,7 @@ Check each step on screen. Play changes its layout and rules often.
 
 Work down Play's **Set up your app** list:
 
-1. **Privacy policy**: `https://offlead.pages.dev/privacy/`.
+1. **Privacy policy**: `https://offlead.uk/privacy/`.
 2. **App access**: all functionality is available without special access. No
    login.
 3. **Ads**: **No**, the app contains no ads.
@@ -272,7 +272,7 @@ Work down Play's **Set up your app** list:
     app records walks) or **Maps & Navigation**; either is acceptable, but
     Health & Fitness matches the Health declaration. Tags: Walking, Dogs.
     Email: `propaapps@gmail.com`. Website:
-    `https://offlead.pages.dev/` (or your domain; `/landing/` redirects to it once the brand site ships, plan.md §3 W1).
+    `https://offlead.uk/` (`/landing/` redirects to it once the brand site ships, plan.md §3 W1).
 11. **Store listing**: section 5, plus the graphics in section 12.
 
 ### 4.4 First upload: the internal testing track

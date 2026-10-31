@@ -12,11 +12,7 @@ describe('seo files', () => {
   it('the sitemap lists exactly the public pages', () => {
     const xml = sitemapXml('https://x.test', PUBLIC_PATHS);
     const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-    expect(locs).toEqual([
-      'https://x.test/landing/',
-      'https://x.test/privacy/',
-      'https://x.test/terms/',
-    ]);
+    expect(locs).toEqual(['https://x.test/', 'https://x.test/privacy/', 'https://x.test/terms/']);
   });
 
   it('robots.txt allows crawling (so noindex is seen) and names the sitemap', () => {

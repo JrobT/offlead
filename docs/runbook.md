@@ -619,7 +619,7 @@ Every push to `main` that passes CI deploys both ("Automatic deploys" below; the
     migrate straight away): the automatic deploy refuses while a migration
     is pending, so deploy that one by hand, apply the migration, then
     re-run the `deploy` workflow.
-- **Brand site (Pages, classic project `offlead`):** `https://offlead.pages.dev`
+- **Brand site (Pages, classic project `offlead`):** `https://offlead.uk` (the project's own address `https://offlead.pages.dev` keeps working)
   - `scripts/build-site-release.sh` (builds the brand site, checks
     `dist-site/index.html`, `dist-site/privacy/`, `dist-site/terms/`,
     `dist-site/_redirects`, `dist-site/_headers`, and `dist-site/sw.js`).
@@ -838,3 +838,28 @@ central Edinburgh) come out in the wrong place. The per-area sizes are in
 **Refresh:** OS updates Code-Point Open quarterly (February, May, August,
 November). Every build fetches the current release, so a redeploy picks it
 up; nothing to do by hand except the attribution year.
+
+## Domain (offlead.uk)
+
+Bought on Cloudflare Domains on 2026-10-31, so its DNS zone is already in the
+account. To switch the brand site to it, in this order:
+
+1. Attach `offlead.uk` (and `www.offlead.uk`, redirecting to the apex) to the
+   Pages project `offlead` (dashboard: Workers & Pages, `offlead`, Custom
+   domains; or the `cf` CLI). Cloudflare adds the DNS records itself; wait for
+   the certificate to say active.
+2. Check `https://offlead.uk/`, `/privacy/` and `/terms/` answer 200, and that
+   `https://offlead.pages.dev/` still does.
+3. Only then ship a build that has `SITE_URL = 'https://offlead.uk'` (already in
+   `apps/web/site.config.ts`): shared loop links, canonical tags and the sitemap
+   use it. An Android build that shares `offlead.uk` links must not reach users
+   before step 2.
+4. In Play Console set the privacy policy URL to `https://offlead.uk/privacy/`
+   and the website to `https://offlead.uk/`.
+5. Later: the Worker's `ALLOWED_ORIGINS` still lists `offlead.pages.dev` for the
+   retired web app; drop it once the old PWA's self-removing service worker has
+   been live for 90 days. GraphHopper's hostname can move to a subdomain
+   (`services/graphhopper/README.md`); nothing else needs the domain.
+6. The contact address stays `propaapps@gmail.com` (decision 73). A
+   `hello@offlead.uk` alias through Cloudflare Email Routing is possible later
+   but would change the privacy policy and the listing, so it is not planned.
