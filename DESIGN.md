@@ -1005,7 +1005,135 @@ site are counted by Play Console through the `referrer` tag, not by us. The
 page keeps the PropaApps mark (§6) in the footer and links to the privacy
 policy and terms.
 
-**Structure for building it.** One static page (`apps/web/landing`, built by
-`vite.site.ts`), plain TypeScript and three.js, no React on the page; the
-colour and motion tokens are imported from the app's token files so they cannot
-drift. The privacy and terms pages keep their current look and addresses.
+---
+
+## 11. Offlead Unlock (paywall)
+
+A single non-consumable in-app purchase, `offlead_unlock`, at £4.99, sold
+through Google Play Billing only. No accounts, no ads, no subscription, no
+web checkout. Restore via the Google Play account that made the purchase.
+
+### Principles
+
+- **Never on first launch.** The intro and the first few walks are fully
+  free; the paywall never blocks onboarding.
+- **Never during a walk.** The sheet is never shown while a walk is
+  recording.
+- **Never a push notification.** There is no push notification for the
+  paywall.
+- **Appears only on tapping a locked control** (or from Settings). Every
+  locked feature shows a small pill "Unlock" with a Phosphor `Lock` glyph
+  (a **lock chip**). The control works as normal; it is not greyed out.
+  The lock chip has an accessible name: "`<feature>`, locked. Opens
+  Offlead Unlock."
+- **One summary nudge after walks 3, 10 and 25**, at most one per 14 days,
+  never again after two dismissals: "You've walked a lot. Unlock everything,
+  one payment."
+
+### The lock chip
+
+- A small pill (same height as other chips, ~40px) with `surface` fill,
+  `text` label "Unlock" in Figtree 600, and a 16px Phosphor `Lock` glyph
+  in `fill` weight, beside it.
+- On the summary card: appears on the heart (if the loop is not saved),
+  the photo button, layouts 2 and 3 dots.
+- On Walk: appears on off-lead badges, dog-spot pins, loop options buttons.
+- On Walking: appears on loop option buttons (well-lit, paved, hot day,
+  fewer likely meeting points). Way home is never locked.
+- On History: appears on the "View all" button (beyond 5 walks) and the
+  stats tab.
+- On Stats: appears on the screen header.
+- On Settings: appears on GPX export buttons and send-a-loop links.
+- On History detail: appears on the "Save places" button (beyond 3).
+- **Locked features shown working, not greyed out.** Tapping a locked
+  control opens the paywall sheet; the control itself remains fully
+  interactive.
+
+### The bottom sheet (top to bottom)
+
+1. **Teemo sits** at the top (120px, `rest` pose, on a small mint disc).
+2. **Headline:** "Unlock all of Offlead" (`display-l`, Nunito 900).
+3. **Sub-headline:** "One payment. Yours for good. No subscription."
+   (`subtitle`, Figtree 600, `text-muted`).
+4. **Feature carousel:** swipeable, showing real components with sample
+   data (loop cards with off-lead badges, history with 500 walks, stats
+   dashboard, share-card layouts 2 and 3 with a photo). The carousel opens
+   on the feature the user tapped. No autoplay. Dots at the bottom
+   (`spring-glide`).
+5. **"Everything included"** list of 6 ticked rows:
+   - Off-likely badges and dog-spot pins
+   - Loop options (well-lit, paved, hot day, fewer likely meeting points)
+   - Share-card layouts 2 and 3, plus the photo on the card
+   - Full history and the stats screen
+   - All saved places and unlimited favourites
+   - GPX export (one walk and all walks), send-a-loop links
+6. **Price button:** full-width, `primary` fill, `on-primary` label
+   "Unlock for £4.99" (Figtree 600, 16px), 52px tall, `lip-lg`. The price
+   is read from Google Play at runtime. Accessible name includes the price:
+   "Unlock for £4.99". Below it: "One-off payment. No account."
+   (`small`, `text-muted`).
+7. **Text buttons:** "Restore purchase" (quiet, `primary` label) and
+   "Not now" (quiet, `primary` label), full width, 8px apart.
+8. **Terms link:** "Terms" (quiet, `primary` label, underlined, with an
+   external link arrow).
+
+### States and copy
+
+| State             | Headline                                | Body / button                                                          | Meaning                                                          |
+| ----------------- | --------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Price loading     | "Unlock all of Offlead"                 | "Unlock for £4.99" (placeholder; updates when the real price arrives)  | Read the product price from Google Play                          |
+| Purchasing        | "Unlock all of Offlead"                 | "Waiting for Google Play…" (button disabled, 3 bouncing dots)          | Google Play billing dialog is open                               |
+| Success           | "Unlocked. Thank you, Teemo says woof." | "You're all set." (secondary, `DownloadSimple`)                        | Purchase confirmed; unlock everything                            |
+| Pending           | "Your payment is pending"               | "We'll unlock Offlead as soon as Google confirms it." (quiet, "Close") | Google Play billing returned `PURCHASED` but not `ACKNOWLEDGED`  |
+| Cancelled         | (no change)                             | (silent)                                                               | User cancelled the billing dialog; no state change               |
+| Failed            | "That didn't go through"                | "You haven't been charged. Try again" (secondary, `RefreshCw`)         | Google Play billing returned an error; user has not been charged |
+| Offline           | "Offlead can't reach Google Play"       | "Try again when you're connected" (secondary, `RefreshCw`)             | Network error during billing                                     |
+| Restore found     | "Welcome back"                          | "Offlead is unlocked." (quiet, "Close")                                | A purchase was found on this Google Play account                 |
+| Restore not found | "We couldn't find a purchase"           | "on this Google account. Try again" / "Not now" (text buttons)         | No purchase found on this account                                |
+| Already unlocked  | "Unlocked. Thank you"                   | (price button hidden, "You're all set." shown)                         | The user has already unlocked (or restored)                      |
+
+### Motion
+
+Using the existing section 5 tokens (springy, small overshoots, staggered
+entrances):
+
+- **Sheet rises** with `spring-enter` (600 / 36, ~3% overshoot, 90% in 113ms,
+  300ms).
+- **Cards rise** 8 px staggered 40 ms up to 3 (carousel items,
+  `staggerMs(i, STAGGER_CARDS)`).
+- **Tick rows** spring-pop staggered up to 6 (feature list,
+  `staggerMs(i, STAGGER_ROWS)`).
+- **One soft light sweep** across the price button once per sheet open,
+  600 ms (`ease-out`).
+- **Purchase moment:** Teemo celebrates (one hop on `spring-teemo`), lock
+  chips turn into open locks (`LockOpen` glyph) and fade (on
+  `dur-quick`), sheet closes after about 1.2 s (on `ease-away`).
+- **Reduced motion:** crossfade only, no sweep, no confetti. The sheet
+  crossfades over `dur-reduced` (150ms, opacity only); all other motion is
+  disabled (no scale, no rise, no sweep).
+
+### States (reduced motion)
+
+| State              | Motion                                                                |
+| ------------------ | --------------------------------------------------------------------- |
+| Sheet open         | Crossfade over `dur-reduced` (150ms)                                  |
+| Carousel cards     | Fade in (no rise, no stagger)                                         |
+| Tick rows          | Fade in (no pop, no stagger)                                          |
+| Price button sweep | No sweep                                                              |
+| Purchase moment    | No Teemo celebration, no confetti; lock chips crossfade to `LockOpen` |
+| Sheet close        | Crossfade over `dur-reduced`                                          |
+
+### Accessibility
+
+- **Focus moves into the sheet** when it opens (to the headline or the
+  price button), and **returns to the lock chip** when it closes.
+- **Escape and Back** close the sheet (to the cancelled state if
+  purchasing, or the initial state if not).
+- **Price in the button's accessible name:** "Unlock for £4.99".
+- **Live region** for every state change (price loaded, purchasing,
+  success, pending, cancelled, failed, offline, restore found, restore not
+  found, already unlocked).
+- **130% and 200% text:** the sheet is scrollable if content exceeds the
+  half-snap height; no text is clipped.
+- **No timers:** all state transitions are user-initiated or Google
+  Play-driven; the app never auto-advances or auto-closes.

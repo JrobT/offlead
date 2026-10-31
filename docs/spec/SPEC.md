@@ -175,20 +175,45 @@ still runs the app, it is just no longer published as a site):
   from your current location or a typed postcode.
 - Loop cards: time, distance, estimated steps, % green, off-lead estimate,
   dog pins. Shuffle for a new set. Fresh loops are preferred by default.
+  **Unlock:** off-lead likely badges and dog-spot pins are locked; loop
+  options (well-lit, paved, hot day, fewer likely meeting points) are locked;
+  the free tiers are always available.
 - Guided walk: live position, progress, an off-route nudge, and "Find a way
   home from here".
+  **Unlock:** loop options (well-lit, paved, hot day, fewer likely meeting
+  points) are locked; the base loops (time or steps, three with green scores
+  and the map) are free.
 - Recording, a walk summary and an anonymous off-lead report.
-- Share composer: graphic and photo styles, shared through the system share sheet.
+  **Unlock:** locked badges and pins are hidden; loop options are hidden.
+- Share composer: graphic and photo styles, shared through the system share
+  sheet.
+  **Unlock:** share-card layouts 2 and 3 and the photo on the card are
+  locked; layout 1 is free.
 - History, favourites and stats (steps, distance and time by walk, week,
   month and year; a map of all your walks; favourite spots; new parks
   discovered), all stored on the device.
+  **Unlock:** history beyond the last 5 walks and the stats screen are
+  locked; the last 5 walks are free. Favourites beyond 3 are locked; 3
+  favourites are free.
 - Teemo mascot moments, light and dark themes, reduced-motion support.
 - Settings: units (km default, miles option), theme, pace calibration,
   delete all data, map credits, legal pages.
 - Free to download, with one optional one-time in-app purchase, "Offlead
   Unlock" (£4.99, Google Play Billing; decision 75).
+  - A single non-consumable in-app purchase, product ID `offlead_unlock`.
+  - Google Play Billing only (no web checkout, no accounts, no ads, no
+    subscription).
+  - Restore via the Google Play account that made the purchase.
 - Recording continues with the screen off (a foreground service started by
   "Start walk").
+- **Unlock:** GPX export (one walk and all walks from Settings) and
+  send-a-loop links are locked; the 3 saved places are free.
+
+**Unlock flow:** tapping a locked control opens the Offlead Unlock bottom
+sheet (DESIGN.md §11). It shows what is included, the real price from Google
+Play, and a single "Unlock for £4.99" button. On success, the feature
+unlocks immediately; the sheet closes, and the user carries on where they
+tapped.
 
 **The website** (Cloudflare Pages, free subdomain until a domain is bought):
 a one-page brand site with 3D animation that markets the app and sends
@@ -354,6 +379,47 @@ at the walk and sharing it.
    discovered.
 4. Empty states: Teemo, "Your walks will live here.", and **Find a walk**.
 
+### J5: Unlock Offlead
+
+1. Tap a locked control (off-lead badges, dog-spot pins, loop options,
+   share-card layouts 2 or 3, the photo on the card, history beyond 5 walks,
+   the stats screen, favourites beyond 3, saved places beyond 3, GPX export,
+   a send-a-loop link).
+   - A small pill "Unlock" with a Phosphor `Lock` glyph appears on the
+     control (a **lock chip**). The control works as normal; it is not
+     greyed out.
+   - The lock chip has an accessible name:
+     "`<feature>`, locked. Opens Offlead Unlock."
+2. The Offlead Unlock bottom sheet rises (DESIGN.md §11):
+   - Teemo sits at the top.
+   - Headline: "Unlock all of Offlead."
+   - Sub-headline: "One payment. Yours for good. No subscription."
+   - A swipeable feature carousel shows real components with sample data,
+     opening on the feature the user tapped.
+   - An "Everything included" list of 6 ticked rows.
+   - A full-width price button "Unlock for £4.99" (price from Google Play).
+   - Text buttons: "Restore purchase" and "Not now".
+   - A Terms link.
+3. Tap "Unlock for £4.99":
+   - State changes to "Waiting for Google Play…".
+   - On success: "Unlocked. Thank you, Teemo says woof." Teemo celebrates,
+     lock chips turn into open locks and fade, the sheet closes after about
+     1.2 seconds, and the user carries on on the feature they tapped.
+   - On cancel: silent (no state change).
+   - On failure: "That didn't go through. You haven't been charged." with
+     "Try again".
+   - On pending: "Your payment is pending. We'll unlock Offlead as soon as
+     Google confirms it."
+4. **Restore purchase** from a new phone:
+   - Checks the Google Play account for the `offlead_unlock` purchase.
+   - If found: "Welcome back. Offlead is unlocked." and unlocks everything.
+   - If not found: "We couldn't find a purchase on this Google account."
+     with "Not now" and "Try again".
+5. **Summary nudge:** after walks 3, 10 and 25, if the user has not yet
+   unlocked, a single summary appears: "You've walked a lot. Unlock
+   everything, one payment." At most one per 14 days; never again after two
+   dismissals.
+
 ---
 
 ## 8. Features
@@ -465,12 +531,17 @@ my phone in my pocket._
   are prefetched on start.
 - **Web:** recording works with the screen on. A wake lock is requested and
   a notice explains the limit.
+- **Unlock:** loop options (well-lit, paved, hot day, fewer likely meeting
+  points) are locked; the base loops (time or steps, three with green scores
+  and the map) are free. Way home is never locked (safety).
 
 ### F6. Summary and off-lead report
 
 - The summary leads with the share card (F7), which shows time, distance,
   estimated steps and % green. Under it, achievement chips and a line with the
   parks passed (and "steps are estimated").
+  **Unlock:** locked badges and pins are hidden from the summary; loop
+  options are hidden.
 - **Achievement chips** (S1) come from the phone's own Dexie data, never a
   server, and show only when true; at most 3, in this order:
   - **First walk:** no other finished walk on this phone started before it, and
@@ -511,11 +582,16 @@ my phone in my pocket._
 - The card shows the "offlead" wordmark, date, time, distance, steps,
   % green, the route shape and Teemo. It never shows the start coordinates
   or a map with streets near home. The route shape is only an abstract line.
+- **Unlock:** share-card layouts 2 and 3 and the photo on the card are
+  locked; layout 1 (graphic style) is free.
 
 ### F8. History and favourites
 
 - Walks are listed newest first and grouped by month; favourites are pinned
   at the top.
+  **Unlock:** history beyond the last 5 walks and the stats screen are
+  locked; the last 5 walks are free. Favourites beyond 3 are locked; 3
+  favourites are free.
 - Walk detail shows the recorded track, stats and "Walk this loop again"
   (starts F5 with the saved loop geometry, no new generation).
 - History of 500 walks scrolls at 60 fps on the reference phone (virtualised
@@ -531,6 +607,7 @@ my phone in my pocket._
 - A streak is shown neutrally ("12 days in a row"), with no warnings about
   losing it.
 - The empty state appears until the first walk.
+- **Unlock:** the stats screen is locked; the last 5 walks are free.
 
 ### F10. Settings and privacy
 
@@ -538,6 +615,8 @@ my phone in my pocket._
   from the last 10 walks, or manual), map credits, privacy policy, terms.
 - **Delete all data:** a confirm dialog, then IndexedDB is wiped. Server
   reports stay anonymous and are not linked to the user.
+- **Unlock:** GPX export (one walk and all walks from Settings) and
+  send-a-loop links are locked; the 3 saved places are free.
 
 ### F11. Teemo
 

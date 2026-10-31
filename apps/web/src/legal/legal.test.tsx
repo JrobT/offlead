@@ -44,11 +44,11 @@ describe('legal content', () => {
 
   it('leaves nothing to the owner: dated for the last change, and no draft note', () => {
     expect(foundersPlaceholders()).toEqual([]);
-    expect(EFFECTIVE_DATE).toBe('31 October 2026');
+    expect(EFFECTIVE_DATE).toBe('1 November 2026');
     expect(legalIsDraft()).toBe(false);
     for (const doc of [privacy, terms]) {
       const html = renderLegalArticle(doc);
-      expect(html).toContain('31 October 2026');
+      expect(html).toContain('1 November 2026');
       expect(html).not.toContain(legalStrings.reviewNote);
       expect(html).not.toContain('<mark>');
     }
@@ -234,7 +234,7 @@ describe('app routes', () => {
     // The legal pages are lazy chunks (the shell budget, SPEC §13).
     expect(await screen.findByRole('heading', { level: 1, name: title })).toBeTruthy();
     // Dated for the release, with no "Draft for review" note.
-    expect(screen.getByText(/31 October 2026/)).toBeTruthy();
+    expect(screen.getByText(/1 November 2026/)).toBeTruthy();
     expect(screen.queryByText(legalStrings.reviewNote)).toBeNull();
     expect(screen.queryByText(/\[OWNER:/)).toBeNull();
   });

@@ -363,7 +363,7 @@ There are no accounts, no ads and no tracking. Your walks, tracks and favourites
 GOOD TO KNOW
 • Loops need a data connection. Recording, and the map of a loop you've started, work offline
 • Off-lead and park information is incomplete in places. Check the signs where you walk, and keep your dog under control
-• Offlead is free. Teemo works for biscuits
+• Offlead is free to download. One optional one-time unlock opens everything, no subscription and no ads.
 
 Offlead is made by PropaApps. Questions or ideas: propaapps@gmail.com
 ```
@@ -461,6 +461,12 @@ app, but only to do a job for the app (serve the map) on our instructions:
 Play's service-provider exemption. Cloudflare and the routing providers act for us in the same way.
 Nobody receives data for their own use, for ads or for sale. The off-lead
 totals the app shows other walkers are fully anonymised (counts per park).
+
+**Purchase history.** The Offlead Unlock purchase is processed entirely by
+Google Play. Google collects and stores the purchase record; the app does
+not collect, store, or transmit purchase data to its own servers. The app
+only receives a local flag (a Dexie record) that the unlock has been applied
+on this device.
 
 **IP addresses.** Play asks that IP addresses be disclosed "based on their
 particular usage". The app's code never reads, stores or uses them, and
@@ -586,7 +592,7 @@ productivity or reference apps (not a game, not social). Answers:
 | Gambling or simulated gambling                            | No                                                                 |
 | Users can interact or exchange content with each other    | No. (Off-lead answers are anonymous counts, not shown as messages) |
 | Shares the user's physical location with other users      | No. (Share cards cut the first and last 200 m and show no map)     |
-| Allows purchases of digital goods                         | No                                                                 |
+| Allows purchases of digital goods                         | Yes. (One-off Offlead Unlock, £4.99, Google Play Billing only)     |
 | Unrestricted web access                                   | No                                                                 |
 | Is the app mainly for children, or does it appeal to them | No                                                                 |
 

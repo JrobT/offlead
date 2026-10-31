@@ -45,10 +45,10 @@ export const OWNER_NAME = 'Jack Trute, trading as PropaApps';
 export const CONTACT_EMAIL = 'propaapps@gmail.com';
 /**
  * When the policy or terms last changed (first release 29 October 2026; postcodes looked up on
- * the phone from 30 October 2026; a contact email from 31 October 2026). Change it whenever the
- * policy or terms change.
+ * the phone from 30 October 2026; a contact email from 31 October 2026; Offlead Unlock from 1
+ * November 2026). Change it whenever the policy or terms change.
  */
-export const EFFECTIVE_DATE = '31 October 2026';
+export const EFFECTIVE_DATE = '1 November 2026';
 
 const PLACEHOLDER = /\[OWNER:[^\]]*\]/g;
 
@@ -128,14 +128,14 @@ export const privacy: LegalDocument = {
   description:
     'What Offlead keeps on your phone, the little that leaves it, who receives that, and your rights under UK data protection law.',
   intro:
-    'Offlead finds dog walks that fit your time. It is built so that your walks stay on your phone and nothing that leaves it says who you are. This page sets out exactly what does leave it, where it goes, and what you can do about it.',
+    'Offlead finds dog walks that fit your time. It is an Android app so that your walks stay on your phone and nothing that leaves it says who you are. This page sets out exactly what does leave it, where it goes, and what you can do about it. The website at offlead.uk is for information only and does not run the app.',
   sections: [
     {
       id: 'summary',
       title: 'The short version',
       blocks: [
         ul(
-          'Your walks, routes, history, settings and exported GPX files stay on your phone or in your browser. We never see them.',
+          'Your walks, routes, history, settings and exported GPX files stay on your phone. We never see them.',
           'To find loops, the app sends only the map square you are in. The squares are a fixed grid, about 500 m across, and are the same for everyone. Your exact position never leaves the phone: everything the app asks our server for is worked out from the square, never from where you stand, and nothing sent with it identifies you or your phone.',
           'A postcode you type is looked up on your phone and never leaves it. The app downloads the list of postcodes for its area (for "SW4 0AA", the "SW" list) from our own website and finds it there.',
           'Routes are drawn by our own server in London (UK), hosted by Oracle Cloud. It receives only the centre of that square and the rounded walk length, and keeps no logs.',
@@ -163,9 +163,7 @@ export const privacy: LegalDocument = {
       id: 'device',
       title: 'What stays on your phone',
       blocks: [
-        p(
-          'These are kept in the app’s own storage on your phone, or in your browser if you use the website. They are never uploaded:',
-        ),
+        p('These are kept in the app\u2019s own storage on your phone. They are never uploaded:'),
         ul(
           'Your walks: start and end time, distance, duration, and the recorded track (a list of points with time and GPS accuracy).',
           'Loops you were shown or saved, your favourites, and the parks you have passed. A loop you were shown but did not walk or save is deleted from your phone after 7 days.',
@@ -177,7 +175,7 @@ export const privacy: LegalDocument = {
           'GPX files you export, of one walk or all of them. They are made on your phone and handed to your phone’s share sheet. Once you save or send one somewhere, that copy is yours to keep or delete.',
         ),
         p(
-          'Location. The app asks for your location to find loops near you and to guide and record a walk, and uses it only while the app is in use. On Android, recording a walk shows a "Recording your walk" notification so that it keeps working with the screen off. Offlead never asks for "allow all the time" location. If you say no, you can type a postcode instead. You can change this at any time in your phone or browser settings.',
+          'Location. The app asks for your location to find loops near you and to guide and record a walk, and uses it only while the app is in use. On Android, recording a walk shows a "Recording your walk" notification so that it keeps working with the screen off. Offlead never asks for "allow all the time" location. If you say no, you can type a postcode instead. You can change this at any time in your phone settings.',
         ),
       ],
     },
@@ -246,6 +244,20 @@ export const privacy: LegalDocument = {
       ],
     },
     {
+      id: 'unlock',
+      title: 'Offlead Unlock (the optional purchase)',
+      blocks: [
+        p(
+          'Offlead can be unlocked with a one-time purchase made through Google Play. You pay once, and the paid features are available on any Android device signed into the same Google account. Here is what happens when you unlock:',
+        ),
+        ul(
+          'Google processes your payment and handles refunds under its own terms. We receive no payment details, name or email.',
+          'The app asks Google Play whether this Google account owns the purchase and keeps a yes or no on your phone so the app works offline. We do not store purchases on our server.',
+          'Google\u2019s own privacy policy applies to the purchase.',
+        ),
+      ],
+    },
+    {
       id: 'backups',
       title: 'Backups of our database',
       blocks: [
@@ -307,8 +319,8 @@ export const privacy: LegalDocument = {
         ),
         ul(
           'See or take your data: open Walks, Stats and Settings, or export your walks as GPX files.',
-          'Delete it: Settings, then "Delete all data". This empties the app’s database, the saved copy of the map, its saved settings and, on Android, any walk still being recorded, the app’s web cache and its exported files. Uninstalling the app, or clearing the site’s data in your browser, does the same.',
-          'Stop location: switch it off in your phone or browser settings.',
+          'Delete it: Settings, then "Delete all data". This empties the app\u2019s database, the saved copy of the map, its saved settings and, on Android, any walk still being recorded, the app\u2019s web cache and its exported files. Uninstalling the app does the same.',
+          'Stop location: switch it off in your phone settings.',
           'Object to counting: switch off "Share anonymous usage counts" in Settings.',
           'What we hold on our server (off-lead answers and totals, daily usage totals) is not linked to anyone, so there is no "your" part of it to find, show or delete.',
           "Complain: you can complain to the Information Commissioner's Office at ico.org.uk.",
@@ -340,7 +352,16 @@ export const terms: LegalDocument = {
       title: 'What Offlead is',
       blocks: [
         p(
-          `Offlead is a free app and website, provided by ${OWNER_NAME}, that suggests dog-walk loops, guides you round them and records your walk. It is for people in the UK aged 13 and over, for personal use. It has no accounts.`,
+          `Offlead is a free app (with one optional in-app purchase), provided by ${OWNER_NAME}, that suggests dog-walk loops, guides you round them and records your walk. It is for people in the UK aged 13 and over, for personal use. It has no accounts.`,
+        ),
+      ],
+    },
+    {
+      id: 'unlock',
+      title: 'Offlead Unlock',
+      blocks: [
+        p(
+          'Offlead can be unlocked with a one-time purchase through Google Play. The price shown in Google Play is a one-off payment, not a subscription. When you unlock, all current features listed in the Google Play store description are available on Android devices signed into the same Google account. We will not remove the features that were part of the unlock when you bought it without a good reason such as a legal or safety need. Refunds and cancellation rights are handled by Google Play\u2019s terms.',
         ),
       ],
     },
