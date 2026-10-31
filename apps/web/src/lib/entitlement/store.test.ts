@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BillingAdapter, EntitlementState } from './types';
+import type { BillingAdapter } from './types';
 import {
   getSnapshot,
   init,
@@ -23,36 +23,35 @@ function makeFakeAdapter(overrides: Partial<BillingAdapter> = {}): BillingAdapte
   };
 }
 
-// Fake storage that stores key-value pairs in memory.
-function makeFakeStorage(): Record<string, string> {
-  return {};
-}
-
-function fakeStorageItem(storage: Record<string, string>, key: string): string | null {
-  return storage[key] ?? null;
-}
-
-function makeStorage(): {
-  storage: Record<string, string>;
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-  removeItem: (key: string) => void;
-} {
+/** Implements the Storage interface backed by an in-memory Record. */
+function makeStorage(): Storage {
   const store: Record<string, string> = {};
   return {
-    storage: store,
-    getItem: (key: string) => fakeStorageItem(store, key),
-    setItem: (key: string, value: string) => {
+    getItem(key: string): string | null {
+      return store[key] ?? null;
+    },
+    setItem(key: string, value: string): void {
       store[key] = value;
     },
-    removeItem: (key: string) => {
+    removeItem(key: string): void {
       delete store[key];
     },
-  };
+    key(index: number): string | null {
+      const keys = Object.keys(store);
+      return keys[index] ?? null;
+    },
+    get length(): number {
+      return Object.keys(store).length;
+    },
+    /** Not used by the store; throws. */
+    clear(): void {
+      Object.keys(store).forEach((k) => delete store[k]);
+    },
+  } as Storage;
 }
 
 describe('store', () => {
-  let storage: ReturnType<typeof makeStorage>;
+  let storage: Storage;
   let adapter: BillingAdapter;
 
   beforeEach(() => {
@@ -269,10 +268,36 @@ describe('store', () => {
   describe('writeCachedAt', () => {
     it('writes the cachedAt field to storage', () => {
       const now = Date.now();
-      storage.setItem(UNLOCK_STORAGE_KEY, JSON.stringify({ status: 'unlocked', price: '£4.99' }));
-      writeCachedAt(storage, now);
-      const raw = storage.storage[UNLOCK_STORAGE_KEY];
-      const parsed = JSON.parse(raw);
+      // Use a plain Record-backed storage so we can inspect the internal store.
+      const backingStore: Record<string, string> = {};
+      const testStorage: Storage = {
+        getItem(key: string): string | null {
+          return backingStore[key] ?? null;
+        },
+        setItem(key: string, value: string): void {
+          backingStore[key] = value;
+        },
+        removeItem(key: string): void {
+          delete backingStore[key];
+        },
+        key(index: number): string | null {
+          const keys = Object.keys(backingStore);
+          return keys[index] ?? null;
+        },
+        get length(): number {
+          return Object.keys(backingStore).length;
+        },
+        clear(): void {
+          Object.keys(backingStore).forEach((k) => delete backingStore[k]);
+        },
+      } as Storage;
+      testStorage.setItem(
+        UNLOCK_STORAGE_KEY,
+        JSON.stringify({ status: 'unlocked', price: '£4.99' }),
+      );
+      writeCachedAt(testStorage, now);
+      const raw = testStorage.getItem(UNLOCK_STORAGE_KEY);
+      const parsed = JSON.parse(raw ?? '');
       expect(parsed.cachedAt).toBe(now);
     });
   });

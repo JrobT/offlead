@@ -8,6 +8,8 @@
 import { useSyncExternalStore } from 'react';
 import type { LockedFeature } from '../../lib/entitlement/types';
 
+export type { LockedFeature };
+
 interface PaywallState {
   /** Whether the paywall sheet is visible. */
   open: boolean;

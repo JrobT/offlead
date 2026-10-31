@@ -63,7 +63,7 @@ test('the static legal pages are indexable, dated, and no longer drafts', async 
   for (const path of ['/privacy/', '/terms/']) {
     await page.goto(path);
     expect(await robots(page), path).toBe('index, follow');
-    await expect(page.locator('.meta')).toContainText('31 October 2026');
+    await expect(page.locator('.meta')).toContainText('1 November 2026');
     await expect(page.locator('mark')).toHaveCount(0);
     await expect(page.getByText('Draft for review')).toHaveCount(0);
   }
@@ -72,7 +72,7 @@ test('the static legal pages are indexable, dated, and no longer drafts', async 
 test('sitemap.xml lists only public pages and robots.txt points at it', async ({ page }) => {
   const sitemap = await (await page.request.get('/sitemap.xml')).text();
   expect([...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => new URL(m[1]!).pathname)).toEqual([
-    '/landing/',
+    '/',
     '/privacy/',
     '/terms/',
   ]);

@@ -25,7 +25,6 @@ export interface EntitlementActions {
 
 export type EntitlementStore = EntitlementState & EntitlementActions;
 
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const GRACE_TTL_MS = 24 * 60 * 60 * 1000;
 
 let current: EntitlementState = { status: 'unknown', unlocked: false, price: null };
@@ -88,19 +87,6 @@ function writeCache(storage: Storage | null, state: EntitlementState): void {
   } catch {
     // Private mode or blocked storage: the state still holds for this session.
   }
-}
-
-function cacheKey(state: EntitlementState): string {
-  return `${state.status}:${state.price ?? ''}`;
-}
-
-function isStale(cache: { status: EntitlementStatus; price: string | null }): boolean {
-  if (typeof cache !== 'object' || cache === null) return true;
-  const parsed = cache;
-  const raw = parsed as { cachedAt?: unknown };
-  const cachedAt = raw.cachedAt;
-  if (typeof cachedAt !== 'number') return true;
-  return Date.now() - cachedAt > CACHE_TTL_MS;
 }
 
 /**

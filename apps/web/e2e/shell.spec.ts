@@ -115,12 +115,17 @@ test.describe('tabs and navigation', () => {
     await expect(page.getByTestId('teemo')).toHaveAttribute('data-pose', 'idle');
     await ready(page);
     // A black dog needs the 3px #cbd7cf outline on dark (DESIGN.md section 7), none on light.
-    const outline = await page
-      .locator('[data-testid="teemo"] [data-layer="outline"] path')
-      .first()
-      .evaluate((el) => getComputedStyle(el).fill);
-    if (scheme(testInfo) === 'dark') expect(parseRgb(outline)).toEqual(rgb('#cbd7cf'));
-    else expect(outline).toBe('rgba(0, 0, 0, 0)');
+    const readOutline = () =>
+      page
+        .locator('[data-testid="teemo"] [data-layer="outline"] path')
+        .first()
+        .evaluate((el) => getComputedStyle(el).fill);
+    // Polled: the fill is empty for a moment on a slow runner before the theme's variables apply.
+    if (scheme(testInfo) === 'dark') {
+      await expect.poll(async () => parseRgb(await readOutline())).toEqual(rgb('#cbd7cf'));
+    } else {
+      await expect.poll(readOutline).toBe('rgba(0, 0, 0, 0)');
+    }
     await evidence(page, testInfo, 'walk');
 
     await tab(page, 'Stats').click();

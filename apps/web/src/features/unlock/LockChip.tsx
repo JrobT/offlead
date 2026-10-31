@@ -7,14 +7,15 @@
  */
 
 import { Lock } from '@phosphor-icons/react/dist/csr/Lock';
-import { useCallback, useRef, type ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes } from 'react';
+import type { LockedFeature } from '../../lib/entitlement/types';
 import { cx } from '../../ui/cx';
 import { openPaywall } from './paywallStore';
 import { unlockStrings } from './unlockStrings';
 
 export interface LockChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** The locked feature this chip belongs to (from LOCKED_FEATURES). */
-  feature: string;
+  feature: LockedFeature;
 }
 
 /**
@@ -24,23 +25,9 @@ export interface LockChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
  * works as normal; it is not greyed out.
  */
 export function LockChip({ feature, className, ...rest }: LockChipProps) {
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const setRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      buttonRef.current = node;
-      if (typeof rest.ref === 'function') {
-        rest.ref(node);
-      } else if (rest.ref) {
-        (rest.ref as { current: HTMLButtonElement | null }).current = node;
-      }
-    },
-    [rest.ref],
-  );
-
   return (
     <button
       {...rest}
-      ref={setRef}
       type="button"
       aria-label={unlockStrings.chipAriaName(feature)}
       data-testid="lock-chip"
@@ -51,7 +38,7 @@ export function LockChip({ feature, className, ...rest }: LockChipProps) {
         className,
       )}
       onClick={() => {
-        openPaywall(feature as Parameters<typeof openPaywall>[0]);
+        openPaywall(feature);
       }}
     >
       <Lock size="16" weight="fill" aria-hidden="true" />

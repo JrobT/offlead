@@ -4,9 +4,9 @@
  * Tests: accessible name, click opens the paywall store.
  */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { closePaywall, openPaywall, usePaywall } from './paywallStore';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { closePaywall, usePaywall } from './paywallStore';
 import { LockChip } from './LockChip';
 
 beforeEach(() => {
@@ -31,7 +31,7 @@ describe('LockChip', () => {
   it('renders a visible "Unlock" label with a Lock icon', () => {
     render(<LockChip feature="stats" />);
     const button = screen.getByRole('button', { name: 'stats, locked. Opens Offlead Unlock.' });
-    expect(button).toHaveTextContent('Unlock');
+    expect(button.textContent).toContain('Unlock');
   });
 
   it('click opens the paywall store with the correct feature', () => {

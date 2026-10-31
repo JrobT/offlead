@@ -26,7 +26,7 @@ export function createFakeAdapter(options: FakeAdapterOptions = {}): BillingAdap
     nextRestore: RestoreResult;
   } = {
     owned: options.owned ?? false,
-    price: 'price' in options ? options.price : '£4.99',
+    price: 'price' in options ? (options.price !== undefined ? options.price : '£4.99') : '£4.99',
     nextResult: options.nextResult ?? DEFAULT_NEXT_RESULT,
     nextRestore: options.nextRestore ?? DEFAULT_NEXT_RESTORE,
   };

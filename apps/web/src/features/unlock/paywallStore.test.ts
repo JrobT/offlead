@@ -6,7 +6,7 @@
  */
 
 import { cleanup, renderHook, act } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { closePaywall, openPaywall, usePaywall, type LockedFeature } from './paywallStore';
 
 beforeEach(() => {
@@ -97,9 +97,6 @@ describe('paywallStore', () => {
   });
 
   it('multiple subscribers all see state changes', () => {
-    const listener1 = vi.fn();
-    const listener2 = vi.fn();
-
     const { result: r1 } = renderHook(() => usePaywall());
     const { result: r2 } = renderHook(() => usePaywall());
 

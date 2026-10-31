@@ -6,7 +6,7 @@ import { createNativeAdapter } from './nativeAdapter';
 const mockPlugin = vi.hoisted(() => {
   return {
     queryOwned: () => Promise.resolve({ owned: false }),
-    getPrice: () => Promise.resolve({ price: '£4.99' }),
+    getPrice: () => Promise.resolve({ price: '£4.99' as string | null }),
     purchase: () => Promise.resolve({ result: 'success' }),
     restore: () => Promise.resolve({ result: 'found' }),
   };
@@ -27,7 +27,7 @@ describe('createNativeAdapter', () => {
   beforeEach(() => {
     billing = null;
     mockPlugin.queryOwned = () => Promise.resolve({ owned: false });
-    mockPlugin.getPrice = () => Promise.resolve({ price: '£4.99' });
+    mockPlugin.getPrice = () => Promise.resolve({ price: '£4.99' as string | null });
     mockPlugin.purchase = () => Promise.resolve({ result: 'success' });
     mockPlugin.restore = () => Promise.resolve({ result: 'found' });
   });

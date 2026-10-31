@@ -3,7 +3,7 @@
 // Returns the current entitlement state and actions via `useSyncExternalStore`,
 // so the UI stays in sync with the store without re-renders from other
 // components modifying it.
-import { useEffect, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import type { EntitlementActions, EntitlementState } from './store';
 import { getSnapshot, subscribe } from './store';
 
