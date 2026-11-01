@@ -15,6 +15,7 @@ import {
 } from '../../lib/entitlement/types';
 import { useEntitlement } from '../../lib/entitlement/useEntitlement';
 import { Button } from '../../ui/Button';
+import { cx, focusRing } from '../../ui/cx';
 import { Teemo } from '../../ui/teemo/Teemo';
 import { closePaywall, usePaywall } from './paywallStore';
 import { unlockStrings as t } from './unlockStrings';
@@ -132,7 +133,13 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
       <ul
         ref={scrollToFeature}
         aria-label={t.carouselLabel}
-        className="m-0 flex list-none snap-x snap-mandatory gap-space-2 overflow-x-auto p-0"
+        // A scrolling row must be reachable by keyboard (WCAG 2.1.1); LoopCarousel does the same.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className={cx(
+          'm-0 flex list-none snap-x snap-mandatory gap-space-2 overflow-x-auto p-0',
+          focusRing,
+        )}
       >
         {LOCKED_FEATURES.map((key) => (
           <li
@@ -162,7 +169,8 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
       </p>
 
       {unlocked ? (
-        <p className="m-0 text-body font-semibold">{t.alreadyUnlockedHeadline}.</p>
+        // Not while the status line above is already saying so (restore: "Welcome back...").
+        !celebrate && <p className="m-0 text-body font-semibold">{t.alreadyUnlockedHeadline}.</p>
       ) : (
         <>
           <Button isDisabled={busy} aria-busy={busy} onPress={onBuy}>
@@ -179,7 +187,7 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
           {t.notNow}
         </Button>
         <a
-          className="text-body text-primary underline"
+          className="inline-flex min-h-[44px] items-center text-body text-primary underline"
           href="/terms/"
           target="_blank"
           rel="noreferrer"

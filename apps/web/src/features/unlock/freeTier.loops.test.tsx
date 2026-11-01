@@ -59,7 +59,11 @@ describe('free tier: loop options', () => {
   it('opens the paywall on an option and does not turn it on', () => {
     const onChange = open();
     const state = paywall();
-    fireEvent.click(screen.getByRole('button', { name: 'Well-lit' }));
+    // A locked option is named as locked, so a screen reader hears it before the tap.
+    expect(screen.queryByRole('button', { name: 'Well-lit' })).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Well-lit, locked. Opens Offlead Unlock.' }),
+    );
     expect(state.current.open).toBe(true);
     expect(state.current.feature).toBe('loop-options');
     expect(onChange).not.toHaveBeenCalled();

@@ -90,6 +90,31 @@ describe('PaywallSheet', () => {
     expect((await screen.findByRole('status')).textContent).toContain(t.restoreNotFoundHeadline);
   });
 
+  it('restore found says "Welcome back" once, not also "Unlocked. Thank you."', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<PaywallSheet />);
+    act(() => openPaywall('stats'));
+    fireEvent.click(await screen.findByRole('button', { name: t.restore }));
+    expect((await screen.findByRole('status')).textContent).toContain(t.restoreFoundHeadline);
+    // The hook flips to unlocked as the restore lands.
+    hook.value.unlocked = true;
+    hook.value.status = 'unlocked';
+    fireEvent.click(screen.getByRole('button', { name: t.restore }));
+    await screen.findByRole('status');
+    expect(screen.queryByText(`${t.alreadyUnlockedHeadline}.`)).toBeNull();
+  });
+
+  it('the feature row scrolls, so the keyboard can reach it, and the dialog is named', async () => {
+    render(<PaywallSheet />);
+    act(() => openPaywall('stats'));
+    const dialog = await screen.findByRole('dialog', { name: t.sheetLabel });
+    const row = within(dialog).getByRole('list', { name: t.carouselLabel });
+    expect(row.tabIndex).toBe(0);
+    // The shared keyboard focus ring (DESIGN.md), not the browser default.
+    expect(row.className).toContain('focusring:outline-accent');
+    expect(within(dialog).getByRole('heading', { name: t.headline })).toBeTruthy();
+  });
+
   it('Not now closes it, and an unlocked account sees no price button', async () => {
     render(<PaywallSheet />);
     act(() => openPaywall('stats'));
@@ -121,5 +146,7 @@ describe('SettingsUnlockRow', () => {
     expect(screen.getByText(`${t.alreadyUnlockedHeadline}.`)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: t.restore }));
     expect((await screen.findByRole('status')).textContent).toContain(t.restoreFoundHeadline);
+    // One message, not this and "Unlocked. Thank you." together.
+    expect(screen.queryByText(`${t.alreadyUnlockedHeadline}.`)).toBeNull();
   });
 });

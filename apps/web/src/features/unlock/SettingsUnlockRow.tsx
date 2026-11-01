@@ -24,7 +24,8 @@ export function SettingsUnlockRow() {
   return (
     <div data-testid="settings-unlock-row" className="flex flex-col gap-space-2">
       {unlocked ? (
-        <p className="m-0 text-body font-semibold">{t.alreadyUnlockedHeadline}.</p>
+        // Not beside the restore result that says the same ("Welcome back. Offlead is unlocked.").
+        !note && <p className="m-0 text-body font-semibold">{t.alreadyUnlockedHeadline}.</p>
       ) : (
         <Button variant="secondary" onPress={() => openPaywall('offlead-badges')}>
           {price ? `${t.sheetLabel}: ${price}` : t.sheetLabel}
