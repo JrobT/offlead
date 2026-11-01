@@ -49,12 +49,8 @@
       <!-- Sticky navigation -->
       <header class="site-nav wrap" role="banner">
         <a class="wordmark" href="/" aria-label="Offlead home">offlead</a>
-        <nav aria-label="Site">
-          <a href="/privacy/">Privacy</a>
-          <a href="/terms/">Terms</a>
-          <!-- Play button in nav (hero and last beat also get one). -->
-          <span class="play-pill" id="nav-play-btn">Coming soon to Google Play</span>
-        </nav>
+        <!-- Shown by play.ts once PLAY_LIVE is true; nothing dead is ever shown. -->
+        <span id="nav-play-btn" hidden></span>
       </header>
 
       <main id="main" class="wrap">
@@ -77,34 +73,29 @@
             <h1 id="hero-title">A walk that fits the time you have.</h1>
             <p class="lede">
               Say "40 minutes". Offlead finds three loops from your front door through parks and
-              trees, shows where dogs can likely run off-lead, then guides and records the walk.
+              trees, and shows where dogs can likely run off-lead.
             </p>
-            <div
-              class="cta"
-              style="
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: var(--ol-space-3) var(--ol-space-4);
-                margin-top: var(--ol-space-5);
-              "
-            >
-              <!-- Play button: becomes a link when PLAY_LIVE is true. -->
-              <span class="play-pill" id="hero-play-btn">Coming soon to Google Play</span>
+            <div class="cta">
+              <a class="play-btn" href="#beat-intro">See how it works</a>
+              <!-- Becomes the Google Play badge link when PLAY_LIVE is true. -->
+              <p class="soon" id="hero-play-btn">Coming soon to Google Play</p>
+              <svg class="hero-teemo" viewBox="0 0 120 120" aria-hidden="true">
+                <use href="#teemo-art" />
+              </svg>
             </div>
           </div>
 
           <!-- Phone frame (hero screenshot). -->
-          <div class="phone-frame" aria-label="Offlead app preview">
+          <div class="phone-frame hero-phone" aria-label="Offlead app preview">
             <div class="phone-screen" id="phone-screen">
               <img
-                src="./assets/light/01-intro1.webp"
-                alt="Offlead app: welcome screen showing how to start a walk"
+                src="./assets/light/08-loops.webp"
+                alt="Offlead app: three loop options with time, distance and off-lead badges"
                 class="phone-still"
                 loading="eager"
               />
             </div>
-            <div class="phone-caption" id="phone-caption">Welcome to Offlead</div>
+            <div class="phone-caption">Three loops ready</div>
           </div>
         </section>
 
@@ -368,19 +359,9 @@
         </section>
 
         <!-- ===== FINAL CTA ===== -->
-        <section
-          class="wrap"
-          style="text-align: center; padding-block: var(--ol-space-6)"
-          aria-label="Get Offlead"
-        >
-          <span class="play-pill" id="final-play-btn">Coming soon to Google Play</span>
-          <p
-            style="color: var(--ol-text-muted); font-size: 0.875rem; margin-top: var(--ol-space-3)"
-          >
-            <!-- TODO: when PLAY_LIVE is true, replace with: -->
-            <!-- <a class="play-btn" href="https://play.google.com/store/apps/details?id=app.offlead&referrer=utm_source%3Dsite">Get it on Google Play</a> -->
-            <!-- (Google's official badge artwork to be provided.) -->
-          </p>
+        <section class="wrap final-cta" aria-label="Get Offlead">
+          <!-- Hidden until PLAY_LIVE; play.ts swaps it for the badge link. -->
+          <span id="final-play-btn" hidden></span>
         </section>
       </main>
 
@@ -431,7 +412,7 @@
           <ellipse class="shadow" cx="56" cy="110.6" rx="44" ry="3.2" />
           <g transform="translate(56, 110)">
             <!-- Tail -->
-            <g transform="translate(-22, -7)">
+            <g transform="translate(-56, -110)">
               <path
                 class="fur"
                 d="M34 98.4C25 98.6 16.6 99.6 11.6 97C9 95.6 6.4 97.4 7.6 100.4C9.6 105.6 20 108.6 36 108.6Z"
@@ -443,22 +424,26 @@
             <!-- Near leg -->
             <rect class="fur" x="18.6" y="-48" width="12" height="48" rx="6" />
             <rect class="fur" x="17.4" y="12.4" width="19" height="8" rx="4" />
-            <!-- Torso -->
-            <path
-              class="fur"
-              d="M48 44C37 49 26.5 63 25.5 82C24.6 97 30 109.4 42 109.4H82C83.6 94 85 74 81.4 58C79.6 51 76 46 71 43Z"
-            />
+            <!-- Torso (absolute sprite coordinates, so undo the group's origin) -->
+            <g transform="translate(-56, -110)">
+              <path
+                class="fur"
+                d="M48 44C37 49 26.5 63 25.5 82C24.6 97 30 109.4 42 109.4H82C83.6 94 85 74 81.4 58C79.6 51 76 46 71 43Z"
+              />
+            </g>
             <!-- Haunch + paw -->
             <ellipse class="fur" cx="-12" cy="-17.5" rx="17" ry="15.5" />
             <rect class="fur" x="4" y="13" width="22" height="7.4" rx="3.7" />
             <!-- Sheen -->
-            <path class="sheen" d="M29 86Q36 74 55 80.5Q36 74 29 86Z" />
-            <path class="sheen" d="M49 48.5Q33 58 29.5 80Q33 58 49 48.5Z" />
-            <!-- Collar + tag -->
-            <path
-              class="collar"
-              d="M48.6 43.6C57 50.6 69.6 52.4 79.6 47.4L81 54C70.4 59.2 56.4 57.6 46.8 50.8Z"
-            />
+            <g transform="translate(-56, -110)">
+              <path class="sheen" d="M29 86Q36 74 55 80.5Q36 74 29 86Z" />
+              <path class="sheen" d="M49 48.5Q33 58 29.5 80Q33 58 49 48.5Z" />
+              <!-- Collar + tag -->
+              <path
+                class="collar"
+                d="M48.6 43.6C57 50.6 69.6 52.4 79.6 47.4L81 54C70.4 59.2 56.4 57.6 46.8 50.8Z"
+              />
+            </g>
             <ellipse class="tag" cx="10" cy="-51.6" rx="4.2" ry="4.2" />
             <ellipse class="collar" cx="10" cy="-52.2" rx="1.2" ry="1.2" />
             <!-- Head -->

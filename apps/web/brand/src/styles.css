@@ -258,12 +258,11 @@ a:hover {
   top: 0;
   z-index: 5;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   column-gap: var(--ol-space-3);
-  min-height: 56px;
-  padding-block: var(--ol-space-2);
+  min-height: 52px;
+  padding-block: 0;
   background: var(--ol-bg);
   border-bottom: 1px solid var(--ol-border-subtle);
 }
@@ -278,25 +277,13 @@ a:hover {
   align-items: center;
   min-height: var(--ol-touch);
 }
-.site-nav nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--ol-space-3);
-}
-.site-nav nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--ol-touch);
-  font-weight: 600;
-  font-size: 0.875rem;
-}
 
 /* ---- Hero ---- */
 
 .hero {
   display: grid;
-  gap: var(--ol-space-5);
-  padding-block: var(--ol-space-4) var(--ol-space-6);
+  gap: var(--ol-space-3);
+  padding-block: var(--ol-space-3) var(--ol-space-5);
   align-items: center;
 }
 @media (min-width: 860px) {
@@ -319,6 +306,43 @@ a:hover {
   line-height: 1.75rem;
   color: var(--ol-text-muted);
   max-width: 34rem;
+}
+@media (min-width: 860px) {
+  .hero .lede {
+    font-size: 1.25rem;
+    line-height: 2rem;
+  }
+}
+.hero .cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ol-space-3) var(--ol-space-4);
+  margin-top: var(--ol-space-4);
+}
+.hero .soon {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ol-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.hero-teemo {
+  display: none;
+}
+@media (min-width: 860px) {
+  .hero-teemo {
+    display: block;
+    width: 96px;
+    height: 96px;
+  }
+}
+.final-cta {
+  text-align: center;
+  padding-block: var(--ol-space-6);
+}
+.final-cta:not(:has(a)) {
+  display: none;
 }
 
 /* ---- Play button (pill badge) ---- */
@@ -386,6 +410,19 @@ a:hover {
     width: 260px;
     height: 520px;
     margin: var(--ol-space-4) auto;
+  }
+  /* The hero phone is cropped at the bottom so the product shows in the first screen. */
+  .hero-phone {
+    height: 400px;
+    margin-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .hero-phone .phone-still {
+    object-position: top;
+  }
+  .hero-phone .phone-caption {
+    display: none;
   }
 }
 .phone-screen {
