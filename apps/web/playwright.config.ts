@@ -59,6 +59,7 @@ export default defineConfig({
         'goal',
         'j3-summary',
         'onboarding',
+        'unlock-a11y',
         ...(evidence ? ['motion', 'unlock-evidence'] : []),
       ),
       use: { ...devices['Pixel 7'], colorScheme: 'dark' },
