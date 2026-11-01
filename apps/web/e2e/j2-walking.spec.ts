@@ -585,35 +585,47 @@ test('following the walker eases the map along, and a drag stops it until "Centr
 }, testInfo) => {
   test.skip(isReduced(testInfo), 'Under reduced motion the map jumps; the other tests cover it.');
   await openWalking(page);
-  // Two fixes: the first jumps to street level, the second eases along. As few frames as it
+  // The map first. The follow camera and the move counter each wait for it a frame at a time
+  // (useFollowCamera, useMapSignals): on CI the fixes came before the map, which then jumped once
+  // as it arrived, and the counter missed that move.
+  await expect(screen(page)).toHaveAttribute('data-map-idle', 'true', { timeout: 30_000 });
+  // Runs the clock in small steps until the map has made more than `n` moves. As few frames as it
   // takes: every simulated second is about 55 software-rendered frames, and on a slow CI runner
   // one second took 7 to 21 s, so whole seconds ran past the 60 s timeout.
+  const moves = async () => Number(await attr(page, 'data-map-moves'));
+  const movedPast = (n: number) =>
+    expect
+      .poll(
+        async () => {
+          await page.clock.runFor(200);
+          return moves();
+        },
+        { timeout: 20_000 },
+      )
+      .toBeGreaterThan(n);
+  // Two fixes: the first jumps to street level, the second eases along.
   const [first, second] = walk.fixes;
+  const before = await moves();
   await emitNow(page, { lat: first!.lat, lng: first!.lng, accuracy: 5 });
-  await page.clock.runFor(300);
+  await movedPast(before);
+  const jumped = await moves();
   await emitNow(page, { lat: second!.lat, lng: second!.lng, accuracy: 5 });
   await expect(screen(page)).toHaveAttribute('data-following', 'true');
-  // Run the clock in small steps until the eased move has registered: a loaded runner draws
-  // fewer frames per simulated second, so a fixed amount was sometimes not enough.
-  await expect
-    .poll(
-      async () => {
-        await page.clock.runFor(200);
-        return Number(await attr(page, 'data-map-moves'));
-      },
-      { timeout: 20_000 },
-    )
-    .toBeGreaterThan(0);
-  // The walker pans the map away: following stops and the control appears.
+  await movedPast(jumped);
+  // The walker pans the map away: following stops and the control appears. The clock is held for
+  // the drag: it runs in real time otherwise, and on CI the press and the first move were 0.9 s
+  // apart (each is a round trip), past the 600 ms of a press and hold, which opened "Add a place".
   const box = (await page.getByTestId('walk-map').boundingBox())!;
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { steps: 4 });
   await page.mouse.up();
-  await expect(screen(page)).toHaveAttribute('data-following', 'false');
-  // Let the clock run before clicking: Playwright waits for the button to stop moving, and a held
-  // clock starves the frames it watches (lesson T36). On CI the click timed out.
+  // Let the clock run again: the map applies the drag on its next frame, and Playwright waits for
+  // the button to stop moving, which a held clock starves (lesson T36). On CI the click timed out.
   await page.clock.resume();
+  await expect(screen(page)).toHaveAttribute('data-following', 'false');
+  await expect(page.getByTestId('place-dialog')).toHaveCount(0);
   const recentre = page.getByRole('button', { name: walkingStrings.recentre });
   await expect(recentre).toBeVisible();
   await shot(page, testInfo, 'walking-panned');
