@@ -731,56 +731,45 @@ summary, history and share.
 
 ## 12. Screenshots and graphics
 
-Play rules: at least **2 phone screenshots**, PNG or JPEG, up to 8; each side
-between 320 and 3,840 px; the long side no more than twice the short side. Take
-them in **light mode** first (the default look), with a couple in dark mode.
-Use a **park away from home**, or the emulator, so no street near where you live
-shows: the map shows real streets, and nothing in the images should reveal home.
+Play rules: at least **2 phone screenshots**, PNG or JPEG, **up to 8**; each side
+between 320 and 3,840 px; the long side no more than twice the short side. The set is
+designed frames (tasks/plan.md, "Play screenshots, second round"): 1,080 × 1,920 px PNG
+(9:16), a brand colour field, a big caption, one to three phones with a thin bezel and an
+**Unlock** tag on any frame whose feature needs Offlead Unlock. Four are light, three dark and
+one split. The map is Clapham Common and nothing in the images points at anyone's home.
 
-| #   | File                   | Screen                                                                      | Caption                              |
-| --- | ---------------------- | --------------------------------------------------------------------------- | ------------------------------------ |
-| 1   | `01-choose-a-goal.png` | Home with Teemo: "How long have you got?" and the 20/40/60 chips            | Tell Teemo how long you have         |
-| 2   | `02-three-loops.png`   | Loops: the map with the route, the first card, the dots                     | Three loops, to the minute           |
-| 3   | `03-loop-detail.png`   | A second loop: distance, time, % green, "Off-lead likely", "Estimate"       | Green, and clearly an estimate       |
-| 4   | `04-walking.png`       | Walking: the route filling in, progress, time, distance, Pause and End walk | Pocket the phone. It keeps recording |
-| 5   | `05-walk-done.png`     | Summary: "Walk done", Teemo celebrating, the stats                          | A walk done. Teemo approves          |
-| 6   | `06-walks.png`         | Walks history                                                               | Every walk, kept on your phone       |
-| 7   | `07-stats.png`         | Stats for the month                                                         | Steps, distance and new parks        |
-| 8   | `08-share-card.png`    | The share card composer (**dark theme**)                                    | Share the walk. Not where you live   |
-| 9   | `09-unlock.png`        | The Offlead Unlock paywall, opened from the free Stats tab                  | One payment. Yours for good          |
+| #   | File                                    | Theme | Shows                                                                   |
+| --- | --------------------------------------- | ----- | ----------------------------------------------------------------------- |
+| 1   | `01-walks-that-fit-your-time.png`       | Light | Home with the goal chips, and the loops sheet behind it (Unlock tag)    |
+| 2   | `02-three-green-loops.png`              | Dark  | The loops carousel with the green score; the dark map (Unlock tag)      |
+| 3   | `03-see-where-dogs-can-run.png`         | Light | The dog spots on the map, plus the card: off-lead estimate (Unlock tag) |
+| 4   | `04-well-lit-paved-or-cooler.png`       | Dark  | The loop options panel, two on (Unlock tag)                             |
+| 5   | `05-pocket-the-phone.png`               | Dark  | Walking: the route filling in, Pause and End walk, Nearest bin          |
+| 6   | `06-share-the-walk-not-your-street.png` | Light | The three share-card layouts fanned out (Unlock tag)                    |
+| 7   | `07-every-walk-every-week.png`          | Light | Walks and Stats, two phones (Unlock tag)                                |
+| 8   | `08-one-unlock-no-subscription.png`     | Split | The paywall (light) beside My places (dark)                             |
 
-The files are in [`docs/play-assets/screenshots/`](play-assets/screenshots/): 1,080 × 2,160
-px PNG (9:18, the tallest Play accepts, as its long side may be at most twice the short
-side), each well under 8 MB. The top 240 px is a caption band in Nunito (DESIGN.md's
-display face); the app is the real build in a 360 × 640 viewport at 3×, on London fixture
-data (Clapham Common, fake loops, a mocked location stream, seeded walks). No real person's
-data or location is anywhere in them.
+The files are in [`docs/play-assets/screenshots/`](play-assets/screenshots/). The phones hold
+the real build in a 360 × 640 viewport at 3×, on London fixture data (fake loops with
+`?pins=1` dog spots, local dog-data archives, a mocked location stream, seeded walks and saved
+places). No real person's data or location is anywhere in them.
 
 - **Regenerating them:** run it once per theme, from `apps/web`:
   `MAP_LIVE=1 PLAY_SHOTS=1 PLAY_SHOTS_THEME=light PORT=5179 pnpm exec playwright test
 play-screenshots --project=mobile-light --workers=1`, then again with
-  `PLAY_SHOTS_THEME=dark` (needs the network for OpenFreeMap tiles, and `cwebp`). Each run
-  writes the bare 9:16 screens the brand site uses to `apps/web/brand/assets/<theme>/` (WebP,
-  W7) and, unless `PLAY_SHOTS_CAPTIONS=0`, these captioned PNGs: the light run gives 1 to 7
-  and the dark run gives the share card (8). `apps/web/e2e/brand-screens.spec.ts` checks the
-  site's images (no caption band, 9:16, dark differs from light). The spec is
-  `apps/web/e2e/play-screenshots.spec.ts`; it is skipped in the normal run. Look at every
-  image before uploading.
-- **Not shown on purpose:** the notification shade (screen 5 in the old plan) needs a real
-  device or emulator; take it there if you want it. The web build's "keep this screen on"
-  notice is dismissed in shot 4, as the Android app doesn't show it.
-- **Known mismatches to decide on:** shots 2 and 3 show the card line "Dog spots aren't
-  mapped here yet. Loops still work." (taken while dog data was off; it is on since
-  2026-10-30), so retake them with pins showing; and the loop sketch in shots 5 and 8 is
-  the synthetic fixture walk, a wobbly rectangle.
-- **Regenerated 2026-11-01 (X3)** from the post-X1/X3 build, light and dark (the site images in
-  both themes, the listing PNGs from the light run, the share card from the dark run), with the
-  paywall added as shot 9 (`09-unlock.png`; site file `12-unlock.webp`, not yet used by the page).
-  `brand-screens.spec.ts` passes. Approved by the owner (2026-11-01); still to do by the owner: upload
-  them (4.3 step 11). Notes: shots 2 and 3 still say "No dog spots mapped along this loop yet"
-  because the fixture has no pins; shot 1 (Home) has its privacy row cut by the tab bar at 360 x
-  640, as it scrolls on a short phone; the site's `carousel.mp4/webm` clips are not remade here
-  (X2 owns the site).
+  `PLAY_SHOTS_THEME=dark` (needs the network for OpenFreeMap tiles, and `cwebp`). Every run
+  captures the bare 9:16 screens (to `node_modules/.cache/play-bare/<theme>/`) and the
+  brand site's WebP copies to `apps/web/brand/assets/<theme>/`; the dark run, once both themes
+  exist, composes the eight frames (`PLAY_SHOTS_FRAMES=0` skips them). The frames are laid out in
+  `FRAMES` in `apps/web/e2e/play-screenshots.spec.ts`. `brand-screens.spec.ts` checks the
+  site's images. Look at every frame before uploading.
+- **Not shown on purpose:** the notification shade needs a real device or emulator. The web
+  build's "keep this screen on" notice is dismissed in the walking shot, as the Android app
+  doesn't show it. The loop sketch on the share cards is the synthetic fixture walk.
+- **State (2026-11-01):** regenerated from the current build. The site's own images in
+  `apps/web/brand/assets/` were not replaced in this run (the site chat owns that folder);
+  re-run the two commands above once it has landed. Still to do by the owner: look at the eight
+  frames and upload them (4.3 step 11).
 
 Also:
 
