@@ -719,11 +719,16 @@ display face); the app is the real build in a 360 × 640 viewport at 3×, on Lon
 data (Clapham Common, fake loops, a mocked location stream, seeded walks). No real person's
 data or location is anywhere in them.
 
-- **Regenerating them:** `MAP_LIVE=1 PLAY_SHOTS=1 PORT=5179 pnpm --filter @offlead/web exec
-playwright test play-screenshots --project=mobile-light --workers=1` (needs the network,
-  for OpenFreeMap tiles). `PLAY_SHOTS_CAPTIONS=0` writes the bare app screenshots with no
-  caption band. The spec is `apps/web/e2e/play-screenshots.spec.ts`; it is skipped in the
-  normal run. Look at every image before uploading.
+- **Regenerating them:** run it once per theme, from `apps/web`:
+  `MAP_LIVE=1 PLAY_SHOTS=1 PLAY_SHOTS_THEME=light PORT=5179 pnpm exec playwright test
+play-screenshots --project=mobile-light --workers=1`, then again with
+  `PLAY_SHOTS_THEME=dark` (needs the network for OpenFreeMap tiles, and `cwebp`). Each run
+  writes the bare 9:16 screens the brand site uses to `apps/web/brand/assets/<theme>/` (WebP,
+  W7) and, unless `PLAY_SHOTS_CAPTIONS=0`, these captioned PNGs: the light run gives 1 to 7
+  and the dark run gives the share card (8). `apps/web/e2e/brand-screens.spec.ts` checks the
+  site's images (no caption band, 9:16, dark differs from light). The spec is
+  `apps/web/e2e/play-screenshots.spec.ts`; it is skipped in the normal run. Look at every
+  image before uploading.
 - **Not shown on purpose:** the notification shade (screen 5 in the old plan) needs a real
   device or emulator; take it there if you want it. The web build's "keep this screen on"
   notice is dismissed in shot 4, as the Android app doesn't show it.

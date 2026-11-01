@@ -960,8 +960,10 @@ actual app, captured from the running release build on the Samsung A15 (stills
 with `adb screencap`, carousels and the route drawing with `adb screenrecord`,
 encoded to WebP and short muted MP4/WebM for video textures), at a public landmark
 with a typed postcode and a fresh install so no real walk, place or home street
-appears; the walking and summary screens, which need GPS, come from the app's
-fixture renders (`docs/play-assets/screenshots`). Raw captures stay in the
+appears; the intro, home, walking, summary, Walks, Stats and share screens, which need
+GPS or seeded walks, are bare 9:16 renders of the app on London fixture data, in light and
+dark, from `apps/web/e2e/play-screenshots.spec.ts` (W7, 2026-11-01) into
+`apps/web/brand/assets/<theme>/`. Raw captures stay in the
 git-ignored `pipeline/out/`; only the cropped, checked WebP/video assets go in
 the site, so the page never promises something the app doesn't
 do. Off-lead badges are always labelled as estimates, as in §9.
