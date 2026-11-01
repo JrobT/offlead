@@ -838,7 +838,8 @@ runs on the next Monday's `dog-data` run (or run that workflow on `main`).
 other three need no secrets of ours:
 
 - **`ci.yml` (CI):** on every pull request and every push to `main`; a newer
-  run on the same branch cancels the older one. Four jobs: lint, format,
+  run on the same pull-request branch cancels the older one (runs on `main`
+  are never cancelled: a newer one waits). Four jobs: lint, format,
   typecheck and unit tests (20 minutes at most); Playwright e2e in Chromium
   (three shards, `--shard=1/3` to `3/3`, each on its own `ubuntu-24.04` runner,
   30 minutes at most; as one job it took up to 28 m 48 s; each
