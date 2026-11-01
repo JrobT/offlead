@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.offlead",
+      "sha256_cert_fingerprints": [
+        "6D:2D:00:50:AA:4F:CA:BB:96:25:AD:25:FB:71:94:3B:F2:C9:F0:E4:FD:7F:C2:FE:11:BE:5A:47:C7:66:C7:DF"
+      ]
+    }
+  }
+]

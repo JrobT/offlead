@@ -45,6 +45,12 @@ function brandCsp(): string {
 function brandPagesHeaders(): string {
   const lines = ['/*', `  Content-Security-Policy: ${brandCsp()}`];
   for (const [name, value] of STATIC_HEADERS) lines.push(`  ${name}: ${value}`);
+  // Android App Links check this file: it must be JSON and must not be cached for long.
+  lines.push(
+    '/.well-known/assetlinks.json',
+    '  Content-Type: application/json',
+    '  Cache-Control: public, max-age=3600',
+  );
   return `${lines.join('\n')}\n`;
 }
 

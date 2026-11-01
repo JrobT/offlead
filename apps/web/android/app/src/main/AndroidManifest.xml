@@ -31,6 +31,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- A shared loop link, https://offlead.uk/#/loop=... (SPEC decision 76; the loop is in the
+                 fragment, which is never sent to a server). Only the site's front page opens the app,
+                 so the privacy policy and terms links still open in the browser. Verified through
+                 https://offlead.uk/.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="offlead.uk" android:path="/" />
+            </intent-filter>
+
         </activity>
 
         <provider
