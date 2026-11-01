@@ -199,7 +199,11 @@ function PlaceForm({
         </p>
 
         {confirming ? (
-          <div className="flex flex-col gap-space-2" data-testid="place-delete-confirm">
+          <div
+            key="confirm"
+            className="flex flex-col gap-space-2"
+            data-testid="place-delete-confirm"
+          >
             <p className="m-0 text-body font-semibold">{t.confirmDelete}</p>
             <Button
               // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -213,7 +217,7 @@ function PlaceForm({
             </Button>
           </div>
         ) : (
-          <div className="flex flex-col gap-space-2">
+          <div key="actions" className="flex flex-col gap-space-2">
             {newLocked ? (
               <div className="flex items-center gap-space-2">
                 <span className="font-body text-body text-text-muted">
