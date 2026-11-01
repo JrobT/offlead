@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../../lib/db/schema';
 import { resetSettingsStoreForTests, updateSettings } from '../../lib/settings';
-import { Dashboard, StatsScreen } from './StatsScreen';
+import { Dashboard, LockedStats, StatsScreen } from './StatsScreen';
 
 // Wed 28 Oct 2026, 12:00 UTC (GMT).
 const NOW = Date.UTC(2026, 9, 28, 12);
@@ -127,5 +127,15 @@ describe('Dashboard', () => {
       'Cedars',
     );
     expect(screen.getByRole('img', { name: 'A map of 3 recorded walks' })).toBeTruthy();
+  });
+});
+
+describe('LockedStats (the free Stats tab)', () => {
+  it("shows this week's own totals and one card for the rest", () => {
+    render(<LockedStats walks={walks} now={NOW} />);
+    expect(text(screen.getByTestId('free-stat-walks'))).toBe('2');
+    expect(text(screen.getByTestId('free-stat-distance'))).toBe('6.0 km');
+    expect(screen.getByTestId('stats-locked-card')).toBeTruthy();
+    expect(screen.queryByTestId('period-label')).toBeNull();
   });
 });
