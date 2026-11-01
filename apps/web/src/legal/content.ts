@@ -395,7 +395,7 @@ export const terms: LegalDocument = {
         ul(
           'Postcode positions in Great Britain come from OS Code-Point Open, under the Open Government Licence. Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026. Contains National Statistics data © Crown copyright and database right 2026.',
           'Open access land boundaries come from the CRoW Act 2000 Access Layer, © Natural England copyright, under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Contains OS data © Crown copyright and database right 2026.',
-          'Postcode positions in Northern Ireland are the middle of each postcode sector, worked out from addresses in OpenStreetMap: © OpenStreetMap contributors, under the Open Database Licence. That list is on our website (the BT file under /pc/) under the same licence.',
+          'Postcode positions in Northern Ireland are the middle of each postcode sector, worked out from addresses in OpenStreetMap: © OpenStreetMap contributors, under the Open Database Licence. That list is public under the same licence: [BT.json](https://offlead.uk/pc/2026-08-f89b9646/BT.json).',
           'Maps and routes: © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles, and openrouteservice by HeiGIT.',
         ),
       ],

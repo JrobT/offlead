@@ -859,8 +859,8 @@ A typed postcode never leaves the phone. The files ship inside the Android
 app: it reads the file for the postcode's area (the letters: `SW`, `EH`,
 `BT`), `/pc/<release>/<AREA>.json` from its own built-in copy, and looks the
 postcode up in it (`apps/web/src/features/walk/startPointApi.ts`; the file
-format is `packages/core/src/postcodes.ts`). The brand site serves no `/pc/`
-files: `https://offlead.uk/pc/...` answers with the HTML page.
+format is `packages/core/src/postcodes.ts`). The brand site serves only the BT file under `/pc/` (the ODbL share, below);
+any other `https://offlead.uk/pc/...` answers with the HTML page.
 
 **Build** (before every Android build; about 10 s and a 15 MB
 download, cached in `pipeline/out/downloads/` by md5):
@@ -899,12 +899,16 @@ central Edinburgh) come out in the wrong place. The per-area sizes are in
   their **sector** ("BT7 1"), or their district when the sector is missing:
   the median of OpenStreetMap's tagged addresses, under the **Open Database
   Licence** ("© OpenStreetMap contributors", in the terms). The BT file
-  used to be public at `/pc/<release>/BT.json` on the web app, which was how
-  we shared the derived database under the ODbL.
-  - **Open, must fix before release: the ODbL share is gone.** The web app
-    was retired (decision 74) and the brand site serves no `/pc/` files.
-    Publish `BT.json` again (in the brand site's `public/`, or on R2 behind
-    the Worker) and link it from the privacy policy or the data credits.
+  is public at `/pc/<release>/BT.json`, which is how we share the
+  derived database under the ODbL. It is a committed copy in
+  `apps/web/brand/public/pc/<release>/BT.json` (7 KB, so a static file in the
+  brand build beats R2), linked from the terms ("Open data we use",
+  `apps/web/src/legal/content.ts`). The deploy smoke check fetches it, and
+  `pipeline/lib/btShare.test.ts` fails when it no longer matches
+  `bt-sectors.json`. After refreshing the sectors, copy the new
+  `apps/web/public/pc/<release>/BT.json` over it (one release folder only; the
+  old URL may stop working, which is fine because the link is in the terms)
+  and update the link in the terms.
 
   The input is the committed
   `pipeline/data/bt-sectors.json` (219 sectors, 80 districts from 13,057
