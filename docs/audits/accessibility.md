@@ -239,7 +239,9 @@ Frames held 90 to 150 ms into each animation, right after the key press, at 375 
 - e2e (CI): `pages.spec.ts`, one test, four page loads: no page scrolls sideways at 200% on 320 px.
 - Audit driver (manual): the new states, the focus probes and the `moment-*` tests above.
 
-### Still for a human: TalkBack on the A15
+### TalkBack on the A15: dropped
+
+**Dropped by the owner (2026-11-01): the TalkBack run will not be done.** The list below is kept as a record of what a screen-reader pass would cover; nothing is waiting on it.
 
 Everything in [TalkBack on the A15](#talkback-on-the-a15) below still applies. New since T26:
 

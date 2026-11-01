@@ -176,6 +176,18 @@ jobs:
           echo "::error title=Smoke check failed::did not return 200:$failed"
           exit 1
 
+      # www redirects to the apex with a 301 (a Cloudflare redirect rule, 2026-11-01).
+      - name: Smoke check the www redirect
+        if: steps.cf.outputs.enabled == 'true'
+        run: |
+          for _ in $(seq 1 6); do
+            head=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' https://www.offlead.uk/privacy/ || true)
+            [ "$head" = "301 $SITE_URL/privacy/" ] && { echo "ok: www redirects (301) to $SITE_URL"; exit 0; }
+            sleep 5
+          done
+          echo "::error title=Smoke check failed::www.offlead.uk/privacy/ gave: $head"
+          exit 1
+
       # The ODbL share: unknown paths answer with the brand page (HTML, 200), so check the body.
       - name: Smoke check the public BT.json
         if: steps.cf.outputs.enabled == 'true'

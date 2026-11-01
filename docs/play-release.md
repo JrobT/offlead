@@ -8,9 +8,8 @@
 > dashboard checklist in 4.3 (privacy policy, App access, ads, content rating,
 > target audience, Data safety, financial features, health apps, category and
 > contact details). **Only the store listing is left (4.3 step 11, sections 5
-> and 12), and it waits for the up-to-date screenshots and assets**, which wait
-> for the design and UX overhaul (`tasks/todo.md`, X1 approval, X2, X3) and a
-> fresh screenshot run. Not confirmed here: the Unlock product and promo code
+> and 12)**: the new screenshots and assets were made 2026-11-01 (X3) and
+> approved by the owner; they still need uploading. Not confirmed here: the Unlock product and promo code
 > (4.4), the permission declarations, the first upload and the closed test.
 
 Everything needed to put Offlead 1.0.0 on Google Play, in the order you do it.
@@ -270,8 +269,8 @@ Contact email: `propaapps@gmail.com`.
 ### 4.3 Set up the app (the dashboard checklist)
 
 Work down Play's **Set up your app** list. **Done 2026-11-01: steps 1 to 10.
-Left: step 11 (the store listing), which needs the new screenshots and assets
-(section 12).** The answers below are what was entered, so they stay as the
+Left: step 11 (the store listing; the new screenshots and assets are approved,
+section 12).** The answers below are what was entered, so they stay as the
 record.
 
 1. **Privacy policy**: `https://offlead.uk/privacy/`.
@@ -311,10 +310,10 @@ record.
     Health & Fitness matches the Health declaration. Tags: Walking, Dogs.
     Email: `propaapps@gmail.com`. Website:
     `https://offlead.uk/` (the brand site; `/landing/` redirects to it).
-11. **Store listing**: section 5, plus the graphics in section 12. **Open,
-    and blocked on the screenshots and assets:** do not upload the 2026-10-28
-    screenshots, they predate the Unlock and the redesign. Do it last, once
-    section 12's "Open: regenerate all of them" is finished.
+11. **Store listing**: section 5, plus the graphics in section 12. **Open
+    (owner):** upload the 2026-11-01 screenshots and graphics from section 12
+    (approved by the owner); not the 2026-10-28 ones, which predate the Unlock
+    and the redesign.
 
 ### 4.4 First upload: the internal testing track
 
@@ -777,7 +776,7 @@ play-screenshots --project=mobile-light --workers=1`, then again with
 - **Regenerated 2026-11-01 (X3)** from the post-X1/X3 build, light and dark (the site images in
   both themes, the listing PNGs from the light run, the share card from the dark run), with the
   paywall added as shot 9 (`09-unlock.png`; site file `12-unlock.webp`, not yet used by the page).
-  `brand-screens.spec.ts` passes. Still to do by the owner: look at every image, then upload
+  `brand-screens.spec.ts` passes. Approved by the owner (2026-11-01); still to do by the owner: upload
   them (4.3 step 11). Notes: shots 2 and 3 still say "No dog spots mapped along this loop yet"
   because the fixture has no pins; shot 1 (Home) has its privacy row cut by the tab bar at 360 x
   640, as it scrolls on a short phone; the site's `carousel.mp4/webm` clips are not remade here

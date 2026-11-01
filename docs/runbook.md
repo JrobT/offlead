@@ -931,15 +931,15 @@ hand except the attribution year.
 ## Domain (offlead.uk)
 
 Bought on Cloudflare Domains on 2026-10-31, so its DNS zone is already in the
-account. Steps 1 to 3 are done; 4 and the open items below are not.
+account. Steps 1 to 4 are done; the open items below are not.
 
 1. ~~Attach `offlead.uk` and `www.offlead.uk` to the Pages project
    `offlead`.~~ Done: both are CNAMEs to `offlead.pages.dev`, and each serves
-   the site itself (`www.offlead.uk` answers 200; it does **not** redirect to
-   the apex).
-   - **Open:** add a `www` → apex redirect (a Cloudflare redirect rule on the
-     zone), so search engines and links see one address. Or decide that both
-     serve and rely on the canonical tags.
+   the site itself.
+   - Done (owner, 2026-11-01): a Cloudflare redirect rule sends `www.offlead.uk`
+     to the apex with a 301 (`https://www.offlead.uk/privacy/` goes to
+     `https://offlead.uk/privacy/`), so search engines and links see one
+     address. The deploy smoke check tests it.
 2. ~~Check `https://offlead.uk/`, `/privacy/` and `/terms/` answer 200, and
    that `https://offlead.pages.dev/` still does.~~ Done.
 3. ~~Ship builds with `SITE_URL = 'https://offlead.uk'`~~ Done:
