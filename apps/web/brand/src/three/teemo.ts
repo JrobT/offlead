@@ -44,12 +44,8 @@ let _gradientMap: THREE.DataTexture | null = null;
 
 function getGradientMap(): THREE.DataTexture {
   if (!_gradientMap) {
-    const size = 3;
-    const data = new Uint8Array(size * 3);
-    data.set([64, 64, 64], 0);
-    data.set([140, 140, 140], 1);
-    data.set([220, 220, 220], 2);
-    _gradientMap = new THREE.DataTexture(data, size, 1, THREE.RGBFormat);
+    /* One channel, three steps: a shade, a mid and a light tone (RGBFormat is gone from three). */
+    _gradientMap = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
     _gradientMap.minFilter = THREE.NearestFilter;
     _gradientMap.magFilter = THREE.NearestFilter;
     _gradientMap.needsUpdate = true;
@@ -101,18 +97,20 @@ function buildBody(group: THREE.Group): Record<string, THREE.Mesh | THREE.Group>
 
   // Body: capsule, short-coupled.
   meshes.body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.55, 8, 12), mat(FUR));
-  meshes.body.position.set(0, 0.35, 0);
-  meshes.body.scale.set(1, 0.9, 0.85);
+  meshes.body.position.set(0, 0.4, 0);
+  // A capsule stands upright; Teemo's body runs nose to tail along x.
+  meshes.body.rotation.z = Math.PI / 2;
+  meshes.body.scale.set(0.9, 1, 0.85);
   group.add(meshes.body);
 
   // Chest: sphere ahead.
   meshes.chest = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), mat(FUR));
-  meshes.chest.position.set(0.28, 0.42, 0.06);
+  meshes.chest.position.set(0.42, 0.45, 0.02);
   group.add(meshes.chest);
 
   // Head group (broad skull + square muzzle + eyes + ears).
   const head = new THREE.Group();
-  head.position.set(0.32, 0.72, 0.05);
+  head.position.set(0.5, 0.72, 0.02);
   head.rotation.y = -0.25; // quarter-turn right
 
   // Skull sphere.
@@ -156,9 +154,10 @@ function buildBody(group: THREE.Group): Record<string, THREE.Mesh | THREE.Group>
   head.add(nearEar);
 
   // Sheen highlight on skull.
-  const sheen = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.18, 4, 8), mat(SHEEN));
-  sheen.position.set(0, 0.14, 0.1);
-  sheen.rotation.z = 0.15;
+  const sheen = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.1, 4, 8), mat(SHEEN));
+  // Lies along the top of the skull (a vertical capsule here read as a horn).
+  sheen.position.set(0.02, 0.165, 0.04);
+  sheen.rotation.z = Math.PI / 2;
   head.add(sheen);
 
   meshes.head = head;
@@ -167,10 +166,10 @@ function buildBody(group: THREE.Group): Record<string, THREE.Mesh | THREE.Group>
   // Legs (four: far legs in fur-deep).
   const legGeo = new THREE.CapsuleGeometry(0.065, 0.38, 4, 8);
   const legDefs = [
-    { k: 'frontFar', x: 0.22, z: -0.12, color: FUR_DEEP },
-    { k: 'frontNear', x: 0.22, z: 0.12, color: FUR },
-    { k: 'hindFar', x: -0.22, z: -0.12, color: FUR_DEEP },
-    { k: 'hindNear', x: -0.22, z: 0.12, color: FUR },
+    { k: 'frontFar', x: 0.36, z: -0.12, color: FUR_DEEP },
+    { k: 'frontNear', x: 0.36, z: 0.12, color: FUR },
+    { k: 'hindFar', x: -0.34, z: -0.12, color: FUR_DEEP },
+    { k: 'hindNear', x: -0.34, z: 0.12, color: FUR },
   ];
   for (const { k, x, z, color } of legDefs) {
     meshes[k] = new THREE.Mesh(legGeo.clone(), mat(color));
@@ -180,8 +179,8 @@ function buildBody(group: THREE.Group): Record<string, THREE.Mesh | THREE.Group>
 
   // Tail (thick, tapering otter tail).
   const tail = new THREE.Group();
-  tail.position.set(-0.28, 0.38, 0.05);
-  const tailMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.45, 4, 8), mat(FUR));
+  tail.position.set(-0.55, 0.48, 0.02);
+  const tailMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.3, 4, 8), mat(FUR));
   tailMesh.position.set(-0.15, 0, 0);
   tailMesh.rotation.z = 0.6;
   tail.add(tailMesh);
@@ -190,11 +189,11 @@ function buildBody(group: THREE.Group): Record<string, THREE.Mesh | THREE.Group>
 
   // Collar (torus) + tag (cylinder).
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.02, 6, 16), mat(COLLAR));
-  collar.position.set(0.28, 0.6, 0);
+  collar.position.set(0.44, 0.62, 0);
   collar.rotation.y = Math.PI / 2;
   group.add(collar);
   const tag = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.01, 10), mat(TAG));
-  tag.position.set(0.28, 0.46, 0.08);
+  tag.position.set(0.52, 0.52, 0.1);
   tag.rotation.x = Math.PI / 2;
   group.add(tag);
 
@@ -231,41 +230,54 @@ function buildOutline(group: THREE.Group): THREE.Group {
 
   // Body outline.
   const oBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.55, 8, 12), oMat);
-  oBody.position.set(0, 0.35, 0);
-  oBody.scale.set(1.04, 0.94, 0.89);
+  oBody.position.set(0, 0.4, 0);
+  oBody.rotation.z = Math.PI / 2;
+  oBody.scale.set(0.94, 1.04, 0.89);
   outline.add(oBody);
 
   // Chest outline.
   const oChest = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), oMat);
-  oChest.position.set(0.28, 0.42, 0.06);
+  oChest.position.set(0.42, 0.45, 0.02);
   oChest.scale.setScalar(1.04);
   outline.add(oChest);
 
-  // Head/skull outline.
+  // Head outline: its own group, which update() keeps on the head's transform so the outline
+  // follows him when he looks round or sniffs.
+  const oHead = new THREE.Group();
+  oHead.name = 'oHead';
+  oHead.position.set(0.5, 0.72, 0.02);
+  oHead.rotation.y = -0.25;
   const oSkull = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), oMat);
-  oSkull.position.set(0.32, 0.72, 0.05);
   oSkull.scale.setScalar(1.04);
-  outline.add(oSkull);
-
-  // Muzzle outline.
+  oHead.add(oSkull);
   const oMuzzle = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), oMat);
-  oMuzzle.position.set(0.52, 0.68, 0.13);
-  oMuzzle.scale.set(1.35, 0.94, 1.0);
-  outline.add(oMuzzle);
-
-  // Nose outline.
+  oMuzzle.position.set(0.2, -0.04, 0.08);
+  oMuzzle.scale.set(1.35, 0.94, 0.89);
+  oHead.add(oMuzzle);
   const oNose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), oMat);
-  oNose.position.set(0.66, 0.66, 0.17);
+  oNose.position.set(0.34, -0.06, 0.12);
   oNose.scale.setScalar(1.04);
-  outline.add(oNose);
+  oHead.add(oNose);
+  const oEarGeo = new THREE.CapsuleGeometry(0.06, 0.22, 4, 8);
+  for (const [z, rx] of [
+    [-0.14, -0.2],
+    [0.14, 0.2],
+  ] as const) {
+    const oEar = new THREE.Mesh(oEarGeo, oMat);
+    oEar.position.set(-0.08, -0.02, z);
+    oEar.rotation.set(rx, 0, 0.3);
+    oEar.scale.setScalar(1.04);
+    oHead.add(oEar);
+  }
+  outline.add(oHead);
 
   // Legs outlines.
   const oLegGeo = new THREE.CapsuleGeometry(0.065, 0.38, 4, 8);
   for (const [x, z] of [
-    [0.22, -0.12],
-    [0.22, 0.12],
-    [-0.22, -0.12],
-    [-0.22, 0.12],
+    [0.36, -0.12],
+    [0.36, 0.12],
+    [-0.34, -0.12],
+    [-0.34, 0.12],
   ]) {
     const oLeg = new THREE.Mesh(oLegGeo.clone(), oMat);
     oLeg.position.set(x!, 0.18, z!);
@@ -274,15 +286,15 @@ function buildOutline(group: THREE.Group): THREE.Group {
   }
 
   // Tail outline.
-  const oTail = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.45, 4, 8), oMat);
-  oTail.position.set(-0.43, 0.38, 0.05);
+  const oTail = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.3, 4, 8), oMat);
+  oTail.position.set(-0.7, 0.48, 0.02);
   oTail.rotation.z = 0.6;
   oTail.scale.setScalar(1.04);
   outline.add(oTail);
 
   // Collar outline.
   const oCollar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.02, 6, 16), oMat);
-  oCollar.position.set(0.28, 0.6, 0);
+  oCollar.position.set(0.44, 0.62, 0);
   oCollar.rotation.y = Math.PI / 2;
   oCollar.scale.setScalar(1.04);
   outline.add(oCollar);
@@ -366,6 +378,8 @@ export function createTeemo(opts: CreateTeemoOpts): TeemoResult {
   // Build meshes.
   const m = buildBody(group);
   const outline = buildOutline(group);
+  outline.visible = dark;
+  const oHead = outline.getObjectByName('oHead') as THREE.Group;
 
   // Springs.
   const sBodyY = spring(0);
@@ -441,9 +455,9 @@ export function createTeemo(opts: CreateTeemoOpts): TeemoResult {
     updateSpring(sGroupBounce, dt);
 
     // Apply body.
-    (m.body as THREE.Mesh).position.y = 0.35 + sBodyY.value;
+    (m.body as THREE.Mesh).position.y = 0.4 + sBodyY.value;
     group.position.y = sGroupBounce.value;
-    (m.chest as THREE.Mesh).position.y = 0.42 + sBodyY.value;
+    (m.chest as THREE.Mesh).position.y = 0.45 + sBodyY.value;
     (m.chest as THREE.Mesh).scale.y = sBodySY.value;
 
     // Apply head.
@@ -454,7 +468,7 @@ export function createTeemo(opts: CreateTeemoOpts): TeemoResult {
 
     // Apply tail.
     const tail = m.tail as THREE.Group;
-    tail.position.y = 0.38 + sBodyY.value;
+    tail.position.y = 0.48 + sBodyY.value;
     tail.rotation.z = sTailAngle.value;
 
     // Shadow.
@@ -476,8 +490,8 @@ export function createTeemo(opts: CreateTeemoOpts): TeemoResult {
     if (curState === 'idle' && blend >= 1) {
       const t = performance.now() / 1000;
       const breath = Math.sin(t * 1.5) * 0.008;
-      (m.body as THREE.Mesh).position.y = 0.35 + breath;
-      (m.chest as THREE.Mesh).position.y = 0.42 + breath;
+      (m.body as THREE.Mesh).position.y = 0.4 + breath;
+      (m.chest as THREE.Mesh).position.y = 0.45 + breath;
       (m.tail as THREE.Group).rotation.z = Math.sin(t * 3) * 0.08;
     }
 
@@ -498,8 +512,12 @@ export function createTeemo(opts: CreateTeemoOpts): TeemoResult {
     if (curState === 'rest' && blend >= 1) {
       const t = performance.now() / 1000;
       const breath = Math.sin(t * 1.2) * 0.005;
-      (m.body as THREE.Mesh).position.y = 0.35 + STATES.rest.y + breath;
+      (m.body as THREE.Mesh).position.y = 0.4 + STATES.rest.y + breath;
     }
+
+    // The outline's head follows the head, after every state has moved it.
+    oHead.position.copy(head.position);
+    oHead.rotation.copy(head.rotation);
   }
 
   // --- Look at: turn head towards pointer (clamped 25 degrees). ---

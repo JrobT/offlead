@@ -900,11 +900,16 @@ errors, or stack two jokes.
 
 ## 10. Brand site (the one-page 3D site, SPEC F12, decision 74)
 
-> **Status (2026-11-01):** the static page ships now, with real app screens in
-> a phone frame. The 3D scene is written but off until the art pass
-> (`SCENE_ENABLED` in `apps/web/brand/src/config.ts`). Google's official badge
-> is not in yet; the buttons read "Coming soon to Google Play" and the QR code
-> shows once Play is live (`PLAY_LIVE`).
+> **Status (2026-11-01, X2):** the 3D hero is **on** (`SCENE_ENABLED` in
+> `apps/web/brand/src/config.ts`, owner decision 80): a toon-shaded park under a blue sky (a
+> dusk in the dark theme), a bigger Teemo on his hill with the dark-mode outline, a camera that
+> follows the scroll and walks with him in beat 4, and the words on near-opaque panels. The
+> static page (real app screens in a phone frame, the drawn Teemo) is the fallback for reduced
+> motion, no WebGL, save-data and weak devices, and is checked by `e2e/brand-site.spec.ts`.
+> Google's official badge is not in yet (its artwork cannot be downloaded here): the buttons
+> read "Coming soon to Google Play" in a slot the badge's size, and `PLAY_BADGE_SRC` takes the
+> file once it is saved into `assets/`. The QR code shows once Play is live (`PLAY_LIVE`), on
+> tablets and any screen with a mouse, not on phones.
 
 The website is a brand page for the Android app, not an app. It sells the
 feeling of Offlead (a calm morning walk with a black Labrador) and sends

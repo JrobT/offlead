@@ -26,6 +26,35 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
 
+    <!-- Structured data: a data block, so the strict CSP (script-src 'self') does not touch it. No download URL until the listing is live. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "MobileApplication",
+        "name": "Offlead",
+        "description": "Tell Offlead how long you have and get three dog-walk loops from your door through parks and trees. Free, no account, and your walks stay on your phone.",
+        "operatingSystem": "ANDROID",
+        "applicationCategory": "HealthApplication",
+        "inLanguage": "en-GB",
+        "publisher": { "@type": "Organization", "name": "PropaApps" },
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" }
+      }
+    </script>
+
+    <link
+      rel="preload"
+      href="./assets/fonts/nunito-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="./assets/fonts/figtree-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
@@ -56,34 +85,42 @@
       <main id="main" class="wrap">
         <!-- ===== HERO ===== -->
         <section class="hero" aria-labelledby="hero-title">
-          <div>
-            <p
-              class="eyebrow"
-              style="
-                font-weight: 600;
-                font-size: 0.75rem;
-                line-height: 1rem;
-                letter-spacing: 0.08em;
-                text-transform: uppercase;
-                color: var(--ol-accent);
-              "
-            >
-              Dog walks, sorted
-            </p>
+          <div class="hero-copy">
+            <p class="eyebrow">Dog walks, sorted</p>
             <h1 id="hero-title">A walk that fits the time you have.</h1>
             <p class="lede">
               Say "40 minutes". Offlead finds three loops from your front door through parks and
               trees, and shows where dogs can likely run off-lead.
             </p>
+            <ul class="time-chips" aria-label="Pick a time, or a step goal">
+              <li>20 min</li>
+              <li>40 min</li>
+              <li>60 min</li>
+              <li>Custom</li>
+            </ul>
             <div class="cta">
-              <a class="play-btn" href="#beat-intro">See how it works</a>
-              <!-- Becomes the Google Play badge link when PLAY_LIVE is true. -->
-              <p class="soon" id="hero-play-btn">Coming soon to Google Play</p>
-              <svg class="hero-teemo" viewBox="0 0 120 120" aria-hidden="true">
-                <use href="#teemo-art" />
-              </svg>
+              <!--
+                The Google Play slot. Until the listing is live it is the "Coming soon" pill; then
+                play.ts swaps in the link (the official badge image once PLAY_BADGE_SRC is set).
+              -->
+              <p class="soon play-slot" id="hero-play-btn">Coming soon to Google Play</p>
+              <a class="play-link" href="#beat-intro">See how it works</a>
+              <!-- QR code to the Play listing: shown once PLAY_LIVE is true, on screens with a mouse or tablet width. -->
+              <figure class="qr qr-hero" data-qr hidden>
+                <img
+                  src="./assets/qr-play.svg"
+                  width="104"
+                  height="104"
+                  alt="QR code that opens Offlead on Google Play"
+                />
+                <figcaption>Scan with your phone.</figcaption>
+              </figure>
             </div>
           </div>
+
+          <svg class="hero-teemo" viewBox="0 0 120 120" aria-hidden="true">
+            <use href="#teemo-art" />
+          </svg>
 
           <!-- Phone frame (hero screenshot). -->
           <div class="phone-frame hero-phone" aria-label="Offlead app preview">
@@ -95,6 +132,7 @@
                   alt="Offlead app: three loop options with time, distance and off-lead badges"
                   class="phone-still"
                   loading="eager"
+                  fetchpriority="high"
                 />
               </picture>
             </div>
@@ -125,6 +163,8 @@
                     src="./assets/light/01-intro1.webp"
                     alt="Offlead welcome screen: walks that fit your morning, with Teemo"
                     class="phone-still"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </picture>
                 <picture>
@@ -136,6 +176,8 @@
                     src="./assets/light/02-intro2.webp"
                     alt="Offlead intro: where you are stays with you, on this phone"
                     class="phone-still"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </picture>
                 <picture>
@@ -147,6 +189,8 @@
                     src="./assets/light/03-intro3.webp"
                     alt="Offlead intro: use your location or type a postcode instead"
                     class="phone-still"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </picture>
               </div>
@@ -174,6 +218,8 @@
                     src="./assets/light/04-home.webp"
                     alt="Offlead home screen: time goal chips for 20, 40 and 60 minutes, and Custom"
                     class="phone-still"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </picture>
               </div>
@@ -203,6 +249,8 @@
                     src="./assets/light/05-loops.webp"
                     alt="Offlead: three loop options with time, distance and off-lead badges"
                     class="phone-still"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </picture>
               </div>
@@ -231,6 +279,8 @@
                     src="./assets/light/07-walking.webp"
                     alt="Offlead walking screen: the route on the map, with time and distance"
                     class="phone-still"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </picture>
               </div>
@@ -259,6 +309,8 @@
                     src="./assets/light/08-summary.webp"
                     alt="Offlead walk summary: 41 minutes, 2.8 km, 78% green"
                     class="phone-still"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </picture>
               </div>
@@ -287,6 +339,8 @@
                     src="./assets/light/09-walks.webp"
                     alt="Offlead Walks: finished walks listed by month"
                     class="phone-still"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </picture>
               </div>
@@ -315,6 +369,8 @@
                     src="./assets/light/10-stats.webp"
                     alt="Offlead Stats: steps, distance and time for the month"
                     class="phone-still"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </picture>
               </div>
@@ -331,16 +387,6 @@
                 Teemo — let you pick the one that matches your mood. Add a photo from your gallery,
                 or let the graphic card stand on its own.
               </p>
-              <!-- QR code to the Play listing (desktop only; shown once PLAY_LIVE is true). -->
-              <figure class="qr" data-qr hidden>
-                <img
-                  src="./assets/qr-play.svg"
-                  width="132"
-                  height="132"
-                  alt="QR code that opens Offlead on Google Play"
-                />
-                <figcaption>Scan to get Offlead on your phone.</figcaption>
-              </figure>
             </div>
             <div class="phone-frame" aria-label="Share card screenshot">
               <div class="phone-screen">
@@ -353,6 +399,8 @@
                     src="./assets/light/11-share.webp"
                     alt="Offlead share card: a Story-sized graphic of the walk, with Share to stories"
                     class="phone-still"
+                    loading="lazy"
+                    decoding="async"
                   />
                 </picture>
               </div>
@@ -425,6 +473,15 @@
         <section class="wrap final-cta" aria-label="Get Offlead">
           <!-- Hidden until PLAY_LIVE; play.ts swaps it for the badge link. -->
           <span id="final-play-btn" hidden></span>
+          <figure class="qr" data-qr hidden>
+            <img
+              src="./assets/qr-play.svg"
+              width="132"
+              height="132"
+              alt="QR code that opens Offlead on Google Play"
+            />
+            <figcaption>Scan to get Offlead on your phone.</figcaption>
+          </figure>
         </section>
       </main>
 

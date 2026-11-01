@@ -60,22 +60,22 @@ export type Pose = {
  *   Wide sunset shot, pulling back to the horizon.
  */
 export const POSES: Pose[] = [
-  // Beat 0: hero wide shot — high above the hill, looking down at Teemo.
-  { pos: [-4.5, 3.4, 6], look: [0, 2.2, 0], fov: 42 },
-  // Beat 1: rising — camera climbs, looking slightly down at the hilltop.
-  { pos: [-6, 4.5, 7], look: [0, 2.2, 0], fov: 48 },
-  // Beat 2: low over park — low angle, sweeping across the meadow.
-  { pos: [4, 1.5, 5], look: [0, 1.5, 4], fov: 65 },
-  // Beat 3: fence/pond close — close to the fence and pond.
-  { pos: [8, 2, 10], look: [10, 0.5, -8], fov: 45 },
-  // Beat 4: following the route — behind Teemo along the route.
-  { pos: [-2, 2, 6], look: [2, 1.5, 3], fov: 60 },
-  // Beat 5: card-lift pull back — pulling back from the phone area.
-  { pos: [0, 4, 8], look: [0, 2, 4], fov: 55 },
-  // Beat 6: calm under a tree — quiet close to a tree.
-  { pos: [5, 2.5, 6], look: [3, 1.5, 5], fov: 50 },
-  // Beat 7: sunset wide — wide shot pulling back to the horizon.
-  { pos: [-14, 10, 14], look: [0, 3, 0], fov: 45 },
+  // Beat 0: hero, Teemo big on his hill, seen from the front and a little above.
+  { pos: [3.4, 2.7, 8.8], look: [0, 1.6, 0], fov: 42 },
+  // Beat 1: the camera climbs and looks down at the start of the path, where the loops draw.
+  { pos: [6.5, 5, 9], look: [3, 0.4, 1], fov: 48 },
+  // Beat 2: low over the park, trees on both sides.
+  { pos: [-1, 1.4, 3.5], look: [5, 1.4, -4], fov: 62 },
+  // Beat 3: the fence and the pond.
+  { pos: [-2.5, 2.1, 5.2], look: [-9, 0.8, 9.5], fov: 52 },
+  // Beat 4: the walk. The scene overrides this to follow Teemo along the path.
+  { pos: [5.5, 3.5, 6], look: [3, 1, 2], fov: 55 },
+  // Beat 5: pulled back, Teemo at the end of the walk.
+  { pos: [3.2, 2.8, 9], look: [0.6, 1.3, 4.6], fov: 46 },
+  // Beat 6: calm, close to a tree, Teemo resting below.
+  { pos: [8.6, 1.8, 7.6], look: [5.3, 1.1, 3.9], fov: 48 },
+  // Beat 7: wide shot back on the hill at the end of the day.
+  { pos: [7, 4.2, 12], look: [0, 1.6, 2], fov: 50 },
 ];
 
 /* ── Smoothstep easing ─────────────────────────────────────────────── */

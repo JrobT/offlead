@@ -245,14 +245,44 @@ Record the date, build and result in the table below.
 | ---- | ----- | ---------- | --------------- | ------- | --------------- | -------------- |
 |      |       |            |                 |         |                 |                |
 
-## Brand site (2026-11-01)
+## Brand site (2026-11-01, X2: the 3D hero on)
 
-Measured with headless Chromium against the built `dist-site` served locally (no network
-throttling, so these are floors, not field numbers): largest contentful paint 40 to 60 ms,
-cumulative layout shift 0.000, first load of **HTML 6.8 KB + JS 1.2 KB + CSS 2.8 KB gzip (about
-11 KB; budget 60 KB)**, 15 requests, about 1.2 MB of images (WebP stills and the screenshots, all
-local; none from a third party). The 3D scene is not loaded (`SCENE_ENABLED = false`); when it is
-on, it is a separate lazy chunk of about 143 KB gzip (budget 220 KB). Lighthouse (mobile) could not
-be run in this environment (Chrome refuses to attach under the sandbox), so the 90+ target is
-unmeasured: run `npx lighthouse https://offlead.uk/ --form-factor=mobile` from a normal terminal
-and record the scores here.
+Lighthouse 13 mobile (its default throttling: 4x CPU, slow 4G), run three times against the built
+`dist-site` served locally, with Playwright's Chromium (`CHROME_PATH` pointing at it,
+`--headless=new --no-sandbox`); the 3D scene loaded in these runs:
+
+| Run | Performance | Accessibility | Best practices | SEO | FCP   | LCP   | CLS | TBT    |
+| --- | ----------- | ------------- | -------------- | --- | ----- | ----- | --- | ------ |
+| 1   | 97          | 100           | 100            | 100 | 0.8 s | 0.8 s | 0   | 190 ms |
+| 2   | 99          | 100           | 100            | 100 | 0.8 s | 0.8 s | 0   | 50 ms  |
+| 3   | 100         | 100           | 100            | 100 | 0.8 s | 0.8 s | 0   | 10 ms  |
+
+It is a local server, so network time is a floor; run `npx lighthouse https://offlead.uk/
+--form-factor=mobile` from a normal terminal for a field check. Budgets (DESIGN section 10):
+
+| Budget                               | Target         | Now                                                                         |
+| ------------------------------------ | -------------- | --------------------------------------------------------------------------- |
+| HTML + CSS + first JS before any 3D  | at most 60 KB  | **14.5 KB gzip** (HTML 7.8, CSS 3.7, JS 3.0), plus the hero image and fonts |
+| three.js and the scene (lazy chunk)  | at most 220 KB | **144 KB gzip** (`scene-*.js`); it loads after the page has painted         |
+| LCP                                  | at most 2.5 s  | 0.8 s (simulated mobile)                                                    |
+| CLS                                  | under 0.05     | 0 (and the fallback from 3D to the static page moves nothing: e2e)          |
+| Lighthouse mobile performance / a11y | 90+ / 100      | 97 to 100 / 100                                                             |
+
+What kept those numbers (found in the X2 pass):
+
+- The brand CSS pointed at its fonts with a path that resolved to `/assets/assets/fonts/...`, so
+  the live site never loaded Nunito or Figtree (it got the HTML fallback and used system fonts).
+  They are now bundled and preloaded, with `font-display: optional` so a slow font never shifts
+  the layout.
+- The 3D layout (words on panels) is decided when the script runs, not when three.js has loaded,
+  and the hero layout is the same with or without 3D; so a weak device that drops to the static
+  page after the first frames moves nothing (the first Lighthouse run of this pass scored a CLS of
+  0.43 before this).
+- three.js is imported once the page has loaded and the browser is idle, never before the first
+  paint; the beat screenshots below the hero are `loading="lazy"`.
+
+Weak-device rules (`capability.ts`): reduced motion, save-data, no WebGL, two or fewer cores, 2 GB
+or less memory, or a software renderer (SwiftShader, llvmpipe) show the static page; and on any
+device the first 30 frames are timed: a median frame gap over 24 ms drops the scene. A test may set
+`window.__offleadForce3d` to run the scene on a software renderer (it skips only the weak-device
+checks, never reduced motion, save-data or WebGL).

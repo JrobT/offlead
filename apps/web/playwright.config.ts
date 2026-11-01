@@ -3,6 +3,7 @@ import { realMotion, returnVisit } from './e2e/storage';
 
 const port = Number(process.env.PORT ?? 5173);
 const baseURL = `http://localhost:${port}`;
+const brandURL = 'http://localhost:5174';
 
 // On GitHub's runner (CI=true) the suite is CPU-bound: a private repo gets 2 vCPUs, the
 // WebGL map renders in software (SwiftShader, no GPU), and loading the map once costs
@@ -90,11 +91,19 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], colorScheme: 'light' },
     },
   ],
-  webServer: {
-    command: `pnpm dev --port ${port}`,
-    // No Worker runs under e2e: usage counters would only fail to send.
-    env: { VITE_TELEMETRY: 'off' },
-    url: baseURL,
-    reuseExistingServer: true,
-  },
+  webServer: [
+    {
+      command: `pnpm dev --port ${port}`,
+      // No Worker runs under e2e: usage counters would only fail to send.
+      env: { VITE_TELEMETRY: 'off' },
+      url: baseURL,
+      reuseExistingServer: true,
+    },
+    {
+      // The brand site (offlead.uk), built and served as it ships: brand-site.spec.ts.
+      command: 'pnpm build:site && pnpm preview:site',
+      url: brandURL,
+      reuseExistingServer: true,
+    },
+  ],
 });

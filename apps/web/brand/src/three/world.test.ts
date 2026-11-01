@@ -123,8 +123,8 @@ describe('setDark', () => {
     setDark(true);
     const darkColor = fog.color.getHexString();
     expect(lightColor).not.toBe(darkColor);
-    // Dark bg is #0C1410.
-    expect(darkColor).toBe('0c1410');
+    // The dark sky is dusk (#1E3040), not the page's black.
+    expect(darkColor).toBe('1e3040');
   });
 
   it('shows fireflies when dark, hides them when light', () => {
@@ -161,7 +161,7 @@ describe('setDark', () => {
     if (!canImportThree()) return;
     const { fog, setDark } = createWorld({ dark: true });
     setDark(false);
-    expect(fog.color.getHexString()).toBe('ffffff');
+    expect(fog.color.getHexString()).toBe('bfe3f2');
   });
 });
 
@@ -280,6 +280,42 @@ describe('content checklist', () => {
       }
     });
     expect(fireflyCount).toBe(20);
+  });
+
+  it('has a sky that is not white, in both themes', () => {
+    if (!canImportThree()) return;
+    for (const dark of [false, true]) {
+      const { fog } = createWorld({ dark });
+      expect(fog.color.getHexString()).not.toBe('ffffff');
+    }
+  });
+
+  it('uses toon materials only, and no stand-in dog (Teemo comes from teemo.ts)', () => {
+    if (!canImportThree()) return;
+    const { group } = createWorld({ dark: false });
+    group.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const mat of mats) {
+        expect(mat instanceof THREE.MeshStandardMaterial).toBe(false);
+        expect(mat.userData.colorKey).not.toBe('teemo');
+      }
+    });
+  });
+
+  it('draws the whole route at progress 1 (the tube is indexed: 36 indices a segment)', () => {
+    if (!canImportThree()) return;
+    const { group, route } = createWorld({ dark: false });
+    route.setProgress(1);
+    const tubes: THREE.TubeGeometry[] = [];
+    group.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.geometry instanceof THREE.TubeGeometry)
+        tubes.push(child.geometry);
+    });
+    expect(tubes.length).toBe(2);
+    for (const geo of tubes) {
+      expect(geo.drawRange.count).toBe(geo.index!.count);
+    }
   });
 
   it('has a fog with near 30 and far 90', () => {

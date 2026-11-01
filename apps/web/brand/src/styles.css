@@ -11,6 +11,7 @@
 :root {
   --ol-on-device-text: #eaf1ec; /* dark theme text (DESIGN section 1) */
   --ol-on-device-bg: #0c1410; /* dark theme bg; 16:1 against the text above */
+  --ol-sky: #bfe3f2; /* the 3D scene's sky (world.ts), so the page has it before the scene draws */
   color-scheme: light;
   --ol-bg: #ffffff;
   --ol-surface: #f4f7f2;
@@ -117,6 +118,7 @@
     --ol-border-subtle: #283930;
     --ol-border-strong: #5f7a69;
     --ol-primary: #86dca8;
+    --ol-sky: #1e3040;
     --ol-primary-hover: #a3e7bd;
     --ol-primary-lip: #4fa877;
     --ol-on-primary: #08200f;
@@ -213,15 +215,15 @@ a:hover {
   font-family: 'Nunito Variable';
   font-style: normal;
   font-weight: 800 900;
-  font-display: swap;
-  src: url('./assets/fonts/nunito-latin-wght-normal.woff2') format('woff2-variations');
+  font-display: optional;
+  src: url('../assets/fonts/nunito-latin-wght-normal.woff2') format('woff2-variations');
 }
 @font-face {
   font-family: 'Figtree Variable';
   font-style: normal;
   font-weight: 400 600;
-  font-display: swap;
-  src: url('./assets/fonts/figtree-latin-wght-normal.woff2') format('woff2-variations');
+  font-display: optional;
+  src: url('../assets/fonts/figtree-latin-wght-normal.woff2') format('woff2-variations');
 }
 
 /* ---- Layout ---- */
@@ -281,36 +283,79 @@ a:hover {
 /* ---- Hero ---- */
 
 .hero {
+  position: relative;
   display: grid;
   gap: var(--ol-space-3);
   padding-block: var(--ol-space-3) var(--ol-space-5);
   align-items: center;
+}
+/*
+ * One hero layout for the 3D page and the static one (a slow device drops 3D after the first
+ * paint, and nothing may move when it does). On a phone the top third is left clear: the 3D
+ * Teemo stands there, or the drawn one. On a wide screen the words are at the left, the phone at
+ * the right, and Teemo in the gap between.
+ */
+@media (max-width: 859px) {
+  .hero {
+    padding-top: 34svh;
+  }
 }
 @media (min-width: 860px) {
   .hero {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--ol-space-6);
     padding-block: var(--ol-space-6) var(--ol-space-7);
+    min-height: calc(100svh - 52px);
   }
+}
+@media (min-width: 1100px) {
+  .hero {
+    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr) 280px;
+    gap: var(--ol-space-5);
+  }
+  .hero > .phone-frame {
+    grid-column: 3;
+  }
+}
+/* The words get a panel's padding in both modes; only the 3D page paints the panel. */
+.hero-copy {
+  align-self: start;
+  margin-inline: calc(var(--ol-space-3) * -1);
+  padding: var(--ol-space-3);
+  border-radius: var(--ol-radius-lg);
+}
+@media (min-width: 600px) {
+  .hero-copy {
+    margin-inline: calc(var(--ol-space-4) * -1);
+    padding: var(--ol-space-4);
+  }
+}
+.eyebrow {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ol-accent);
 }
 .hero h1 {
   font-weight: 900;
-  font-size: clamp(2.25rem, 7vw, 3.5rem);
+  font-size: clamp(2.25rem, 8vw, 3.25rem);
   line-height: 1.05;
   letter-spacing: -0.015em;
   margin-top: var(--ol-space-2);
 }
 .hero .lede {
-  margin-top: var(--ol-space-3);
+  margin-top: var(--ol-space-2);
   font-size: 1.125rem;
   line-height: 1.75rem;
   color: var(--ol-text-muted);
   max-width: 34rem;
 }
-@media (min-width: 860px) {
-  .hero .lede {
-    font-size: 1.25rem;
-    line-height: 2rem;
+@media (min-width: 1100px) {
+  .hero h1 {
+    font-size: 3rem;
   }
 }
 .hero .cta {
@@ -318,23 +363,84 @@ a:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ol-space-3) var(--ol-space-4);
-  margin-top: var(--ol-space-4);
+  margin-top: var(--ol-space-3);
 }
-.hero .soon {
-  flex: 1 1 auto;
+/* The Google Play slot: 60 px high like Google's badge, so the hero does not move when the badge arrives. */
+.hero .soon,
+.play-slot {
+  display: inline-flex;
+  align-items: center;
+  min-height: 60px;
   margin: 0;
-  color: var(--ol-text-muted);
-  font-size: 0.875rem;
+  padding: 0 var(--ol-space-4);
+  border-radius: var(--ol-radius-md);
+  background: var(--ol-primary-soft);
+  color: var(--ol-primary);
+  font-weight: 600;
+  font-size: 1rem;
   line-height: 1.25rem;
 }
+.play-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ol-touch);
+  font-weight: 600;
+}
+/* The official badge: Google asks for clear space of a quarter of its height on every side. */
+.play-badge {
+  display: inline-flex;
+  padding: 15px;
+}
+.play-badge img {
+  display: block;
+  height: 60px;
+  width: auto;
+}
+.time-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ol-space-2);
+  margin: var(--ol-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.time-chips li {
+  padding: var(--ol-space-1) var(--ol-space-3);
+  border-radius: var(--ol-radius-pill);
+  background: var(--ol-primary-soft);
+  color: var(--ol-primary);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.time-chips li:nth-child(2) {
+  background: var(--ol-primary);
+  color: var(--ol-on-primary);
+}
+/* Teemo, drawn: the static page's stand-in for the 3D one (hidden while 3D is on). */
 .hero-teemo {
-  display: none;
+  position: absolute;
+  top: var(--ol-space-6);
+  left: 50%;
+  width: min(24svh, 150px);
+  height: auto;
+  translate: -50% 0;
 }
 @media (min-width: 860px) {
   .hero-teemo {
+    display: none;
+  }
+}
+@media (min-width: 1100px) {
+  .hero-teemo {
     display: block;
-    width: 96px;
-    height: 96px;
+    position: static;
+    translate: none;
+    grid-column: 2;
+    justify-self: center;
+    align-self: end;
+    width: 100%;
+    max-width: 220px;
   }
 }
 .final-cta {
@@ -394,9 +500,11 @@ a:hover {
   top: 80px;
   width: 280px;
   border-radius: 36px;
-  background: var(--ol-text);
+  /* The phone is a dark device in both themes (its screen shows the theme). */
+  background: var(--ol-on-device-bg);
+  border: 1px solid var(--ol-border-strong);
   padding: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -582,7 +690,7 @@ a:hover {
   line-height: 1.75rem;
 }
 
-/* ---- QR code (desktop only) ---- */
+/* ---- QR code ---- */
 
 .qr {
   display: none;
@@ -597,10 +705,22 @@ a:hover {
   border-radius: var(--ol-radius-md);
   border: 2px solid var(--ol-border-strong);
 }
-@media (min-width: 768px) {
+/* A phone gets the button; a tablet, or any screen with a mouse (even a narrow window), gets the QR code too. */
+@media (min-width: 768px), (hover: hover) and (pointer: fine) {
   .qr:not([hidden]) {
     display: block;
   }
+}
+.qr-hero {
+  width: 104px;
+  margin: 0;
+}
+.qr-hero img {
+  width: 104px;
+  height: 104px;
+}
+.final-cta .qr {
+  margin-inline: auto;
 }
 
 /* ---- Footer ---- */
@@ -650,44 +770,106 @@ a:hover {
   z-index: 0;
   pointer-events: none;
 }
+html.has-3d {
+  background: var(--ol-sky);
+}
+
+/* The static page (reduced motion, no WebGL, save-data, weak device): no canvas at all. */
+html:not(.has-3d) #scene {
+  display: none;
+}
 .brand-content {
   position: relative;
   z-index: 1;
 }
 
-/* ---- Motion: springy staggered entrances ---- */
+/* ---- Motion: springy entrances, never hiding anything ---- */
 
-/* Visible sections enter with a springy fade + rise. */
-html.js-on [data-beat] {
-  opacity: 0;
-  transform: translateY(var(--ol-rise));
-  transition:
-    opacity var(--ol-dur-screen) var(--ol-ease-out),
-    transform var(--ol-spring-enter);
+/*
+ * A beat is readable the moment it scrolls in, and from the first paint: nothing here sets
+ * opacity or visibility. The entrance is only a small spring rise of the beat's two columns.
+ */
+@keyframes ol-rise {
+  from {
+    transform: translateY(var(--ol-rise));
+  }
+  to {
+    transform: translateY(0);
+  }
 }
-html.js-on [data-beat].ol-enter {
-  opacity: 1;
-  transform: translateY(0);
+html.js-on [data-beat].ol-enter > * {
+  animation: ol-rise var(--ol-spring-enter) backwards;
 }
-[data-beat].ol-enter-delay-1 {
-  transition-delay: var(--ol-stagger);
+html.js-on [data-beat].ol-enter-delay-1 > * {
+  animation-delay: var(--ol-stagger);
 }
-[data-beat].ol-enter-delay-2 {
-  transition-delay: calc(var(--ol-stagger) * 2);
+html.js-on [data-beat].ol-enter-delay-2 > * {
+  animation-delay: calc(var(--ol-stagger) * 2);
 }
-[data-beat].ol-enter-delay-3 {
-  transition-delay: calc(var(--ol-stagger) * 3);
+html.js-on [data-beat].ol-enter-delay-3 > * {
+  animation-delay: calc(var(--ol-stagger) * 3);
+}
+
+/* ---- With the 3D scene behind the page (html.has-3d) ---- */
+
+/*
+ * The words sit on panels that are nearly opaque, so contrast follows section 1 over any frame
+ * of the scene; the scene shows in the gaps between the panels and the phone.
+ */
+html.has-3d .site-nav {
+  background: color-mix(in srgb, var(--ol-bg) 92%, transparent);
+}
+html.has-3d .hero-copy,
+html.has-3d .beat-section > div:first-child,
+html.has-3d .origin > div:last-child,
+html.has-3d .final-cta:has(a),
+html.has-3d .loop-banner {
+  background: color-mix(in srgb, var(--ol-bg) 90%, transparent);
+  border-radius: var(--ol-radius-lg);
+  box-shadow: 0 4px 24px rgba(12, 20, 16, 0.12);
+}
+html.has-3d .beat-section > div:first-child,
+html.has-3d .origin > div:last-child,
+html.has-3d .final-cta:has(a),
+html.has-3d .loop-banner {
+  padding: var(--ol-space-4);
+}
+/* The 3D Teemo stands in the hero, so the drawn one steps aside. */
+html.has-3d .hero-teemo {
+  display: none;
+}
+/*
+ * On wide screens the words sit at the left, the phone at the right, and the gap between is
+ * left clear for the scene: Teemo stands there on every beat.
+ */
+@media (min-width: 1100px) {
+  html.has-3d .beat-section {
+    grid-template-columns: minmax(0, 26rem) minmax(0, 1fr) 280px;
+    gap: var(--ol-space-5);
+  }
+  html.has-3d .beat-section > .phone-frame {
+    grid-column: 3;
+  }
+}
+html.has-3d .site-nav {
+  border-radius: 0 0 var(--ol-radius-md) var(--ol-radius-md);
+}
+html.has-3d .beat-section > div:first-child > * + * {
+  margin-top: var(--ol-space-3);
+}
+html.has-3d .beat-section > div:first-child {
+  align-self: center;
+}
+html.has-3d .foot {
+  background: var(--ol-bg);
+  max-width: none;
 }
 
 /* ---- Reduced motion ---- */
 
 @media (prefers-reduced-motion: reduce) {
-  [data-beat] {
-    transition: opacity var(--ol-dur-reduced);
-  }
-  /* Crossfade only, no transform. */
-  [data-beat].ol-enter {
-    opacity: 1;
+  html.js-on [data-beat].ol-enter > * {
+    animation: none;
   }
   /* No sticky phone animation. */
   .phone-frame {
