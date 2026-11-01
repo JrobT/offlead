@@ -181,6 +181,8 @@ jobs:
         if: steps.cf.outputs.enabled == 'true'
         run: |
           path=$(cd apps/web/brand/public && ls pc/*/BT.json)
-          body=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$PAGES_URL/$path")
-          grep -q '"area":"BT"' <<<"$body"
-          echo "ok: $PAGES_URL/$path is the BT file"
+          for base in "$PAGES_URL" "$SITE_URL"; do
+            body=$(curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$base/$path")
+            grep -q '"area":"BT"' <<<"$body"
+            echo "ok: $base/$path is the BT file"
+          done

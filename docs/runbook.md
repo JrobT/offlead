@@ -840,8 +840,11 @@ other three need no secrets of ours:
 - **`ci.yml` (CI):** on every pull request and every push to `main`; a newer
   run on the same branch cancels the older one. Four jobs: lint, format,
   typecheck and unit tests (20 minutes at most); Playwright e2e in Chromium
-  (30 minutes; it uploads `playwright-report` and `test-results`, kept 7
-  days, as a failing run's can reach 500 MB); gitleaks over the pushed
+  (three shards, `--shard=1/3` to `3/3`, each on its own `ubuntu-24.04` runner,
+  30 minutes at most; as one job it took up to 28 m 48 s; each
+  uploads `playwright-report-N` and `test-results-N`, kept 7 days, as a
+  failing run's can reach 500 MB; the share-card goldens are rendered on the
+  same image by `update-share-goldens.yml`); gitleaks over the pushed
   commits (10 minutes); and `pnpm audit --audit-level=moderate` (10
   minutes). A green CI on `main` is what starts `deploy`.
 - **`secret-scan-weekly.yml`:** gitleaks over every commit on every branch,

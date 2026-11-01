@@ -17,7 +17,7 @@ pnpm install
 pnpm dev          # web app on :5173 (PORT overrides)
 pnpm dev:worker   # Worker on :8787 (WORKER_PORT overrides)
 pnpm lint && pnpm format:check && pnpm typecheck && pnpm test
-pnpm test:e2e     # Playwright, about 25 minutes
+pnpm test:e2e     # Playwright, about 25 minutes locally; CI runs it in three shards
 pnpm --filter @offlead/web build:site     # brand site into apps/web/dist-site
 pnpm --filter @offlead/web preview:site   # serve that build locally
 ```
