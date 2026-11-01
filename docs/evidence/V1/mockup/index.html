@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en-GB" data-theme="auto" data-font="figtree" data-walker="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Offlead: dog walks that fit the time you have (V1 mock-up)</title>
+<meta name="robots" content="noindex">
+<style>
+@font-face { font-family: Nunito; font-weight: 200 1000; font-display: swap; src: url(assets/fonts/nunito-latin-wght-normal.woff2) format('woff2'); }
+@font-face { font-family: Figtree; font-weight: 300 900; font-display: swap; src: url(assets/fonts/figtree-latin-wght-normal.woff2) format('woff2'); }
+
+/* DESIGN §1 tokens, light then dark. */
+:root {
+  --bg: #FFFFFF; --surface: #F4F7F2; --text: #122117; --muted: #4D5C52; --hair: #DCE5DD;
+  --primary: #14532D; --on-primary: #FFFFFF; --primary-soft: #E3F0E6; --accent: #B0245F;
+  --route: #C2185B; --casing: #FFFFFF; --card: #FFFFFF; --pine: #0C1410; --on-pine: #EAF1EC;
+  --pine-muted: #A2B3A8; --share-bg: #14532D; --share-ink: #FFFFFF;
+  --shadow: 0 1px 2px rgb(18 33 23 / .06), 0 24px 48px -24px rgb(18 33 23 / .28);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0C1410; --surface: #142019; --text: #EAF1EC; --muted: #A2B3A8; --hair: #283930;
+    --primary: #86DCA8; --on-primary: #08200F; --primary-soft: #173524; --accent: #FF7FB0;
+    --route: #FF5C9A; --casing: #0C1410; --card: #101A14; --pine: #070D0A; --share-bg: #173524;
+    --share-ink: #EAF1EC; --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 24px 48px -24px rgb(0 0 0 / .7);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0C1410; --surface: #142019; --text: #EAF1EC; --muted: #A2B3A8; --hair: #283930;
+  --primary: #86DCA8; --on-primary: #08200F; --primary-soft: #173524; --accent: #FF7FB0;
+  --route: #FF5C9A; --casing: #0C1410; --card: #101A14; --pine: #070D0A; --share-bg: #173524;
+  --share-ink: #EAF1EC; --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 24px 48px -24px rgb(0 0 0 / .7);
+  color-scheme: dark;
+}
+:root { --display: Figtree, system-ui, sans-serif; --display-w: 700; --display-track: -0.035em; }
+:root[data-font="nunito"] { --display: Nunito, ui-rounded, system-ui, sans-serif; --display-w: 800; --display-track: -0.03em; }
+
+/* Theme-paired screens. */
+.d { display: none !important; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .l { display: none !important; }
+  :root:not([data-theme="light"]) .d { display: block !important; }
+}
+:root[data-theme="dark"] .l { display: none !important; }
+:root[data-theme="dark"] .d { display: block !important; }
+
+:root {
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --gutter: clamp(16px, 4vw, 64px);
+  --max: 1280px;
+  --pad: clamp(96px, 14vh, 200px);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; min-height: 100svh; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text);
+  font: 400 1.0625rem/1.55 Figtree, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+@media (min-width: 900px) { body { font-size: 1.1875rem; } }
+main { flex: 1; }
+img { display: block; max-width: 100%; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.wrap { width: 100%; max-width: calc(var(--max) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter); }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--primary); color: var(--on-primary); padding: 10px 16px; border-radius: 999px; }
+.skip:focus { top: 12px; }
+h1, h2, h3, .display { font-family: var(--display); font-weight: var(--display-w); letter-spacing: var(--display-track); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.875rem, 7.2vw, 8rem); line-height: 0.94; }
+h2 { font-size: clamp(2.25rem, 5.2vw, 5.25rem); line-height: 0.98; }
+h3 { font-size: clamp(1.375rem, 1.9vw, 1.75rem); line-height: 1.12; letter-spacing: -0.02em; }
+p { margin: 0; }
+.kicker { font: 600 0.8125rem/1 Figtree, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.lede { font-size: clamp(1.125rem, 1.45vw, 1.375rem); line-height: 1.5; color: var(--muted); max-width: 34ch; }
+
+/* -- Buttons ----------------------------------------------------------------------- */
+.btn { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 22px; border-radius: 999px;
+  font: 600 1rem/1 Figtree, sans-serif; text-decoration: none; border: 0; cursor: pointer;
+  transition: transform .3s var(--ease), background-color .3s var(--ease), box-shadow .3s var(--ease); }
+.btn-play { background: var(--text); color: var(--bg); }
+.btn-play:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+.btn-play svg { width: 18px; height: 18px; }
+.btn-play small { display: block; font-size: .6875rem; font-weight: 500; opacity: .75; letter-spacing: .02em; margin-bottom: 3px; }
+.btn-play span { text-align: left; line-height: 1.05; }
+.btn-ghost { color: var(--text); background: transparent; padding: 0 6px; }
+.btn-ghost:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* -- Navbar ------------------------------------------------------------------------ */
+.nav { position: fixed; inset: 0 0 auto; z-index: 50; height: 68px; display: flex; align-items: center; gap: 24px;
+  padding: 0 var(--gutter); transition: background-color .35s var(--ease), box-shadow .35s var(--ease), backdrop-filter .35s; }
+.nav[data-scrolled="true"] { background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(14px) saturate(1.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3); box-shadow: 0 1px 0 var(--hair); }
+.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; font: 900 1.5rem/1 Nunito, ui-rounded, sans-serif; letter-spacing: -0.02em; color: var(--text); }
+.brand img { width: 32px; height: 32px; border-radius: 9px; }
+.nav nav { display: flex; gap: 4px; margin: 0 auto; }
+.nav nav a { text-decoration: none; font-weight: 500; font-size: .9375rem; padding: 10px 14px; border-radius: 999px; color: var(--text); opacity: .82; transition: opacity .2s, background-color .2s; }
+.nav nav a:hover { opacity: 1; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.nav .btn-play { min-height: 42px; padding: 0 18px; font-size: .875rem; }
+.menu-btn { display: none; }
+@media (max-width: 899px) {
+  .nav { height: 60px; gap: 12px; }
+  .nav nav { display: none; }
+  .nav .btn-play { margin-left: auto; min-height: 40px; padding: 0 14px; }
+  .nav .btn-play small { display: none; }
+  .menu-btn { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--hair); background: var(--bg); color: var(--text); cursor: pointer; }
+}
+.overlay { position: fixed; inset: 0; z-index: 49; background: var(--bg); padding: 96px var(--gutter) 32px; display: flex; flex-direction: column; gap: 6px;
+  opacity: 0; visibility: hidden; transition: opacity .4s var(--ease), visibility .4s; }
+.overlay[data-open="true"] { opacity: 1; visibility: visible; }
+.overlay a { font-family: var(--display); font-weight: var(--display-w); letter-spacing: var(--display-track); font-size: 2.75rem; line-height: 1.15; text-decoration: none; }
+
+/* -- Hero -------------------------------------------------------------------------- */
+.hero { position: relative; height: 100svh; min-height: 620px; overflow: hidden; background: var(--bg); isolation: isolate; }
+.hero canvas, .hero svg.map-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero canvas { z-index: -2; }
+.hero svg.map-lines { z-index: -1; pointer-events: none; }
+.hero:not(.live) { background: radial-gradient(60% 70% at 72% 55%, var(--primary-soft), var(--bg) 70%); }
+.paths { fill: none; stroke: var(--text); stroke-opacity: .16; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.route, .route-casing, .route-glow { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1; stroke-dashoffset: 1; }
+.route { stroke: var(--route); stroke-width: 5; }
+.route-casing { stroke: var(--casing); stroke-width: 10; }
+.route-glow { stroke: var(--route); stroke-width: 22; opacity: .16; filter: blur(6px); }
+:root[data-resolved-theme="light"] .route-glow { opacity: .08; }
+.drawn { stroke-dashoffset: 0; transition: stroke-dashoffset 2.4s var(--ease); }
+.instant { transition: none !important; }
+.start .dot { fill: var(--primary); stroke: var(--casing); stroke-width: 2.5; }
+.start .pulse { fill: var(--primary); opacity: 0; transform-box: fill-box; transform-origin: center; animation: pulse 2.4s var(--ease) 3; }
+@keyframes pulse { 0% { opacity: .35; transform: scale(.6); } 100% { opacity: 0; transform: scale(3.2); } }
+.walker-disc { fill: var(--surface); stroke: var(--casing); stroke-width: 3; }
+:root[data-walker="off"] .walker { display: none; }
+.hero-copy { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 28px; padding-top: 68px; }
+.hero h1 { max-width: 8.4em; }
+.hero .eyebrow { display: inline-flex; align-items: center; gap: 10px; }
+.hero .eyebrow::before { content: ""; width: 28px; height: 3px; border-radius: 3px; background: var(--route); }
+.try { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.try-label { font-weight: 600; font-size: .9375rem; margin-right: 6px; }
+.chip { min-height: 44px; min-width: 64px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--hair); background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--text); font: 600 .9375rem/1 Figtree, sans-serif; cursor: pointer; backdrop-filter: blur(6px); transition: all .3s var(--ease); }
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.cta { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.map-note { position: absolute; right: var(--gutter); bottom: 32px; font-size: .8125rem; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+.map-note b { color: var(--text); font-weight: 600; }
+.map-note i { width: 18px; height: 4px; border-radius: 4px; background: var(--route); display: inline-block; }
+.motion-btn { position: absolute; left: var(--gutter); bottom: 26px; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 10px;
+  border-radius: 999px; border: 1px solid var(--hair); background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--muted); font: 500 .8125rem/1 Figtree, sans-serif; cursor: pointer; }
+.motion-btn svg { width: 16px; height: 16px; }
+@media (max-width: 899px) {
+  .hero-copy { justify-content: flex-start; padding-top: 108px; gap: 20px; }
+  .hero .lede { font-size: 1.0625rem; }
+  .cta { position: absolute; left: var(--gutter); right: var(--gutter); bottom: 22px; justify-content: space-between; }
+  .cta .btn-play { flex: 1; justify-content: center; }
+  .map-note { left: var(--gutter); right: auto; bottom: 86px; }
+  .motion-btn { left: auto; right: var(--gutter); bottom: 78px; padding: 0 10px; }
+  .motion-btn span { display: none; }
+  .hero-copy .try-label { width: 100%; }
+}
+
+/* -- Phone frame --------------------------------------------------------------------- */
+.phone { position: relative; aspect-ratio: 1080 / 1920; border-radius: clamp(28px, 3.4vw, 48px); padding: clamp(7px, .7vw, 11px);
+  background: linear-gradient(145deg, #2a302c, #0b0e0c 40%, #1a1f1c); box-shadow: var(--shadow), inset 0 0 0 1px rgb(255 255 255 / .08); }
+.phone .screen { position: relative; width: 100%; height: 100%; border-radius: clamp(21px, 2.7vw, 38px); overflow: hidden; background: var(--bg); }
+.phone .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+
+/* -- How it works ------------------------------------------------------------------- */
+.how { position: relative; height: 320vh; background: var(--bg); }
+.how-sticky { position: sticky; top: 0; height: 100svh; display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 24px; align-items: center; }
+.how-phone { grid-column: 2 / span 4; height: min(76svh, 820px); width: auto; justify-self: center; }
+.how-phone .shot { opacity: 0; transition: opacity .6s var(--ease); }
+.how-phone .shot[data-on="true"] { opacity: 1; }
+.how-steps { grid-column: 7 / span 6; display: flex; flex-direction: column; gap: 22px; }
+.how-steps h2 { margin-bottom: 18px; }
+.how-steps ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.step { display: grid; grid-template-columns: 56px 1fr; gap: 4px 12px; padding: 18px 0; border-top: 1px solid var(--hair); opacity: .32; transition: opacity .5s var(--ease); }
+.step[data-on="true"] { opacity: 1; }
+.step .num { font: 600 .875rem/2 Figtree, sans-serif; color: var(--muted); font-variant-numeric: tabular-nums; }
+.step p { grid-column: 2; color: var(--muted); max-width: 38ch; max-height: 0; overflow: hidden; transition: max-height .6s var(--ease); }
+.step[data-on="true"] p { max-height: 8em; }
+.how-bar { height: 2px; background: var(--hair); border-radius: 2px; overflow: hidden; }
+.how-bar i { display: block; height: 100%; width: 100%; background: var(--route); transform-origin: left; transform: scaleX(var(--p, 0)); }
+@media (max-width: 899px) {
+  .how { height: 300vh; }
+  .how-sticky { grid-template-columns: 1fr; align-content: start; padding-top: 76px; gap: 14px; }
+  .how-phone { grid-column: 1; height: 52svh; }
+  .how-steps { grid-column: 1; gap: 10px; }
+  .how-steps h2 { display: none; }
+  .step { display: none; padding: 10px 0 0; border: 0; }
+  .step[data-on="true"] { display: grid; }
+}
+
+/* -- Features (bento) ------------------------------------------------------------------ */
+.features { background: var(--surface); padding: var(--pad) 0; }
+.section-head { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 24px; row-gap: 20px; margin-bottom: clamp(40px, 6vw, 80px); align-items: end; }
+.section-head h2 { grid-column: 1 / span 8; }
+.section-head p { grid-column: 9 / span 4; color: var(--muted); }
+.bento { display: grid; grid-template-columns: repeat(12, 1fr); gap: clamp(12px, 1.6vw, 24px); }
+.card { position: relative; background: var(--card); border-radius: clamp(20px, 2vw, 32px); overflow: hidden; padding: clamp(24px, 2.6vw, 40px);
+  min-height: 420px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 0 var(--hair);
+  transition: transform .5s var(--ease), box-shadow .5s var(--ease); }
+@media (hover: hover) { .card:hover { transform: translateY(-2px); box-shadow: var(--shadow); } .card:hover .crop { transform: translate(var(--hx, 0), -6px); } }
+.card p { color: var(--muted); max-width: 30ch; }
+.card .tag { position: absolute; top: clamp(20px, 2.2vw, 32px); right: clamp(20px, 2.2vw, 32px); font: 600 .75rem/1 Figtree, sans-serif; padding: 7px 10px 7px 8px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); display: inline-flex; gap: 6px; align-items: center; }
+.card .tag svg { width: 12px; height: 12px; }
+.crop { position: absolute; border-radius: 22px; overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--hair); background: var(--bg); transition: transform .7s var(--ease); }
+.crop img { width: 100%; height: 100%; object-fit: cover; }
+.card { min-height: 500px; }
+.card .crop img { object-fit: cover; }
+/* Each crop is the real screen at about 1.1 to 1.3 times phone size, placed differently per card. */
+.c-a { grid-column: span 7; }
+.c-a .crop { right: 7%; bottom: 56px; width: min(460px, 78%); height: 180px; }
+.c-a .crop img { object-position: 50% 57.7%; }
+.c-b { grid-column: span 5; }
+.c-b .crop { left: 50%; translate: -50% 0; bottom: 40px; width: min(380px, 84%); height: 257px; }
+.c-b .crop img { object-position: 50% 15%; }
+.c-c { grid-column: span 5; }
+.c-c .crop { right: -24px; bottom: -24px; width: min(380px, 84%); height: 300px; }
+.c-c .crop img { object-position: 50% 90%; }
+.c-e { grid-column: span 7; }
+.c-e .crop { left: 7%; bottom: -30px; width: min(420px, 74%); height: 270px; }
+.c-e .crop img { object-position: 50% 0; }
+.c-e .placeholder { position: absolute; right: 7%; top: 46%; z-index: 2; font: 600 .75rem/1.35 Figtree, sans-serif; background: #FFE58A; color: #3a2f00; padding: 8px 10px; border-radius: 8px; max-width: 200px; }
+.c-d { grid-column: span 6; }
+.c-d .crop { top: 250px; bottom: -40px; width: 42%; }
+.c-d .crop img { object-position: 50% 0; }
+.c-d .crop.one { left: 7%; }
+.c-d .crop.two { left: 52%; top: 300px; }
+.c-f { grid-column: span 6; }
+.c-f .pair { position: absolute; inset: 0; pointer-events: none; }
+.c-f .pair .crop { width: 38%; aspect-ratio: 1080 / 1920; top: 44%; }
+.c-f .pair .crop:first-child { left: 10%; rotate: -5deg; }
+.c-f .pair .crop:last-child { left: 52%; rotate: 5deg; top: 38%; }
+.c-f .crop img { object-position: 50% 0; }
+@media (max-width: 899px) {
+  .section-head h2, .section-head p { grid-column: 1 / -1; }
+  .bento > .card { grid-column: 1 / -1; min-height: 0; padding-bottom: 0; }
+  .bento .card > .crop, .bento .c-d .crop.one { position: relative; inset: auto; translate: none; width: 100%; height: 240px; margin: 20px 0 -1px; border-bottom: 0; border-radius: 22px 22px 0 0; }
+  .bento .c-d .crop.two { display: none; }
+  .c-f .pair { position: relative; height: 300px; margin-top: 12px; }
+  .c-e .placeholder { top: auto; bottom: 24px; }
+}
+
+/* -- Share (colour field) ---------------------------------------------------------------- */
+.share { background: var(--share-bg); color: var(--share-ink); padding: var(--pad) 0; overflow: hidden; }
+.share .wrap { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 24px; align-items: center; }
+.share .copy { grid-column: 1 / span 5; display: grid; gap: 22px; }
+.share .copy p { opacity: .82; max-width: 34ch; }
+.share .kicker { color: inherit; opacity: .7; }
+.fan { grid-column: 7 / span 6; position: relative; height: clamp(440px, 46vw, 640px); }
+.fan .phone { position: absolute; top: 50%; left: 50%; height: 100%; translate: -50% -50%; }
+.fan .phone:nth-child(1) { transform: translateX(-62%) rotate(-9deg) scale(.86); }
+.fan .phone:nth-child(3) { transform: translateX(62%) rotate(9deg) scale(.86); }
+.fan .phone:nth-child(2) { z-index: 2; }
+@media (max-width: 899px) { .share .copy, .fan { grid-column: 1 / -1; } .fan { margin-top: 48px; height: 440px; } }
+
+/* -- Privacy (big type) --------------------------------------------------------------------- */
+.privacy { background: var(--pine); color: var(--on-pine); padding: var(--pad) 0; }
+.privacy h2 { font-size: clamp(2.75rem, 8.2vw, 9rem); line-height: .92; max-width: 11ch; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: clamp(48px, 7vw, 112px); border-top: 1px solid rgb(234 241 236 / .16); }
+.facts div { padding-top: 24px; display: grid; gap: 8px; }
+.facts p { color: var(--pine-muted); max-width: 30ch; }
+@media (max-width: 899px) { .facts { grid-template-columns: 1fr; } }
+
+/* -- Pricing --------------------------------------------------------------------------- */
+.pricing { padding: var(--pad) 0; }
+.plans { display: grid; grid-template-columns: repeat(12, 1fr); gap: 24px; }
+.plan { grid-column: span 6; border-radius: 32px; padding: clamp(28px, 3vw, 48px); background: var(--surface); display: grid; gap: 18px; align-content: start; }
+.plan.unlock { background: var(--primary-soft); }
+.plan .price { font-family: var(--display); font-weight: var(--display-w); letter-spacing: var(--display-track); font-size: clamp(2.5rem, 4vw, 3.5rem); line-height: 1; }
+.plan .price small { font: 500 1rem/1 Figtree, sans-serif; color: var(--muted); letter-spacing: 0; margin-left: 6px; }
+.plan ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.plan li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; }
+.plan li svg { width: 20px; height: 20px; color: var(--primary); margin-top: 3px; }
+@media (max-width: 899px) { .plan { grid-column: 1 / -1; } }
+
+/* -- Finale ----------------------------------------------------------------------------- */
+.finale { --route: #FF5C9A; --casing: #0C1410; --primary: #86DCA8; --text: #EAF1EC; --surface: #142019; position: relative; min-height: 100svh; overflow: hidden; background: #0C1410; color: #EAF1EC; isolation: isolate; display: grid; place-items: center; text-align: center; }
+.finale canvas, .finale svg.map-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.finale canvas { z-index: -2; } .finale svg.map-lines { z-index: -1; pointer-events: none; }
+.finale :is(.route, .route-casing, .route-glow, .start, .walker) { display: none; }
+.finale .inner { display: grid; justify-items: center; gap: 24px; padding: 120px var(--gutter); }
+.finale img.teemo { width: clamp(112px, 11vw, 168px); border-radius: 50%; }
+.finale h2 { font-size: clamp(3rem, 8vw, 8.5rem); }
+.finale p { color: #A2B3A8; font-size: 1.25rem; }
+.finale .btn-play { background: #EAF1EC; color: #0C1410; }
+.finale .qr { display: flex; align-items: center; gap: 14px; color: #A2B3A8; font-size: .875rem; text-align: left; }
+.finale .qr i { width: 72px; height: 72px; border-radius: 12px; background: repeating-conic-gradient(#EAF1EC 0 25%, #0C1410 0 50%) 0 0 / 12px 12px; opacity: .85; }
+@media (max-width: 899px) { .finale .qr { display: none; } }
+
+/* -- Footer ----------------------------------------------------------------------------- */
+footer { background: var(--surface); color: var(--text); padding-top: 56px; overflow: hidden; }
+footer .row { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between; }
+footer nav { display: flex; gap: 6px 24px; flex-wrap: wrap; }
+footer nav a { text-decoration: none; font-weight: 500; }
+footer nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+footer .small { font-size: .8125rem; color: var(--muted); max-width: 72ch; margin-top: 20px; }
+footer .giant { font: 900 clamp(5rem, 24.5vw, 27rem)/0.78 Nunito, ui-rounded, sans-serif; letter-spacing: -0.05em; color: var(--primary); opacity: .9;
+  margin: 40px 0 0; text-align: center; translate: 0 6%; user-select: none; white-space: nowrap; }
+
+/* -- Reveals (only added by JS, only below the fold) ---------------------------------------- */
+.w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .1em; margin-bottom: -.1em; }
+.w > span { display: inline-block; transition: transform 1s var(--ease); transition-delay: calc(var(--i) * 32ms); }
+.pre .w > span { transform: translateY(108%); }
+[data-reveal] { transition: opacity .9s var(--ease), transform .9s var(--ease), scale 1.1s var(--ease); }
+[data-reveal].pre { opacity: 0; transform: translateY(14px); }
+[data-reveal="img"].pre { transform: none; scale: 1.04; }
+[data-reveal="split"].pre { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .2s !important; animation: none !important; }
+}
+
+/* -- Mock-up controls (not part of the design) ---------------------------------------------------- */
+.review { position: fixed; z-index: 90; left: 12px; bottom: 12px; background: #FFE58A; color: #3a2f00; border-radius: 12px; padding: 8px 10px; font: 500 12px/1.2 Figtree, sans-serif;
+  display: flex; gap: 10px; align-items: center; box-shadow: 0 6px 20px rgb(0 0 0 / .2); flex-wrap: wrap; max-width: calc(100vw - 24px); }
+.review b { font-weight: 700; }
+.review button { font: inherit; border: 1px solid #3a2f0055; background: transparent; color: inherit; border-radius: 6px; padding: 3px 6px; cursor: pointer; }
+.review button[aria-pressed="true"] { background: #3a2f00; color: #FFE58A; }
+:root[data-shots] .review { display: none; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" data-scrolled="false">
+  <a class="brand" href="#top" aria-label="Offlead, back to top"><img src="assets/mark.svg" alt=""><span>offlead</span></a>
+  <nav aria-label="Sections">
+    <a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#pricing">Pricing</a>
+  </nav>
+  <a class="btn btn-play" href="#get"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 5 3.5Z"/></svg><span><small>Coming soon to</small>Google Play</span></a>
+  <button class="menu-btn" aria-expanded="false" aria-controls="overlay" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+</header>
+<div class="overlay" id="overlay" data-open="false">
+  <a href="#how">How it works</a><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#pricing">Pricing</a>
+</div>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <canvas aria-hidden="true"></canvas>
+    <svg class="map-lines" aria-hidden="true"></svg>
+    <div class="wrap hero-copy">
+      <p class="kicker eyebrow" data-reveal>Dog walks, sorted</p>
+      <h1 id="hero-title" data-reveal="split">A walk that fits the time you have.</h1>
+      <p class="lede" data-reveal>Say 40 minutes. Offlead finds three green loops from your door, and shows where dogs can likely run off-lead.</p>
+      <div class="try" role="group" aria-label="Try it: how long have you got?" data-reveal>
+        <span class="try-label">How long have you got?</span>
+        <button class="chip" aria-pressed="false" data-loop="20">20 min</button>
+        <button class="chip" aria-pressed="true" data-loop="40">40 min</button>
+        <button class="chip" aria-pressed="false" data-loop="60">60 min</button>
+      </div>
+      <div class="cta" data-reveal>
+        <a class="btn btn-play" href="#get"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 5 3.5Z"/></svg><span><small>Coming soon to</small>Google Play</span></a>
+        <a class="btn btn-ghost" href="#how">How it works ↓</a>
+      </div>
+    </div>
+    <p class="map-note" aria-live="polite"><i></i><span>A real <b data-km>2.9 km</b> loop on Clapham Common's paths</span></p>
+    <button class="motion-btn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg><span>Pause motion</span></button>
+  </section>
+
+  <section class="how" id="how" aria-labelledby="how-title">
+    <div class="wrap how-sticky">
+      <div class="phone how-phone" aria-hidden="true"><div class="screen">
+        <div class="shot" data-on="true"><img class="l" src="assets/light/04-home.webp" alt=""><img class="d" src="assets/dark/04-home.webp" alt=""></div>
+        <div class="shot"><img class="l" src="assets/light/05-loops.webp" alt=""><img class="d" src="assets/dark/05-loops.webp" alt=""></div>
+        <div class="shot"><img class="l" src="assets/light/07-walking.webp" alt=""><img class="d" src="assets/dark/07-walking.webp" alt=""></div>
+      </div></div>
+      <div class="how-steps">
+        <p class="kicker">How it works</p>
+        <h2 id="how-title" data-reveal="split">Three taps to a better walk.</h2>
+        <ol>
+          <li class="step" data-on="true"><span class="num">01</span><h3>Tell it the time.</h3><p>Pick 20, 40 or 60 minutes, or a step goal. That's the only question Offlead asks.</p></li>
+          <li class="step"><span class="num">02</span><h3>Pick one of three loops.</h3><p>Each starts at your door, favours parks and trees, and shows how green it is.</p></li>
+          <li class="step"><span class="num">03</span><h3>Pocket the phone.</h3><p>It records with the screen off, nudges you if you drift, and finds the way home.</p></li>
+        </ol>
+        <div class="how-bar" aria-hidden="true"><i></i></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="features" id="features" aria-labelledby="feat-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="feat-title" data-reveal="split">Everything a dog walk needs.</h2>
+        <p data-reveal>And nothing it doesn't. No account, no feed, no streak guilt. Just the walk.</p>
+      </div>
+      <div class="bento">
+        <article class="card c-a" data-reveal>
+          <span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1Zm2 0h6V8a3 3 0 0 0-6 0v2Z"/></svg>Unlock</span>
+          <h3>Off-lead, likely.</h3>
+          <p>When a loop passes places dogs can usually run, the card says so. Always marked as an estimate, so check the signs.</p>
+          <div class="crop" style="--hx: 0"><img class="l" src="assets/light/06-loop-detail.webp" alt="A loop card: 2.8 km, 39 minutes, 63% green, Off-lead likely, Estimate"><img class="d" src="assets/dark/06-loop-detail.webp" alt=""></div>
+        </article>
+        <article class="card c-b" data-reveal>
+          <span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1Zm2 0h6V8a3 3 0 0 0-6 0v2Z"/></svg>Unlock</span>
+          <h3>Loops your way.</h3>
+          <p>Well-lit for winter evenings, paved after rain, shady on hot days, quieter for nervous dogs.</p>
+          <div class="crop"><img class="l" src="assets/light/13-options.webp" alt="Loop options: Well-lit, Paved where possible, Hot day, Fewer likely meeting points"><img class="d" src="assets/dark/13-options.webp" alt=""></div>
+        </article>
+        <article class="card c-c" data-reveal>
+          <h3>Never lost.</h3>
+          <p>A gentle nudge if you drift off the loop, the nearest bin, and the way home.</p>
+          <div class="crop"><img class="l" src="assets/light/07-walking.webp" alt="Walking: 70% of the loop, 9:01, 1.0 km, Pause, End walk, Nearest bin"><img class="d" src="assets/dark/07-walking.webp" alt=""></div>
+        </article>
+        <article class="card c-e" data-reveal>
+          <span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1Zm2 0h6V8a3 3 0 0 0-6 0v2Z"/></svg>Unlock</span>
+          <h3>Dog spots on the map.</h3>
+          <p>Bins, water, vets and dog cafés along the loop, and the local dog rules where they're mapped.</p>
+          <span class="placeholder">Mock-up placeholder: the real screen with pins comes from the P1 fixture run</span>
+          <div class="crop"><img class="l" src="assets/light/05-loops.webp" alt=""><img class="d" src="assets/dark/05-loops.webp" alt=""></div>
+        </article>
+        <article class="card c-d" data-reveal>
+          <span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1Zm2 0h6V8a3 3 0 0 0-6 0v2Z"/></svg>Full history</span>
+          <h3>Every walk, kept.</h3>
+          <p>Your walks and stats, on your phone and nowhere else.</p>
+          <div class="crop one"><img class="l" src="assets/light/09-walks.webp" alt="Walks history"><img class="d" src="assets/dark/09-walks.webp" alt=""></div>
+          <div class="crop two"><img class="l" src="assets/light/10-stats.webp" alt="Stats for the month"><img class="d" src="assets/dark/10-stats.webp" alt=""></div>
+        </article>
+        <article class="card c-f" data-reveal>
+          <h3>Light, dark and large text.</h3><p>Follows your phone's setting. Tested at twice the text size and with a screen reader.</p>
+          <div class="pair" aria-hidden="true">
+            <div class="crop"><img src="assets/light/04-home.webp" alt=""></div>
+            <div class="crop"><img src="assets/dark/04-home.webp" alt=""></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="share" aria-labelledby="share-title">
+    <div class="wrap">
+      <div class="copy">
+        <p class="kicker">Share the walk</p>
+        <h2 id="share-title" data-reveal="split">Share the walk, not where you live.</h2>
+        <p data-reveal>A story-sized card with your loop, your time and Teemo. The first and last 200 m are cut, so it never shows your street.</p>
+      </div>
+      <div class="fan" aria-hidden="true">
+        <div class="phone" data-reveal="img"><div class="screen"><img src="assets/light/08-summary.webp" alt=""></div></div>
+        <div class="phone" data-reveal="img"><div class="screen"><img src="assets/dark/11-share.webp" alt=""></div></div>
+        <div class="phone" data-reveal="img"><div class="screen"><img src="assets/dark/08-summary.webp" alt=""></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="privacy" id="privacy" aria-labelledby="priv-title">
+    <div class="wrap">
+      <p class="kicker" style="color:#A2B3A8; margin-bottom: 28px">Privacy</p>
+      <h2 id="priv-title" data-reveal="split">Your walks stay on your phone.</h2>
+      <div class="facts">
+        <div data-reveal><h3>No account.</h3><p>Nothing to sign up for. Open it and walk.</p></div>
+        <div data-reveal><h3>No ads, no tracking.</h3><p>No ad networks, no analytics, no advertising ID.</p></div>
+        <div data-reveal><h3>A rough square, at most.</h3><p>To find loops, our server sees a square about 500 m across. Never your walks.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pricing" id="pricing" aria-labelledby="price-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="price-title" data-reveal="split">Free to download. One optional unlock.</h2>
+        <p data-reveal>One payment. Yours for good. No subscription, no account.</p>
+      </div>
+      <div class="plans">
+        <div class="plan" data-reveal>
+          <h3>Free</h3>
+          <p class="price">£0</p>
+          <ul>
+            <li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Three loops for any time or step goal</li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Green scores and the map</li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Recording with the screen off, and the way home</li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Your walk summary and share card</li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Your last 5 walks, 3 saved places</li>
+          </ul>
+        </div>
+        <div class="plan unlock" data-reveal>
+          <h3>Offlead Unlock</h3>
+          <p class="price">£4.99<small>once, on Google Play</small></p>
+          <ul>
+            <li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Off-lead likely badges and dog-spot pins</li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Loop options: well-lit, paved, hot day, quieter</li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>All three share layouts and your own photo</li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Full history and stats</li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Unlimited places, GPX export, send a loop</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="finale" id="get" aria-labelledby="get-title">
+    <canvas aria-hidden="true"></canvas>
+    <svg class="map-lines" aria-hidden="true"></svg>
+    <div class="inner">
+      <img class="teemo" src="assets/teemo-disc.svg" alt="Teemo, a black Labrador">
+      <h2 id="get-title" data-reveal="split">Free to download.</h2>
+      <p data-reveal>Teemo works for biscuits.</p>
+      <a class="btn btn-play" href="#get" data-reveal><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 5 3.5Z"/></svg><span><small>Coming soon to</small>Google Play</span></a>
+      <div class="qr" data-reveal><i aria-hidden="true"></i><span>On a computer? Scan to open<br>Offlead on your phone.</span></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="row">
+      <a class="brand" href="#top" aria-label="Offlead, back to top"><img src="assets/mark.svg" alt=""><span>offlead</span></a>
+      <nav aria-label="Legal"><a href="#">Privacy policy</a><a href="#">Terms</a><a href="#how">How it works</a><a href="#pricing">Pricing</a></nav>
+    </div>
+    <p class="small">Map data © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles. In Great Britain, contains OS data © Crown copyright and database right. © 2026 PropaApps.</p>
+  </div>
+  <p class="giant" aria-hidden="true">offlead</p>
+</footer>
+
+<div class="review" role="region" aria-label="Mock-up controls">
+  <b>V1 mock-up</b>
+  <span>Theme</span><button data-set="theme" data-v="auto">Auto</button><button data-set="theme" data-v="light">Light</button><button data-set="theme" data-v="dark">Dark</button>
+  <span>Headlines</span><button data-set="font" data-v="figtree">Figtree</button><button data-set="font" data-v="nunito">Nunito</button>
+  <span>Teemo on loop</span><button data-set="walker" data-v="on">On</button><button data-set="walker" data-v="off">Off</button>
+</div>
+
+<script type="module" src="page.js"></script>
+</body>
+</html>

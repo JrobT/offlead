@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Play frames (P3 mock-up)</title>
+<meta name="robots" content="noindex">
+<!-- One Play listing frame, 1080 x 1920: ?frame=1|2|3&theme=light|dark&font=figtree|nunito -->
+<style>
+@font-face { font-family: Nunito; font-weight: 200 1000; src: url(assets/fonts/nunito-latin-wght-normal.woff2) format('woff2'); }
+@font-face { font-family: Figtree; font-weight: 300 900; src: url(assets/fonts/figtree-latin-wght-normal.woff2) format('woff2'); }
+:root { --bg: #E3F0E6; --text: #122117; --muted: #4D5C52; --accent: #B0245F; --tag-bg: rgb(176 36 95 / .1); --card: #FFFFFF; --hair: #CFE0D3;
+  --display: Figtree, sans-serif; --w: 700; --track: -0.035em; }
+:root[data-theme="dark"] { --bg: #0C1410; --text: #EAF1EC; --muted: #A2B3A8; --accent: #FF7FB0; --tag-bg: rgb(255 127 176 / .14); --card: #142019; --hair: #283930; }
+:root[data-font="nunito"] { --display: Nunito, sans-serif; --w: 800; --track: -0.03em; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1080px; height: 1920px; overflow: hidden; background: var(--bg); color: var(--text); font-family: Figtree, sans-serif; }
+.frame { position: relative; width: 1080px; height: 1920px; overflow: hidden; isolation: isolate; }
+.frame canvas, .frame svg.map-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.frame canvas { z-index: -2; opacity: .55; }
+.frame svg.map-lines { display: none; }
+.copy { position: absolute; left: 88px; right: 88px; top: 132px; display: grid; gap: 26px; }
+.copy h1 { font: var(--w) 104px/0.96 var(--display); letter-spacing: var(--track); text-wrap: balance; max-width: 8.5em; }
+.copy p { font-size: 38px; line-height: 1.3; color: var(--muted); max-width: 22ch; }
+.tag { position: absolute; right: 88px; top: 140px; font: 600 30px/1 Figtree, sans-serif; color: var(--accent); background: var(--tag-bg); padding: 14px 20px 14px 16px; border-radius: 999px; display: inline-flex; gap: 10px; align-items: center; }
+.tag svg { width: 26px; height: 26px; }
+.brand { position: absolute; left: 88px; bottom: 64px; display: none; }
+.phone { position: absolute; aspect-ratio: 1080 / 1920; border-radius: 76px; padding: 18px; background: linear-gradient(145deg, #2a302c, #0b0e0c 40%, #1a1f1c);
+  box-shadow: 0 2px 4px rgb(0 0 0 / .08), 0 60px 120px -40px rgb(10 30 18 / .5), inset 0 0 0 2px rgb(255 255 255 / .08); }
+.phone .screen { width: 100%; height: 100%; border-radius: 60px; overflow: hidden; background: #fff; }
+.phone img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.callout { position: absolute; border-radius: 40px; overflow: hidden; background: var(--card); box-shadow: 0 2px 4px rgb(0 0 0 / .08), 0 50px 100px -30px rgb(10 30 18 / .45); border: 2px solid var(--hair); }
+.callout img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.note { position: absolute; z-index: 5; font: 600 26px/1.3 Figtree, sans-serif; background: #FFE58A; color: #3a2f00; padding: 14px 18px; border-radius: 14px; max-width: 520px; }
+/* Frame layouts */
+.f1 .back { width: 600px; right: -40px; top: 560px; rotate: 6deg; }
+.f1 .front { width: 640px; left: 88px; top: 650px; rotate: -3deg; }
+.f2 .front { width: 700px; left: 190px; top: 490px; }
+.f2 .back { width: 560px; right: -180px; top: 660px; rotate: 7deg; }
+.f3 .front { width: 680px; left: 88px; top: 560px; }
+.f3 .callout { width: 760px; height: 150px; right: 48px; top: 1243px; }
+.f3 .note { left: 88px; bottom: 40px; }
+</style>
+</head>
+<body>
+<div class="frame" id="frame"><canvas></canvas><svg class="map-lines"></svg></div>
+<script type="module">
+import { livingMap } from './hero.js';
+const q = new URLSearchParams(location.search);
+const n = q.get('frame') ?? '1', theme = q.get('theme') ?? 'light';
+const root = document.documentElement;
+root.dataset.theme = theme;
+root.dataset.font = q.get('font') ?? 'figtree';
+const lock = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1Zm2 0h6V8a3 3 0 0 0-6 0v2Z"/></svg>';
+const shot = (name) => `assets/${theme}/${name}.webp`;
+const phone = (cls, name) => `<div class="phone ${cls}"><div class="screen"><img src="${shot(name)}" alt=""></div></div>`;
+const frames = {
+  1: { h: 'Walks that fit your time.', p: 'Say 40 minutes. Get three loops from your door.',
+       body: phone('back', '05-loops') + phone('front', '04-home') },
+  2: { h: 'Three green loops.', p: 'Each one starts at your door and shows how green it is.',
+       body: phone('back', '06-loop-detail') + phone('front', '05-loops') },
+  3: { h: 'See where dogs can run.', p: 'Off-lead spots, always marked as an estimate.', tag: true,
+       body: phone('front', '06-loop-detail') +
+         `<div class="callout"><img src="${shot('06-loop-detail')}" alt="" style="width: 972px; max-width: none; height: auto; margin: -1020px 0 0 -36px"></div>` +
+         '<p class="note">Mock-up: the pins and dog rules come with the P1 fixture run</p>' },
+};
+const f = frames[n];
+const el = document.getElementById('frame');
+el.classList.add('f' + n);
+el.insertAdjacentHTML('beforeend', `<div class="copy"><h1>${f.h}</h1><p>${f.p}</p></div>${f.tag ? `<span class="tag">${lock}Unlock</span>` : ''}${f.body}`);
+await document.fonts.ready;
+await livingMap(el, { paused: () => true, frame: 'finale', loop: '40', dark: theme === 'dark' });
+await Promise.all([...document.images].map((i) => i.decode().catch(() => {})));
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

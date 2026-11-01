@@ -638,6 +638,14 @@ didn't start), use these steps.
   - Preview: `pnpm --filter @offlead/web preview:site` (serves `dist-site`
     on port 5176 with `vite preview --config vite.brand.config.ts`).
   - Never pass `--force` again (it was only for creating the classic project).
+  - **Things on the page that change by hand** (DESIGN §10, decision 81), all in
+    `apps/web/brand/src/config.ts`: `PLAY_LIVE` and `PLAY_BADGE_SRC` when the
+    listing goes live, and `UNLOCK_PRICE` whenever the Unlock's price changes in
+    Play Console (the pricing section shows it as text).
+  - **The hero's map** (Clapham Common: the baked mask, the paths and the three
+    loops) is made once by the bake script in `pipeline/` (V4) and committed;
+    re-run it only to change the park or the loops. The footer's OpenStreetMap
+    credit stays whenever the map is on the page.
 - Rollback: `npx wrangler rollback --env production` (Worker); Pages →
   Deployments → a previous one → Rollback.
   - **After 0008, never roll the Worker back past the decision-67 version:**
@@ -951,6 +959,7 @@ account. Steps 1 to 4 are done; the open items below are not.
    retired web app; drop it once the old PWA's self-removing service worker has
    been live for 90 days. GraphHopper's hostname can move to a subdomain
    (`services/graphhopper/README.md`); nothing else needs the domain.
-6. The contact address stays `propaapps@gmail.com` on the listing, the site, the privacy policy and the terms (decisions 73 and 77). A
+6. The contact address `propaapps@gmail.com` is on the Play listing, in the privacy policy and in the
+   terms (decision 73), and **not on the website's pages or footer** (decision 81). A
    `hello@offlead.uk` alias through Cloudflare Email Routing is possible later
    but would change the privacy policy and the listing, so it is not planned.

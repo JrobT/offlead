@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><body style="margin:0">
+<canvas id=out></canvas><script type=module>
+const m = await (await fetch('_raw-map.json')).json();
+const S = 1/1.5, W = Math.round(m.width*S), H = Math.round(m.height*S);
+const layer = (draw) => { const c = new OffscreenCanvas(W, H), g = c.getContext('2d'); g.fillStyle='#000'; g.fillRect(0,0,W,H); g.scale(S,S); draw(g); return g.getImageData(0,0,W,H).data; };
+const poly = (g, f, v) => { if (f.t!=='poly') return; g.beginPath(); for (const r of f.rings) { r.forEach(([x,y],i)=> i? g.lineTo(x,y): g.moveTo(x,y)); g.closePath(); } g.fillStyle=`rgb(${v},${v},${v})`; g.fill('evenodd'); };
+const line = (g, f, v, w) => { if (f.t!=='line') return; g.beginPath(); f.pts.forEach(([x,y],i)=> i? g.lineTo(x,y): g.moveTo(x,y)); g.strokeStyle=`rgb(${v},${v},${v})`; g.lineWidth=w; g.lineCap='round'; g.lineJoin='round'; g.stroke(); };
+const R = layer((g)=>{ for (const f of m.layers.grass) poly(g,f,165); for (const f of m.layers.park??[]) poly(g,f,165); for (const f of m.layers.wood) poly(g,f,255); });
+const G = layer((g)=>{ for (const f of m.layers.water) poly(g,f,255); });
+const B = layer((g)=>{ for (const f of m.layers.building) poly(g,f,120); for (const f of m.layers.street) line(g,f,200,7); for (const f of m.layers.rail) line(g,f,150,5); for (const f of m.layers.road) line(g,f,255,13); });
+const out = document.getElementById('out'); out.width=W; out.height=H; const og = out.getContext('2d'); const img = og.createImageData(W,H);
+for (let i=0;i<W*H*4;i+=4){ img.data[i]=R[i]; img.data[i+1]=G[i]; img.data[i+2]=B[i]; img.data[i+3]=255; }
+og.putImageData(img,0,0); document.body.dataset.done='1';
+</script>

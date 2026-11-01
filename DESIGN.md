@@ -898,129 +898,203 @@ errors, or stack two jokes.
 
 ---
 
-## 10. Brand site (the one-page 3D site, SPEC F12, decision 74)
+## 10. Brand site: "the living map" (SPEC F12, decisions 74 and 81)
 
-> **Status (2026-11-01, X2):** the 3D hero is **on** (`SCENE_ENABLED` in
-> `apps/web/brand/src/config.ts`, owner decision 80): a toon-shaded park under a blue sky (a
-> dusk in the dark theme), a bigger Teemo on his hill with the dark-mode outline, a camera that
-> follows the scroll and walks with him in beat 4, and the words on near-opaque panels. The
-> static page (real app screens in a phone frame, the drawn Teemo) is the fallback for reduced
-> motion, no WebGL, save-data and weak devices, and is checked by `e2e/brand-site.spec.ts`.
-> Google's official badge is not in yet (its artwork cannot be downloaded here): the buttons
-> read "Coming soon to Google Play" in a slot the badge's size, and `PLAY_BADGE_SRC` takes the
-> file once it is saved into `assets/`. The QR code shows once Play is live (`PLAY_LIVE`), on
-> tablets and any screen with a mouse, not on phones.
+> **Status (2026-11-01, V2):** this section is the **approved design**. The owner rejected the
+> X2 site (the three.js diorama) and approved the V1 mock-up in `docs/evidence/V1/` (decision 81;
+> the reasoning is in `tasks/site-vision.md`). Until V3 to V6 ship, the live `offlead.uk` is
+> still the X2 build, and `apps/web/brand/` still follows the old version of this section (in
+> git history before decision 81). Google's official badge is not in yet: the buttons read
+> "Coming soon to Google Play" until `PLAY_LIVE` and `PLAY_BADGE_SRC` are set
+> (`apps/web/brand/src/config.ts`).
 
-The website is a brand page for the Android app, not an app. It sells the
-feeling of Offlead (a calm morning walk with a black Labrador) and sends
-people to Google Play. It uses **the same design system as the app**: the
-tokens in §1 to §5 (light and dark follow the system), Phosphor icons,
-Teemo, the voice in §9, and the share-card and route styling. Nothing on it
-is a new colour, a new font or a new character. The reference the owner gave
-is https://www.letted.com/. Only its text could be read, so what is taken from
-it is the pattern, not the look: one page, led by what the product does,
-plain-spoken copy, and one clear action repeated. The look is Offlead's own.
+The website is a brand page for the Android app, not an app. It shows what
+Offlead does and sends people to Google Play. It uses **the same design
+system as the app**: the tokens in §1 (light and dark follow the system),
+Phosphor icons, Teemo in 2D, the voice in §9, and the route styling. Nothing
+on it is a new colour, font or character. The motion is its own (below).
 
-**Look: "the Friendly Field in 3D".** A small, low-poly, flat-colour diorama:
-a rolling green park, rounded trees, a pond, a path, a fence and a bench,
-lit like a quiet morning (soft sun, long shadows, a little mist). Materials
-are flat or two-step toon shading in the §1 colours (`primary` greens,
-`surface` ground, `route` berry for the path, sky from `bg` and `primary-soft`),
-no textures except the app's screenshots on a phone. **Dark theme:** the same
-world at dusk (the dark tokens, a warm low sun, fireflies), so Teemo's
-outline rule (§7) applies.
+**Look:** a calm, precise, full-bleed product site. The hero is a living
+map of a real park, where a berry loop draws itself. Below it, real app
+screens tell the story at large scale, in layouts that change from section
+to section. The page ends on a solid footer. It should feel like a cool
+morning in the park, presented like a premium product: lots of space, very
+large type, the app's greens, and the berry route as the one bright colour.
+It is friendly through the words and Teemo's cameos, never through toy
+shapes. **Never:** a 3D toy world, boxed panels over a moving scene, the
+same two-column layout repeated, or bounce.
 
-**Teemo in 3D.** The same black Labrador built from the same ~15 rounded
-shapes (spheres, capsules, rounded boxes), same colours and cues as §7
-(`fur`, `muzzle`, `fur-deep`, `sheen`, `tongue`, `collar` and `tag`; the
-thick otter tail; quarter-turn silhouette; nothing pointy), toon-shaded, with
-the dark-mode outline. His moves are the app's: `idle`, `sniff`, `celebrate`,
-`rest`, and a hop when tapped, at `spring-teemo`. His head follows the pointer
-and, on a phone, tilts a little with the scroll. The SVG Teemo remains the
-fallback and the poster. **Check for the 3D Teemo:** before the page is built around him, stills
-are compared with §7's list (silhouette, otter tail, square muzzle, nothing
-pointy, the dark-mode outline); if he reads as a different dog, the SVG Teemo
-on a flat plane is used instead.
+### Page structure
 
-**The story: one page, scroll-driven, camera on rails.** The camera moves
-along a short path through the diorama as the page scrolls; each beat pins for
-a screen or so, then moves on. Every beat has a real HTML heading and
-sentence beside the 3D (so the page reads without it), in §9's voice, one
-light dog joke at most, UK English.
+One page with a fixed navbar. Its anchors are How it works · Features ·
+Privacy · Pricing.
 
-| Beat | What the scene does                                                                                                          | Words (draft, voice §9)                                                  |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 0    | Hero: Teemo idles on a hill at the start of a path; wide shot; the Play button and a phone in the corner                     | "How long have you got?" · "Three green dog-walk loops, to the minute."  |
-| 1    | Time chips (20, 40, 60) float up; three loops rise from the ground and draw themselves in `route`                            | "Tell Offlead the time. It finds three loops that fit."                  |
-| 2    | The camera drops low over the park; the trees grow; a green score fills for each loop                                        | "Greener loops, so you pick the leafy one."                              |
-| 3    | A fence and a pond; the "Off-lead likely" badge pops with its "Estimate" label                                               | "Off-lead likely, clearly marked as an estimate. Check the signs."       |
-| 4    | A phone tilts in; Teemo walks the loop, the route draws behind him, the screen goes dark, a "Recording your walk" pill stays | "Put your phone in your pocket. It keeps recording with the screen off." |
-| 5    | The walk card lifts out of the phone like a sticker, tilts, and its numbers count up; its map is a blank shape               | "Share the walk, not where you live. The first and last 200 m are cut."  |
-| 6    | Calm beat: a lead-free Teemo resting under a tree; three short lines appear                                                  | "No accounts. No ads. No tracking. Your walks stay on your phone."       |
-| 7    | End: sunset, the final Play button, and for desktop visitors a QR code; footer with Privacy, Terms, contact, PropaApps       | "Free to download. Teemo works for biscuits." (the one joke)             |
+| #   | Section                   | Layout                                                                                                                                                                                                                                                                                                                                                                                           | Words (§9 voice)                                                                                                                                                                     |
+| --- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| —   | **Navbar**                | Fixed, 68 px (60 px under 900 px). Left: Teemo's mark and the "offlead" wordmark (Nunito 900). Middle: the four anchors. Right: the Play button. Transparent over the hero; once scrolled, `bg` at 78% with a 14 px backdrop blur and a `border-subtle` hairline. Under 900 px: wordmark, Play button and a 44 px menu button that opens a full-screen overlay with the anchors in display type. | —                                                                                                                                                                                    |
+| 1   | **Hero** (100svh)         | The full-bleed living map (below). Headline left-aligned on desktop, at the top on phones; a sub-line; the 20 / 40 / 60 min chips, which redraw the loop at that length; the Play button. A "Pause motion" button bottom left and a map note ("2.9 km loop · Clapham Common") bottom right. No phone and no box.                                                                                 | Kicker "Dog walks, sorted" · "A walk that fits the time you have." · "Say 40 minutes. Offlead finds three green loops from your door, and shows where dogs can likely run off-lead." |
+| 2   | **How it works** (pinned) | 320vh tall (300vh on phones). One large phone (`min(76svh, 820px)`) is sticky in columns 2 to 5; three steps sit in columns 7 to 12 and the active one opens as you scroll, with the phone's screen crossfading (home, loops, walking) and a thin `route` progress bar. On phones the phone sits in the top half (52svh) and only the active step shows under it.                                | "Three taps to a better walk." 1 "Tell it the time." 2 "Pick one of three loops." 3 "Pocket the phone."                                                                              |
+| 3   | **Features** (bento)      | On `surface`. Twelve columns; cards of 7 + 5, 5 + 7 and 6 + 6, each with a real crop of the UI (not a whole phone) at about 1.1 to 1.3 times phone size, placed differently per card: inset, centred, bleeding off a corner, a pair, a rotated light and dark pair. Unlock features carry a small "Unlock" tag in `accent`. On phones the cards stack and each crop sits under its text.         | "Everything a dog walk needs." Cards: Off-lead, likely · Loops your way · Never lost · Dog spots on the map · Every walk, kept · Light, dark and large text                          |
+| 4   | **Share** (colour field)  | Full-bleed `primary` field in light (`primary-soft` in dark). Copy in columns 1 to 5; three share-card layouts fanned in columns 7 to 12.                                                                                                                                                                                                                                                        | "Share the walk, not where you live." · "The first and last 200 m are cut."                                                                                                          |
+| 5   | **Privacy** (big type)    | Full-bleed dark field in both themes: the dark `bg` in light; in dark, `bg` mixed with 40% black (`#070D0A`), so it stands apart from the sections around it. One headline up to 9 rem, then three short facts in a row under a hairline (stacked on phones).                                                                                                                                    | "Your walks stay on your phone." · No account. · No ads, no tracking. · A rough square, at most.                                                                                     |
+| 6   | **Pricing**               | Two columns: Free on `surface`, Offlead Unlock on `primary-soft`, each with a short list (the D1 table, shortened). The price is "£4.99 on Google Play", from one constant (`UNLOCK_PRICE` in `config.ts`).                                                                                                                                                                                      | "Free to download. One optional unlock." · "One payment. Yours for good. No subscription."                                                                                           |
+| 7   | **Finale** (100svh)       | The living map again, at dusk in both themes (the map only: no loop, no walker). Teemo on his mint disc (§7), the headline, the Play button, and a QR code on screens with a mouse.                                                                                                                                                                                                              | "Free to download." · "Teemo works for biscuits." (the one joke)                                                                                                                     |
+| —   | **Footer**                | A solid `surface` block, always last, with nothing behind it. Small links: Privacy policy · Terms · Map data credits (OpenStreetMap, ODbL) · © 2026 PropaApps and the PropaApps mark (§6). Then an oversized "offlead" wordmark across the full width in `primary`. **No email address** (decision 81).                                                                                          | —                                                                                                                                                                                    |
 
-**Real screens, not mock-ups.** The phone in beats 1 to 5 and the feature
-carousels (swipeable loop cards, history, stats, the share-card layouts) show the
-actual app, captured from the running release build on the Samsung A15 (stills
-with `adb screencap`, carousels and the route drawing with `adb screenrecord`,
-encoded to WebP and short muted MP4/WebM for video textures), at a public landmark
-with a typed postcode and a fresh install so no real walk, place or home street
-appears; the intro, home, walking, summary, Walks, Stats and share screens, which need
-GPS or seeded walks, are bare 9:16 renders of the app on London fixture data, in light and
-dark, from `apps/web/e2e/play-screenshots.spec.ts` (W7, 2026-11-01) into
-`apps/web/brand/assets/<theme>/`. Raw captures stay in the
-git-ignored `pipeline/out/`; only the cropped, checked WebP/video assets go in
-the site, so the page never promises something the app doesn't
-do. Off-lead badges are always labelled as estimates, as in §9.
+`/privacy/` and `/terms/` get the same navbar (anchors point back to `/#…`)
+and the same footer. The footer reaches the bottom of the window on a short
+page too: `body` is a flex column with `min-height: 100svh`, `main` grows,
+and the footer comes last.
 
-**Motion.** The same tokens and feel as §5 ("more": springy, small overshoots,
-staggered entrances): UI chrome (headings, chips, buttons) uses the CSS
-springs and `rise`; the camera and the scene use eased scroll mapping (no
-lerp lag longer than `dur-screen`); Teemo uses `spring-teemo`. The route
-draws at `dur-route`. **Nothing loops for more than 5 s** except ambient
-scene life that is slow, small and pauses with the tab and off-screen (leaves,
-mist, a tail); pressing the pointer on Teemo triggers the hop. Scroll is never
-hijacked: normal scrolling, keyboard and anchor links work, and the sticky
-beats are plain CSS `position: sticky`.
+### Layout and type
 
-**Reduced motion, no WebGL, low power.** Under `prefers-reduced-motion`, with
-no WebGL, with the browser's save-data setting, or on a weak device (first
-frames over 24 ms) the page shows the **illustrated static version**: each
-beat shows real app screens in a phone frame (with the SVG Teemo), sections
-crossfade over `dur-reduced`, no camera, no loops. Content and layout are the
-same. The device is never asked to render 3D it can't hold at 30 fps.
+- **Grid:** 12 columns, a 24 px column gap, side gutters of
+  `clamp(16px, 4vw, 64px)`, content up to 1280 px. Sections are full-bleed;
+  their vertical padding is `clamp(96px, 14vh, 200px)`. One breakpoint
+  matters: 900 px (navbar, how-it-works, bento and fan change layout there).
+- **Display type: Figtree 700**, tracking −0.035em, `text-wrap: balance`.
+  Nunito stays for the wordmark only (900): at hero size its rounded letters
+  read as childish (V1 compared both).
 
-**Performance budget** (the app's 150 KB first-load rule is separate):
-the HTML, CSS and first JS before any 3D at **or under 60 KB gzip**; the hero
-paints from a poster (the static illustration) with LCP **at or under 2.5 s**
-on a mid-range phone on 4G; three.js and the scene load as a lazy chunk after
-first paint (**at or under 220 KB gzip** with the models and no textures
-beyond the screenshots, which are WebP); canvas pixel ratio capped at 1.5;
-30 fps cap when the page is idle or the device is weak; rendering stops
-when the tab is hidden or the canvas is off screen; CLS under 0.05;
-Lighthouse mobile performance 90 or more, accessibility 100. Models are
-code-built geometry or tiny glTF with Draco; no downloaded asset packs, no
-remote fonts, no CDN scripts.
+  | Role    | Size                                                 | Line height |
+  | ------- | ---------------------------------------------------- | ----------- |
+  | Hero h1 | `clamp(2.875rem, 7.2vw, 8rem)`                       | 0.94        |
+  | Privacy | `clamp(2.75rem, 8.2vw, 9rem)`                        | 0.92        |
+  | Finale  | `clamp(3rem, 8vw, 8.5rem)`                           | 1           |
+  | h2      | `clamp(2.25rem, 5.2vw, 5.25rem)`                     | 0.98        |
+  | h3      | `clamp(1.375rem, 1.9vw, 1.75rem)`, −0.02em           | 1.12        |
+  | Lede    | `clamp(1.125rem, 1.45vw, 1.375rem)`, `text-muted`    | 1.5         |
+  | Body    | Figtree 400, 19 px from 900 px, 17 px below          | 1.55        |
+  | Kicker  | Figtree 600, 13 px, +0.14em, uppercase, `text-muted` | 1           |
 
-**Google Play button.** Google's official badge, unmodified, with its clear
-space, as the one primary call to action: top-right of the hero, in the hero,
-and at the end. Its link is the listing
+- **The phone frame** is a flat, near-black bezel (padding about 0.7vw,
+  radius `clamp(28px, 3.4vw, 48px)`) at 9:16, shown big, never as a
+  thumbnail. Every screen comes in a light and dark pair and follows the
+  theme.
+- **Buttons:** pills, at least 48 px tall (chips and small controls 44 px).
+  The Play button is `text` on `bg` (inverted), with "Coming soon to" or
+  "Get it on" over "Google Play".
+
+### Colour rhythm
+
+The §1 tokens only. Light: hero `bg` (the map in `primary-soft` greens) →
+how it works `bg` → features `surface` → share `primary` → privacy dark →
+pricing `bg` → finale at dusk → footer `surface`. Dark: the same order on
+the dark tokens, with share on `primary-soft`. The `route` berry is kept for
+the loop, the progress bar and the kicker's dash; `accent` for focus and the
+Unlock tag.
+
+### The living map (hero and finale)
+
+- **One canvas per section**, behind the hero and behind the finale only. It
+  is never fixed behind the page, so it can never show under the footer.
+- **Raw WebGL2, no three.js.** One full-screen fragment shader samples a
+  baked mask of the park (R green, G water, B built-up), blurred in the
+  shader, and draws: soft greens and water, a faint built-up texture,
+  slowly drifting contour lines, a soft light under the pointer, film grain,
+  and a fade towards the headline side (towards the top on phones, from the
+  edges in the finale).
+- **SVG on top** draws the footpaths (16% `text`, 1 px) and the loop:
+  `route` at 5 px over a `route-casing` at 10 px, with a soft 22 px glow,
+  drawn in with `stroke-dashoffset` over 2.4 s. A green start dot pulses
+  three times. The canvas and the SVG share one metres-to-pixels transform,
+  so they never drift apart.
+- **The data:** Clapham Common (a public London park, as in the fixtures),
+  from OpenStreetMap. A script in `pipeline/` bakes the mask (WebP, about
+  1024 px wide, 40 KB or less) and a JSON of the paths, the start and the
+  three loops, which come from Offlead's own router for that start. The
+  footer credits OpenStreetMap (ODbL).
+- **The chips** swap between the three loops (20, 40 and 60 min); the loop
+  undraws and draws again, and the map note shows its length.
+- **Teemo walks the loop** on his mint disc (§7), one lap a minute. Paused,
+  he waits part-way round.
+- **Theme:** light is a morning (mint and cream greens on white); dark is
+  night (deep pine, faint contours, a glowing berry line). The finale is
+  always dusk.
+- **Cost and care:** pixel ratio capped at 1.5; rendering stops when the
+  section is off screen or the tab is hidden; the first frame is drawn at
+  once, without waiting for an animation frame.
+- **Poster:** a pre-rendered WebP of the hero's first frame in each theme
+  paints first. It is the LCP image, and it stays as the whole hero (with
+  the SVG loop drawn, still) under reduced motion, without WebGL, with
+  save-data, and if the shader fails to compile.
+
+### Motion: calm and precise
+
+The app keeps its springy "more" level (§5). **The site does not:**
+marketing motion should feel smooth and expensive.
+
+- **One curve:** `cubic-bezier(0.16, 1, 0.3, 1)` (expo out). Reveals take
+  0.9 to 1 s, hovers and state changes 0.3 s, the loop 2.4 s. **No springs,
+  no overshoot, no bounce, no wobble.**
+- **Headings** reveal word by word, each word sliding up out of a mask,
+  32 ms apart. Paragraphs fade and rise 14 px. Images settle from a scale
+  of 1.04.
+- **Bento cards** lift 2 px and their crop moves a few pixels on hover, only
+  where `hover: hover`.
+- **Scroll-linked:** the pinned how-it-works scene (plain CSS
+  `position: sticky` and a small rAF progress loop). **Native scroll only:**
+  no smooth-scroll library and no hijacking, so the keyboard, anchors and
+  Android Chrome behave normally.
+- **Content is never hidden waiting for an animation.** Reveal classes are
+  added only by JS, only to elements below the fold. With no JS, everything
+  is there.
+- **Pause motion:** the hero's button stops the map, the walker and the
+  pulse (WCAG 2.2.2). Under `prefers-reduced-motion` the page starts paused,
+  there are no reveals or scroll-linked motion, and changes crossfade at
+  0.2 s at most.
+
+### Real screens, not mock-ups
+
+Every phone and crop shows the actual app: bare 9:16 renders of the app on
+London fixture data, in light and dark, from
+`apps/web/e2e/play-screenshots.spec.ts` into `apps/web/brand/assets/<theme>/`
+(no real walk, place or home street appears). The page never promises
+something the app doesn't do. Off-lead badges are always labelled as
+estimates (§9), and Unlock features carry the Unlock tag.
+
+### Google Play button
+
+Google's official badge, unmodified, with its clear space, as the one
+primary action: in the navbar, in the hero and in the finale. Its link is
+the listing
 (`https://play.google.com/store/apps/details?id=app.offlead&referrer=utm_source%3Dsite`)
-from one constant. Until the listing is live the button is a disabled-looking
+from one constant. Until the listing is live the button is a
 "Coming soon to Google Play" pill that explains itself in text, never a dead
-link. Desktop visitors also get a QR code to the same URL.
+link. Screens with a mouse also get a QR code to the same URL in the
+finale; phones never do.
 
-**Accessibility.** The canvas is `aria-hidden` and decorative; every beat's
-words are real HTML in reading order; headings form one outline; links and the
-Play button reach by keyboard with a visible focus ring (`accent`); contrast
-at rest and mid-animation follows §1; text scales to 200%; no content only in
-the 3D; no flashing; reduced motion as above. axe on every state.
+### Performance budget
 
-**Privacy.** No cookies, no analytics scripts, no forms, no third-party
-requests (fonts, scripts or embeds are all self-hosted). Installs from the
-site are counted by Play Console through the `referrer` tag, not by us. The
-page keeps the PropaApps mark (§6) in the footer and links to the privacy
-policy and terms.
+The app's 150 KB first-load rule is separate.
+
+- HTML, CSS and the first JS at **60 KB gzip or less**.
+- The map module (shader and loader) plus the mask and loop data, loaded
+  after first paint, at **about 50 KB or less**.
+- **LCP 2.5 s or less** on a mid-range phone on 4G (the poster).
+- The poster at **60 KB or less** per theme.
+- **CLS under 0.05**: the poster and the canvas take the same box.
+- **Lighthouse mobile:** performance 90 or more, accessibility 100.
+- Fonts self-hosted and preloaded (`font-display: optional`); no remote
+  fonts, CDN scripts or embeds.
+
+### Accessibility
+
+The canvases and the map SVG are `aria-hidden`; every word is real HTML in
+reading order; headings form one outline; a skip link goes to the content.
+The chips are toggle buttons (`aria-pressed`). The navbar, the menu overlay
+(focus moves into it and back; Escape closes it) and every link reach by
+keyboard with a visible `accent` focus ring. Contrast follows §1, also over
+the map (its fade keeps text on near-`bg`). Text scales to 200%. No content
+lives only in the map. No flashing. axe in light, dark, reduced motion and
+no WebGL.
+
+### Privacy
+
+No cookies, no analytics scripts, no forms, no third-party requests. Installs
+from the site are counted by Play Console through the `referrer` tag, not by
+us. The footer links to the privacy policy and the terms; the contact email
+is in those, not on the page (decision 81).
 
 ---
 

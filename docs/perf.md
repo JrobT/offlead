@@ -245,7 +245,26 @@ Record the date, build and result in the table below.
 | ---- | ----- | ---------- | --------------- | ------- | --------------- | -------------- |
 |      |       |            |                 |         |                 |                |
 
-## Brand site (2026-11-01, X2: the 3D hero on)
+## Brand site: the living map (decision 81, budgets from V2)
+
+The X2 three.js site below is being replaced by the living-map site (DESIGN §10). Its budgets,
+checked in V6 with the same Lighthouse set-up as below:
+
+| Budget                                        | Target        | Now                                                                      |
+| --------------------------------------------- | ------------- | ------------------------------------------------------------------------ |
+| HTML + CSS + first JS before the map          | at most 60 KB | not built yet (V3)                                                       |
+| The map module, shader, mask and loops (lazy) | about 50 KB   | not built yet (V4). The V1 mock-up's mask alone is 468 KB: downsample it |
+| The poster (LCP image), per theme             | at most 60 KB | not built yet (V4)                                                       |
+| LCP                                           | at most 2.5 s | —                                                                        |
+| CLS                                           | under 0.05    | —                                                                        |
+| Lighthouse mobile performance / a11y          | 90+ / 100     | —                                                                        |
+
+Rules that keep them: the poster paints first and the map module loads after first paint; the
+canvas's pixel ratio is capped at 1.5; rendering stops off screen and in a hidden tab; reduced
+motion, save-data and no WebGL keep the poster. three.js leaves the site (it was 144 KB of the
+220 KB lazy budget).
+
+## Brand site (2026-11-01, X2: the 3D hero on; being replaced, above)
 
 Lighthouse 13 mobile (its default throttling: 4x CPU, slow 4G), run three times against the built
 `dist-site` served locally, with Playwright's Chromium (`CHROME_PATH` pointing at it,
