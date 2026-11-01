@@ -37,13 +37,13 @@ const PALETTES = {
     label: '#47554B',
   },
   dark: {
-    land: '#121916',
-    park: '#1A2C25',
-    wood: '#21362B',
-    water: '#1C2B35',
-    road: '#2A342E',
-    roadCasing: '#1E2722',
-    label: '#A2B3A8',
+    land: '#18211D',
+    park: '#24402F',
+    wood: '#2D4B3A',
+    water: '#28414F',
+    road: '#3B473F',
+    roadCasing: '#29332D',
+    label: '#B9C8BE',
   },
 };
 

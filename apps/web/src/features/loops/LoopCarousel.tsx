@@ -172,6 +172,7 @@ export function LoopCarousel({
               position={i + 1}
               count={loops.length}
               unlocked={unlocked}
+              selected={i === activeIndex}
             />
           </div>
         ))}

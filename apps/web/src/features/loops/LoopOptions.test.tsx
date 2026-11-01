@@ -195,7 +195,7 @@ describe('route options: every state', () => {
     );
     expect(screen.getByTestId('loop-passes').textContent).toBe('Passes Mount Pond.');
     // The status heading keeps its text (and stays the one live region).
-    expect(h1()).toBe('Three loops ready. Swipe or tap the dots to compare.');
+    expect(h1()).toBe('Three loops ready');
     expect(screen.getByTestId('loop-passes').closest('[aria-live]')).toBeNull();
   });
 
@@ -206,7 +206,7 @@ describe('route options: every state', () => {
 
   it('ready: three cards, the shuffle and Start buttons, the first loop on the map', () => {
     view(result({ status: 'ready', loops }));
-    expect(h1()).toBe('Three loops ready. Swipe or tap the dots to compare.');
+    expect(h1()).toBe('Three loops ready');
     expect(screen.getAllByTestId('loop-card')).toHaveLength(3);
     names('Shuffle', 'Start walk');
     expect(screen.getByTestId('loop-options').getAttribute('data-selected-loop')).toBe(
@@ -471,7 +471,7 @@ describe('route options: a refused or failed shuffle', () => {
     to({ status: 'busy' });
     to({ status: 'loading' });
     expect(screen.getAllByTestId('loop-card')).toHaveLength(3);
-    expect(h1()).toBe('Three loops ready. Swipe or tap the dots to compare.');
+    expect(h1()).toBe('Three loops ready');
     expect(screen.getByTestId('loop-options').getAttribute('data-shuffling')).toBe('true');
     expect(screen.queryByTestId('loop-teemo')).toBeNull();
   });

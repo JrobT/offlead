@@ -79,17 +79,17 @@ large text, icons, borders and the route line need ≥ 3:1.
 
 | Token             | Light     | Dark      |
 | ----------------- | --------- | --------- |
-| `map-land`        | `#F1F3EE` | `#121916` |
-| `map-park`        | `#C9E4CF` | `#1A2C25` |
-| `map-wood`        | `#B3D5BC` | `#21362B` |
-| `map-water`       | `#CDE2F0` | `#1C2B35` |
-| `map-road`        | `#FFFFFF` | `#2A342E` |
-| `map-road-casing` | `#E2E6E0` | `#1E2722` |
-| `map-label`       | `#47554B` | `#A2B3A8` |
+| `map-land`        | `#F1F3EE` | `#18211D` |
+| `map-park`        | `#C9E4CF` | `#24402F` |
+| `map-wood`        | `#B3D5BC` | `#2D4B3A` |
+| `map-water`       | `#CDE2F0` | `#28414F` |
+| `map-road`        | `#FFFFFF` | `#3B473F` |
+| `map-road-casing` | `#E2E6E0` | `#29332D` |
+| `map-label`       | `#47554B` | `#B9C8BE` |
 
 - **`map-label` (light)** was `#4D5C52`, 4.43:1 on `map-wood`; it is now
   `#47554B` (4.9 on wood, 5.8 on park, 7.0 on land) so every label clears 4.5:1
-  (T26, M10). The dark value is unchanged.
+  (T26, M10). The dark map was lifted one step in X3 (finding 16) so the park, roads and labels read.
 - **Route:** 5px line in `route`, drawn on a 9px `route-casing`, with round
   caps and joins. Start/end marker: a 12px `primary` dot with a 2.5px casing.
 - **Recorded track** (history): `primary` at 4px.

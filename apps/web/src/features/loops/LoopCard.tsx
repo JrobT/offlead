@@ -256,6 +256,11 @@ export interface LoopCardProps {
   className?: string;
   /** Whether the user has Offlead unlocked (SPEC decision 75). */
   unlocked?: boolean;
+  /**
+   * Whether this is the card showing in the carousel. A free card sells only when it is the one
+   * being read: the lock chip and its line sit on the selected card, not on all three (X3).
+   */
+  selected?: boolean;
 }
 
 /**
@@ -270,6 +275,7 @@ export function LoopCard({
   count,
   className,
   unlocked = true,
+  selected = true,
 }: LoopCardProps) {
   const percent = greenPercent(loop);
   const pins = loop.pins.length;
@@ -317,7 +323,9 @@ export function LoopCard({
           {loopStrings.green(percent)}
         </Badge>
         {badgesLocked ? (
-          <LockChip feature="offlead-badges" className="ol-badge-in" style={badgeAt(1)} />
+          selected ? (
+            <LockChip feature="offlead-badges" className="ol-badge-in" style={badgeAt(1)} />
+          ) : null
         ) : (
           /* Our estimate always carries its "Estimate" label; walkers' reports and "unknown" don't. */
           <Badge
@@ -335,7 +343,11 @@ export function LoopCard({
         ) : null}
       </div>
       {badgesLocked
-        ? null
+        ? selected && (
+            <p data-testid="loop-badges-locked" className="m-0 text-small text-text-muted">
+              {loopStrings.badgesLocked}
+            </p>
+          )
         : pins === 0 && (
             <p data-testid="loop-no-pins" className="m-0 text-small text-text-muted">
               {loopStrings.noPins}

@@ -77,7 +77,8 @@ export const strings = {
 
   loops: {
     loading: "Teemo's sniffing out loops near you…",
-    ready: 'Three loops ready. Swipe or tap the dots to compare.',
+    /** Short (X3, finding 17): the next card peeking in and the dots say the rest. */
+    ready: 'Three loops ready',
     onlyTwo: 'Only two good loops from here. Try 30 or 50 minutes for more.',
     weakHidden: 'Only one loop here is worth walking. Try 30 or 50 minutes for more.',
     noneGood: 'No great loops from here yet. Try a different time, or start from the nearest park.',
@@ -85,6 +86,8 @@ export const strings = {
     estimate: 'Estimate',
     offLeadTooltip: "Based on park size and distance from roads. Walkers' reports make it better.",
     noDogData: 'No dog spots mapped along this loop yet.',
+    /** Free card, selected loop only (X3, finding 8): the honest reason for the lock chip. */
+    badgesLocked: 'Off-lead and dog-spot info are part of Unlock.',
     // T10: states the DESIGN.md §9 table doesn't cover. Offline and busy reuse
     // `errors.noSignal` and `errors.routingBusy`.
     /** A failure that isn't offline or busy (a Worker 5xx, a bad answer). */
