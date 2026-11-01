@@ -622,7 +622,7 @@ my phone in my pocket._
 - A streak is shown neutrally ("12 days in a row"), with no warnings about
   losing it.
 - The empty state appears until the first walk.
-- **Unlock:** the full stats screen is locked; the free Stats tab shows this week's totals and one card for what Unlock adds (decision 79); the last 5 walks are free.
+- **Unlock:** the full stats screen is locked; the free Stats tab shows this week's walks, distance and time (no steps, no streak, no period switcher) and one card for what Unlock adds (decision 79, as shipped in X1); the last 5 walks are free.
 
 ### F10. Settings and privacy
 
