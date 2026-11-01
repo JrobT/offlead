@@ -770,7 +770,8 @@ a:hover {
   z-index: 0;
   pointer-events: none;
 }
-html.has-3d {
+html.has-3d,
+html.has-3d body {
   background: var(--ol-sky);
 }
 
