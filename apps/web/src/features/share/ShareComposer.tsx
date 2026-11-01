@@ -150,7 +150,9 @@ export function ShareComposer({
   const reduced = useReducedMotion() ?? false;
   const [index, setIndex] = useState(() => clampIndex(CARD_LAYOUTS.indexOf(initialLayout)));
   const layout: CardLayout = CARD_LAYOUTS[index] ?? 'route';
-  const layoutLocked = index > 0 && isLocked('share-layouts', unlocked);
+  // The free version has layout 1 only, and no photo on the card (any layout).
+  const photoLocked = isLocked('share-layouts', unlocked);
+  const layoutLocked = index > 0 && photoLocked;
   const [photo, setPhoto] = useState<ImageBitmap | null>(null);
   const [photoError, setPhotoError] = useState(false);
   const [photoCancelled, setPhotoCancelled] = useState(false);
@@ -515,21 +517,16 @@ export function ShareComposer({
 
         {photoAllowed && (
           <div className="absolute inset-x-0 bottom-space-3 flex justify-center gap-space-2 px-space-3">
-            {layoutLocked ? (
-              <div className="inline-flex items-center gap-space-1 rounded-pill bg-[var(--ol-share-ink)] px-space-3 py-space-1 font-body text-small font-semibold text-[var(--ol-share-bg)]">
-                <Camera aria-hidden="true" size={20} weight="bold" />
-                {t.lockedPhoto}
-                <LockChip feature="share-layouts" />
-              </div>
-            ) : (
-              <AriaButton
-                onPress={() => fileRef.current?.click()}
-                className={cx(onCardPill, 'px-space-3', onCardFocusRing)}
-              >
-                <Camera aria-hidden="true" size={20} weight="bold" />
-                {photo ? t.changePhoto : t.addPhoto}
-              </AriaButton>
-            )}
+            <AriaButton
+              onPress={() =>
+                photoLocked ? openPaywall('share-layouts') : fileRef.current?.click()
+              }
+              className={cx(onCardPill, 'px-space-3', onCardFocusRing)}
+            >
+              <Camera aria-hidden="true" size={20} weight="bold" />
+              {photo ? t.changePhoto : t.addPhoto}
+            </AriaButton>
+            {photoLocked && <LockChip feature="share-layouts" />}
             {photo && (
               <AriaButton
                 aria-label={t.removePhoto}
@@ -587,6 +584,12 @@ export function ShareComposer({
           </button>
         ))}
       </div>
+
+      {layoutLocked && (
+        <div className="flex justify-center">
+          <LockChip feature="share-layouts" />
+        </div>
+      )}
 
       {!photoAllowed && (
         <p className="text-center font-body text-small text-text-muted">{t.photoRefused}</p>

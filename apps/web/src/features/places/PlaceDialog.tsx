@@ -32,6 +32,8 @@ export interface PlaceDialogProps {
   onDone?: (outcome: PlaceOutcome) => void;
   /** The free version already has its places (Offlead Unlock): a new place is not saved. */
   locked?: boolean;
+  /** Whether a locked dialog offers the Unlock chip (false while a walk is recording). */
+  upsell?: boolean;
 }
 
 /**
@@ -39,7 +41,7 @@ export interface PlaceDialogProps {
  * tap away) and Save. It sits at the top of the screen, not the bottom, so the phone's keyboard
  * never covers it. Deleting asks once more, inside the dialog. Nothing leaves the phone.
  */
-export function PlaceDialog({ target, onClose, onDone, locked }: PlaceDialogProps) {
+export function PlaceDialog({ target, onClose, onDone, locked, upsell = true }: PlaceDialogProps) {
   // The form stays as it was while the dialog leaves (M2), after the target has been cleared.
   const shown = useHeld(target);
   return (
@@ -57,6 +59,7 @@ export function PlaceDialog({ target, onClose, onDone, locked }: PlaceDialogProp
             onClose={onClose}
             onDone={onDone}
             locked={locked}
+            upsell={upsell}
           />
         )}
       </Modal>
@@ -69,9 +72,12 @@ function PlaceForm({
   onClose,
   onDone,
   locked,
+  upsell,
 }: Required<Pick<PlaceDialogProps, 'onClose'>> &
-  Pick<PlaceDialogProps, 'onDone'> & { target: PlaceTarget; locked?: boolean }) {
+  Pick<PlaceDialogProps, 'onDone'> & { target: PlaceTarget; locked?: boolean; upsell?: boolean }) {
   const editing = target.kind === 'edit';
+  // Only saving a new place is locked: a place already saved can still be renamed or deleted.
+  const newLocked = Boolean(locked) && !editing;
   const [label, setLabel] = useState(editing ? target.place.label : '');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,7 +86,7 @@ function PlaceForm({
 
   async function run(work: () => Promise<PlaceOutcome | 'error' | 'full' | 'invalid'>) {
     if (busy) return;
-    if (locked && target.kind === 'new') {
+    if (newLocked) {
       setError(placeStrings.dialog.locked);
       return;
     }
@@ -208,12 +214,12 @@ function PlaceForm({
           </div>
         ) : (
           <div className="flex flex-col gap-space-2">
-            {locked ? (
+            {newLocked ? (
               <div className="flex items-center gap-space-2">
                 <span className="font-body text-body text-text-muted">
                   {placeStrings.dialog.locked}
                 </span>
-                <LockChip feature="places" />
+                {upsell && <LockChip feature="places" />}
               </div>
             ) : (
               <>

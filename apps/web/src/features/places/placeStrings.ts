@@ -46,6 +46,5 @@ export const placeStrings = {
     listLabel: 'Your places',
     edit: (label: string) => `Edit ${label}`,
     loadFailed: "Couldn't read your places just now.",
-    lockedAction: "See what's included",
   },
 } as const;

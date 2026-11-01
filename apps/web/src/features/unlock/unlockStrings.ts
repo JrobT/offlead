@@ -14,7 +14,7 @@ export const unlockStrings = {
 
   // "Everything included" tick rows (6 items).
   tickRows: [
-    'Off-likely badges and dog-spot pins',
+    'Off-lead likely badges and dog-spot pins',
     'Loop options (well-lit, paved, hot day, fewer likely meeting points)',
     'Share-card layouts 2 and 3, plus the photo on the card',
     'Full history and the stats screen',

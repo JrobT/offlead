@@ -48,11 +48,9 @@ export const historyStrings = {
 
   unlock: {
     lockedRow: 'Unlock to see all your walks',
-    lockedAction: "See what's included",
   },
 
   gpx: {
     locked: 'GPX export is part of Offlead Unlock',
-    lockedAction: "See what's included",
   },
 } as const;

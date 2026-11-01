@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canShowWalks, withinFavouritesLimit, withinPlacesLimit, isLocked } from './limits';
+import { canShowWalks, canAddFavourite, canAddPlace, isLocked } from './limits';
 import { FREE_LIMITS, LOCKED_FEATURES } from './types';
 
 describe('canShowWalks', () => {
@@ -15,34 +15,23 @@ describe('canShowWalks', () => {
   });
 });
 
-describe('withinPlacesLimit', () => {
-  it('returns true when unlocked regardless of count', () => {
-    expect(withinPlacesLimit(100, true)).toBe(true);
-    expect(withinPlacesLimit(0, true)).toBe(true);
+describe.each([
+  ['canAddPlace', canAddPlace, FREE_LIMITS.places],
+  ['canAddFavourite', canAddFavourite, FREE_LIMITS.favourites],
+])('%s', (_name, canAdd, limit) => {
+  it('always allows when unlocked', () => {
+    expect(canAdd(0, true)).toBe(true);
+    expect(canAdd(100, true)).toBe(true);
   });
 
-  it('allows up to the free limit when not unlocked', () => {
-    expect(withinPlacesLimit(FREE_LIMITS.places, false)).toBe(true);
-    expect(withinPlacesLimit(1, false)).toBe(true);
+  it('allows adding up to the free limit', () => {
+    expect(canAdd(0, false)).toBe(true);
+    expect(canAdd(limit - 1, false)).toBe(true);
   });
 
-  it('returns false when over the free limit', () => {
-    expect(withinPlacesLimit(FREE_LIMITS.places + 1, false)).toBe(false);
-    expect(withinPlacesLimit(100, false)).toBe(false);
-  });
-});
-
-describe('withinFavouritesLimit', () => {
-  it('returns true when unlocked regardless of count', () => {
-    expect(withinFavouritesLimit(100, true)).toBe(true);
-  });
-
-  it('allows up to the free limit when not unlocked', () => {
-    expect(withinFavouritesLimit(FREE_LIMITS.favourites, false)).toBe(true);
-  });
-
-  it('returns false when over the free limit', () => {
-    expect(withinFavouritesLimit(FREE_LIMITS.favourites + 1, false)).toBe(false);
+  it('locks the one after the free limit (3 free, the 4th is locked)', () => {
+    expect(canAdd(limit, false)).toBe(false);
+    expect(canAdd(limit + 5, false)).toBe(false);
   });
 });
 

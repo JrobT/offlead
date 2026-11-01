@@ -11,6 +11,8 @@ import { Button as AriaButton, ToggleButton } from 'react-aria-components';
 import { useNavigate, useParams } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
 import { isShortWalk } from '../../lib/db/favourites';
+import { canAddFavourite } from '../../lib/entitlement/limits';
+import { useEntitlement } from '../../lib/entitlement/useEntitlement';
 import { loadShareProvider } from '../../lib/platform/share';
 import type { ShareProvider } from '../../lib/platform/types';
 import { Button } from '../../ui/Button';
@@ -24,6 +26,7 @@ import type { ShareCardData } from '../share/shareTypes';
 import { Confetti } from './Confetti';
 import type { Highlight } from './highlights';
 import { Highlights } from './HighlightChips';
+import { openPaywall } from '../unlock/paywallStore';
 import { SummaryNudge } from '../unlock/SummaryNudge';
 import { OffLeadQuestion } from './OffLeadQuestion';
 import { summaryStrings as t } from './summaryStrings';
@@ -134,6 +137,7 @@ export function SummaryScreen() {
   );
   const highlights = useHighlights(walk);
   const savedWalks = useSavedWalkCount(walk);
+  const { unlocked } = useEntitlement();
 
   if (state.status === 'loading' || (state.status === 'ready' && !provider)) {
     return (
@@ -172,6 +176,14 @@ export function SummaryScreen() {
     if (saved) {
       setMessage((await unsave()) ? { kind: 'saved', text: t.removed } : failed);
       return;
+    }
+    // Three favourites are free; the fourth opens Offlead Unlock instead of saving.
+    if (!unlocked) {
+      const { db } = await import('../../lib/db/schema');
+      if (!canAddFavourite(await db.favourites.count(), unlocked)) {
+        openPaywall('places');
+        return;
+      }
     }
     if (isShortWalk(walk.durationSec) && step === 'idle') {
       setStep('confirm');

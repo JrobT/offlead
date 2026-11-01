@@ -385,11 +385,9 @@ at the walk and sharing it.
 
 ### J5: Unlock Offlead
 
-> **Status (2026-11-01):** the paywall is built as a centred modal, not the
-> bottom sheet below (a lazy-loaded React Aria modal, at most 420px wide).
-> Known differences: Teemo is 72px beside the headline, `idle` then
-> `celebrate`, not 120px `rest` on a mint disc; there are no snap points; it
-> scrolls past 85svh. Sheet or modal is open until the U3 review.
+> **Decision (2026-11-01, U3 review):** the paywall is a centred modal (a
+> lazy-loaded React Aria modal, at most 420px wide, scrolling past 85svh), not
+> a bottom sheet. DESIGN.md §11 describes it as built.
 
 1. Tap a locked control (off-lead badges, dog-spot pins, loop options,
    share-card layouts 2 or 3, the photo on the card, history beyond 5 walks,
@@ -400,12 +398,12 @@ at the walk and sharing it.
      greyed out.
    - The lock chip has an accessible name:
      "`<feature>`, locked. Opens Offlead Unlock."
-2. The Offlead Unlock bottom sheet rises (DESIGN.md §11):
-   - Teemo sits at the top.
+2. The Offlead Unlock modal rises (DESIGN.md §11):
+   - Teemo sits beside the headline.
    - Headline: "Unlock all of Offlead."
    - Sub-headline: "One payment. Yours for good. No subscription."
-   - A swipeable feature carousel shows real components with sample data,
-     opening on the feature the user tapped.
+   - A swipeable row of feature cards (a name and a line each), opening on
+     the feature the user tapped.
    - An "Everything included" list of 6 ticked rows.
    - A full-width price button "Unlock for £4.99" (price from Google Play).
    - Text buttons: "Restore purchase" and "Not now".

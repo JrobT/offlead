@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { Place } from '@offlead/core';
-import { withinFavouritesLimit, withinPlacesLimit } from '../../lib/entitlement/limits';
+import { canAddPlace } from '../../lib/entitlement/limits';
 import { useEntitlement } from '../../lib/entitlement/useEntitlement';
 import { usePlaces } from '../../lib/places';
 import { PlaceDialog, type PlaceOutcome, type PlaceTarget } from './PlaceDialog';
@@ -34,21 +34,20 @@ export interface PlaceTools {
  */
 export function usePlaceTools({
   onDone,
-  targetKind = 'place',
+  upsell = true,
 }: {
   /** After the dialog has saved, changed or deleted a place (and asked to close). */
   onDone?: (outcome: PlaceOutcome) => void;
-  /** Which limit to check: 'place' for the places screen, 'favourite' for the loops screen. */
-  targetKind?: 'place' | 'favourite';
+  /** False while a walk is recording: the paywall is never shown then (DESIGN.md §11). */
+  upsell?: boolean;
 } = {}): PlaceTools {
   const { places } = usePlaces();
   const { unlocked } = useEntitlement();
   const [target, setTarget] = useState<PlaceTarget | null>(null);
   const [said, setSaid] = useState('');
 
-  const limitCheck = targetKind === 'favourite' ? withinFavouritesLimit : withinPlacesLimit;
-
-  const featureLocked = !limitCheck(places.length, unlocked);
+  // Only a new place is locked (3 are free); editing and deleting one stay open.
+  const featureLocked = !canAddPlace(places.length, unlocked);
 
   const addAt = (at: { lat: number; lng: number }) => {
     setSaid('');
@@ -86,6 +85,7 @@ export function usePlaceTools({
             onDone?.(outcome);
           }}
           locked={featureLocked}
+          upsell={upsell}
         />
       </>
     ),

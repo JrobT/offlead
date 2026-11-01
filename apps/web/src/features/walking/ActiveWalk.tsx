@@ -73,7 +73,8 @@ export function ActiveWalk({ plan, onFinished, onBack }: ActiveWalkProps) {
   const follow = useFollowCamera(mapRef, view.position, reduced);
   const signals = useMapSignals(mapRef, 0);
   const wayHome = useWayHome();
-  const placeTools = usePlaceTools();
+  // Recording: the paywall never shows during a walk (DESIGN.md §11).
+  const placeTools = usePlaceTools({ upsell: false });
   const wakeLock = useWakeLock(live);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(false);

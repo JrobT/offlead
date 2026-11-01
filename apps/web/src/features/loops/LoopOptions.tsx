@@ -79,7 +79,10 @@ export function readLoopQuery(state: unknown): LoopQuery | null {
 export function LoopOptions() {
   const base = readLoopQuery(useLocation().state);
   // Loop options (T39) are chosen here and remembered on the phone; a change is a new load.
-  const [modes, setModes] = useLoopModes();
+  const [storedModes, setModes] = useLoopModes();
+  const { unlocked } = useEntitlement();
+  // The free version never sends options, even ones remembered from before (Offlead Unlock).
+  const modes = unlocked ? storedModes : NO_MODES;
   const query = base ? { ...base, modes } : null;
   const result = useLoops(query);
   if (!query) return <Navigate to="/" replace />;
@@ -94,6 +97,8 @@ export function LoopOptions() {
     />
   );
 }
+
+const NO_MODES: LoopMode[] = [];
 
 type WithLoops = Extract<LoopsState, { loops: Loop[] }>;
 

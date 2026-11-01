@@ -17,22 +17,16 @@ export function canShowWalks(total: number, unlocked: boolean): number {
 }
 
 /**
- * Whether the saved places count is within the user's limit.
- * The SPEC says: "saved places and favourites beyond 3" are locked; "3
- * saved places are free."
+ * Whether one more place may be saved. The free version keeps 3 saved places: with 3 already, a
+ * fourth is locked (SPEC F8). Editing and deleting a place are never limited.
  */
-export function withinPlacesLimit(count: number, unlocked: boolean): boolean {
-  if (unlocked) return true;
-  return count <= FREE_LIMITS.places;
+export function canAddPlace(count: number, unlocked: boolean): boolean {
+  return unlocked || count < FREE_LIMITS.places;
 }
 
-/**
- * Whether the favourites count is within the user's limit.
- * The SPEC says: "favourites beyond 3" are locked; "3 favourites are free."
- */
-export function withinFavouritesLimit(count: number, unlocked: boolean): boolean {
-  if (unlocked) return true;
-  return count <= FREE_LIMITS.favourites;
+/** Whether one more loop may be favourited: the free version keeps 3 (SPEC F8). */
+export function canAddFavourite(count: number, unlocked: boolean): boolean {
+  return unlocked || count < FREE_LIMITS.favourites;
 }
 
 /**

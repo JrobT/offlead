@@ -59,7 +59,7 @@ export default defineConfig({
         'goal',
         'j3-summary',
         'onboarding',
-        ...(evidence ? ['motion'] : []),
+        ...(evidence ? ['motion', 'unlock-evidence'] : []),
       ),
       use: { ...devices['Pixel 7'], colorScheme: 'dark' },
     },
@@ -72,10 +72,11 @@ export default defineConfig({
         'j3-summary',
         'motion',
         'm789-motion',
+        ...(evidence ? ['unlock-evidence'] : []),
       ),
       // Only the tests whose behaviour changes under reduced motion, with the app's real motion:
       // they check what reduced motion does to it.
-      grep: /reduced motion|confetti/i,
+      grep: evidence ? /reduced motion|confetti|paywall/i : /reduced motion|confetti/i,
       use: {
         ...devices['Pixel 7'],
         contextOptions: { reducedMotion: 'reduce' },
