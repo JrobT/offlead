@@ -117,7 +117,7 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
   return (
     <Dialog
       aria-label={t.sheetLabel}
-      className="flex max-h-[85svh] flex-col gap-space-3 outline-none"
+      className="flex max-h-[92svh] flex-col gap-space-3 outline-none"
     >
       {/* Layout (X1, review finding 5): only this middle part scrolls, so the price button and
           "Not now" are always on screen, at 200% text too. `shrink-0` keeps the carousel cards
@@ -133,6 +133,18 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
           </div>
         </div>
 
+        <ul className="m-0 flex shrink-0 list-none flex-col gap-space-1 p-0">
+          {t.tickRows.map((row) => (
+            <li key={row} className="flex gap-space-2 text-body">
+              <span aria-hidden="true" className="text-primary">
+                ✓
+              </span>
+              <span>{row}</span>
+            </li>
+          ))}
+        </ul>
+
+        {/* After the ticks, which say the same: if the middle is short, the cut falls here. */}
         <ul
           ref={scrollToFeature}
           aria-label={t.carouselLabel}
@@ -146,17 +158,6 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
             >
               <p className="m-0 font-semibold text-text">{t.featureNames[key]}</p>
               <p className="m-0 text-body text-text-muted">{FEATURE_LINES[key]}</p>
-            </li>
-          ))}
-        </ul>
-
-        <ul className="m-0 flex shrink-0 list-none flex-col gap-space-1 p-0">
-          {t.tickRows.map((row) => (
-            <li key={row} className="flex gap-space-2 text-body">
-              <span aria-hidden="true" className="text-primary">
-                ✓
-              </span>
-              <span>{row}</span>
             </li>
           ))}
         </ul>

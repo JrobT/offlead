@@ -1,6 +1,7 @@
 // Paywall strings (DESIGN.md section 11). Every user-facing string in this
 // feature lives here, written in the DESIGN.md §9 voice: warm, brief, UK
 // English, second person.
+import { FREE_LIMITS } from '../../lib/entitlement/types';
 
 export const unlockStrings = {
   // Lock chip accessible name template.
@@ -109,7 +110,7 @@ export const unlockStrings = {
   // --- Summary nudge (SPEC §J5 item 5) ---
 
   // The nudge body text.
-  nudgeText: 'Enjoying it? Unlock keeps all your walks.',
+  nudgeText: `Enjoying it? Unlock shows every walk, not just the last ${FREE_LIMITS.walks}.`,
 
   // The primary CTA button label.
   nudgeCta: "See what's included",

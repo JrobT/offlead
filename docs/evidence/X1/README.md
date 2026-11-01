@@ -14,5 +14,5 @@ are in `docs/evidence/X0/` under the same screen names. Pictures are PNG, 375 px
 | 10, 11 Walks, Settings | `app/06-walks-200pct--*`, `08-settings-*` | `app/06-walks-200pct--*.png`, `08-settings-*.png` |
 
 Specs: `capture-app.spec.ts` (copy to `apps/web/e2e/x1-capture.spec.ts`, run with `X1_ONLY=<regex>`,
-see `X0/README.md`) and `capture-site.spec.ts` (its header says how). Not re-captured: the Settings
-tall view and dark Delete button, Walking "Nearest bin" label.
+see `X0/README.md`) and `capture-site.spec.ts` (its header says how). Added after the design review: `app/08-settings-delete*--dark/light.png` (Delete all data, normal
+and 200%) and `app/04-walking-bin-label--*.png` (Nearest bin). Paywall order: the carousel is below the ticks.

@@ -297,6 +297,8 @@ cases('04-walking', async (page, theme) => {
   if (await notice.isVisible()) await notice.getByRole('button').click();
   await page.clock.runFor(1_000);
   await shot(page, '04-walking-midway', theme);
+  await expect(page.getByRole('button', { name: 'Nearest bin' })).toBeVisible();
+  await shot(page, '04-walking-bin-label', theme);
 });
 
 // -- summary, walks, stats ----------------------------------------------------------------
@@ -412,6 +414,16 @@ cases('08-settings', async (page, theme) => {
   await page.goto('/settings');
   await page.waitForTimeout(800);
   await shot(page, '08-settings-locked', theme, { full: true });
+});
+
+cases('08-settings-delete', async (page, theme) => {
+  await page.goto('/settings');
+  const del = page.getByRole('button', { name: 'Delete all data' });
+  await del.scrollIntoViewIfNeeded();
+  await shot(page, '08-settings-delete', theme);
+  await scale(page, 200);
+  await del.scrollIntoViewIfNeeded();
+  await shot(page, '08-settings-delete-200pct', theme);
 });
 
 cases(

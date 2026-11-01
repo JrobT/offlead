@@ -311,7 +311,7 @@ export function LockedStats({ walks, now }: { walks: Walk[]; now?: number }) {
           {tiles.map((tile) => (
             <div
               key={tile.id}
-              className="flex flex-col gap-space-1 rounded-lg bg-surface p-space-3"
+              className={`flex flex-col gap-space-1 rounded-lg bg-surface p-space-3${tile.id === 'time' ? ' col-span-full' : ''}`}
             >
               <dt className="text-small text-text-muted">{tile.label}</dt>
               <dd
