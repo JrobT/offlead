@@ -217,7 +217,9 @@ test.describe('unlocking', () => {
     await expect(buy(page)).toBeVisible();
     await buy(page).click();
     await expect(status(page)).toHaveText(u.successHeadline);
-    // The sheet closes itself after the success moment; the history is whole at once.
+    // The sheet stays until Done (no timer: a screen reader needs time); the history is whole at once.
+    await expect(status(page)).toBeFocused();
+    await paywall(page).getByRole('button', { name: u.done }).click();
     await expect(paywall(page)).toBeHidden();
     await expect(page.getByTestId('walk-row')).toHaveCount(7);
     await expect(chips(page)).toHaveCount(0);
@@ -228,6 +230,7 @@ test.describe('unlocking', () => {
     await page.goto('/stats');
     await chips(page).first().click();
     await buy(page).click();
+    await paywall(page).getByRole('button', { name: u.done }).click();
     await expect(paywall(page)).toBeHidden();
     await expect(chips(page)).toHaveCount(0);
   });
@@ -265,6 +268,7 @@ test.describe('unlocking', () => {
     await openFromHistory(page);
     await paywall(page).getByRole('button', { name: u.restore }).click();
     await expect(status(page)).toContainText(u.restoreFoundHeadline);
+    await paywall(page).getByRole('button', { name: u.done }).click();
     await expect(paywall(page)).toBeHidden();
     await expect(page.getByTestId('walk-row')).toHaveCount(7);
     await expect(chips(page)).toHaveCount(0);

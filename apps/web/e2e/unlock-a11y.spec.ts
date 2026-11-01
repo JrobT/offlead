@@ -66,3 +66,24 @@ test('a lock chip is at least 44 px tall and wide', async ({ page }) => {
   expect(box?.height).toBeGreaterThanOrEqual(44);
   expect(box?.width).toBeGreaterThanOrEqual(44);
 });
+
+test('after a purchase the sheet stays, focus is on the status line, and it has no axe violations', async ({
+  page,
+}) => {
+  const { dialog } = await openPaywallFromSettings(page);
+  await dialog.getByRole('button', { name: /^Unlock for / }).click();
+  const status = dialog.getByRole('status');
+  await expect(status).toContainText('Unlocked');
+  await expect(status).toBeFocused();
+  // It used to close by itself after 1.2 s, which a screen reader may not have finished reading.
+  await page.waitForTimeout(3000);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Tab');
+  expect(await dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+    .analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
+});

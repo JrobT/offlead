@@ -70,41 +70,36 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
   const { unlocked, price, purchase, restore } = useEntitlement();
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'none' });
   const [busy, setBusy] = useState(false);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // A pending close must not outlive the sheet.
-  useEffect(
-    () => () => {
-      if (closeTimer.current) clearTimeout(closeTimer.current);
-    },
-    [],
-  );
+  const statusRef = useRef<HTMLParagraphElement>(null);
 
   const celebrate =
     (outcome.kind === 'purchase' && outcome.result.kind === 'success') ||
     (outcome.kind === 'restore' && outcome.result.kind === 'found');
 
-  /** Shows the outcome, and closes after the success moment (about 1.2 s). */
-  function finish(next: Outcome, closes: boolean): void {
-    setOutcome(next);
-    if (closes) {
-      closeTimer.current = setTimeout(closePaywall, 1200);
-    }
-  }
+  // No auto-close (a screen reader may not have finished the message in 1.2 s, WCAG 2.2.1): the
+  // sheet stays until "Done". The buy button is gone once unlocked, so focus would be lost with
+  // it; it goes to the status line, which a screen reader reads out in full, and Tab reaches Done.
+  useEffect(() => {
+    if (celebrate) statusRef.current?.focus();
+  }, [celebrate]);
 
+  // A busy button is not `disabled`: that would drop focus out of the dialog. It stays focusable,
+  // exposed as disabled and busy, and presses do nothing (as Button's `isLoading` does).
   function onBuy(): void {
+    if (busy) return;
     setBusy(true);
     void purchase().then((result) => {
       setBusy(false);
-      finish({ kind: 'purchase', result }, result.kind === 'success');
+      setOutcome({ kind: 'purchase', result });
     });
   }
 
   function onRestore(): void {
+    if (busy) return;
     setBusy(true);
     void restore().then((result) => {
       setBusy(false);
-      finish({ kind: 'restore', result }, result.kind === 'found');
+      setOutcome({ kind: 'restore', result });
     });
   }
 
@@ -169,7 +164,12 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
           ))}
         </ul>
 
-        <p role="status" className="m-0 min-h-[1.5em] shrink-0 text-body font-semibold text-text">
+        <p
+          ref={statusRef}
+          role="status"
+          tabIndex={-1}
+          className="m-0 min-h-[1.5em] shrink-0 text-body font-semibold text-text outline-none"
+        >
           {message(outcome)}
         </p>
       </div>
@@ -180,18 +180,18 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
           !celebrate && <p className="m-0 text-body font-semibold">{t.alreadyUnlockedHeadline}.</p>
         ) : (
           <>
-            <Button isDisabled={busy} aria-busy={busy} onPress={onBuy}>
+            <Button aria-disabled={busy} aria-busy={busy} onPress={onBuy}>
               {busy ? t.purchasing : price ? t.priceButton(price) : 'Unlock'}
             </Button>
             <p className="m-0 text-center text-body text-text-muted">{t.priceNote}</p>
           </>
         )}
         <div className="flex flex-wrap items-center justify-center gap-space-3">
-          <Button variant="quiet" isDisabled={busy} onPress={onRestore}>
+          <Button variant="quiet" aria-disabled={busy} onPress={onRestore}>
             {t.restore}
           </Button>
           <Button variant="quiet" onPress={closePaywall}>
-            {t.notNow}
+            {celebrate ? t.done : t.notNow}
           </Button>
           <a
             className="inline-flex min-h-[44px] items-center text-body text-primary underline"

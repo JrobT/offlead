@@ -108,6 +108,32 @@ describe('SummaryNudge', () => {
     expect(mockedWriteNudgeState).toHaveBeenCalled();
   });
 
+  it('dismissing gives focus to the control before the card, not the page', () => {
+    mockedEntitlement.mockReturnValue({
+      status: 'free' as const,
+      unlocked: false,
+      price: null,
+      purchase: vi.fn(),
+      restore: vi.fn(),
+      refresh: vi.fn(),
+    });
+    (mockedReadNudgeState as ReturnType<typeof vi.fn>).mockReturnValue({
+      lastShownAt: 0,
+      dismissals: 0,
+    });
+    render(
+      <main>
+        <button>Share</button>
+        <SummaryNudge finishedWalks={3} />
+        <button>Home</button>
+      </main>,
+    );
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+    dismiss.focus();
+    fireEvent.click(dismiss);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Share' }));
+  });
+
   it('renders with data-testid="summary-nudge"', () => {
     setup(10, false);
     expect(screen.getByTestId('summary-nudge').getAttribute('data-testid')).toBe('summary-nudge');

@@ -49,6 +49,27 @@ function makeNudgeStorage(): NudgeStorage {
 
 const nudgeStorage = makeNudgeStorage();
 
+/**
+ * When the card goes, its focused button goes with it and focus falls to the page. Give it to the
+ * last control before the card instead, so keyboard and switch users stay where they were.
+ */
+function focusBefore(card: HTMLElement | null): void {
+  const scope = card?.closest('main') ?? document.body;
+  let previous: HTMLElement | null = null;
+  for (const el of scope.querySelectorAll<HTMLElement>(
+    'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+  )) {
+    if (
+      card &&
+      !card.contains(el) &&
+      card.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING
+    ) {
+      previous = el;
+    }
+  }
+  previous?.focus({ preventScroll: true });
+}
+
 export interface SummaryNudgeProps {
   /** The number of walks the user has finished (the walk that just finished). */
   finishedWalks: number;
@@ -81,8 +102,10 @@ export function SummaryNudge({ finishedWalks }: SummaryNudgeProps) {
   }, [shouldShow]);
 
   const [dismissed, setDismissed] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
 
   function onDismiss(): void {
+    focusBefore(card.current);
     const state = readNudgeState(nudgeStorage);
     const next = nextStateOnDismiss(state);
     writeNudgeState(nudgeStorage, next);
@@ -103,6 +126,7 @@ export function SummaryNudge({ finishedWalks }: SummaryNudgeProps) {
   return (
     <Presence show={shouldShow && !dismissed} index={0} as="div">
       <div
+        ref={card}
         data-testid="summary-nudge"
         className="flex flex-col gap-space-3 rounded-lg border border-border-subtle bg-surface p-space-4"
       >

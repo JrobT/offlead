@@ -35,6 +35,9 @@ export const unlockStrings = {
   // Not now text button.
   notNow: 'Not now',
 
+  // The same button once the purchase or restore has gone through (the sheet no longer closes itself).
+  done: 'Done',
+
   // Terms link label.
   terms: 'Terms',
 

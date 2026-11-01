@@ -48,16 +48,37 @@ describe('PaywallSheet', () => {
     expect(await screen.findByRole('button', { name: 'Unlock' })).toBeTruthy();
   });
 
-  it('a successful purchase says so in the status region, then closes', async () => {
+  it('a successful purchase says so in the status region and stays until Done', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<PaywallSheet />);
     act(() => openPaywall('history'));
     fireEvent.click(await screen.findByRole('button', { name: 'Unlock for £4.99' }));
     expect(await screen.findByText(t.successHeadline)).toBeTruthy();
+    // No auto-close: a screen reader needs time for the message.
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1300);
+      await vi.advanceTimersByTimeAsync(10_000);
     });
+    expect(screen.getByText(t.headline)).toBeTruthy();
+    // Focus moves from the buy button (which goes) to the status line.
+    expect(document.activeElement).toBe(screen.getByRole('status'));
+    fireEvent.click(screen.getByRole('button', { name: t.done }));
     expect(screen.queryByText(t.headline)).toBeNull();
+  });
+
+  it('a busy buy button stays focusable and ignores presses', async () => {
+    const purchase = vi.fn(() => new Promise<PurchaseResult>(() => {}));
+    hook.value.purchase = purchase;
+    render(<PaywallSheet />);
+    act(() => openPaywall('history'));
+    const buy = await screen.findByRole('button', { name: 'Unlock for £4.99' });
+    buy.focus();
+    fireEvent.click(buy);
+    const busy = await screen.findByRole('button', { name: t.purchasing });
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect(busy.hasAttribute('disabled')).toBe(false);
+    expect(document.activeElement).toBe(busy);
+    fireEvent.click(busy);
+    expect(purchase).toHaveBeenCalledTimes(1);
   });
 
   it.each([
