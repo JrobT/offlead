@@ -50,8 +50,20 @@ export function Segmented({ options, className, demo, ref, ...rest }: SegmentedP
     if (!group) return;
     const check = () => {
       if (!stacked) {
-        if (group.scrollWidth > group.clientWidth + 1) {
-          needed.current = group.scrollWidth;
+        // Overflowing, or a long label pushing its column wider than the others: the thumb is
+        // one equal share wide, so unequal columns would leave the label under its edge.
+        const widths = Array.from(group.querySelectorAll<HTMLElement>(':scope > label')).map(
+          (r) => r.offsetWidth,
+        );
+        const widest = Math.max(0, ...widths);
+        const uneven = widths.length > 1 && widest - Math.min(...widths) > 1;
+        if (uneven || group.scrollWidth > group.clientWidth + 1) {
+          const style = getComputedStyle(group);
+          const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+          needed.current = Math.max(
+            group.scrollWidth,
+            widest * widths.length + (Number.isNaN(pad) ? 0 : pad),
+          );
           setStacked(true);
         }
       } else {

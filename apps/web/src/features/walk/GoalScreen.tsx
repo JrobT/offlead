@@ -10,6 +10,7 @@ import { OffleadNative } from '../../lib/platform/offleadNative';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
 import { Chip, ChipGroup } from '../../ui/Chip';
+import { LastWalk } from './LastWalk';
 import { Segmented } from '../../ui/Segmented';
 import { Teemo } from '../../ui/teemo/Teemo';
 import { LOOPS_PATH, type LoopQuery, type StartSource } from '../loops/contract';
@@ -198,10 +199,10 @@ export function GoalScreen() {
           <GearSix size={24} weight="regular" aria-hidden />
         </Link>
       </div>
-      <HomeMap className="mt-space-2 max-h-[360px] min-h-[176px] flex-1 shrink-0">
+      <HomeMap className="mt-space-2 max-h-[280px] min-h-[160px] flex-1 shrink-0">
         <Teemo pose="idle" size={120} className="absolute bottom-space-2 left-space-2" />
       </HomeMap>
-      <h1 className="mt-space-4 font-display text-title font-black text-balance min-[480px]:text-display-l">
+      <h1 className="mt-space-4 font-display text-display-l font-black text-balance [font-size:min(2rem,10vw)] leading-[1.2]">
         {strings.home.greeting}
       </h1>
 
@@ -256,10 +257,13 @@ export function GoalScreen() {
       </div>
 
       {phase.step === 'idle' && (
-        <p className="mt-space-4 flex items-start gap-space-2 font-body text-small text-text-muted">
-          <LockSimple size={20} aria-hidden className="mt-[2px] shrink-0" />
-          {strings.home.privacy}
-        </p>
+        <>
+          <LastWalk />
+          <p className="mt-space-3 flex items-start gap-space-3 rounded-lg border border-border-subtle p-space-3 font-body text-body text-text-muted">
+            <LockSimple size={24} aria-hidden className="mt-[2px] shrink-0" />
+            {strings.home.privacy}
+          </p>
+        </>
       )}
       <div className="mt-space-4" aria-live="polite">
         {phase.step === 'locating' && (

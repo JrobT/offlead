@@ -24,6 +24,7 @@ export const strings = {
   home: {
     greeting: 'Morning! How long have you got?',
     start: 'Start walk',
+    lastWalk: 'Your last walk',
     /** Under the chips while nothing is chosen (T34; decision 67). */
     privacy: 'Loops are planned round a ~500 m square. Your walks stay on this phone.',
   },

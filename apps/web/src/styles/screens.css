@@ -7,7 +7,7 @@
  * - forward / back: the new screen slides 24px in from the right / left and fades in over
  *   dur-screen on ease-out; the old one fades out over dur-quick.
  * - tab: a crossfade; the tab bar is its own layer that stays still (its pill glides).
- * - walking: the walking screen rises 24px from the bottom.
+ * - walking: a plain, shorter crossfade (no movement: the map layer is too heavy to move on the A15).
  * - Reduced motion: every kind is a crossfade over dur-reduced, nothing moves.
  */
 
@@ -42,8 +42,11 @@ html[data-nav='forward']::view-transition-new(root) {
 html[data-nav='back']::view-transition-new(root) {
   --ol-screen-from: translateX(-24px);
 }
+/* Walking is a plain, shorter fade: moving the whole live map layer dropped frames on the A15
+   (SPEC 80). */
 html[data-nav='walking']::view-transition-new(root) {
-  --ol-screen-from: translateY(24px);
+  --ol-screen-from: none;
+  animation-duration: var(--ol-dur-base);
 }
 html[data-nav='tab']::view-transition-new(root) {
   animation-duration: var(--ol-dur-base);

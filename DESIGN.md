@@ -355,7 +355,7 @@ reduced-motion form (reduced: "fade" is opacity over `dur-reduced`).
 - **Screens (M1).** A route change slides 24px and fades over `dur-screen` on
   `ease-out`: forward from the right, Back from the left; the old screen
   fades out over `dur-quick`. A tab switch crossfades only. The walking screen
-  rises 24px from the bottom. View Transitions, started by the router for
+  crossfades over `dur-base` without moving (lightened for the A15, SPEC 80). View Transitions, started by the router for
   every navigation (`app/TransitionRouter.tsx`; the kind, forward, back, tab
   or walking, is named on `<html data-nav>` while one runs, and
   `styles/screens.css` animates it), so no animation JS in the first load;
