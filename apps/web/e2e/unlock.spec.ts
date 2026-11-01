@@ -286,12 +286,7 @@ test.describe('the paywall itself', () => {
     // Let the modal finish rising before axe reads its colours.
     await expect(buy(page)).toBeVisible();
     await page.waitForTimeout(600);
-    // Known bug, reported with U5 (app source untouched): the features carousel scrolls but cannot
-    // take focus, so a keyboard user cannot scroll it (`scrollable-region-focusable`). Drop the
-    // `disableRules` once the carousel is fixed.
-    const results = await new AxeBuilder({ page })
-      .disableRules(['scrollable-region-focusable'])
-      .analyze();
+    const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations).toEqual([]);
   });
 
