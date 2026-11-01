@@ -28,7 +28,7 @@ export const FULL_SHARE = 0.88;
  * fill the screen), `half` stops chasing it and takes this share of the screen, so the map keeps
  * enough room to show the loop. The body scrolls, and `full` has all the room there is.
  */
-export const SQUEEZED_SHARE = 0.65;
+export const SQUEEZED_SHARE = 0.78;
 /** `half` shows at least this much body, even when the content is shorter. */
 export const MIN_BODY = 96;
 /** DESIGN.md §5 `dur-base`. */

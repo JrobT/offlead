@@ -86,7 +86,7 @@ export function LoopThumbnail({ line }: { line: Line }) {
       width={THUMB}
       height={THUMB}
       data-testid="loop-thumbnail"
-      className="shrink-0 rounded-sm bg-map-land"
+      className="shrink-0 rounded-sm bg-map-land group-data-[squeezed=true]/sheet:hidden"
     >
       <polyline
         points={points}
@@ -292,7 +292,10 @@ export function LoopCard({
       <div className="flex items-center gap-space-3">
         <LoopThumbnail line={line} />
         <div className="min-w-0">
-          <h2 className="m-0 font-display text-subtitle font-extrabold">{loop.autoName}</h2>
+          {/* At large text (the sheet is squeezed) the name stops at two lines; the slide's label has it whole. */}
+          <h2 className="m-0 font-display text-subtitle font-extrabold group-data-[squeezed=true]/sheet:line-clamp-2">
+            {loop.autoName}
+          </h2>
           {/* Nothing sits beside the h2 in a gap, so the line needs no space of its own. */}
           <Presence show={away !== null}>
             <p data-testid="loop-starts-away" className="m-0 text-small text-text-muted">
