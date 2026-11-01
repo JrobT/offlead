@@ -21,7 +21,7 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { syntheticWalk } from '../../../packages/core/src/syntheticWalk';
+import { syntheticLoop, syntheticWalk } from '../../../packages/core/src/syntheticWalk';
 import { LOOPS_PATH } from '../src/features/loops/contract';
 import { LONDON_START, makeLoops } from '../src/features/loops/fixtures';
 import { shareStrings } from '../src/features/share/shareStrings';
@@ -178,6 +178,24 @@ async function seed(page: Page, walks: unknown[]) {
   );
 }
 
+// A calmer route than the shared fixture's (a wiggle of 15 m, which a share card draws as a
+// jagged blob): same corner, same rounded shape, no wiggle, and a clean track (no GPS spikes or jumps). The shots with a route card use it.
+const calmLine = syntheticLoop(900, 600, 0);
+function calmWalk(id: string, options: Parameters<typeof fixtureFinished>[1]) {
+  const walk = fixtureFinished(id, options);
+  return {
+    ...walk,
+    track: syntheticWalk(calmLine, {
+      seed: 7,
+      startT: walk.startedAt,
+      whiteSigmaM: 0.2,
+      driftSigmaM: 0.3,
+      spikeEverySec: 0,
+      jumpEverySec: 0,
+    }).fixes,
+  };
+}
+
 // -- the loops screen ----------------------------------------------------------------
 
 const loopsScreen = (page: Page) => page.getByTestId('loop-options');
@@ -311,22 +329,6 @@ test('4 walking: the route filling in', async ({ page }) => {
   });
 });
 
-test('5 summary: Walk done, Teemo celebrating', async ({ page }) => {
-  // Reduced motion: no confetti, which a still picture would freeze into stray dots.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await seed(page, [fixtureFinished('shot-summary', { durationSec: 41 * 60 })]);
-  await page.goto(summaryPath('shot-summary'));
-  await expect(page.getByRole('slider', { name: shareStrings.composer.preview })).toHaveAttribute(
-    'data-drawing',
-    'false',
-    { timeout: 15_000 },
-  );
-  await save(page, {
-    site: '08-summary',
-    listing: { name: '05-walk-done', caption: 'A walk done. Teemo approves' },
-  });
-});
-
 test('6 walks history', async ({ page }) => {
   await seed(page, walkHistory());
   await page.goto('/walks');
@@ -350,22 +352,46 @@ test('7 stats', async ({ page }) => {
   });
 });
 
-test('8 share card', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await seed(page, [fixtureFinished('shot-share', { durationSec: 41 * 60 })]);
-  await page.goto(summaryPath('shot-share'));
-  const composer = page.getByRole('region', { name: shareStrings.composer.label, exact: true });
-  await expect(
-    composer.getByRole('slider', { name: shareStrings.composer.preview }),
-  ).toHaveAttribute('data-drawing', 'false');
-  await composer.getByTestId('share-preview').scrollIntoViewIfNeeded();
-  await page.evaluate(() => {
-    const el = document.querySelector('[data-testid="share-preview"]')!;
-    el.scrollIntoView({ block: 'start' });
-    window.scrollBy(0, -16);
+// The summary and the share screen are taller than a 360 x 640 phone, and a shot of the
+// first 640 px cuts a control in half. These two use a 400 x 711 viewport at 2.7x: still 9:16
+// and 1080 x 1920, with the room the whole card and its last button need.
+test.describe('tall phone', () => {
+  test.use({ viewport: { width: 400, height: 711 }, deviceScaleFactor: 2.7 });
+  // The summary has the card, two chips, a note and two buttons: 540 x 960 at 2x.
+  test.describe('summary', () => {
+    test.use({ viewport: { width: 540, height: 960 }, deviceScaleFactor: 2 });
+    test('5 summary: Walk done, Teemo celebrating', async ({ page }) => {
+      // Reduced motion: no confetti, which a still picture would freeze into stray dots.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await seed(page, [calmWalk('shot-summary', { durationSec: 41 * 60 })]);
+      await page.goto(summaryPath('shot-summary'));
+      await expect(
+        page.getByRole('slider', { name: shareStrings.composer.preview }),
+      ).toHaveAttribute('data-drawing', 'false', { timeout: 15_000 });
+      await save(page, {
+        site: '08-summary',
+        listing: { name: '05-walk-done', caption: 'A walk done. Teemo approves' },
+      });
+    });
   });
-  await save(page, {
-    site: '11-share',
-    listing: { name: '08-share-card', caption: 'Share the walk. Not where you live', dark: true },
+
+  test('8 share card', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await seed(page, [calmWalk('shot-share', { durationSec: 41 * 60 })]);
+    await page.goto(summaryPath('shot-share'));
+    const composer = page.getByRole('region', { name: shareStrings.composer.label, exact: true });
+    await expect(
+      composer.getByRole('slider', { name: shareStrings.composer.preview }),
+    ).toHaveAttribute('data-drawing', 'false');
+    await composer.getByTestId('share-preview').scrollIntoViewIfNeeded();
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="share-preview"]')!;
+      el.scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -16);
+    });
+    await save(page, {
+      site: '11-share',
+      listing: { name: '08-share-card', caption: 'Share the walk. Not where you live', dark: true },
+    });
   });
 });

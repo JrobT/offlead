@@ -19,6 +19,8 @@ export interface BeatAsset {
   ext: string;
   /** true for a looping <video>, false for a <img>. */
   isVideo: boolean;
+  /** What the picture shows, for screen readers (the same text as in index.html). */
+  alt: string;
 }
 
 export type Theme = 'light' | 'dark';
@@ -31,20 +33,70 @@ export const THEMES: readonly Theme[] = ['light', 'dark'];
 export const assetPath = (asset: BeatAsset, theme: Theme, ext = asset.ext): string =>
   `./assets/${theme}/${asset.stem}.${ext}`;
 
-const still = (stem: string): BeatAsset => ({ stem, ext: 'webp', isVideo: false });
+const still = (stem: string, alt: string): BeatAsset => ({
+  stem,
+  ext: 'webp',
+  isVideo: false,
+  alt,
+});
 
 export const BEATS: Beat[] = [
   {
     id: 'beat-intro',
-    assets: [still('01-intro1'), still('02-intro2'), still('03-intro3')],
+    assets: [
+      still('01-intro1', 'Offlead welcome screen: walks that fit your morning, with Teemo'),
+      still('02-intro2', 'Offlead intro: where you are stays with you, on this phone'),
+      still('03-intro3', 'Offlead intro: use your location or type a postcode instead'),
+    ],
   },
-  { id: 'beat-home', assets: [still('04-home')] },
-  { id: 'beat-loops', assets: [{ stem: 'carousel', ext: 'mp4', isVideo: true }] },
-  { id: 'beat-walking', assets: [still('07-walking')] },
-  { id: 'beat-summary', assets: [still('08-summary')] },
-  { id: 'beat-walks', assets: [still('09-walks')] },
-  { id: 'beat-stats', assets: [still('10-stats')] },
-  { id: 'beat-share', assets: [still('11-share')] },
+  {
+    id: 'beat-home',
+    assets: [
+      still(
+        '04-home',
+        'Offlead home screen: time goal chips for 20, 40 and 60 minutes, and Custom',
+      ),
+    ],
+  },
+  {
+    id: 'beat-loops',
+    // The clip is aria-hidden: the beat's heading and text say what it shows.
+    assets: [
+      {
+        stem: 'carousel',
+        ext: 'mp4',
+        isVideo: true,
+        alt: 'Offlead: swiping between three loop options on the map',
+      },
+    ],
+  },
+  {
+    id: 'beat-walking',
+    assets: [
+      still('07-walking', 'Offlead walking screen: the route on the map, with time and distance'),
+    ],
+  },
+  {
+    id: 'beat-summary',
+    assets: [still('08-summary', 'Offlead walk summary: 41 minutes, 2.8 km, 78% green')],
+  },
+  {
+    id: 'beat-walks',
+    assets: [still('09-walks', 'Offlead Walks: finished walks listed by month')],
+  },
+  {
+    id: 'beat-stats',
+    assets: [still('10-stats', 'Offlead Stats: steps, distance and time for the month')],
+  },
+  {
+    id: 'beat-share',
+    assets: [
+      still(
+        '11-share',
+        'Offlead share card: a Story-sized graphic of the walk, with Share to stories',
+      ),
+    ],
+  },
 ];
 
 /** The theme the page shows: an explicit `data-theme` wins, else the system setting. */
@@ -108,7 +160,7 @@ export function init(): void {
       } else {
         const img = document.createElement('img') as HTMLImageElement;
         img.src = assetPath(asset, theme);
-        img.alt = `Offlead app screenshot: ${asset.stem}`;
+        img.alt = asset.alt;
         img.className = 'phone-still';
         img.loading = 'eager';
         ps.appendChild(img);

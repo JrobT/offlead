@@ -59,11 +59,43 @@ test.describe('brand site screens', () => {
   }
 
   for (const { b, a } of videos) {
-    test(`${b.id} ${a.stem}: a clip for each theme, different`, async () => {
+    test(`${b.id} ${a.stem}: a clip for each theme, different, the dark one dark`, async ({
+      page,
+    }) => {
       for (const ext of ['mp4', 'webm']) {
         for (const theme of THEMES) expect(existsSync(file(a, theme, ext))).toBe(true);
         expect(await sha(file(a, 'light', ext))).not.toBe(await sha(file(a, 'dark', ext)));
       }
+      // Chromium plays the WebM: draw one frame of each and compare how bright it is.
+      await page.route('http://clip.test/**', (route) => {
+        const theme = new URL(route.request().url()).pathname.slice(1, -'.webm'.length) as Theme;
+        return theme === 'light' || theme === 'dark'
+          ? route.fulfill({ path: file(a, theme, 'webm'), contentType: 'video/webm' })
+          : route.fulfill({ contentType: 'text/html', body: '<video muted></video>' });
+      });
+      await page.goto('http://clip.test/');
+      const luma: Record<string, number> = {};
+      for (const theme of THEMES) {
+        luma[theme] = await page.evaluate(async (src) => {
+          const v = document.querySelector('video')!;
+          v.src = src;
+          await new Promise((r) => v.addEventListener('loadeddata', r, { once: true }));
+          v.currentTime = Math.min(2, v.duration / 2);
+          await new Promise((r) => v.addEventListener('seeked', r, { once: true }));
+          const c = document.createElement('canvas');
+          c.width = v.videoWidth;
+          c.height = v.videoHeight;
+          const ctx = c.getContext('2d')!;
+          ctx.drawImage(v, 0, 0);
+          const px = ctx.getImageData(0, 0, c.width, c.height).data;
+          let sum = 0;
+          for (let i = 0; i < px.length; i += 4) {
+            sum += px[i]! * 0.2126 + px[i + 1]! * 0.7152 + px[i + 2]! * 0.0722;
+          }
+          return sum / (px.length / 4);
+        }, `/${theme}.webm`);
+      }
+      expect(luma.dark, 'the dark clip shows a dark UI').toBeLessThan(luma.light! - 20);
     });
   }
 
@@ -76,5 +108,15 @@ test.describe('brand site screens', () => {
       expect(refs, `${ref} needs a dark twin`).toContain(ref.replace('/light/', '/dark/'));
     }
     expect(html).not.toContain('assets/screenshots/');
+    // Real alt text, the same in the page and in the beat controller (never a file name).
+    for (const { a } of stills) {
+      expect(a.alt).not.toMatch(/\d\d-[a-z]/);
+      expect(html, `alt for ${a.stem}`).toContain(`alt="${a.alt}"`);
+    }
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    expect(
+      ids.filter((id, i) => ids.indexOf(id) !== i),
+      'duplicate ids',
+    ).toEqual([]);
   });
 });
