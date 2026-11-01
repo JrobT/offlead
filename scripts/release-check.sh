@@ -49,7 +49,8 @@ echo "$certs" | grep "Signer #1 certificate SHA-256" || true
 # A build made with VITE_BILLING=fake has the native-adapter branch folded out of
 # the app's selector (apps/web/src/lib/entitlement/index.ts), so everything would
 # be unlocked on a phone. The normal bundle keeps `...getPlatform()===`android`}function x(){return y()?`.
-if unzip -p "$APK" 'assets/public/assets/*.js' | grep -Eq 'getPlatform\(\)===.android.\}function [A-Za-z0-9_$]+\(\)\{return [A-Za-z0-9_$]+\(\)\?'; then
+# grep reads to the end (no -q): stopping early would SIGPIPE unzip and pipefail would call it a failure.
+if unzip -p "$APK" 'assets/public/assets/*.js' | grep -E 'getPlatform\(\)===.android.\}function [A-Za-z0-9_$]+\(\)\{return [A-Za-z0-9_$]+\(\)\?' >/dev/null; then
   ok "the web bundle picks the native billing adapter on Android"
 else
   bad "the web bundle cannot pick the native billing adapter (built with VITE_BILLING=fake? rebuild without it)"
