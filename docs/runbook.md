@@ -12,12 +12,13 @@ R2 only when the Worker variable `DATA_SERVING` is exactly `on`.
   touching R2**. The app hides pins and green shading; loops still work.
 - **Dog data is live since 2026-10-30** (owner's OK): `wrangler.toml` sets it
   `on` in `[env.production]` as well as for local development (local R2
-  only). The bucket holds `pins-gb.pmtiles`, `green-gb.pmtiles` and the
-  baseline `counts-gb.json` (and, from the first publish after T41,
-  `access-gb.pmtiles`) (sizes and the guards:
+  only). The bucket holds `pins-gb.pmtiles`, `green-gb.pmtiles`,
+  `access-gb.pmtiles` (since the `dog-data` run of 2026-10-30) and the
+  baseline `counts-gb.json` (sizes and the guards:
   [`docs/audits/spend.md`](audits/spend.md), "R2 is live").
-- The web app reads it only when built with `VITE_DATA_BASE` (see "Deploy"
-  below); without it the app shows no pins and sends no data request.
+- The Android build reads it only when built with `VITE_DATA_BASE`
+  (`docs/play-release.md` §2); without it the app shows no pins and sends no
+  data request.
 
 ### Turn data off (fast, from the dashboard)
 
@@ -52,8 +53,8 @@ the bucket.
 - The dashboard steps in `docs/audits/spend.md` still hold: Workers on Free,
   r2.dev disabled, no custom domain, lifecycle rules, budget alerts
   (`cf alerting policies list` shows $0.01, $1 and $10).
-- `pins-gb.pmtiles` and `green-gb.pmtiles` (and, once T41 is published,
-  `access-gb.pmtiles`) are in the bucket (the last
+- `pins-gb.pmtiles`, `green-gb.pmtiles` and `access-gb.pmtiles` are in the
+  bucket (the last
   `publish-data.ts` run printed each one's size and ETag).
 - Whatever turned it off (a bill, an alert, the r2-usage job) is understood.
 
@@ -450,15 +451,16 @@ the baseline last, each checked by size. The bucket already has its
 baseline, so `allow_no_baseline` is no longer needed.
 
 Since T41 a fourth object, `access-gb.pmtiles` (England's open access land,
-2.0 MB, cap 8 MiB), is published and served beside the other two. The
+2.0 MB, cap 8 MiB), is published and served beside the other two tile
+files (first published by the `dog-data` run of 2026-10-30). The
 weekly job builds it in the same `pnpm pipeline:build` step (so the workflow
 needed no change); if Natural England's download is down, that step fails and
 nothing is published that week, so run the job again later or build with
 `--access-zip`. See "Open access land (T41)" below.
 
 Since T38 `pins-gb.pmtiles` also carries the dog rules (layer `rules`) and the
-vet, cafe and bag-dispenser pins: about 8.0 MB (cap 64 MiB), and still the same
-three objects. Avoid-areas for quiet mode are a local file and are never
+vet, cafe and bag-dispenser pins: about 8.0 MB (cap 64 MiB). That added no
+object: the four are the three tile files and the baseline. Avoid-areas for quiet mode are a local file and are never
 uploaded (`pipeline/README.md`).
 
 The publish guard (`pipeline/lib/publish-guard.ts`, caps in
@@ -593,18 +595,22 @@ day after a deploy:
 
 2. **Dog data.** The `X-Offlead-Cache` check in "Turn data back on" above
    (the pins header, the same range for everyone): `MISS`, then `HIT`.
-   Then open the web app at a public landmark (Hyde Park) and check that dog
-   pins draw at street zoom.
+   Then open the Android app at a public landmark (Hyde Park) and check that
+   dog pins draw at street zoom.
 
 **If the second answer is still `"cached":false`:** the Cache API does
 nothing on this host. Tell the developer, and move the Worker to a route on
 a custom domain **before** turning `DATA_SERVING` on (pins would otherwise
 spend the 3,000 daily R2 reads in about 100 sessions).
 
-## Deploy (free Cloudflare addresses, until a domain is bought)
+## Deploy
 
-Every push to `main` that passes CI deploys both ("Automatic deploys" below; the tokens were set on
-2026-10-30). These are the same steps by hand.
+The Worker is on its free `workers.dev` address; the brand site is on
+`offlead.uk` (bought 2026-10-31, "Domain" below). Every push to `main` that
+passes CI is meant to deploy both ("Automatic deploys" below; the tokens were
+set on 2026-10-30), but **since 2026-10-31 the `deploy` workflow can't start**
+(GitHub billing: "GitHub Actions blocked" below). Until that is fixed, deploy
+by hand with these steps.
 
 - **Worker:** `https://offlead-worker-production.offlead-worker.workers.dev`
   - `cd apps/worker && npx wrangler deploy --env production`
@@ -625,7 +631,7 @@ Every push to `main` that passes CI deploys both ("Automatic deploys" below; the
     `dist-site/_redirects`, `dist-site/_headers`, and `dist-site/sw.js`).
     By hand: `pnpm --filter @offlead/web build:site`.
   - From a folder with no `wrangler.toml`:
-    `<repo>/apps/worker/node_modules/.bin/wrangler pages deploy <repo>/apps/web/dist-site --project-name offlead --branch main`
+    `<repo>/apps/worker/node_modules/.bin/wrangler pages deploy <repo>/apps/web/dist-site --project-name offlead --branch main --commit-dirty=true`
   - `_redirects` routes `/privacy/` and `/terms/` to their HTML; `_headers`
     sets caching and the CSP (no `script-src` for the Worker; the site is
     static HTML). `sw.js` is a self-removing service worker (the old PWA one;
@@ -643,6 +649,8 @@ Every push to `main` that passes CI deploys both ("Automatic deploys" below; the
 ## Automatic deploys
 
 `.github/workflows/deploy.yml` deploys after CI passes on `main` (decision 56).
+**It has not run since 2026-10-31 22:44** (the job was not started: GitHub
+billing, "GitHub Actions blocked" below); deploy by hand ("Deploy" above).
 
 - **When:** CI finished with success for a **push** to `main` of this repo.
   Pull requests and forks never deploy. Also by hand: Actions → `deploy` →
@@ -657,7 +665,10 @@ Every push to `main` that passes CI deploys both ("Automatic deploys" below; the
   `wrangler deploy --env production`; `wrangler pages deploy` from a folder
   with no `wrangler.toml` (deploying `apps/web/dist-site`); then smoke
   checks: the Worker's `/health`, and `https://offlead.pages.dev/privacy/`
-  and `/terms/` returning 200.
+  and `/terms/` returning 200 (`PAGES_URL`).
+  - **Open:** the smoke checks test only `offlead.pages.dev`. Add the same
+    checks for `https://offlead.uk/` (the address Play and shared links use).
+    Until then, check it by hand after a deploy.
 - **One at a time:** a newer deploy waits for the running one.
 - **Without the token** the job skips with a notice; it never fails for that.
 - **Pause deploys** (an incident, a manual rollback, a dashboard change):
@@ -683,7 +694,47 @@ first. Never use repository-level secrets for the tokens.
 No required reviewers: deploys are meant to run unattended, and GitHub
 offers reviewers only on public repos at these plans.
 
-### 1. Create the environments (main only)
+### GitHub Actions blocked (billing)
+
+**Symptom:** a run fails in a few seconds with no steps, and the annotation
+says "The job was not started because recent account payments have failed
+or your spending limit needs to be increased". Seen on the `deploy` run of
+2026-10-31 22:44 UTC.
+
+**What stops:** every workflow on the account, as long as it lasts. The
+`deploy` run is the one seen failing. Check the scheduled ones too:
+`r2-usage` (daily 06:41 UTC), `dog-data` (Mondays 04:17 UTC) and the weekly
+secret scan (Mondays 05:00 UTC). GitHub's cron can start hours late, so a
+missing run is not proof on its own:
+
+```sh
+for wf in r2-usage.yml dog-data.yml secret-scan-weekly.yml ci.yml; do
+  gh run list --workflow "$wf" --repo JrobT/offlead --limit 2
+done
+```
+
+**Meanwhile, by hand:**
+
+- Deploys: "Deploy" above.
+- R2 use (instead of `r2-usage`): Cloudflare dashboard, R2 → **Overview**,
+  for operations and storage this month. The Cloudflare budget emails
+  ($0.01, $1, $10) still arrive.
+- Dog data: "Refresh the dog data (from the Mac)" above. The parks refresh
+  can wait: D1 already holds every park, and a load from the Mac doesn't
+  know CI's state ("Weekly parks refresh (CI)").
+- Secret scan: run gitleaks over the full history on the Mac before you
+  push, if it is installed.
+
+**The fix (owner):** GitHub → Settings → **Billing and plans**: check the
+payment method, and the Actions spending limit or budget. Then re-run the
+failed `deploy` (Actions → `deploy` → Run workflow on `main`) and check the
+next scheduled runs start.
+
+### 1. Create the environments (GitHub Pro only)
+
+Not done: GitHub Free has no "main only" deployment branch policy for a
+private repo ("GitHub Free" above). The environments exist without it. Run this
+only if the repo moves to Pro or becomes public.
 
 ```sh
 for env in production data-prod; do
@@ -708,9 +759,10 @@ job. For each:
    level.
 3. Leave **Client IP Address Filtering** empty (GitHub's runners have no
    fixed address).
-4. **TTL:** start today, end **one year from today**. Put a reminder in
-   your calendar a week before: create a new token, set the secret again
-   (step 3), then delete the old token.
+4. **TTL:** start today, end **one year from today**. The three tokens made
+   on 2026-10-30 (deploy, analytics, data publish) **expire on 2027-10-30**;
+   the reminder is for **2027-10-23**: create a new token, set the secret
+   again (step 3), then delete the old token.
 5. **Continue to summary** → **Create Token** → **Copy**. Set it straight
    away (step 3); Cloudflare shows it only once.
 
@@ -736,8 +788,8 @@ kept from the current version).
 | Account Analytics | Read  | month-to-date R2 operations and storage |
 
 **`offlead-ci-data-publish`** → environment `data-prod`, secret
-`CLOUDFLARE_API_TOKEN`. **Only when you approve the weekly publish** ("Kill
-switch: the weekly R2 publish"); until then leave it unset.
+`CLOUDFLARE_API_TOKEN`. **Set: publishing is on** ("Kill switch: the weekly
+R2 publish"). Delete it to turn the publish off.
 
 | Permission      | Level | Why                                                                                                                                          |
 | --------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -765,8 +817,7 @@ pbpaste | gh secret set CLOUDFLARE_API_TOKEN --env production --repo JrobT/offle
 pbpaste | gh secret set CLOUDFLARE_ACCOUNT_ID --env production --repo JrobT/offlead
 pbpaste | gh secret set CLOUDFLARE_ANALYTICS_TOKEN --env data-prod --repo JrobT/offlead   # offlead-ci-analytics
 pbpaste | gh secret set CLOUDFLARE_ACCOUNT_ID --env data-prod --repo JrobT/offlead
-# Only after approving the weekly publish:
-# pbpaste | gh secret set CLOUDFLARE_API_TOKEN --env data-prod --repo JrobT/offlead      # offlead-ci-data-publish
+pbpaste | gh secret set CLOUDFLARE_API_TOKEN --env data-prod --repo JrobT/offlead        # offlead-ci-data-publish (publishing on)
 pbcopy </dev/null   # clear the clipboard
 gh secret list --env production --repo JrobT/offlead
 gh secret list --env data-prod --repo JrobT/offlead
@@ -782,15 +833,37 @@ gh run watch --repo JrobT/offlead "$(gh run list --workflow deploy.yml --repo Jr
 The run should end with both smoke checks `ok`. The parks refresh first
 runs on the next Monday's `dog-data` run (or run that workflow on `main`).
 
+## Other workflows
+
+`deploy.yml`, `dog-data.yml` and `r2-usage.yml` are described above. The
+other three need no secrets of ours:
+
+- **`ci.yml` (CI):** on every pull request and every push to `main`; a newer
+  run on the same branch cancels the older one. Four jobs: lint, format,
+  typecheck and unit tests (20 minutes at most); Playwright e2e in Chromium
+  (30 minutes; it uploads `playwright-report` and `test-results`, kept 7
+  days, as a failing run's can reach 500 MB); gitleaks over the pushed
+  commits (10 minutes); and `pnpm audit --audit-level=moderate` (10
+  minutes). A green CI on `main` is what starts `deploy`.
+- **`secret-scan-weekly.yml`:** gitleaks over every commit on every branch,
+  Mondays 05:00 UTC, or by hand (Actions → Run workflow). `.gitleaksignore`
+  applies.
+- **`update-share-goldens.yml`:** by hand only. It renders the share-card
+  golden images on Ubuntu (as CI compares them there) and uploads them as
+  the `share-goldens` artifact. It pushes nothing: download the artifact,
+  replace `apps/web/e2e/share-goldens/*.png` and commit them. Run it after a
+  deliberate change to the card design.
+
 ## Postcode data
 
-A typed postcode never leaves the phone. The app fetches the file for its
-area (the letters: `SW`, `EH`, `BT`) from our own site,
-`/pc/<release>/<AREA>.json`, and looks the postcode up in it
-(`apps/web/src/features/walk/startPointApi.ts`; the file format is
-`packages/core/src/postcodes.ts`). The Android app has the files built in.
+A typed postcode never leaves the phone. The files ship inside the Android
+app: it reads the file for the postcode's area (the letters: `SW`, `EH`,
+`BT`), `/pc/<release>/<AREA>.json` from its own built-in copy, and looks the
+postcode up in it (`apps/web/src/features/walk/startPointApi.ts`; the file
+format is `packages/core/src/postcodes.ts`). The brand site serves no `/pc/`
+files: `https://offlead.uk/pc/...` answers with the HTML page.
 
-**Build** (before every web or Android build; about 10 s and a 15 MB
+**Build** (before every Android build; about 10 s and a 15 MB
 download, cached in `pipeline/out/downloads/` by md5):
 
 ```sh
@@ -799,12 +872,13 @@ pnpm --filter @offlead/pipeline postcodes:build
 
 It writes `apps/web/public/pc/<release>/` (git-ignored): one file per area,
 121 in all, about 16 MB (6 MB gzipped; the largest, `B`, about 380 KB, 140 KB
-gzipped), plus `index.json`. Vite copies them into `dist/pc/`, and
+gzipped), plus `index.json`. Vite copies them into `dist/pc/`, which
+`cap sync` puts in the Android app, and
 `vite.postcodes.ts` tells the app the release and which areas exist. A
 production `vite build` refuses to run without them (`OFFLEAD_LOCAL_BUILD=1`
 builds and the dev server run without them; the lookup then answers "couldn't
 look that up"). The release name is the Code-Point version plus a hash of the
-files, so `_headers` caches `/pc/*` for a year. The build fails if there are
+files, so a release's files never change. The build fails if there are
 fewer than 1.6 million postcodes or 121 areas, if a file is over Pages' 25 MiB
 limit, or if three public landmarks (Buckingham Palace, 10 Downing Street,
 central Edinburgh) come out in the wrong place. The per-area sizes are in
@@ -825,35 +899,45 @@ central Edinburgh) come out in the wrong place. The per-area sizes are in
   NI postcode units are for PSGA members). So BT postcodes are found by
   their **sector** ("BT7 1"), or their district when the sector is missing:
   the median of OpenStreetMap's tagged addresses, under the **Open Database
-  Licence** ("© OpenStreetMap contributors", in the terms). The BT file is
-  public at `/pc/<release>/BT.json`, which is how we share the derived
-  database under the ODbL. The input is the committed
+  Licence** ("© OpenStreetMap contributors", in the terms). The BT file
+  used to be public at `/pc/<release>/BT.json` on the web app, which was how
+  we shared the derived database under the ODbL.
+  - **Open, must fix before release: the ODbL share is gone.** The web app
+    was retired (decision 74) and the brand site serves no `/pc/` files.
+    Publish `BT.json` again (in the brand site's `public/`, or on R2 behind
+    the Worker) and link it from the privacy policy or the data credits.
+
+  The input is the committed
   `pipeline/data/bt-sectors.json` (219 sectors, 80 districts from 13,057
   addresses, OSM of 2026-10-28). Refresh it now and then (sectors rarely
   change), which downloads the 420 MB Ireland extract and needs `osmium`:
   `pnpm --filter @offlead/pipeline postcodes:bt`, then commit the file.
+
 - The Channel Islands and the Isle of Man have no open postcode data: the
   app says it can't look those up and suggests the walker's location.
 
 **Refresh:** OS updates Code-Point Open quarterly (February, May, August,
-November). Every build fetches the current release, so a redeploy picks it
-up; nothing to do by hand except the attribution year.
+November). Every build fetches the current release, so the next Android
+release picks it up (walkers get it with the app update); nothing to do by
+hand except the attribution year.
 
 ## Domain (offlead.uk)
 
 Bought on Cloudflare Domains on 2026-10-31, so its DNS zone is already in the
-account. To switch the brand site to it, in this order:
+account. Steps 1 to 3 are done; 4 and the open items below are not.
 
-1. Attach `offlead.uk` (and `www.offlead.uk`, redirecting to the apex) to the
-   Pages project `offlead` (dashboard: Workers & Pages, `offlead`, Custom
-   domains; or the `cf` CLI). Cloudflare adds the DNS records itself; wait for
-   the certificate to say active.
-2. Check `https://offlead.uk/`, `/privacy/` and `/terms/` answer 200, and that
-   `https://offlead.pages.dev/` still does.
-3. Only then ship a build that has `SITE_URL = 'https://offlead.uk'` (already in
-   `apps/web/site.config.ts`): shared loop links, canonical tags and the sitemap
-   use it. An Android build that shares `offlead.uk` links must not reach users
-   before step 2.
+1. ~~Attach `offlead.uk` and `www.offlead.uk` to the Pages project
+   `offlead`.~~ Done: both are CNAMEs to `offlead.pages.dev`, and each serves
+   the site itself (`www.offlead.uk` answers 200; it does **not** redirect to
+   the apex).
+   - **Open:** add a `www` → apex redirect (a Cloudflare redirect rule on the
+     zone), so search engines and links see one address. Or decide that both
+     serve and rely on the canonical tags.
+2. ~~Check `https://offlead.uk/`, `/privacy/` and `/terms/` answer 200, and
+   that `https://offlead.pages.dev/` still does.~~ Done.
+3. ~~Ship builds with `SITE_URL = 'https://offlead.uk'`~~ Done:
+   `apps/web/site.config.ts` has it; shared loop links, canonical tags and
+   the sitemap use it.
 4. In Play Console set the privacy policy URL to `https://offlead.uk/privacy/`
    and the website to `https://offlead.uk/`.
 5. Later: the Worker's `ALLOWED_ORIGINS` still lists `offlead.pages.dev` for the

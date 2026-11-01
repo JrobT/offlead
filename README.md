@@ -2,17 +2,22 @@
 
 Dog-walk loops that fit the time you have, from your front door.
 
+Release 1 is the Android app (Google Play) and a one-page brand site at
+[offlead.uk](https://offlead.uk). The hosted web app is retired (SPEC decision
+74); the web build still runs for development, e2e tests and inside the
+Android app.
+
 - Product spec: [`docs/spec/SPEC.md`](docs/spec/SPEC.md)
 - Design system: [`DESIGN.md`](DESIGN.md)
-
-The repo contains the Android app (Capacitor, `apps/web`), the Cloudflare
-Worker (`apps/worker`), and a one-page brand site (`apps/web/brand`, built to
-`apps/web/dist-site`).
+- Deploys, kill switches and the brand site: [`docs/runbook.md`](docs/runbook.md)
+- Play release: [`docs/play-release.md`](docs/play-release.md)
 
 ```bash
 pnpm install
 pnpm dev          # web app on :5173 (PORT overrides)
 pnpm dev:worker   # Worker on :8787 (WORKER_PORT overrides)
-pnpm build:site   # brand site to apps/web/dist-site
-pnpm test && pnpm lint && pnpm typecheck
+pnpm lint && pnpm format:check && pnpm typecheck && pnpm test
+pnpm test:e2e     # Playwright, about 25 minutes
+pnpm --filter @offlead/web build:site     # brand site into apps/web/dist-site
+pnpm --filter @offlead/web preview:site   # serve that build locally
 ```

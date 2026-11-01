@@ -2,14 +2,14 @@
 
 Budgets from SPEC §13, reference phone Samsung Galaxy A15 on 4G:
 
-| Budget                                 | Target        | Status                         |
-| -------------------------------------- | ------------- | ------------------------------ |
-| App shell JS (first load)              | ≤ 150 KB gzip | **141.3 KB**, checked in CI    |
-| Cold start to an interactive goal      | < 2.5 s       | Proxy 1.3 s; A15 not yet timed |
-| Loops shown                            | < 10 s p90    | A15 not yet timed              |
-| Map pans                               | ≥ 50 fps      | A15 not yet timed              |
-| 40-minute recording                    | ≤ 8% battery  | A15 not yet timed              |
-| Recorded distance against a known loop | within ±5%    | A15 not yet timed              |
+| Budget                                 | Target        | Status                                                                                          |
+| -------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------- |
+| App shell JS (first load)              | ≤ 150 KB gzip | **141.3 KB** before the Unlock; checked in CI. Re-run `pnpm --filter @offlead/web check:bundle` |
+| Cold start to an interactive goal      | < 2.5 s       | Proxy 1.3 s; A15 not yet timed                                                                  |
+| Loops shown                            | < 10 s p90    | A15 not yet timed                                                                               |
+| Map pans                               | ≥ 50 fps      | A15 not yet timed                                                                               |
+| 40-minute recording                    | ≤ 8% battery  | A15 not yet timed                                                                               |
+| Recorded distance against a known loop | within ±5%    | A15 not yet timed                                                                               |
 
 ## 1. First-load JS: before and after
 
@@ -121,8 +121,9 @@ Teemo's static layer (the art data and the SVG renderer) and the idle loader.
 After T26 there was about 14 KB of headroom; with Teemo's static layer there is about 9 KB. The next candidates, if the budget is ever
 tight again: replace react-aria's `Button`, `ToggleButton` and `RadioGroup` on
 the goal screen with plain elements (an estimated 20 to 25 KB, not measured, and it gives up
-their accessibility handling, so run the a11y suite first), and lazy-load the
-Capacitor core on the web build (3 KB).
+their accessibility handling, so run the a11y suite first). Lazy-loading the
+Capacitor core (3 KB) only helped the hosted web build, which is retired
+(decision 74); the Android app needs it at start.
 
 ### Largest lazy chunks (fetched on demand)
 
@@ -168,8 +169,9 @@ message above.
 `apps/web/scripts/perf-shell.mjs` loads the built app in mobile Chromium
 (Pixel-sized viewport, 1.75 DPR, touch) with the throttling Lighthouse's mobile
 preset uses: 4x CPU slowdown, Slow 4G (150 ms RTT, 1.6 Mbps down, 750 kbps up),
-a cold cache. Five runs, median. It serves `dist` itself with gzip, as
-Cloudflare Pages does, because `vite preview` sends everything uncompressed and
+a cold cache. Five runs, median. It serves `dist` (the web build that goes
+into the Android app) itself with gzip, as Cloudflare Pages did for the
+retired web app, because `vite preview` sends everything uncompressed and
 the throttled download would then be about three times too slow.
 
 Environment: Apple silicon Mac, Playwright 1.64.1 Chromium, `dist` built from
@@ -207,8 +209,10 @@ npx lighthouse http://localhost:5176/ --preset=perf --form-factor=mobile \
 ```
 
 Note that `vite preview` does not compress, so the simulated-throttling
-numbers will read worse than production. Run Lighthouse against the deployed
-Pages URL for the number that counts.
+numbers will read worse than production. The app is no longer on Pages (the
+hosted web app is retired, decision 74; `offlead.uk` is the brand site), so a
+local build like this is the only Lighthouse target; the numbers that count
+are the A15's (section 4).
 
 ## 4. A15 measurements (to do at final testing)
 

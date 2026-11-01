@@ -7,7 +7,8 @@ The first pass (R2 part) covered **R2, Workers, D1 and openrouteservice**.
 The second pass (T33b, limits) adds **every endpoint's worst case under
 abuse**, the **daily D1 write and read budgets**, the **GraphHopper budget**,
 the **kill switches** and the **abuse script**: see "Every endpoint under
-abuse" below. Pages and Play are still to do.
+abuse" below. Pages (now only the static brand site) and Play are still to
+do; GitHub Actions is in the summary.
 
 Prices and allowances were checked in Cloudflare's docs on 2026-10-28. Check
 them again before launch (T27).
@@ -27,18 +28,19 @@ new run is in `docs/evidence/D67-worker/abuse-run.txt`.
 
 ## Summary
 
-| Service             | Allowance (free)                           | Worst case per month under abuse, with these guards | Guard that caps it                                                                                   |
-| ------------------- | ------------------------------------------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| R2 storage          | 10 GB-month                                | **$0** (476 MiB today; at most about 8 GiB at peak) | Publish guard: only 3 known files, size caps, 4 GiB total                                            |
-| R2 Class A (writes) | 1M ops                                     | **$0** (at most 3,255; about 170 in practice)       | Only a publish writes (the Worker can't); about 34 a GB publish, 105 at the caps                     |
-| R2 Class B (reads)  | 10M ops                                    | **$0** (at most 93k, 0.93%)                         | `GET /data`: cache first, then a daily R2 read budget of 3,000 that fails closed                     |
-| R2 egress           | Free                                       | **$0**                                              | n/a                                                                                                  |
-| Workers (Free plan) | 100k requests a day                        | **$0**: Workers stops, it doesn't bill              | Free plan hard limit                                                                                 |
-| D1 (Free plan)      | 5M rows read and 100k written a day; 5 GB  | **$0**: D1 stops, it doesn't bill                   | Free plan hard limit; global daily caps keep all endpoints under 90k writes a day                    |
-| openrouteservice    | Free key, 2,000 directions a day           | **$0**: no payment method, quota refusals only      | Daily budget of 1,800; fails open (20 a minute per isolate)                                          |
-| GraphHopper host    | Oracle Always Free (London): 4 OCPU, 24 GB | **£0**: quota policy allows only Always Free sizes  | Oracle quota `always-free-only`, budget alert of 1 a month; never upgrade; call budget 450,000 a day |
-| postcodes.io        | No longer used (2026-10-30)                | **$0**                                              | Postcodes are looked up on the phone from our own static files on Pages (free, unlimited requests)   |
-| Sentry              | Removed (decision 67)                      | **$0**: no SDK, no DSN                              | Nothing to cap                                                                                       |
+| Service             | Allowance (free)                           | Worst case per month under abuse, with these guards         | Guard that caps it                                                                                         |
+| ------------------- | ------------------------------------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| R2 storage          | 10 GB-month                                | **$0** (479 MiB today; at most about 8 GiB at peak)         | Publish guard: only 4 known files (pins, green, access-gb and the counts baseline), size caps, 4 GiB total |
+| R2 Class A (writes) | 1M ops                                     | **$0** (at most 3,255; about 170 in practice)               | Only a publish writes (the Worker can't); about 34 a GB publish, 105 at the caps                           |
+| R2 Class B (reads)  | 10M ops                                    | **$0** (at most 93k, 0.93%)                                 | `GET /data`: cache first, then a daily R2 read budget of 3,000 that fails closed                           |
+| R2 egress           | Free                                       | **$0**                                                      | n/a                                                                                                        |
+| Workers (Free plan) | 100k requests a day                        | **$0**: Workers stops, it doesn't bill                      | Free plan hard limit                                                                                       |
+| D1 (Free plan)      | 5M rows read and 100k written a day; 5 GB  | **$0**: D1 stops, it doesn't bill                           | Free plan hard limit; global daily caps keep all endpoints under 90k writes a day                          |
+| openrouteservice    | Free key, 2,000 directions a day           | **$0**: no payment method, quota refusals only              | Daily budget of 1,800; fails open (20 a minute per isolate)                                                |
+| GraphHopper host    | Oracle Always Free (London): 4 OCPU, 24 GB | **£0**: quota policy allows only Always Free sizes          | Oracle quota `always-free-only`, budget alert of 1 a month; never upgrade; call budget 450,000 a day       |
+| postcodes.io        | No longer used (2026-10-30)                | **$0**                                                      | Postcodes are looked up on the phone from files built into the Android app (no request at all)             |
+| Sentry              | Removed (decision 67)                      | **$0**: no SDK, no DSN                                      | Nothing to cap                                                                                             |
+| GitHub Actions      | GitHub Free (private repo)                 | **$0**: past the free minutes and storage, jobs don't start | Free plan. **Currently blocked by GitHub billing** (since 2026-10-31: runbook, "GitHub Actions blocked")   |
 
 **These guards depend on four things staying true:**
 
@@ -46,8 +48,8 @@ new run is in `docs/evidence/D67-worker/abuse-run.txt`.
 - **r2.dev public access stays disabled** and **no custom domain** is
   attached to the bucket.
 - The Worker is the only reader.
-- A publish (`publish-data.ts` from the Mac, or the weekly job once it can
-  upload in parts) is the only writer.
+- A publish (`publish-data.ts` from the Mac, or the weekly job, which
+  uploads the same way, in parts) is the only writer.
 
 Each of these is a dashboard setting, and steps 1 to 3 below check them.
 
@@ -728,13 +730,15 @@ files' MD5s):
 | **Total**          | 498,627,396 | (475.5 MiB, 0.50 GB)   | **34**  |
 
 Built 2026-10-28 from OSM of 2026-10-27 and OS Open Greenspace 2026-04.
-**T38 (not published yet):** the same extract with vets, dog cafes, bag
+**T38 (published by the `dog-data` run of 2026-10-30, 19:43 UTC; its log shows
+`pins-gb.pmtiles` at 8,003,798 bytes):** the same extract with vets, dog cafes, bag
 dispensers and the `rules` layer builds `pins-gb.pmtiles` at 7,998,554 bytes
 (+1,553,846, 12% of its 64 MiB cap), `green-gb.pmtiles` at 492,182,213 (31
 bytes more: its description) and `counts-gb.json` at 698: 500,181,465 bytes in
 all (477.0 MiB), the same three puts and 34 Class A operations, and no new
 object. Details: `docs/evidence/T38/README.md`.
-**T41 (not published yet): open access land.** `access-gb.pmtiles` is a fourth
+**T41 (published by the same run: `access-gb.pmtiles`, 2,019,757 bytes, 35
+Class A in all): open access land.** `access-gb.pmtiles` is a fourth
 object, England's CRoW access land (Natural England, OGL v3.0): measured
 **2,019,789 bytes (1.93 MiB)** from the 2026-10 layer (42,054 features, a 113 MB
 download), 994 z11 tiles, the largest 23 KB. Its cap is **8 MiB** (four times
@@ -765,16 +769,16 @@ real numbers are far smaller: 0.5 GB stored, about 34 Class A a publish.
 
 ## Read path design: Worker route versus R2 custom domain
 
-|                       | Worker route `GET /data/:file` + Cache API (chosen)  | R2 custom domain + Cache Rules                 |
-| --------------------- | ---------------------------------------------------- | ---------------------------------------------- |
-| Needs                 | Nothing new: works on `*.workers.dev`                | A domain on Cloudflare (we don't have one yet) |
-| Repeated range        | Cache hit: 0 R2 operations, but 1 Worker request     | CDN hit: 0 R2 operations and no Worker request |
-| Cache misses          | **Capped**: 3k R2 reads a day, fails closed          | **Not capped**: every miss is a Class B read   |
-| Allow-list            | In code, from `publish-files.json`                   | WAF rules (only a few on the Free plan)        |
-| Per-IP limits         | None since decision 67 (a global daily budget only)  | One rate-limiting rule on the Free plan        |
-| Kill switch           | `DATA_SERVING=off` (a deploy), or remove the binding | Disable the domain in the dashboard            |
-| Overwrite consistency | Keyed by ETag; changes within 5 minutes              | Stale until the TTL expires or a purge         |
-| Tests                 | Local R2 and Cache API in `vitest-pool-workers`      | Can't be tested locally                        |
+|                       | Worker route `GET /data/:file` + Cache API (chosen)  | R2 custom domain + Cache Rules                          |
+| --------------------- | ---------------------------------------------------- | ------------------------------------------------------- |
+| Needs                 | Nothing new: works on `*.workers.dev`                | A domain on Cloudflare (`offlead.uk`, since 2026-10-31) |
+| Repeated range        | Cache hit: 0 R2 operations, but 1 Worker request     | CDN hit: 0 R2 operations and no Worker request          |
+| Cache misses          | **Capped**: 3k R2 reads a day, fails closed          | **Not capped**: every miss is a Class B read            |
+| Allow-list            | In code, from `publish-files.json`                   | WAF rules (only a few on the Free plan)                 |
+| Per-IP limits         | None since decision 67 (a global daily budget only)  | One rate-limiting rule on the Free plan                 |
+| Kill switch           | `DATA_SERVING=off` (a deploy), or remove the binding | Disable the domain in the dashboard                     |
+| Overwrite consistency | Keyed by ETag; changes within 5 minutes              | Stale until the TTL expires or a purge                  |
+| Tests                 | Local R2 and Cache API in `vitest-pool-workers`      | Can't be tested locally                                 |
 
 **Chosen: the Worker route.**
 
@@ -784,7 +788,7 @@ real numbers are far smaller: 0.5 GB stored, about 34 Class A a publish.
 - Its cost is Worker requests on the free 100k a day: availability, not
   money.
 
-Revisit at T27. If a domain exists and requests get tight, the cheapest hybrid
+Revisit if requests get tight: the domain now exists (`offlead.uk`), and the cheapest hybrid
 is a custom domain with a cache rule for the pins file only, behind a WAF rule
 that allows only that path.
 
@@ -797,10 +801,11 @@ that allows only that path.
   and `delete-old-builds` (`builds/`, 35 days) added.
 - Budget alerts (`billing_budget_alert`) at **$0.01** and **$1**, emailed to
   the account address, plus Cloudflare's default $10 alert.
-- Still to do for the weekly publish: a CI token scoped to `offlead-data`
-  (step 3), and an upload step that works over 300 MiB (runbook). The R2
-  usage notification (step 6) needs a paid plan: the `r2-usage` job
-  replaces it (2026-10-30).
+- ~~Still to do for the weekly publish: a CI token (step 3), and an upload
+  step that works over 300 MiB.~~ Done 2026-10-30: the token
+  `offlead-ci-data-publish` is set and the job uploads in parts (runbook,
+  "Kill switch: the weekly R2 publish"). The R2 usage notification (step 6)
+  needs a paid plan: the `r2-usage` job replaces it (2026-10-30).
 
 ## Owner: set up in the dashboard (step by step)
 
@@ -817,8 +822,9 @@ that allows only that path.
    3. Under **Custom Domains**, there should be **none**.
 3. **Scope the CI tokens.** One account-owned token per job, with the exact
    permissions in `docs/runbook.md`, "Automatic deploys" (step 2). The
-   publish token (`offlead-ci-data-publish`) stays unset until you approve
-   publishing. (A bucket-only "Object Read & Write" R2 token, the plan
+   publish token (`offlead-ci-data-publish`) is set: publishing is on, and
+   deleting it turns the publish off. All three tokens (deploy, analytics,
+   data publish) **expire on 2027-10-30**; renew them from 2027-10-23. (A bucket-only "Object Read & Write" R2 token, the plan
    here before, can't be used: Cloudflare allows those permissions on the
    S3 API only, and the job uploads with Wrangler.)
 4. **Add the lifecycle rules.** Run these in a terminal at

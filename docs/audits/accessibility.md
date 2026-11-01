@@ -7,7 +7,8 @@ fixed or partly fixed in place). Standard for both: **WCAG 2.2 Level AA**.
 ## Pass B (2026-10-31): the brand site
 
 Scope: the one-page brand site (`apps/web/brand`, built by `build:site`) and its legal pages
-(`/privacy/`, `/terms/`). The app is unchanged since pass A1. Standard: WCAG 2.2 Level AA.
+(`/privacy/`, `/terms/`). Standard: WCAG 2.2 Level AA. The app was not part of this pass; it has
+changed since pass A1 (see "Open" below).
 
 **Method:** axe-core 4.14 (tags wcag2a, wcag2aa, wcag21aa, wcag22aa) through Playwright against the
 built `dist-site`, on `/`, `/privacy/` and `/terms/`, in light at 1280 px, dark at 390 px and with
@@ -22,8 +23,12 @@ reduced motion; entrance animations switched off so contrast is measured at rest
 **Still to check by hand:** a keyboard-only pass of the page (the Play pill is not a link until the
 listing is live, so the only tab stops are the nav links and the footer), 200% text on a phone, a
 screen reader read-through, and the 3D scene when it is switched on (it is off:
-`SCENE_ENABLED = false`; under reduced motion, without WebGL or with save-data it never loads). The
-paywall (Offlead Unlock) is designed in DESIGN section 11 but not built, so it has not been audited.
+`SCENE_ENABLED = false`; under reduced motion, without WebGL or with save-data it never loads).
+
+**Open: the app's new parts are built and not yet audited.** Since pass A1 the app gained the
+Offlead Unlock paywall (a lazy-loaded modal sheet), the lock chips on locked features, the summary
+nudge and the shared-link banner. None has had an axe run, a keyboard and focus pass, a 200% text
+check or a TalkBack read. Audit them (as an A2 pass) before the closed test.
 
 ## Pass A1 (2026-10-30)
 

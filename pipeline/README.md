@@ -41,8 +41,9 @@ open items.
 writes the reportable parks as SQL batches (`out/parks-d1/`), and `parks:load`
 applies them a budget at a time (10k D1 rows written a run by default, never
 past 60k for the day; `--remote` needs `--i-understand-this-writes-to-production`).
-Weekly: `parks:batches -- --since <last manifest>` loads only what changed. See
-`docs/evidence/PARKS/README.md`.
+Weekly: the `dog-data` workflow loads only what changed, and the loader's state
+lives in CI, so don't load parks by hand as well (runbook, "Weekly parks refresh
+(CI)"). See `docs/evidence/PARKS/README.md`.
 
 ## Open access land (T41)
 

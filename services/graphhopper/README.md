@@ -386,16 +386,18 @@ a subdomain of a domain we own, with an `A` record to the server's address.
 
 ### Oracle: the chosen host (2026-10-29, decision 69)
 
-| Item         | Value                                                                                                                                                    |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Where        | Oracle Cloud Infrastructure, tenancy `ProperApps`, region UK London (`uk-london-1`). One `VM.Standard.A1.Flex`: 4 OCPU, 24 GB, 100 GB disk, Ubuntu 22.04 |
-| What runs    | `deploy/docker-compose.yml`: GraphHopper and Caddy (TLS from Let's Encrypt, the bearer token, no access log); GraphHopper loggers at WARN                |
-| Access       | SSH only, from the owner's Mac's address, with the key `~/.ssh/offlead-gh`. Never commit the key, the server's IP address or the token                   |
-| Worker       | `GRAPHHOPPER_URL` and `GRAPHHOPPER_TOKEN` (Worker secrets); the Worker falls back to openrouteservice when the server is down                            |
-| Weekly graph | A cron line on the VM runs `deploy/update.sh` on Sundays at 03:00 UTC (the line under "Scheduling it")                                                   |
+| Item         | Value                                                                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where        | Oracle Cloud Infrastructure, tenancy `ProperApps`, region UK London (`uk-london-1`). One `VM.Standard.A1.Flex`: 4 OCPU, 24 GB, 100 GB disk, Ubuntu 22.04  |
+| What runs    | `deploy/docker-compose.yml`: GraphHopper and Caddy (TLS from Let's Encrypt, the bearer token, no access log); GraphHopper loggers at WARN                 |
+| Access       | SSH by key only (`~/.ssh/offlead-gh`; password logins off), from any address since 2026-10-30. Never commit the key, the server's IP address or the token |
+| Worker       | `GRAPHHOPPER_URL` and `GRAPHHOPPER_TOKEN` (Worker secrets); the Worker falls back to openrouteservice when the server is down                             |
+| Weekly graph | A cron line on the VM runs `deploy/update.sh` on Sundays at 03:00 UTC (the line under "Scheduling it")                                                    |
 
-**The hostname: a free sslip.io name, until there is a domain.** The app has no
-domain yet, and Let's Encrypt needs a DNS name, not a bare IP address. sslip.io
+**The hostname: a free sslip.io name, for now.** The app now has a domain,
+`offlead.uk` (2026-10-31), so a name such as `gh.offlead.uk` is possible; the
+move is still a post-release item (below). Let's Encrypt needs a DNS name, not
+a bare IP address. sslip.io
 is a public DNS service whose names carry the address: `<ip-with-dashes>.sslip.io`
 resolves to that IP (written `<ip>.sslip.io` in tracked files; the real name
 and IP are never committed). Why this is acceptable:

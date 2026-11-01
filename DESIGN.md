@@ -163,8 +163,8 @@ digits are equal width, so use it for live counters (time, distance).
   fill do the separating.
 - **Mobile (default):** a single column, max 560px. The map is full-bleed
   under a bottom sheet.
-- **Web ≥ 768px:** two panes. The map fills the left; a 420px panel on the
-  right holds the sheet content.
+- **Web ≥ 768px** (web build only: dev and e2e; decision 74): two panes. The
+  map fills the left; a 420px panel on the right holds the sheet content.
 - **Touch targets:** at least 48 × 48px. Primary buttons are 52px tall.
 - **Density:** at most one primary action per screen, and at most 3 loop
   cards (swipeable, one visible at a time on phones).
@@ -469,7 +469,7 @@ reduced-motion form (reduced: "fade" is opacity over `dur-reduced`).
   the card is drawn whole at once (no draw-in, no count-up), chips and the
   panel fade over `dur-reduced`, the dot and a layout change jump.
 - **Teemo** (hand-made SVG animated with Motion, `ui/teemo`; SPEC decision
-  49): `idle` (home: two breaths, one wag, blinks about 3 s apart, still
+  50): `idle` (home: two breaths, one wag, blinks about 3 s apart, still
   within 5 s), `sniff` (loading loops: sniff, sniff, pause, tail going; it
   loops only while loading, as a loading indicator), `celebrate` (summary:
   one hop that lands on `spring-teemo`, tail thumping, about 1.2 s within
@@ -709,49 +709,49 @@ highlights, the stats line, the actions, then the question.
 - Teemo can be referred to ("Teemo's sniffing out loops"); he doesn't speak
   in the first person.
 
-| Moment               | Copy                                                                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Home greeting        | "Morning! How long have you got?"                                                                                                           |
-| Loading loops        | "Teemo's sniffing out loops near you…"                                                                                                      |
-| Loops ready          | "Three loops ready. Swipe or tap the dots to compare." (a line about what a loop passes, like a pond, only when it's true)                  |
-| Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                             |
-| Weak loops hidden    | "Only one loop here is worth walking. Try 30 or 50 minutes for more."                                                                       |
-| No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                       |
-| Loop starts away     | "Starts 220 m away" (on the loop card, only when the loop's nearest point is more than 150 m from you)                                      |
-| Mapped dog rule      | "Mapped rule: dogs on lead on part of this loop. Check the signs." (under "Passes …"; from OSM's `dog=leashed`)                             |
-| Open access land     | "Dogs on a lead here. Part of this loop crosses open access land. Check signs on the day." (full banner in About this loop)                 |
-| Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.")        |
-| Start                | "Start walk"                                                                                                                                |
-| Off route            | "Back this way"                                                                                                                             |
-| Way home             | "Find a way home from here"                                                                                                                 |
-| Way home, spoken     | "You can find a way home from here." (said once when the offer appears; screen-reader only)                                                 |
-| Map did not load     | "The map didn't load." with "Try again" (in the loops sheet, where it can be seen)                                                          |
-| Way home offer       | "It follows your loop back to the start. We keep recording." with "Find a way home from here" / "Not now"                                   |
-| Way home found       | "Heading home" · "1.2 km to the start, about 17 min. We’re still recording." with "Back to the loop"                                        |
-| Way home, straight   | "About 320 m of it is a straight line, so pick a safe way across." (only when part of the way crosses unmapped ground)                      |
-| Off route, spoken    | "You are off the route. The arrow points back." (once per episode, with "The route is about 90 m away." on screen)                          |
-| Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                                    |
-| Save loop            | The heart, "Save loop" · "Saved to favourites." · "Removed from favourites." · under 5 min "Save anyway?" with "Save anyway" / "Not now"    |
-| Highlights           | "First walk" · "1 new park" / "3 new parks" · "Longest walk this month" · "Greenest walk this week" (only when true; at most 3)             |
-| Stats line           | "Passed 3 parks · steps are estimated" · no parks: "Steps are estimated from your pace."                                                    |
-| Card photo           | "Add a photo" · "Change photo" · "Remove photo" · picker closed: "No photo picked. The graphic card works on its own."                      |
-| Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                               |
-| Report thanks        | "Thanks, that helps the next walker."                                                                                                       |
-| Report, park full    | "Plenty of walkers have answered for this park today. Thanks all the same." (replaces the question; the park isn't asked about again today) |
-| Share                | "Share to stories" · "Save image" · "Close" (the X that replaced "Done")                                                                    |
-| Location refused     | "No problem. Type a postcode and we'll start from there."                                                                                   |
-| Location off         | "Location's switched off. Turn it on and we'll find you, or type a postcode instead." with the button "Open location settings" (Android)    |
-| No signal            | "No signal. Teemo can't sniff out loops offline. Try again when you're connected."                                                          |
-| Routing busy         | "Busy morning. Try again in a minute."                                                                                                      |
-| GPS weak             | "GPS is weak here. We'll keep recording."                                                                                                   |
-| Resume a walk        | "Resume or save your walk?" with "Resume walk" / "Save walk" / "Delete this walk"                                                           |
-| End a walk early     | "End the walk early?" "You're 30% of the way round. Ending now saves the walk as it is." with "Keep walking" / "End walk"                   |
-| Screen stays on      | "Keep this screen on. Your browser can't record with the screen off, so we'll keep it awake while you walk." (web only)                     |
-| Empty history        | "Your walks will live here." with the button "Find a walk"                                                                                  |
-| Dog spots not mapped | "No dog spots mapped along this loop yet." (true whether the area has no data or this loop passes none; 2026-10-30)                         |
-| Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                        |
-| Updated, recording   | "Offlead was updated. Tap to reload." (a banner, shown only while a walk is recording; the app never reloads under a walker)                |
-| Screen did not load  | "That screen didn't load." "Offlead may have been updated. Reload to get the latest." with "Reload"                                         |
+| Moment               | Copy                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Home greeting        | "Morning! How long have you got?"                                                                                                                       |
+| Loading loops        | "Teemo's sniffing out loops near you…"                                                                                                                  |
+| Loops ready          | "Three loops ready. Swipe or tap the dots to compare." (a line about what a loop passes, like a pond, only when it's true)                              |
+| Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                                         |
+| Weak loops hidden    | "Only one loop here is worth walking. Try 30 or 50 minutes for more."                                                                                   |
+| No good loops        | "No great loops from here yet. Try a different time, or start from the nearest park."                                                                   |
+| Loop starts away     | "Starts 220 m away" (on the loop card, only when the loop's nearest point is more than 150 m from you)                                                  |
+| Mapped dog rule      | "Mapped rule: dogs on lead on part of this loop. Check the signs." (under "Passes …"; from OSM's `dog=leashed`)                                         |
+| Open access land     | "Dogs on a lead here. Part of this loop crosses open access land. Check signs on the day." (full banner in About this loop)                             |
+| Off-lead badge       | "Off-lead likely" plus an "Estimate" label (tooltip: "Based on park size and distance from roads. Walkers' reports make it better.")                    |
+| Start                | "Start walk"                                                                                                                                            |
+| Off route            | "Back this way"                                                                                                                                         |
+| Way home             | "Find a way home from here"                                                                                                                             |
+| Way home, spoken     | "You can find a way home from here." (said once when the offer appears; screen-reader only)                                                             |
+| Map did not load     | "The map didn't load." with "Try again" (in the loops sheet, where it can be seen)                                                                      |
+| Way home offer       | "It follows your loop back to the start. We keep recording." with "Find a way home from here" / "Not now"                                               |
+| Way home found       | "Heading home" · "1.2 km to the start, about 17 min. We’re still recording." with "Back to the loop"                                                    |
+| Way home, straight   | "About 320 m of it is a straight line, so pick a safe way across." (only when part of the way crosses unmapped ground)                                  |
+| Off route, spoken    | "You are off the route. The arrow points back." (once per episode, with "The route is about 90 m away." on screen)                                      |
+| Walk done            | "Walk done. 41 minutes, 2.9 km, and one very happy dog."                                                                                                |
+| Save loop            | The heart, "Save loop" · "Saved to favourites." · "Removed from favourites." · under 5 min "Save anyway?" with "Save anyway" / "Not now"                |
+| Highlights           | "First walk" · "1 new park" / "3 new parks" · "Longest walk this month" · "Greenest walk this week" (only when true; at most 3)                         |
+| Stats line           | "Passed 3 parks · steps are estimated" · no parks: "Steps are estimated from your pace."                                                                |
+| Card photo           | "Add a photo" · "Change photo" · "Remove photo" · picker closed: "No photo picked. The graphic card works on its own."                                  |
+| Off-lead question    | "Was off-lead OK in Clapham Common?" with Yes / No / Not sure                                                                                           |
+| Report thanks        | "Thanks, that helps the next walker."                                                                                                                   |
+| Report, park full    | "Plenty of walkers have answered for this park today. Thanks all the same." (replaces the question; the park isn't asked about again today)             |
+| Share                | "Share to stories" · "Save image" · "Close" (the X that replaced "Done")                                                                                |
+| Location refused     | "No problem. Type a postcode and we'll start from there."                                                                                               |
+| Location off         | "Location's switched off. Turn it on and we'll find you, or type a postcode instead." with the button "Open location settings" (Android)                |
+| No signal            | "No signal. Teemo can't sniff out loops offline. Try again when you're connected."                                                                      |
+| Routing busy         | "Busy morning. Try again in a minute."                                                                                                                  |
+| GPS weak             | "GPS is weak here. We'll keep recording."                                                                                                               |
+| Resume a walk        | "Resume or save your walk?" with "Resume walk" / "Save walk" / "Delete this walk"                                                                       |
+| End a walk early     | "End the walk early?" "You're 30% of the way round. Ending now saves the walk as it is." with "Keep walking" / "End walk"                               |
+| Screen stays on      | "Keep this screen on. Your browser can't record with the screen off, so we'll keep it awake while you walk." (web build only: dev and e2e; decision 74) |
+| Empty history        | "Your walks will live here." with the button "Find a walk"                                                                                              |
+| Dog spots not mapped | "No dog spots mapped along this loop yet." (true whether the area has no data or this loop passes none; 2026-10-30)                                     |
+| Delete all data      | "Delete all walks? This can't be undone." with "Delete everything" / "Keep my walks"                                                                    |
+| Updated, recording   | "Offlead was updated. Tap to reload." (a banner, shown only while a walk is recording; the app never reloads under a walker)                            |
+| Screen did not load  | "That screen didn't load." "Offlead may have been updated. Reload to get the latest." with "Reload"                                                     |
 
 **GPX export copy** (decision 55; auto signed off): a quiet button on the walk detail,
 below "Walk this loop again": "Export walk (GPX)". In Settings, a section "Export your
@@ -849,9 +849,9 @@ walk said "We couldn't start recording. Your phone would not give us a location 
 which sends the walker to wait for nothing. It now says "Location's switched off" (as the goal
 screen does) with "Offlead needs it to record your walk. Turn it on, then try again." and the
 buttons "Open location settings" / "Try again" / "Back" in the app (coming back from the
-settings tries again by itself). A browser can't open the phone's settings, so the web says
-"Offlead needs it to record your walk. Switch Location on in your phone's settings, then try
-again." with "Try again" / "Back".
+settings tries again by itself). A browser can't open the phone's settings, so the web build
+(dev and e2e only; decision 74) says "Offlead needs it to record your walk. Switch Location
+on in your phone's settings, then try again." with "Try again" / "Back".
 
 **First-run intro and the fuller Walk screen** (T34; needs founder sign-off): three steps
 on a full screen (no tab bar), each with the illustrated map above the words (two thirds of
@@ -895,6 +895,12 @@ errors, or stack two jokes.
 ---
 
 ## 10. Brand site (the one-page 3D site, SPEC F12, decision 74)
+
+> **Status (2026-11-01):** the static page ships now, with real app screens in
+> a phone frame. The 3D scene is written but off until the art pass
+> (`SCENE_ENABLED` in `apps/web/brand/src/config.ts`). Google's official badge
+> is not in yet; the buttons read "Coming soon to Google Play" and the QR code
+> shows once Play is live (`PLAY_LIVE`).
 
 The website is a brand page for the Android app, not an app. It sells the
 feeling of Offlead (a calm morning walk with a black Labrador) and sends
@@ -969,7 +975,7 @@ beats are plain CSS `position: sticky`.
 **Reduced motion, no WebGL, low power.** Under `prefers-reduced-motion`, with
 no WebGL, with the browser's save-data setting, or on a weak device (first
 frames over 24 ms) the page shows the **illustrated static version**: each
-beat is a flat illustration (the SVG Teemo and the app's own art), sections
+beat shows real app screens in a phone frame (with the SVG Teemo), sections
 crossfade over `dur-reduced`, no camera, no loops. Content and layout are the
 same. The device is never asked to render 3D it can't hold at 30 fps.
 
@@ -1008,6 +1014,13 @@ policy and terms.
 ---
 
 ## 11. Offlead Unlock (paywall)
+
+> **Status (2026-11-01):** built as a centred modal, not the bottom sheet
+> below (a lazy-loaded React Aria `ModalOverlay`/`Modal`, at most 420px wide;
+> `apps/web/src/features/unlock/PaywallSheet.tsx`). Known differences: Teemo
+> is 72px beside the headline, `idle` then `celebrate`, not 120px `rest` on a
+> mint disc; there are no snap points; it scrolls past 85svh. Sheet or modal
+> is open until the U3 review.
 
 A single non-consumable in-app purchase, `offlead_unlock`, at £4.99, sold
 through Google Play Billing only. No accounts, no ads, no subscription, no
@@ -1054,14 +1067,14 @@ web checkout. Restore via the Google Play account that made the purchase.
 1. **Teemo sits** at the top (120px, `rest` pose, on a small mint disc).
 2. **Headline:** "Unlock all of Offlead" (`display-l`, Nunito 900).
 3. **Sub-headline:** "One payment. Yours for good. No subscription."
-   (`subtitle`, Figtree 600, `text-muted`).
+   (`subtitle`, Nunito 800, `text-muted`).
 4. **Feature carousel:** swipeable, showing real components with sample
    data (loop cards with off-lead badges, history with 500 walks, stats
    dashboard, share-card layouts 2 and 3 with a photo). The carousel opens
    on the feature the user tapped. No autoplay. Dots at the bottom
    (`spring-glide`).
 5. **"Everything included"** list of 6 ticked rows:
-   - Off-likely badges and dog-spot pins
+   - Off-lead likely badges and dog-spot pins
    - Loop options (well-lit, paved, hot day, fewer likely meeting points)
    - Share-card layouts 2 and 3, plus the photo on the card
    - Full history and the stats screen
@@ -1084,10 +1097,10 @@ web checkout. Restore via the Google Play account that made the purchase.
 | Price loading     | "Unlock all of Offlead"                 | "Unlock for £4.99" (placeholder; updates when the real price arrives)  | Read the product price from Google Play                          |
 | Purchasing        | "Unlock all of Offlead"                 | "Waiting for Google Play…" (button disabled, 3 bouncing dots)          | Google Play billing dialog is open                               |
 | Success           | "Unlocked. Thank you, Teemo says woof." | "You're all set." (secondary, `DownloadSimple`)                        | Purchase confirmed; unlock everything                            |
-| Pending           | "Your payment is pending"               | "We'll unlock Offlead as soon as Google confirms it." (quiet, "Close") | Google Play billing returned `PURCHASED` but not `ACKNOWLEDGED`  |
+| Pending           | "Your payment is pending"               | "We'll unlock Offlead as soon as Google confirms it." (quiet, "Close") | Google Play returned the purchase state `PENDING`                |
 | Cancelled         | (no change)                             | (silent)                                                               | User cancelled the billing dialog; no state change               |
-| Failed            | "That didn't go through"                | "You haven't been charged. Try again" (secondary, `RefreshCw`)         | Google Play billing returned an error; user has not been charged |
-| Offline           | "Offlead can't reach Google Play"       | "Try again when you're connected" (secondary, `RefreshCw`)             | Network error during billing                                     |
+| Failed            | "That didn't go through"                | "You haven't been charged. Try again" (secondary, `ArrowClockwise`)    | Google Play billing returned an error; user has not been charged |
+| Offline           | "Offlead can't reach Google Play"       | "Try again when you're connected" (secondary, `ArrowClockwise`)        | Network error during billing                                     |
 | Restore found     | "Welcome back"                          | "Offlead is unlocked." (quiet, "Close")                                | A purchase was found on this Google Play account                 |
 | Restore not found | "We couldn't find a purchase"           | "on this Google account. Try again" / "Not now" (text buttons)         | No purchase found on this account                                |
 | Already unlocked  | "Unlocked. Thank you"                   | (price button hidden, "You're all set." shown)                         | The user has already unlocked (or restored)                      |
@@ -1135,5 +1148,6 @@ entrances):
   found, already unlocked).
 - **130% and 200% text:** the sheet is scrollable if content exceeds the
   half-snap height; no text is clipped.
-- **No timers:** all state transitions are user-initiated or Google
-  Play-driven; the app never auto-advances or auto-closes.
+- **No timers,** except that the paywall closes about 1.2 s after a
+  successful purchase; every other state change is user-initiated or Google
+  Play-driven, and the app never auto-advances.

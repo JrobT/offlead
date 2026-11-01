@@ -6,7 +6,8 @@
 
 Everything needed to put Offlead 1.0.0 on Google Play, in the order you do it.
 Parts 1 and 2 are done on this Mac. Parts 3 to 12 are for you, in Play
-Console, which needs an account that doesn't exist yet.
+Console. The PropaApps account exists: identity and contact phone were
+verified on 2026-10-31.
 
 Text marked `[OWNER: …]` is yours to fill in. Nothing in this file is legal
 advice. Play Console's wording and limits change, so where a step says "check
@@ -125,8 +126,13 @@ Needs Java 21 and the SDK (see `docs/evidence/lessons.md`). From the repo root:
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export ANDROID_HOME=$HOME/Library/Android/sdk
 
-# Build the web app against the live Worker and copy it into the Android project.
-VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev pnpm android:sync
+# The postcode files the app looks postcodes up in (the build refuses to run without them).
+pnpm --filter @offlead/pipeline postcodes:build
+
+# Build the web app against the live Worker (loops and dog data) and copy it into the Android project.
+VITE_API_BASE=https://offlead-worker-production.offlead-worker.workers.dev \
+VITE_DATA_BASE=https://offlead-worker-production.offlead-worker.workers.dev/data \
+  pnpm android:sync
 
 cd apps/web/android
 ./gradlew --no-daemon bundleRelease assembleRelease   # the .aab to upload, and a .apk to try
@@ -149,7 +155,16 @@ id, version or target API are wrong, `ACCESS_BACKGROUND_LOCATION` appears,
 `FOREGROUND_SERVICE_LOCATION` is missing, or R8 has removed what the plugins
 need (below).
 
+**Open:** `scripts/release-check.sh` does not yet check that the
+`com.android.vending.BILLING` permission is in the manifest, or that a release
+build can't use the fake billing adapter (`VITE_BILLING=fake`,
+`apps/web/src/lib/entitlement/index.ts`). Add both before the first upload.
+
 ### What was built and checked (2026-10-28, before decision 67)
+
+This build is out of date: it predates decision 67, the Unlock (Play
+Billing), the motion pass and the summary redesign. **Make a fresh build**
+(above) and run `scripts/release-check.sh` on it before the first upload.
 
 | Check                                                 | Result                                                                                                                                                                                              |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -160,7 +175,7 @@ need (below).
 | Installed and run on an emulator (Android 15, API 35) | Yes. Home screen, "Use my location", three live loops from the production Worker with the map, Start walk                                                                                           |
 | Foreground service while recording                    | Running, type `location` (`types=0x8`), notification channel `walk_recording`, 40 m recorded with the screen turned off and on                                                                      |
 
-Not yet done, because there is no Play account and no phone in this task: the
+Not yet done (it needs the phone): the
 **A15 smoke test** of the signed release APK (a real screen-off walk), which
 the security audit (`docs/audits/security.md`, L-2) also asks for. Do it before
 the first upload: `adb install -r app-release.apk`, start a walk, screen off
@@ -204,14 +219,14 @@ then be inspected), and with `loggingBehavior: 'production'` in
   it if the check says so.
 - **A privacy policy URL that stays put.** Play needs a public page. Today
   that is `https://offlead.uk/privacy/` (domain bought 2026-10-31, decision
-  76; it must be attached to the Pages project first, runbook "Domain"). The
+  76, and attached to the Pages project `offlead`). The
   `SITE_URL` constant (`apps/web/site.config.ts`) already points at it. The policy has no `[OWNER: …]` placeholders
-  left (dated 29 October 2026). It names the GraphHopper host: Oracle Cloud,
+  left (effective 1 November 2026). It names the GraphHopper host: Oracle Cloud,
   London (decision 69).
 - **A contact email for the listing:** `propaapps@gmail.com` (decision 73).
   Play shows it on the store page, and it is the address in the privacy policy.
-- **Identity documents** for the Play developer account (below), and a payment
-  card for the one-off registration fee.
+- ~~Identity documents and the registration fee~~ Done: the account passed
+  the identity check on 2026-10-31.
 - **12 or more testers** with Android phones and Gmail addresses (section 11).
   Start asking now: it is the slow part.
 
@@ -223,22 +238,24 @@ Check each step on screen. Play changes its layout and rules often.
 
 ### 4.1 Create the developer account
 
-1. Go to <https://play.google.com/console/signup>. Sign in with the Google
-   account you want to own the app. **That account becomes the owner**:
-   use one you will keep and secure it with 2-step verification.
-2. Choose **Personal** (you're an individual, not a company: "PropaApps" is a
-   trading name, not a registered business).
-3. Enter your legal name and address, accept the agreement, and pay the one-off
-   registration fee (about US$25).
-4. Verify your identity (government ID) and your contact phone and email.
-   **Developer name: `PropaApps`.** Contact email: `propaapps@gmail.com`.
+Steps 1 to 4 are done: the **Personal** account, developer name `PropaApps`,
+passed the identity check, and its contact phone was verified, on 2026-10-31.
+Contact email: `propaapps@gmail.com`.
+
+1. ~~Sign up at <https://play.google.com/console/signup> with the Google
+   account that will own the app, secured with 2-step verification.~~ Done.
+2. ~~Choose **Personal** ("PropaApps" is a trading name, not a registered
+   business).~~ Done.
+3. ~~Legal name and address, the agreement and the registration fee.~~ Done.
+4. ~~Verify identity, contact phone and email.~~ Done (2026-10-31).
 5. Verify an Android device if asked (the A15 with the Play Store app signed
    in to the same account).
-6. If it asks whether you're a **trader** (EU rules for apps sold to consumers):
-   Offlead is free, with no ads and no sales, and you're not selling anything
-   in the course of a business, so the answer is likely "not a trader". Read
-   the question as it's worded, and if in doubt, ask Play support. A trader
-   must publish an address and phone number on the listing.
+6. **Open decision (owner): trader status.** Play asks whether you're a
+   **trader** under the EU Digital Services Act. Offlead now sells something
+   (the £4.99 Unlock), so PropaApps is very likely a trader. A trader must
+   have an address and phone number shown on the listing in the EU. Decide
+   before the closed test, including what address and phone to show. Read
+   the question as it's worded, and if in doubt, ask Play support.
 
    Personal accounts made after November 2023 have to run the closed test in
    section 11 before they can apply for production.
@@ -272,7 +289,7 @@ Work down Play's **Set up your app** list:
     app records walks) or **Maps & Navigation**; either is acceptable, but
     Health & Fitness matches the Health declaration. Tags: Walking, Dogs.
     Email: `propaapps@gmail.com`. Website:
-    `https://offlead.uk/` (`/landing/` redirects to it once the brand site ships, plan.md §3 W1).
+    `https://offlead.uk/` (the brand site; `/landing/` redirects to it).
 11. **Store listing**: section 5, plus the graphics in section 12.
 
 ### 4.4 First upload: the internal testing track
@@ -280,6 +297,12 @@ Work down Play's **Set up your app** list:
 1. **Test and release → Testing → Internal testing → Create new release.**
 2. When asked about **Play App Signing**, accept it (Google holds the app
    signing key; you keep the upload key from section 1).
+   - **Then (open):** copy the **app signing key** certificate's SHA-256 from
+     **Test and release → Setup → App signing** into
+     `apps/web/brand/public/.well-known/assetlinks.json`, beside the upload
+     key's (the only one there today), and redeploy the site (runbook,
+     "Deploy"). Without it, `https://offlead.uk/` loop links don't open the
+     app installed from Play.
 3. Upload `app-release.aab`. Release name: `1.0.0 (1)`. Release notes (en-GB):
 
    > First release. Pick a time, get three green loops from where you're
@@ -294,6 +317,26 @@ Work down Play's **Set up your app** list:
 7. **Acceptance:** the build is accepted on the internal track, with no policy
    warnings. If Play raises a warning, it is usually about the permissions
    declarations (sections 7 and 8): fix the text and resubmit.
+
+#### Offlead Unlock in Play Console (open)
+
+Play lets you create in-app products only once a build that uses Billing has
+been uploaded (step 3). Then, in order:
+
+- [ ] **Payments profile:** set one up (**Settings → Payments profile**) so
+      Play can pay you. Check the tax questions and what a personal account
+      shows as its address.
+- [ ] **In-app product:** **Monetise → Products → In-app products → Create
+      product**. Product ID `offlead_unlock` (it can never change), name
+      "Offlead Unlock", price **£4.99** for the United Kingdom (let Play convert
+      other countries), then **Activate**.
+- [ ] **Licence testers:** **Settings → License testing**: add your own
+      account and the closed-test group (section 11). Their purchases are
+      test purchases, with no real charge.
+- [ ] **Test it** on the A15 with the build from the internal track: buy the
+      Unlock (everything opens), refund it in **Order management** (it locks
+      again), then buy again, clear the app's data or reinstall, and restore
+      it from Settings.
 
 ### 4.5 Closed test, then production
 
@@ -363,7 +406,7 @@ There are no accounts, no ads and no tracking. Your walks, tracks and favourites
 GOOD TO KNOW
 • Loops need a data connection. Recording, and the map of a loop you've started, work offline
 • Off-lead and park information is incomplete in places. Check the signs where you walk, and keep your dog under control
-• Offlead is free to download. One optional one-time unlock opens everything, no subscription and no ads.
+• Free to download, with one optional unlock: a one-time purchase that opens everything. No subscription and no ads.
 
 Offlead is made by PropaApps. Questions or ideas: propaapps@gmail.com
 ```
@@ -465,8 +508,9 @@ totals the app shows other walkers are fully anonymised (counts per park).
 **Purchase history.** The Offlead Unlock purchase is processed entirely by
 Google Play. Google collects and stores the purchase record; the app does
 not collect, store, or transmit purchase data to its own servers. The app
-only receives a local flag (a Dexie record) that the unlock has been applied
-on this device.
+only keeps a local flag that the unlock has been applied on this device
+(`localStorage` key `offlead.unlock.v1`,
+`apps/web/src/lib/entitlement/store.ts`).
 
 **IP addresses.** Play asks that IP addresses be disclosed "based on their
 particular usage". The app's code never reads, stores or uses them, and
@@ -618,14 +662,14 @@ If testers opt out and the count drops below 12, the clock can reset.
 
 **Plan**
 
-| When               | What                                                                                                                                                                                                                                                                                           |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Now, ahead of time | Ask for **20 to 25** people (so drop-outs don't sink you): friends, family, dog-walking neighbours, local dog groups, the Labrador club. Each needs an Android phone and a Gmail address linked to their Play account. Tell them it's a personal project and they can leave anytime            |
-| Day 0              | Internal test accepted (4.4). **Closed testing → Create track** (e.g. "Dog walkers"), **Countries: United Kingdom**, release the same build. Create a **Google Group** or an email list and add it as the tester list. Share the **opt-in link** with each person, with the instructions below |
-| Days 1 to 3        | Chase anyone who hasn't opted in and **installed**. Count opted-in testers in Play Console (**Testers** tab) each day: you need 12 or more on every one of the 14 days                                                                                                                         |
-| Days 1 to 14       | Testers do **J1, J2 and J3** (below) on their own phones, and fill in the feedback form. Log feedback in a table (date, tester, journey, what happened, device, what you'll do). Fix bugs by uploading new builds to the closed track (bump `appVersionCode`), which doesn't reset the 14 days |
-| Day 14             | Check the count was 12+ all along. Apply for production (4.5), with how you recruited and what you changed                                                                                                                                                                                     |
-| After approval     | Production release, staged rollout at **20%**, then 100%                                                                                                                                                                                                                                       |
+| When               | What                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Now, ahead of time | Ask for **20 to 25** people (so drop-outs don't sink you): friends, family, dog-walking neighbours, local dog groups, the Labrador club. Each needs an Android phone and a Gmail address linked to their Play account. Tell them it's a personal project and they can leave anytime                                                                                   |
+| Day 0              | Internal test accepted (4.4). **Closed testing → Create track** (e.g. "Dog walkers"), **Countries: United Kingdom**, release the same build. Create a **Google Group** or an email list and add it as the tester list, and add the same group as **licence testers** (4.4, "Offlead Unlock"). Share the **opt-in link** with each person, with the instructions below |
+| Days 1 to 3        | Chase anyone who hasn't opted in and **installed**. Count opted-in testers in Play Console (**Testers** tab) each day: you need 12 or more on every one of the 14 days                                                                                                                                                                                                |
+| Days 1 to 14       | Testers do **J1, J2 and J3** (below) on their own phones, and fill in the feedback form. Log feedback in a table (date, tester, journey, what happened, device, what you'll do). Fix bugs by uploading new builds to the closed track (bump `appVersionCode`), which doesn't reset the 14 days                                                                        |
+| Day 14             | Check the count was 12+ all along. Apply for production (4.5), with how you recruited and what you changed                                                                                                                                                                                                                                                            |
+| After approval     | Production release, staged rollout at **20%**, then 100%                                                                                                                                                                                                                                                                                                              |
 
 **What to send testers**
 
@@ -636,8 +680,10 @@ If testers opt out and the count drops below 12, the clock can reset.
 > three things at least once and tell me how they went: **(1)** Pick a time,
 > get loops, start a walk and finish it. **(2)** Walk with the screen off for a
 > few minutes, then check the recorded distance looks about right. **(3)** Look
-> at your walk in history and share it. [OWNER: feedback form link]. The app
-> stores your walks only on your phone.
+> at your walk in history and share it. Some features need the Offlead
+> Unlock: as a tester you can "buy" it from any lock, and you won't be
+> charged (Play marks it as a test purchase). [OWNER: feedback form link]. The
+> app stores your walks only on your phone.
 
 **Feedback form** (a Google Form, anonymous is fine): phone model and Android
 version; did you finish J1 / J2 / J3 (yes, no, partly); where it was
@@ -685,8 +731,12 @@ playwright test play-screenshots --project=mobile-light --workers=1` (needs the 
   device or emulator; take it there if you want it. The web build's "keep this screen on"
   notice is dismissed in shot 4, as the Android app doesn't show it.
 - **Known mismatches to decide on:** shots 2 and 3 show the card line "Dog spots aren't
-  mapped here yet. Loops still work." (dog data is off in production, decision 8), and the
-  loop sketch in shots 5 and 8 is the synthetic fixture walk, a wobbly rectangle.
+  mapped here yet. Loops still work." (taken while dog data was off; it is on since
+  2026-10-30), so retake them with pins showing; and the loop sketch in shots 5 and 8 is
+  the synthetic fixture walk, a wobbly rectangle.
+- **Open: regenerate all of them.** The files are from 2026-10-28. They predate the motion
+  pass, the S1 summary redesign and the Offlead Unlock (lock chips, the summary nudge).
+  Regenerate them from the current build, and add a shot of the paywall sheet.
 
 Also:
 
@@ -714,15 +764,15 @@ Also:
 
 ## 13. Open decisions
 
-| #   | Decision                                                                                                          | Where it matters                                      |
-| --- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| 1   | ~~Public contact email~~ Done: `propaapps@gmail.com` (decision 73)                                                | Play account, listing, content rating, privacy policy |
-| 2   | UK IPO name search for "Offlead" in software (SPEC risk)                                                          | Before creating the listing                           |
-| 3   | Trader or non-trader (EU/DSA question in the account)                                                             | Section 4.1                                           |
-| 4   | ~~Target audience~~ Done: 13 and over, UK (decision 63)                                                           | Section 10, privacy policy                            |
-| 5   | Category: Health & Fitness or Maps & Navigation                                                                   | Section 4.3                                           |
-| 6   | ~~Privacy policy effective date~~ Done: 29 October 2026; names Oracle Cloud, London (decision 69)                 | Before the first public release                       |
-| 7   | ~~Sentry for the release~~ Removed by decision 67: no crash reporting (section 6)                                 | Sections 2, 6                                         |
-| 8   | ~~Turn dog data on before the screenshots~~ Done: on since 2026-10-30                                             | Section 12                                            |
-| 9   | ~~Who builds the icon and feature graphic~~ Done (ICONS): `docs/play-assets/`. Look at them once before uploading | Section 12                                            |
-| 10  | Domain: if you buy one, update the privacy policy URL in Play and `SITE_URL`                                      | Section 3                                             |
+| #   | Decision                                                                                                                                                                            | Where it matters                                      |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1   | ~~Public contact email~~ Done: `propaapps@gmail.com` (decision 73)                                                                                                                  | Play account, listing, content rating, privacy policy |
+| 2   | UK IPO name search for "Offlead" in software (SPEC risk)                                                                                                                            | Before creating the listing                           |
+| 3   | Trader status (EU/DSA question in the account): selling the Unlock very likely makes PropaApps a trader (owner)                                                                     | Section 4.1                                           |
+| 4   | ~~Target audience~~ Done: 13 and over, UK (decision 63)                                                                                                                             | Section 10, privacy policy                            |
+| 5   | Category: Health & Fitness or Maps & Navigation                                                                                                                                     | Section 4.3                                           |
+| 6   | ~~Privacy policy effective date~~ Done: 1 November 2026; names Oracle Cloud, London (decision 69)                                                                                   | Before the first public release                       |
+| 7   | ~~Sentry for the release~~ Removed by decision 67: no crash reporting (section 6)                                                                                                   | Sections 2, 6                                         |
+| 8   | ~~Turn dog data on before the screenshots~~ Done: on since 2026-10-30                                                                                                               | Section 12                                            |
+| 9   | ~~Who builds the icon and feature graphic~~ Done (ICONS): `docs/play-assets/`. Look at them once before uploading                                                                   | Section 12                                            |
+| 10  | ~~Domain~~ Bought: `offlead.uk`, and `SITE_URL` uses it. Left: in Play Console set the privacy policy URL to `https://offlead.uk/privacy/` and the website to `https://offlead.uk/` | Sections 3, 4.3                                       |
