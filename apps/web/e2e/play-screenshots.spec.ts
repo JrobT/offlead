@@ -25,6 +25,7 @@ import { syntheticLoop, syntheticWalk } from '../../../packages/core/src/synthet
 import { LOOPS_PATH } from '../src/features/loops/contract';
 import { LONDON_START, makeLoops } from '../src/features/loops/fixtures';
 import { shareStrings } from '../src/features/share/shareStrings';
+import { statsStrings } from '../src/features/stats/statsStrings';
 import { fixtureFinished, fixtureLoop } from '../src/features/summary/fixtures';
 import { summaryPath, WALKING_PATH } from '../src/features/walking/paths';
 import { strings } from '../src/strings';
@@ -349,6 +350,21 @@ test('7 stats', async ({ page }) => {
   await save(page, {
     site: '10-stats',
     listing: { name: '07-stats', caption: 'Steps, distance and new parks' },
+  });
+});
+
+test('9 paywall: Offlead Unlock', async ({ page, context }) => {
+  // The free app (fake billing, locked): the free Stats tab's button opens the paywall (X3).
+  await context.addInitScript(() => localStorage.setItem('offlead.billing.fake', 'locked'));
+  await seed(page, walkHistory());
+  await page.goto('/stats');
+  await page.getByRole('button', { name: statsStrings.unlock.lockedAction }).click();
+  const dialog = page.getByRole('dialog', { name: 'Offlead Unlock' });
+  await expect(dialog).toBeVisible();
+  await page.waitForTimeout(1500);
+  await save(page, {
+    site: '12-unlock',
+    listing: { name: '09-unlock', caption: 'One payment. Yours for good' },
   });
 });
 

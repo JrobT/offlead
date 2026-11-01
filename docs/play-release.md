@@ -748,6 +748,7 @@ shows: the map shows real streets, and nothing in the images should reveal home.
 | 6   | `06-walks.png`         | Walks history                                                               | Every walk, kept on your phone       |
 | 7   | `07-stats.png`         | Stats for the month                                                         | Steps, distance and new parks        |
 | 8   | `08-share-card.png`    | The share card composer (**dark theme**)                                    | Share the walk. Not where you live   |
+| 9   | `09-unlock.png`        | The Offlead Unlock paywall, opened from the free Stats tab                  | One payment. Yours for good          |
 
 The files are in [`docs/play-assets/screenshots/`](play-assets/screenshots/): 1,080 × 2,160
 px PNG (9:18, the tallest Play accepts, as its long side may be at most twice the short
@@ -773,13 +774,14 @@ play-screenshots --project=mobile-light --workers=1`, then again with
   mapped here yet. Loops still work." (taken while dog data was off; it is on since
   2026-10-30), so retake them with pins showing; and the loop sketch in shots 5 and 8 is
   the synthetic fixture walk, a wobbly rectangle.
-- **Open: regenerate all of them.** This is what the store listing (4.3 step 11)
-  is waiting for. Order: the owner approves the X1 direction, X3 revises the app
-  screens, then run the regeneration above, look at every image, add the
-  paywall shot, then upload (`tasks/todo.md`, "Design and UX overhaul"). The
-  files are from 2026-10-28. They predate the motion
-  pass, the S1 summary redesign and the Offlead Unlock (lock chips, the summary nudge).
-  Regenerate them from the current build, and add a shot of the paywall sheet.
+- **Regenerated 2026-11-01 (X3)** from the post-X1/X3 build, light and dark (the site images in
+  both themes, the listing PNGs from the light run, the share card from the dark run), with the
+  paywall added as shot 9 (`09-unlock.png`; site file `12-unlock.webp`, not yet used by the page).
+  `brand-screens.spec.ts` passes. Still to do by the owner: look at every image, then upload
+  them (4.3 step 11). Notes: shots 2 and 3 still say "No dog spots mapped along this loop yet"
+  because the fixture has no pins; shot 1 (Home) has its privacy row cut by the tab bar at 360 x
+  640, as it scrolls on a short phone; the site's `carousel.mp4/webm` clips are not remade here
+  (X2 owns the site).
 
 Also:
 
