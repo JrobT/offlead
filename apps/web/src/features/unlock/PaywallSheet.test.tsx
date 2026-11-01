@@ -108,7 +108,10 @@ describe('PaywallSheet', () => {
     render(<PaywallSheet />);
     act(() => openPaywall('stats'));
     const dialog = await screen.findByRole('dialog', { name: t.sheetLabel });
-    expect(within(dialog).getByRole('list', { name: t.carouselLabel }).tabIndex).toBe(0);
+    const row = within(dialog).getByRole('list', { name: t.carouselLabel });
+    expect(row.tabIndex).toBe(0);
+    // The shared keyboard focus ring (DESIGN.md), not the browser default.
+    expect(row.className).toContain('focusring:outline-accent');
     expect(within(dialog).getByRole('heading', { name: t.headline })).toBeTruthy();
   });
 
