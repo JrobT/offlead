@@ -71,7 +71,9 @@ export function StatsScreen() {
             }
           />
         )}
-        {locked && state.status === 'ready' && state.walks.length > 0 && <LockedStats />}
+        {locked && state.status === 'ready' && state.walks.length > 0 && (
+          <LockedStats walks={state.walks} />
+        )}
         {state.status === 'ready' && state.walks.length > 0 && !locked && (
           <Dashboard walks={state.walks} />
         )}
@@ -277,14 +279,64 @@ function Tile({
   );
 }
 
-/** The locked stats: a short explanation + "See what's included" button + LockChip. */
-function LockedStats() {
+/**
+ * The free Stats tab (X1, review finding 6): this week's own totals, which the phone already has,
+ * and one card that says what Unlock adds. Only the display changes; `isLocked('stats')` is the
+ * same, and the month, year, map and favourite spots stay behind it.
+ */
+export function LockedStats({ walks, now }: { walks: Walk[]; now?: number }) {
+  const { settings } = useSettings();
+  const units = settings?.units ?? 'km';
+  const [clock] = useState(() => now ?? Date.now());
+  const week = useMemo(() => periodStats(walks, periodOf(clock, 'week')), [walks, clock]);
+  const tiles = [
+    { id: 'walks', label: t.tiles.walks, value: String(week.walks) },
+    {
+      id: 'distance',
+      label: t.tiles.distance,
+      value: formatDistance(week.distanceM, units, { nbsp: true }),
+    },
+    { id: 'time', label: t.tiles.time, value: formatDuration(week.durationSec) },
+  ];
   return (
-    <div className="mt-space-6 flex flex-col items-center gap-space-3">
-      <p className="text-center font-body text-body">{t.unlock.lockedTitle}</p>
-      <Button variant="secondary" onPress={() => openPaywall('stats')}>
-        {t.unlock.lockedAction}
-      </Button>
+    <div className="mt-space-4 flex flex-col gap-space-4">
+      <section aria-labelledby="free-week-h" className="flex flex-col gap-space-3">
+        <h2 id="free-week-h" className="text-subtitle font-extrabold">
+          {t.thisPeriod.week}
+        </h2>
+        <dl
+          aria-label={t.totalsLabel(t.thisPeriod.week)}
+          className="m-0 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-space-3"
+        >
+          {tiles.map((tile) => (
+            <div
+              key={tile.id}
+              className={`flex flex-col gap-space-1 rounded-lg bg-surface p-space-3${tile.id === 'time' ? ' col-span-full' : ''}`}
+            >
+              <dt className="text-small text-text-muted">{tile.label}</dt>
+              <dd
+                data-testid={`free-stat-${tile.id}`}
+                className="m-0 font-display text-display-l font-black tabular-nums [overflow-wrap:anywhere]"
+              >
+                {tile.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <section
+        data-testid="stats-locked-card"
+        aria-labelledby="free-more-h"
+        className="flex flex-col gap-space-2 rounded-lg bg-surface p-space-3"
+      >
+        <h2 id="free-more-h" className="text-subtitle font-extrabold">
+          {t.unlock.lockedTitle}
+        </h2>
+        <p className="m-0 text-body text-text-muted">{t.unlock.lockedBody}</p>
+        <Button variant="secondary" onPress={() => openPaywall('stats')}>
+          {t.unlock.lockedAction}
+        </Button>
+      </section>
     </div>
   );
 }

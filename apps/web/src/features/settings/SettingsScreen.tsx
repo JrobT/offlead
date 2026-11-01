@@ -342,7 +342,7 @@ export function SettingsScreen() {
           <Section id="data-heading" title={t.dataLabel}>
             <p className="mt-space-2 font-body text-body text-text-muted">{t.dataBody}</p>
             <Button
-              variant="secondary"
+              variant="danger"
               className="mt-space-3 w-full"
               // aria-disabled, not disabled: a disabled button drops the focus
               // the dialog just handed back, and the "Deleting…" text stays readable.

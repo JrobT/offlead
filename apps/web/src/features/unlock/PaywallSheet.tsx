@@ -118,82 +118,90 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
   return (
     <Dialog
       aria-label={t.sheetLabel}
-      className="flex max-h-[85svh] flex-col gap-space-3 overflow-y-auto outline-none"
+      className="flex max-h-[92svh] flex-col gap-space-3 outline-none"
     >
-      <div className="flex items-center gap-space-3">
-        <Teemo pose={celebrate ? 'celebrate' : 'idle'} size={72} />
-        <div>
-          <Heading slot="title" className="m-0 font-display text-subtitle font-extrabold">
-            {t.headline}
-          </Heading>
-          <p className="m-0 text-body text-text-muted">{t.subHeadline}</p>
+      {/* Layout (X1, review finding 5): only this middle part scrolls, so the price button and
+          "Not now" are always on screen, at 200% text too. `shrink-0` keeps the carousel cards
+          whole inside it. */}
+      <div className="flex min-h-0 flex-col gap-space-3 overflow-y-auto">
+        <div className="flex shrink-0 items-center gap-space-3">
+          <Teemo pose={celebrate ? 'celebrate' : 'idle'} size={72} />
+          <div>
+            <Heading slot="title" className="m-0 font-display text-subtitle font-extrabold">
+              {t.headline}
+            </Heading>
+            <p className="m-0 text-body text-text-muted">{t.subHeadline}</p>
+          </div>
         </div>
+
+        <ul className="m-0 flex shrink-0 list-none flex-col gap-space-1 p-0">
+          {t.tickRows.map((row) => (
+            <li key={row} className="flex gap-space-2 text-body">
+              <span aria-hidden="true" className="text-primary">
+                ✓
+              </span>
+              <span>{row}</span>
+            </li>
+          ))}
+        </ul>
+
+        {/* After the ticks, which say the same: if the middle is short, the cut falls here. */}
+        <ul
+          ref={scrollToFeature}
+          aria-label={t.carouselLabel}
+          // A scrolling row must be reachable by keyboard (WCAG 2.1.1); LoopCarousel does the same.
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+          tabIndex={0}
+          className={cx(
+            'm-0 -mx-space-4 flex shrink-0 list-none snap-x snap-mandatory gap-space-2 overflow-x-auto p-0 px-space-4',
+            focusRing,
+          )}
+        >
+          {LOCKED_FEATURES.map((key) => (
+            <li
+              key={key}
+              data-feature={key}
+              className="w-[70%] shrink-0 snap-center rounded-lg bg-surface p-space-3"
+            >
+              <p className="m-0 font-semibold text-text">{t.featureNames[key]}</p>
+              <p className="m-0 text-body text-text-muted">{FEATURE_LINES[key]}</p>
+            </li>
+          ))}
+        </ul>
+
+        <p role="status" className="m-0 min-h-[1.5em] shrink-0 text-body font-semibold text-text">
+          {message(outcome)}
+        </p>
       </div>
 
-      <ul
-        ref={scrollToFeature}
-        aria-label={t.carouselLabel}
-        // A scrolling row must be reachable by keyboard (WCAG 2.1.1); LoopCarousel does the same.
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-        tabIndex={0}
-        className={cx(
-          'm-0 flex list-none snap-x snap-mandatory gap-space-2 overflow-x-auto p-0',
-          focusRing,
+      <div className="flex shrink-0 flex-col gap-space-3">
+        {unlocked ? (
+          // Not while the status line above is already saying so (restore: "Welcome back...").
+          !celebrate && <p className="m-0 text-body font-semibold">{t.alreadyUnlockedHeadline}.</p>
+        ) : (
+          <>
+            <Button isDisabled={busy} aria-busy={busy} onPress={onBuy}>
+              {busy ? t.purchasing : price ? t.priceButton(price) : 'Unlock'}
+            </Button>
+            <p className="m-0 text-center text-body text-text-muted">{t.priceNote}</p>
+          </>
         )}
-      >
-        {LOCKED_FEATURES.map((key) => (
-          <li
-            key={key}
-            data-feature={key}
-            className="w-[70%] shrink-0 snap-center rounded-lg bg-surface p-space-3"
-          >
-            <p className="m-0 font-semibold text-text">{t.featureNames[key]}</p>
-            <p className="m-0 text-body text-text-muted">{FEATURE_LINES[key]}</p>
-          </li>
-        ))}
-      </ul>
-
-      <ul className="m-0 flex list-none flex-col gap-space-1 p-0">
-        {t.tickRows.map((row) => (
-          <li key={row} className="flex gap-space-2 text-body">
-            <span aria-hidden="true" className="text-primary">
-              ✓
-            </span>
-            <span>{row}</span>
-          </li>
-        ))}
-      </ul>
-
-      <p role="status" className="m-0 min-h-[1.5em] text-body font-semibold text-text">
-        {message(outcome)}
-      </p>
-
-      {unlocked ? (
-        // Not while the status line above is already saying so (restore: "Welcome back...").
-        !celebrate && <p className="m-0 text-body font-semibold">{t.alreadyUnlockedHeadline}.</p>
-      ) : (
-        <>
-          <Button isDisabled={busy} aria-busy={busy} onPress={onBuy}>
-            {busy ? t.purchasing : price ? t.priceButton(price) : 'Unlock'}
+        <div className="flex flex-wrap items-center justify-center gap-space-3">
+          <Button variant="quiet" isDisabled={busy} onPress={onRestore}>
+            {t.restore}
           </Button>
-          <p className="m-0 text-center text-body text-text-muted">{t.priceNote}</p>
-        </>
-      )}
-      <div className="flex flex-wrap items-center justify-center gap-space-3">
-        <Button variant="quiet" isDisabled={busy} onPress={onRestore}>
-          {t.restore}
-        </Button>
-        <Button variant="quiet" onPress={closePaywall}>
-          {t.notNow}
-        </Button>
-        <a
-          className="inline-flex min-h-[44px] items-center text-body text-primary underline"
-          href="/terms/"
-          target="_blank"
-          rel="noreferrer"
-        >
-          {t.terms}
-        </a>
+          <Button variant="quiet" onPress={closePaywall}>
+            {t.notNow}
+          </Button>
+          <a
+            className="inline-flex min-h-[44px] items-center text-body text-primary underline"
+            href="/terms/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t.terms}
+          </a>
+        </div>
       </div>
     </Dialog>
   );

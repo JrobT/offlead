@@ -119,7 +119,7 @@ function Favourites({
           const body = (
             <>
               <span className="block font-semibold">{name}</span>
-              {detail && <span className="block text-caption text-text-muted">{detail}</span>}
+              {detail && <span className="block text-small text-text-muted">{detail}</span>}
             </>
           );
           return (
@@ -276,7 +276,7 @@ function Item({
     return (
       <h2 className="m-0 flex items-baseline justify-between font-display text-subtitle font-extrabold">
         {item.label}
-        <span className="text-caption font-semibold text-text-muted">
+        <span className="ml-space-2 shrink-0 whitespace-nowrap text-small font-semibold text-text-muted">
           {t.walkCount(staying ?? item.count)}
         </span>
       </h2>
@@ -290,7 +290,7 @@ function Item({
   const body = (
     <>
       <span className="block font-semibold">{name}</span>
-      <span className="block text-caption text-text-muted">{when}</span>
+      <span className="block text-small text-text-muted">{when}</span>
       <span className="block text-body">
         {distance} · {duration}
       </span>

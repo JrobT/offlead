@@ -142,6 +142,10 @@ digits are equal width, so use it for live counters (time, distance).
 | `small`      | 14 / 20            | Figtree 500                    | Secondary info, stat labels, buttons in dense rows   |
 | `caption`    | 12 / 16            | Figtree 600, +2% tracking      | Badges, tab labels, map credits; never paragraphs    |
 
+- Large text (X1): a screen is tested at 200%. A sheet over a map takes 78% of the
+  screen when its content cannot fit (the card scrolls, the buttons stay pinned);
+  a card name stops at two lines and its thumbnail steps aside; a modal that
+  takes money pins its action row and scrolls only the middle.
 - Text blocks are at most 65 characters wide (landing and legal pages).
 - Headings use `text-wrap: balance`.
 - Use sentence case everywhere; no all-caps except tiny eyebrow labels on
@@ -1021,6 +1025,14 @@ policy and terms.
 > name). The text below describes the modal as built. A bottom sheet would
 > need snap points and gestures for no gain: the paywall is short, shown
 > rarely, and a modal reads the same at 200% text.
+>
+> **Status (2026-11-01):** known differences from the text below: Teemo is 72px
+> beside the headline, `idle` then `celebrate`, not 120px `rest` on a mint
+> disc; there are no snap points. **Decided in X1 (2026-11-01): the modal
+> stays.** Only its middle (headline, feature cards, ticks) scrolls past 85svh;
+> the price button, the price note, Restore, Not now and Terms are pinned below
+> it and always on screen, at 200% text too. Feature cards are never cut
+> vertically. Real component previews in the carousel are left to X3.
 
 A single non-consumable in-app purchase, `offlead_unlock`, at £4.99, sold
 through Google Play Billing only. No accounts, no ads, no subscription, no
@@ -1056,7 +1068,9 @@ web checkout. Restore via the Google Play account that made the purchase.
   fewer likely meeting points). Way home is never locked.
 - On History: appears on the "View all" button (beyond 5 walks) and the
   stats tab.
-- On Stats: appears on the screen header.
+- On Stats: appears on the screen header. The free Stats tab (X1) shows this
+  week's own walks, distance and time, then one card saying what Unlock adds
+  (month and year, averages, the map, favourite spots, new parks).
 - On Settings: appears on GPX export buttons and send-a-loop links.
 - On History detail: appears on the "Save places" button (beyond 3).
 - **Locked features shown working, not greyed out.** Tapping a locked

@@ -275,12 +275,14 @@ export function SummaryScreen() {
             </div>
           </Presence>
           <Highlights items={highlights} show={cardReady} />
-          {cardReady && savedWalks !== null && <SummaryNudge finishedWalks={savedWalks} />}
           <p className="text-center text-small text-text-muted" data-testid="stats-line">
             {t.statsLine(walk.parksPassed.length)}
           </p>
         </div>
       </ShareComposer>
+
+      {/* Below Save image, so the nudge never pushes the main action down (X1, finding 9). */}
+      {cardReady && savedWalks !== null && <SummaryNudge finishedWalks={savedWalks} />}
 
       <OffLeadQuestion parkIds={walk.parksPassed} />
     </Screen>

@@ -39,7 +39,9 @@ export const statsStrings = {
   minutes: 'min',
 
   unlock: {
-    lockedTitle: 'Stats are part of Offlead Unlock',
+    lockedTitle: 'See the whole pattern',
+    lockedBody:
+      'Month and year totals, averages, a map of all your walks, favourite spots and new parks.',
     lockedAction: "See what's included",
   },
 } as const;
