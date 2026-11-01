@@ -283,7 +283,8 @@ for (const scale of [130, 200] as const) {
 
     // The loop is whole in the map above the sheet, as without the line.
     await body.evaluate((el) => el.scrollTo(0, 0));
-    await expectLoopVisible(page, scale === 130 ? 100 : 60);
+    // 70 at 130%: X1 gave the squeezed sheet 78% of the screen (was 65%), so the map has less room.
+    await expectLoopVisible(page, scale === 130 ? 70 : 60);
     await shot(page, testInfo, `access-${scale}`);
     if (EVIDENCE) {
       await page.emulateMedia({ colorScheme: 'dark' });
