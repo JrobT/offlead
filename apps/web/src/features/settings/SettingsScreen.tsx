@@ -1,3 +1,4 @@
+import { SettingsUnlockRow } from '../unlock/SettingsUnlockRow';
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { CALIBRATE_DEFAULTS, formatSpeed, type CalibratedPace } from '@offlead/core';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -267,6 +268,10 @@ export function SettingsScreen() {
                 <Button type="submit">{t.paceSave}</Button>
               </form>
             )}
+          </Section>
+
+          <Section id="unlock-heading" title="Offlead Unlock">
+            <SettingsUnlockRow />
           </Section>
 
           <Section id="usage-heading" title={t.usageLabel}>

@@ -15,11 +15,13 @@ interface PaywallState {
   open: boolean;
   /** The feature that last opened the paywall (or null if closed). */
   feature: LockedFeature | null;
+  /** Counts opens, so each open can mount fresh sheet state. */
+  session: number;
 }
 
 type Listener = (state: PaywallState) => void;
 
-const initial: PaywallState = { open: false, feature: null };
+const initial: PaywallState = { open: false, feature: null, session: 0 };
 
 let state: PaywallState = initial;
 const listeners = new Set<Listener>();
@@ -36,7 +38,7 @@ function setState(next: PaywallState): void {
  * @param feature - The feature that was tapped (from LOCKED_FEATURES).
  */
 export function openPaywall(feature: LockedFeature): void {
-  setState({ open: true, feature });
+  setState({ open: true, feature, session: state.session + 1 });
 }
 
 /**
@@ -44,7 +46,7 @@ export function openPaywall(feature: LockedFeature): void {
  * Called by the paywall sheet on success, cancellation, or failure.
  */
 export function closePaywall(): void {
-  setState({ open: false, feature: null });
+  setState({ open: false, feature: null, session: state.session });
 }
 
 /**

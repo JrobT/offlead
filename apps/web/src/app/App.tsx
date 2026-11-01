@@ -1,3 +1,4 @@
+import { PaywallHost } from '../features/unlock/PaywallHost';
 import { SharedLoopGate } from '../features/share/SharedLoopGate';
 import { RecoveryGate } from '../features/walking/RecoveryGate';
 import { AndroidBackButton } from './AndroidBackButton';
@@ -19,6 +20,7 @@ export function App() {
       <SharedLoopGate />
       <AppRoutes />
       <StaleBanner />
+      <PaywallHost />
     </TransitionRouter>
   );
 }

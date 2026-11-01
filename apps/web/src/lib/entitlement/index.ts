@@ -13,6 +13,8 @@ import { createNativeAdapter } from './nativeAdapter';
 import { getSnapshot, init, purchase, restore, resetStore, subscribe, refresh } from './store';
 
 const STORAGE_KEY = 'offlead.unlock.v1';
+/** Dev and e2e only: 'locked' makes the fake billing adapter start as the free version. */
+export const FAKE_LOCK_KEY = 'offlead.billing.fake';
 
 function isAndroidApp(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
@@ -21,7 +23,11 @@ function isAndroidApp(): boolean {
 function selectAdapter(): BillingAdapter {
   const billingMode = import.meta.env.VITE_BILLING;
   if (billingMode === 'fake' || !isAndroidApp()) {
-    return createFakeAdapter();
+    // Off the phone (dev and the e2e suite) everything is unlocked unless a test asks for the free
+    // version by setting localStorage 'offlead.billing.fake' to 'locked' before the page loads.
+    const locked =
+      typeof localStorage !== 'undefined' && localStorage.getItem(FAKE_LOCK_KEY) === 'locked';
+    return createFakeAdapter({ owned: !locked });
   }
   return createNativeAdapter();
 }

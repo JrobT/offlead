@@ -10,6 +10,7 @@ import { installStaleChunkHandler } from './app/staleChunk';
 import { installE2eMotion } from './app/e2eMotion';
 import { purgeStaleLoopsOnStart } from './lib/db/loops';
 import { syncThemeChrome } from './lib/platform/themeChrome';
+import { initEntitlement } from './lib/entitlement';
 import { initSettings, readStoredTheme } from './lib/settings';
 import { setUsageCounts, startTelemetry } from './lib/telemetry';
 import './styles/global.css';
@@ -32,6 +33,8 @@ void initSettings().then(async (settings) => {
 });
 // Plain anonymous counters (F15). There are no crash reports (decision 67).
 startTelemetry();
+// Offlead Unlock: reads the cached answer at once and asks Google Play (or the fake) in the background.
+initEntitlement();
 // The Android bars' icon colours follow the theme from the first frame too.
 syncThemeChrome(readStoredTheme());
 // The e2e suite's fast motion (app/e2eMotion.ts): dev builds only, and only with its flag set.
