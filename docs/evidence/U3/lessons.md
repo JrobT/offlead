@@ -1,0 +1,4 @@
+- A limit written as `count <= limit` locks the 4th item only after it is saved: for "add one more" use `count < limit`.
+- Unit tests that mock the entitlement as unlocked cannot see any lock bug: test the free tier on purpose (`freeTierMock.ts`).
+- Check the dev port is yours (`ps aux | grep vite`) before an evidence run: another worktree's server answered on 5190 and gave screenshots of the wrong code.
+- Playwright `fullPage` screenshots resize the viewport and reset scroll-snap sliders: use a viewport screenshot for them.

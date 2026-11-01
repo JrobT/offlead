@@ -132,7 +132,7 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
       <ul
         ref={scrollToFeature}
         aria-label={t.carouselLabel}
-        className="m-0 -mx-space-4 flex list-none snap-x snap-mandatory gap-space-2 overflow-x-auto p-0 px-space-4"
+        className="m-0 flex list-none snap-x snap-mandatory gap-space-2 overflow-x-auto p-0"
       >
         {LOCKED_FEATURES.map((key) => (
           <li
