@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { GRID_LAT_DEG } from '@offlead/core';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -81,6 +81,14 @@ describe('legal content', () => {
       expect(emails.every((e) => e === 'propaapps@gmail.com')).toBe(true);
     }
     expect(JSON.stringify(privacy)).toContain('propaapps@gmail.com');
+  });
+
+  it('terms link the public BT.json that is in the brand build, with the ODbL credit', () => {
+    const text = JSON.stringify(terms);
+    const link = text.match(/\(https:\/\/offlead\.uk(\/pc\/[^/]+\/BT\.json)\)/);
+    expect(link).not.toBeNull();
+    expect(existsSync(path.join(import.meta.dirname, '../../brand/public', link![1]!))).toBe(true);
+    expect(text).toContain('Open Database Licence');
   });
 
   it('privacy names everyone who receives data, and the rights', () => {
