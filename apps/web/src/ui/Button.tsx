@@ -6,7 +6,7 @@ import {
 } from 'react-aria-components';
 import { cx, focusRing, type DemoState } from './cx';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet';
+export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
 
 export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'style' | 'isPending'> {
   variant?: ButtonVariant;
@@ -35,6 +35,10 @@ const variants: Record<ButtonVariant, string> = {
     'min-h-control px-space-4 rounded-md bg-primary-soft text-primary ' +
     'hov:bg-primary-soft-hover ' +
     'data-[disabled]:bg-surface data-[disabled]:text-text-disabled',
+  // A destructive action: an outline in the error colour, so it never looks like the purchase.
+  danger:
+    'min-h-control px-space-4 rounded-md border-2 border-error bg-transparent text-error ' +
+    'hov:bg-surface data-[disabled]:border-border data-[disabled]:text-text-disabled',
   quiet:
     'min-h-touch px-space-3 rounded-md bg-transparent text-primary ' +
     'hov:underline hov:underline-offset-4 press:bg-primary-soft ' +

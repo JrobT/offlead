@@ -1,6 +1,6 @@
 // Copy for "Bin" on the walking screen and the "Fix the map" help (DESIGN.md §9 voice).
 export const binStrings = {
-  button: 'Bin',
+  button: 'Nearest bin',
   hide: 'Hide bin',
   searching: 'Looking for a bin…',
   dogBin: (distance: string, point: string) => `Dog bin ${distance} ${point}.`,
