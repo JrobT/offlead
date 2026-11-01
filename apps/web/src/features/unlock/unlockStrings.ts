@@ -109,7 +109,7 @@ export const unlockStrings = {
   // --- Summary nudge (SPEC §J5 item 5) ---
 
   // The nudge body text.
-  nudgeText: "You've walked a lot. Unlock everything, one payment.",
+  nudgeText: 'Enjoying it? Unlock keeps all your walks.',
 
   // The primary CTA button label.
   nudgeCta: "See what's included",

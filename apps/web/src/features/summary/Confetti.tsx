@@ -25,6 +25,8 @@ export function Confetti({ fire }: { fire: boolean }) {
 
   useEffect(() => {
     if (!fire || reduced || fired.current) return;
+    // At very large text (200%) the pieces would fall over words that already wrap; skip them.
+    if (parseFloat(getComputedStyle(document.documentElement).fontSize) >= 28) return;
     fired.current = true;
     void import('canvas-confetti').then(({ default: confetti }) => {
       const el = canvas.current;
@@ -32,7 +34,8 @@ export function Confetti({ fire }: { fire: boolean }) {
       const shoot = confetti.create(el, { resize: true, useWorker: false });
       const colors = tokenColours();
       void shoot({
-        particleCount: 90,
+        particleCount: 60,
+        ticks: 90,
         spread: 75,
         startVelocity: 38,
         origin: { x: 0.5, y: 0.3 },

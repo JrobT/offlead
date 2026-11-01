@@ -71,7 +71,7 @@ describe('SummaryNudge', () => {
   it('renders the nudge text and CTA when unlocked=false and walks=3', () => {
     setup(3, false);
     expect(screen.getByTestId('summary-nudge')).toBeTruthy();
-    expect(screen.getByText("You've walked a lot. Unlock everything, one payment.")).toBeTruthy();
+    expect(screen.getByText('Enjoying it? Unlock keeps all your walks.')).toBeTruthy();
     expect(screen.getByText("See what's included")).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy();
   });
