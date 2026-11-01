@@ -10,7 +10,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Only branch and PR runs are cancelled by a newer push. Runs on main finish (a newer one waits,
+  # and only the newest waiter is kept), so a busy main still gets a result and its deploy.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   checks:
