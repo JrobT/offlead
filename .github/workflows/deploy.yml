@@ -32,6 +32,7 @@ permissions:
 env:
   WORKER_URL: https://offlead-worker-production.offlead-worker.workers.dev
   PAGES_URL: https://offlead.pages.dev
+  SITE_URL: https://offlead.uk
 
 jobs:
   deploy:
@@ -154,17 +155,23 @@ jobs:
           grep -q '"ok":true' <<<"$body"
 
       # Pages takes a few seconds to move the production alias, so retry for a minute.
+      # Checks the pages.dev address and the custom domain (offlead.uk, the one people use).
       - name: Smoke check the brand site
         if: steps.cf.outputs.enabled == 'true'
         run: |
           for _ in $(seq 1 12); do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' "$PAGES_URL/privacy/" || true)
-            code2=$(curl -sS -o /dev/null -w '%{http_code}' "$PAGES_URL/terms/" || true)
-            if [ "$code" = "200" ] && [ "$code2" = "200" ]; then
-              echo "ok: $PAGES_URL/privacy/ and $PAGES_URL/terms/ return 200"
+            failed=""
+            for base in "$PAGES_URL" "$SITE_URL"; do
+              for path in /privacy/ /terms/; do
+                code=$(curl -sS -o /dev/null -w '%{http_code}' "$base$path" || true)
+                [ "$code" = "200" ] || failed="$failed $base$path($code)"
+              done
+            done
+            if [ -z "$failed" ]; then
+              echo "ok: /privacy/ and /terms/ return 200 on $PAGES_URL and $SITE_URL"
               exit 0
             fi
             sleep 5
           done
-          echo "::error title=Smoke check failed::$PAGES_URL /privacy/ or /terms/ did not return 200"
+          echo "::error title=Smoke check failed::did not return 200:$failed"
           exit 1

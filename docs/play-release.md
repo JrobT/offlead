@@ -152,13 +152,10 @@ Outputs, in `apps/web/android/app/build/outputs/`:
 
 `scripts/release-check.sh` fails if the build is unsigned or debug-signed, the
 id, version or target API are wrong, `ACCESS_BACKGROUND_LOCATION` appears,
-`FOREGROUND_SERVICE_LOCATION` is missing, or R8 has removed what the plugins
+`FOREGROUND_SERVICE_LOCATION` or `com.android.vending.BILLING` is missing, the
+web bundle was built with the fake billing adapter (`VITE_BILLING=fake`,
+`apps/web/src/lib/entitlement/index.ts`), or R8 has removed what the plugins
 need (below).
-
-**Open:** `scripts/release-check.sh` does not yet check that the
-`com.android.vending.BILLING` permission is in the manifest, or that a release
-build can't use the fake billing adapter (`VITE_BILLING=fake`,
-`apps/web/src/lib/entitlement/index.ts`). Add both before the first upload.
 
 ### What was built and checked (2026-10-28, before decision 67)
 

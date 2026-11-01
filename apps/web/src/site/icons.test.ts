@@ -24,7 +24,10 @@ describe('web icons', () => {
     expect(html).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml" />');
     expect(html).toContain('<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />');
     expect(html).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />');
-    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
+    // The legal pages are part of the brand build, which has no manifest.
+    if (!page.startsWith('privacy/') && !page.startsWith('terms/')) {
+      expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
+    }
     expect(html).toContain(
       'name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)"',
     );

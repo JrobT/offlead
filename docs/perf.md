@@ -2,14 +2,14 @@
 
 Budgets from SPEC §13, reference phone Samsung Galaxy A15 on 4G:
 
-| Budget                                 | Target        | Status                                                                                          |
-| -------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------- |
-| App shell JS (first load)              | ≤ 150 KB gzip | **141.3 KB** before the Unlock; checked in CI. Re-run `pnpm --filter @offlead/web check:bundle` |
-| Cold start to an interactive goal      | < 2.5 s       | Proxy 1.3 s; A15 not yet timed                                                                  |
-| Loops shown                            | < 10 s p90    | A15 not yet timed                                                                               |
-| Map pans                               | ≥ 50 fps      | A15 not yet timed                                                                               |
-| 40-minute recording                    | ≤ 8% battery  | A15 not yet timed                                                                               |
-| Recorded distance against a known loop | within ±5%    | A15 not yet timed                                                                               |
+| Budget                                 | Target        | Status                                                                                                                                     |
+| -------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| App shell JS (first load)              | ≤ 150 KB gzip | **149.1 KB** after the Unlock (2026-11-01, `3ff56fe`; 0.9 KB of headroom); checked in CI. Re-run `pnpm --filter @offlead/web check:bundle` |
+| Cold start to an interactive goal      | < 2.5 s       | Proxy 1.3 s; A15 not yet timed                                                                                                             |
+| Loops shown                            | < 10 s p90    | A15 not yet timed                                                                                                                          |
+| Map pans                               | ≥ 50 fps      | A15 not yet timed                                                                                                                          |
+| 40-minute recording                    | ≤ 8% battery  | A15 not yet timed                                                                                                                          |
+| Recorded distance against a known loop | within ±5%    | A15 not yet timed                                                                                                                          |
 
 ## 1. First-load JS: before and after
 
@@ -18,13 +18,14 @@ gzip level 6 (the level Vite reports), counting every JS file `index.html` loads
 (its module script, the `modulepreload` links, and everything those import
 statically). Walk (`/`) is the first screen, so this is what Walk loads.
 
-| Build                     | First-load JS, gzip | Files |
-| ------------------------- | ------------------- | ----- |
-| Before (commit `01c4b93`) | **304.0 KB**        | 2     |
-| After T26                 | **136.0 KB**        | 15    |
-| After T25 (Teemo merged)  | **189.3 KB**        | 21    |
-| After the Teemo split     | **141.3 KB**        | 19    |
-| Budget                    | 150 KB              |       |
+| Build                        | First-load JS, gzip | Files |
+| ---------------------------- | ------------------- | ----- |
+| Before (commit `01c4b93`)    | **304.0 KB**        | 2     |
+| After T26                    | **136.0 KB**        | 15    |
+| After T25 (Teemo merged)     | **189.3 KB**        | 21    |
+| After the Teemo split        | **141.3 KB**        | 19    |
+| After the Unlock (`3ff56fe`) | **149.1 KB**        | 21    |
+| Budget                       | 150 KB              |       |
 
 T25 put Motion back in the first load (43.5 KB gzip), because Teemo's
 `motion.g` and `useAnimate` sat in the Walk screen's eager import graph. The
@@ -236,7 +237,7 @@ Record the date, build and result in the table below.
       `--charged`), Doze as in real use.
 - [ ] **Recorded distance within ±5% of the loop**, on a loop of known length.
 - [ ] **Shell on the device:** confirm the Capacitor build's first load matches
-      the web's 141 KB (assets are local, so only parse and execute time
+      the web's 149 KB (assets are local, so only parse and execute time
       count), and time `Walk` visible on the phone.
 - [ ] Re-run `pnpm check:bundle` on the release build commit.
 
