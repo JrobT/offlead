@@ -5,7 +5,9 @@ import { Dialog, DialogTrigger, Heading, Modal, ModalOverlay } from 'react-aria-
 import { Button } from '../../ui/Button';
 import { isLocked } from '../../lib/entitlement/limits';
 import { useEntitlement } from '../../lib/entitlement/useEntitlement';
-import { openPaywall } from '../../features/unlock/paywallStore';
+import { LockChip } from '../unlock/LockChip';
+import { openPaywall } from '../unlock/paywallStore';
+import { cx } from '../../ui/cx';
 import { buildLoopLink } from './loopLink';
 import { loopLinkStrings } from './loopLinkStrings';
 import { linkOrigin, sendLoopLink, type SendResult } from './sendLoopLink';
@@ -52,6 +54,25 @@ export function SendLoop({ loop, units, className }: SendLoopProps) {
     if (outcome === 'shared') setOpen(false);
   }
 
+  // The free version: the button and a lock chip open the paywall, not the dialog (so the paywall
+  // is never stacked on a second modal).
+  if (linkLocked) {
+    return (
+      <div className={cx('flex items-center justify-center gap-space-2', className)}>
+        <Button
+          variant="quiet"
+          data-testid="send-loop"
+          className="gap-space-2"
+          onPress={() => openPaywall('loop-link')}
+        >
+          <PaperPlaneTilt size={20} weight="regular" aria-hidden />
+          {t.open}
+        </Button>
+        <LockChip feature="loop-link" />
+      </div>
+    );
+  }
+
   return (
     <div className={className}>
       <DialogTrigger isOpen={open} onOpenChange={onOpenChange}>
@@ -91,17 +112,7 @@ export function SendLoop({ loop, units, className }: SendLoopProps) {
               )}
               <div className="flex flex-col gap-space-2">
                 {/* The first thing in the dialog to reach: the privacy line is read before it. */}
-                <Button
-                  onPress={() => {
-                    if (linkLocked) {
-                      openPaywall('loop-link');
-                      return;
-                    }
-                    void send();
-                  }}
-                  isLoading={busy}
-                  data-testid="send-loop-action"
-                >
+                <Button onPress={() => void send()} isLoading={busy} data-testid="send-loop-action">
                   {t.action}
                 </Button>
                 <Button

@@ -32,11 +32,6 @@ export const shareStrings = {
     saved: 'Image saved.',
     saveFailed: "Couldn't save the image. Try again.",
     drawFailed: "Couldn't draw the card. Try again.",
-    lockedLayouts: 'Layouts 2 and 3 are part of Offlead Unlock',
-    lockedPhoto: 'Adding a photo is part of Offlead Unlock',
-    lockedAction: "See what's included",
-    lockedShare: 'Sharing on layouts 2 and 3 is part of Offlead Unlock',
-    lockedSave: 'Saving layouts 2 and 3 is part of Offlead Unlock',
   },
   card: {
     wordmark: 'offlead',

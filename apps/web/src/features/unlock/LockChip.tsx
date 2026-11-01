@@ -29,7 +29,7 @@ export function LockChip({ feature, className, ...rest }: LockChipProps) {
     <button
       {...rest}
       type="button"
-      aria-label={unlockStrings.chipAriaName(feature)}
+      aria-label={unlockStrings.chipAriaName(unlockStrings.featureNames[feature])}
       data-testid="lock-chip"
       className={cx(
         'inline-flex h-chip cursor-pointer items-center gap-space-1 rounded-pill',

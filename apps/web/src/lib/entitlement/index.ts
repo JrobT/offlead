@@ -74,5 +74,5 @@ export type {
 };
 export { createFakeAdapter, type FakeAdapterOptions } from './fakeAdapter';
 export { createNativeAdapter } from './nativeAdapter';
-export { canShowWalks, withinPlacesLimit, withinFavouritesLimit, isLocked } from './limits';
+export { canShowWalks, canAddPlace, canAddFavourite, isLocked } from './limits';
 export { LOCKED_FEATURES, FREE_LIMITS, UNLOCK_PRODUCT_ID, type LockedFeature } from './types';

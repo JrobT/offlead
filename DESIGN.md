@@ -1015,12 +1015,12 @@ policy and terms.
 
 ## 11. Offlead Unlock (paywall)
 
-> **Status (2026-11-01):** built as a centred modal, not the bottom sheet
-> below (a lazy-loaded React Aria `ModalOverlay`/`Modal`, at most 420px wide;
-> `apps/web/src/features/unlock/PaywallSheet.tsx`). Known differences: Teemo
-> is 72px beside the headline, `idle` then `celebrate`, not 120px `rest` on a
-> mint disc; there are no snap points; it scrolls past 85svh. Sheet or modal
-> is open until the U3 review.
+> **Decision (2026-11-01, U3 review):** the paywall is a **centred modal**, not
+> a bottom sheet: a lazy-loaded React Aria `ModalOverlay`/`Modal`, at most
+> 420px wide, scrolling past 85svh (`PaywallSheet.tsx`; the component keeps its
+> name). The text below describes the modal as built. A bottom sheet would
+> need snap points and gestures for no gain: the paywall is short, shown
+> rarely, and a modal reads the same at 200% text.
 
 A single non-consumable in-app purchase, `offlead_unlock`, at £4.99, sold
 through Google Play Billing only. No accounts, no ads, no subscription, no
@@ -1048,8 +1048,9 @@ web checkout. Restore via the Google Play account that made the purchase.
 - A small pill (same height as other chips, ~40px) with `surface` fill,
   `text` label "Unlock" in Figtree 600, and a 16px Phosphor `Lock` glyph
   in `fill` weight, beside it.
-- On the summary card: appears on the heart (if the loop is not saved),
-  the photo button, layouts 2 and 3 dots.
+- On the summary card: the photo button and a chip under the layout dots on
+  layouts 2 and 3. The heart has no chip; with 3 favourites already, tapping it
+  opens the paywall.
 - On Walk: appears on off-lead badges, dog-spot pins, loop options buttons.
 - On Walking: appears on loop option buttons (well-lit, paved, hot day,
   fewer likely meeting points). Way home is never locked.
@@ -1062,17 +1063,15 @@ web checkout. Restore via the Google Play account that made the purchase.
   control opens the paywall sheet; the control itself remains fully
   interactive.
 
-### The bottom sheet (top to bottom)
+### The modal (top to bottom)
 
-1. **Teemo sits** at the top (120px, `rest` pose, on a small mint disc).
-2. **Headline:** "Unlock all of Offlead" (`display-l`, Nunito 900).
+1. **Teemo** (72px, `idle`, `celebrate` on success) beside the headline.
+2. **Headline:** "Unlock all of Offlead" (`subtitle`, Nunito 800).
 3. **Sub-headline:** "One payment. Yours for good. No subscription."
-   (`subtitle`, Nunito 800, `text-muted`).
-4. **Feature carousel:** swipeable, showing real components with sample
-   data (loop cards with off-lead badges, history with 500 walks, stats
-   dashboard, share-card layouts 2 and 3 with a photo). The carousel opens
-   on the feature the user tapped. No autoplay. Dots at the bottom
-   (`spring-glide`).
+   (`body`, `text-muted`).
+4. **Feature row:** a swipeable row of cards, one per locked feature, each
+   a name and one line (no live previews, no dots). It opens on the
+   feature the user tapped. No autoplay.
 5. **"Everything included"** list of 6 ticked rows:
    - Off-lead likely badges and dog-spot pins
    - Loop options (well-lit, paved, hot day, fewer likely meeting points)
@@ -1094,7 +1093,7 @@ web checkout. Restore via the Google Play account that made the purchase.
 
 | State             | Headline                                | Body / button                                                          | Meaning                                                          |
 | ----------------- | --------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Price loading     | "Unlock all of Offlead"                 | "Unlock for £4.99" (placeholder; updates when the real price arrives)  | Read the product price from Google Play                          |
+| Price loading     | "Unlock all of Offlead"                 | "Unlock" until the real price arrives (Play prices vary by country)    | Read the product price from Google Play                          |
 | Purchasing        | "Unlock all of Offlead"                 | "Waiting for Google Play…" (button disabled, 3 bouncing dots)          | Google Play billing dialog is open                               |
 | Success           | "Unlocked. Thank you, Teemo says woof." | "You're all set." (secondary, `DownloadSimple`)                        | Purchase confirmed; unlock everything                            |
 | Pending           | "Your payment is pending"               | "We'll unlock Offlead as soon as Google confirms it." (quiet, "Close") | Google Play returned the purchase state `PENDING`                |
@@ -1110,7 +1109,7 @@ web checkout. Restore via the Google Play account that made the purchase.
 Using the existing section 5 tokens (springy, small overshoots, staggered
 entrances):
 
-- **Sheet rises** with `spring-enter` (600 / 36, ~3% overshoot, 90% in 113ms,
+- **The modal rises** with `spring-enter` (600 / 36, ~3% overshoot, 90% in 113ms,
   300ms).
 - **Cards rise** 8 px staggered 40 ms up to 3 (carousel items,
   `staggerMs(i, STAGGER_CARDS)`).
@@ -1146,8 +1145,8 @@ entrances):
 - **Live region** for every state change (price loaded, purchasing,
   success, pending, cancelled, failed, offline, restore found, restore not
   found, already unlocked).
-- **130% and 200% text:** the sheet is scrollable if content exceeds the
-  half-snap height; no text is clipped.
+- **130% and 200% text:** the modal scrolls if its content is taller than
+  85svh; no text is clipped.
 - **No timers,** except that the paywall closes about 1.2 s after a
   successful purchase; every other state change is user-initiated or Google
   Play-driven, and the app never auto-advances.

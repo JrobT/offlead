@@ -22,7 +22,7 @@ describe('LockChip', () => {
   it('renders with the correct accessible name', () => {
     render(<LockChip feature="history" />);
     const button = screen.getByRole('button', {
-      name: 'history, locked. Opens Offlead Unlock.',
+      name: 'History, locked. Opens Offlead Unlock.',
     });
     expect(button).toBeTruthy();
     expect(button.tagName).toBe('BUTTON');
@@ -30,7 +30,7 @@ describe('LockChip', () => {
 
   it('renders a visible "Unlock" label with a Lock icon', () => {
     render(<LockChip feature="stats" />);
-    const button = screen.getByRole('button', { name: 'stats, locked. Opens Offlead Unlock.' });
+    const button = screen.getByRole('button', { name: 'Stats, locked. Opens Offlead Unlock.' });
     expect(button.textContent).toContain('Unlock');
   });
 
@@ -39,7 +39,7 @@ describe('LockChip', () => {
     render(<LockChip feature="history" />);
 
     const button = screen.getByRole('button', {
-      name: 'history, locked. Opens Offlead Unlock.',
+      name: 'History, locked. Opens Offlead Unlock.',
     });
 
     expect(result.current.open).toBe(false);
@@ -56,7 +56,7 @@ describe('LockChip', () => {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'offlead-badges, locked. Opens Offlead Unlock.',
+        name: 'Off-lead badges, locked. Opens Offlead Unlock.',
       }),
     );
 
@@ -67,7 +67,7 @@ describe('LockChip', () => {
   it('has data-testid="lock-chip"', () => {
     render(<LockChip feature="gpx" />);
     const button = screen.getByRole('button', {
-      name: 'gpx, locked. Opens Offlead Unlock.',
+      name: 'GPX export, locked. Opens Offlead Unlock.',
     });
     expect(button.getAttribute('data-testid')).toBe('lock-chip');
   });
