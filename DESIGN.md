@@ -1095,7 +1095,7 @@ no WebGL.
 No cookies, no analytics scripts, no forms, no third-party requests. Installs
 from the site are counted by Play Console through the `referrer` tag, not by
 us. The footer links to the privacy policy and the terms; the contact email
-is in those, not on the page (decision 81).
+is in the privacy policy, not on the page (decision 81).
 
 ---
 
