@@ -5,8 +5,10 @@
 #
 # Looks at apps/web/android/app/build/outputs and fails (exit 1) if the release
 # APK is unsigned or signed with the debug key, has the wrong id or target API,
-# asks for "all the time" location, or lost @CapacitorPlugin to R8 (which makes
-# "Use my location" fail in a release build). Prints sizes. Prints no secrets.
+# asks for "all the time" location, lacks the Play Billing permission, was built
+# with the fake billing adapter (VITE_BILLING=fake), or lost @CapacitorPlugin to R8
+# (which makes "Use my location" fail in a release build). Prints sizes. Prints no
+# secrets.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -40,6 +42,18 @@ echo "$certs" | grep "Signer #1 certificate SHA-256" || true
 
 "$BT/aapt2" dump permissions "$APK" | grep -q "ACCESS_BACKGROUND_LOCATION" && bad "ACCESS_BACKGROUND_LOCATION is in the manifest" || ok "no ACCESS_BACKGROUND_LOCATION"
 "$BT/aapt2" dump permissions "$APK" | grep -q "FOREGROUND_SERVICE_LOCATION" && ok "FOREGROUND_SERVICE_LOCATION present" || bad "FOREGROUND_SERVICE_LOCATION missing"
+
+"$BT/aapt2" dump permissions "$APK" | grep -q "com.android.vending.BILLING" \
+  && ok "com.android.vending.BILLING present" || bad "com.android.vending.BILLING missing (Offlead Unlock cannot be bought)"
+
+# A build made with VITE_BILLING=fake has the native-adapter branch folded out of
+# the app's selector (apps/web/src/lib/entitlement/index.ts), so everything would
+# be unlocked on a phone. The normal bundle keeps `...getPlatform()===`android`}function x(){return y()?`.
+if unzip -p "$APK" 'assets/public/assets/*.js' | grep -Eq 'getPlatform\(\)===.android.\}function [A-Za-z0-9_$]+\(\)\{return [A-Za-z0-9_$]+\(\)\?'; then
+  ok "the web bundle picks the native billing adapter on Android"
+else
+  bad "the web bundle cannot pick the native billing adapter (built with VITE_BILLING=fake? rebuild without it)"
+fi
 
 grep -q "^com.getcapacitor.annotation.CapacitorPlugin -> com.getcapacitor.annotation.CapacitorPlugin:" "$MAP" \
   && ok "R8 kept @CapacitorPlugin" || bad "R8 renamed or removed @CapacitorPlugin: plugins will not load (app/proguard-rules.pro)"
