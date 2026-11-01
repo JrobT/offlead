@@ -282,10 +282,10 @@ describe('content checklist', () => {
     expect(fireflyCount).toBe(20);
   });
 
-  it('has a fog with near 18 and far 55', () => {
+  it('has a fog with near 30 and far 90', () => {
     if (!canImportThree()) return;
     const { fog } = createWorld({ dark: false });
-    expect(fog.near).toBe(18);
-    expect(fog.far).toBe(55);
+    expect(fog.near).toBe(30);
+    expect(fog.far).toBe(90);
   });
 });

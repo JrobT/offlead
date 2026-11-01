@@ -111,7 +111,8 @@ describe('no trackers', () => {
     // A new host is a new third party: add it to docs/audits/privacy.md and the
     // privacy policy first, then here. Postcodes are looked up in our own area files,
     // fetched from our own site (startPointApi.ts), so no postcode service is listed.
-    const allowed = new Set(['tiles.openfreemap.org', 'localhost']);
+    // offlead.uk: appLinks.ts only compares an incoming link's origin with it; it never makes a request.
+    const allowed = new Set(['tiles.openfreemap.org', 'localhost', 'offlead.uk']);
     for (const { file, text } of sources('apps/web/src')) {
       // Dev pages, spikes and build-time site code (sitemap, landing) make no app requests.
       if (/\/(dev|spike|site)\//.test(file)) continue;

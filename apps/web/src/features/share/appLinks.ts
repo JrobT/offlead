@@ -18,26 +18,27 @@ const SITE_ORIGIN = 'https://offlead.uk';
 
 /* ── tiny external store ────────────────────────────────────────────── */
 
-let storedPayload: string | null = null;
+/** A link that arrived before anything was listening (a cold start): kept until the gate subscribes. */
+let pending: string | null = null;
 const listeners: Set<(payload: string) => void> = new Set();
 
-/** Deliver a loop payload once to any subscriber. */
+/** Hands a loop payload to whoever is listening; with nobody listening yet, keeps it for the next subscriber. */
 export function deliverLoopPayload(payload: string): void {
-  if (storedPayload !== null) return; // already delivered once
-  storedPayload = payload;
-  for (const fn of listeners) {
-    fn(payload);
+  if (listeners.size === 0) {
+    pending = payload;
+    return;
   }
-  listeners.clear();
+  for (const fn of listeners) fn(payload);
 }
 
-/** Subscribe to a once-delivered loop payload (returns unsubscribe). */
+/** Subscribe to loop links (returns unsubscribe). A link that came first is delivered at once, then forgotten. */
 export function subscribeLoopPayload(fn: (payload: string) => void): () => void {
-  if (storedPayload !== null) {
-    fn(storedPayload);
-    return () => {}; // already delivered, no-op unsubscribe
-  }
   listeners.add(fn);
+  if (pending !== null) {
+    const waiting = pending;
+    pending = null;
+    fn(waiting);
+  }
   return () => {
     listeners.delete(fn);
   };
@@ -49,7 +50,7 @@ export function subscribeLoopPayload(fn: (payload: string) => void): () => void 
  * Parse a URL string: return the payload (what follows `#/loop=`) when the
  * origin is our site and the hash starts with the loop prefix, else null.
  */
-function parseLoopUrl(url: string): string | null {
+export function parseLoopUrl(url: string): string | null {
   let parsed: URL;
   try {
     parsed = new URL(url);
