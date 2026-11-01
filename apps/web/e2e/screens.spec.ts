@@ -181,7 +181,7 @@ test('screens slide and crossfade, the pill glides, taps work mid-way, a paused 
   expect((await heldFrame(page)).kind).toBe('back');
   await release(page);
 
-  // The walking screen rises from the bottom (the CSS for its kind, on a transition started here).
+  // The walking screen crossfades without moving (lightened for the A15, SPEC 80; the CSS for its kind, on a transition started here).
   await hold(page, 0);
   await page.evaluate(() => {
     document.documentElement.setAttribute('data-nav', 'walking');
@@ -192,7 +192,7 @@ test('screens slide and crossfade, the pill glides, taps work mid-way, a paused 
   expect(await heldFrame(page)).toMatchObject({
     kind: 'walking',
     newX: 0,
-    newY: 24,
+    newY: 0,
     newOpacity: 0,
   });
   await release(page);
@@ -285,7 +285,7 @@ test('evidence: map screens mid-transition', async ({ page, context }, testInfo)
     await page.goForward();
     await release(page);
     await expect(page.getByTestId('walk-map')).toHaveAttribute('data-map-loaded', 'true');
-    // The loops screen to walking: it rises from the bottom.
+    // The loops screen to walking: it crossfades.
     await hold(page, 120);
     await page.getByRole('button', { name: loopStrings.start }).click();
     expect((await heldFrame(page)).kind).toBe('walking');
