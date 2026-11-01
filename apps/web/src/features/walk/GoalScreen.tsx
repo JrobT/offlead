@@ -1,7 +1,7 @@
 import type { Goal, LatLng } from '@offlead/core';
 import { GearSix } from '@phosphor-icons/react/dist/csr/GearSix';
 import { LockSimple } from '@phosphor-icons/react/dist/csr/LockSimple';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Capacitor } from '@capacitor/core';
 import { Screen, useDocumentTitle } from '../../app/Screen';
@@ -10,7 +10,6 @@ import { OffleadNative } from '../../lib/platform/offleadNative';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
 import { Chip, ChipGroup } from '../../ui/Chip';
-import { LastWalk } from './LastWalk';
 import { Segmented } from '../../ui/Segmented';
 import { Teemo } from '../../ui/teemo/Teemo';
 import { LOOPS_PATH, type LoopQuery, type StartSource } from '../loops/contract';
@@ -29,6 +28,9 @@ import {
 } from './goal';
 import { LocationExplainer, PostcodeEntry } from './StartPoint';
 import { getFix } from './startPointApi';
+
+// Its own chunk: the history reader and formatters would otherwise join the first load (150 KB budget).
+const LastWalk = lazy(() => import('./LastWalk').then((m) => ({ default: m.LastWalk })));
 
 const t = strings.goal;
 
@@ -258,7 +260,9 @@ export function GoalScreen() {
 
       {phase.step === 'idle' && (
         <>
-          <LastWalk />
+          <Suspense fallback={null}>
+            <LastWalk />
+          </Suspense>
           <p className="mt-space-3 flex items-start gap-space-3 rounded-lg border border-border-subtle p-space-3 font-body text-body text-text-muted">
             <LockSimple size={24} aria-hidden className="mt-[2px] shrink-0" />
             {strings.home.privacy}

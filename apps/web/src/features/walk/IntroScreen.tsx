@@ -16,13 +16,14 @@ const ANSWER_POLL_MS = 250;
 
 interface Step {
   map: HomeMapVariant;
-  teemo: boolean;
+  teemo: false | 'idle' | 'sniff';
 }
 
 const STEPS: readonly Step[] = [
-  { map: 'loop', teemo: true },
+  // Step 1 sniffs, so it is not Home's picture again (X3, finding 19).
+  { map: 'loop', teemo: 'sniff' },
   { map: 'square', teemo: false },
-  { map: 'start', teemo: true },
+  { map: 'start', teemo: 'idle' },
 ];
 
 const headingClass =
@@ -136,10 +137,14 @@ export function IntroScreen() {
         >
           <HomeMap
             variant={step.map}
-            className="mt-space-2 max-h-[360px] min-h-[176px] flex-[2] shrink-0"
+            className="mt-space-2 max-h-[440px] min-h-[176px] flex-[2] shrink-0"
           >
             {step.teemo && (
-              <Teemo pose="idle" size={120} className="absolute bottom-space-2 left-space-2" />
+              <Teemo
+                pose={step.teemo}
+                size={120}
+                className="absolute bottom-space-2 left-space-2"
+              />
             )}
           </HomeMap>
 

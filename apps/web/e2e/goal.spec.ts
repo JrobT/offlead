@@ -184,7 +184,8 @@ test.describe('goal screen', () => {
         const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
         return Math.round(el.getBoundingClientRect().height / lineHeight);
       });
-      expect(lines).toBeLessThanOrEqual(scale === 130 ? 2 : 3);
+      // display-l since X3 (finding 7): three lines at large text, the chips still on screen.
+      expect(lines).toBeLessThanOrEqual(3);
 
       // Every chip is inside the first screen: nothing has to be scrolled to.
       for (const name of [t.minutes(20), t.minutes(40), t.minutes(60), t.custom]) {

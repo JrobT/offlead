@@ -118,7 +118,10 @@ export function Dashboard({ walks, now }: { walks: Walk[]; now?: number }) {
   return (
     <div className="mt-space-4 flex flex-col gap-space-5">
       {streak.current > 0 && (
-        <p data-testid="streak" className="text-body text-text-muted">
+        <p
+          data-testid="streak"
+          className="m-0 self-start rounded-pill bg-primary-soft px-space-3 py-space-1 text-small font-semibold text-primary"
+        >
           {t.streak(streak.current)}
         </p>
       )}
@@ -165,35 +168,36 @@ export function Dashboard({ walks, now }: { walks: Walk[]; now?: number }) {
             <Tile key={tile.id} {...tile} index={i} firstBatch={batch.current} />
           ))}
         </dl>
-        {stats.walks === 0 ? (
-          <p className="text-body text-text-muted">{t.noWalksInPeriod}</p>
-        ) : (
-          <>
-            <h3 className="text-body font-semibold text-text-muted">{t.averagesLabel}</h3>
-            <dl
-              aria-label={t.averagesLabel}
-              className="m-0 grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-space-3"
-            >
-              {averages.map((a, i) => (
-                <Tile
-                  key={a.id}
-                  small
-                  id={`avg-${a.id}`}
-                  label={a.label}
-                  value={a.value}
-                  index={tiles.length + i}
-                  firstBatch={batch.current}
-                />
-              ))}
-            </dl>
-          </>
-        )}
+        {stats.walks === 0 && <p className="text-body text-text-muted">{t.noWalksInPeriod}</p>}
       </section>
 
       <section className="flex flex-col gap-space-3">
         <h2 className="text-subtitle font-extrabold">{t.mapTitle}</h2>
         <AllWalksMap walks={walks} />
       </section>
+
+      {/* One walk's average is the walk itself, so averages wait for a second walk (X3, finding 18). */}
+      {stats.walks >= 2 && (
+        <section aria-label={t.averagesLabel} className="flex flex-col gap-space-3">
+          <h3 className="m-0 text-body font-semibold text-text-muted">{t.averagesLabel}</h3>
+          <dl
+            aria-label={t.averagesLabel}
+            className="m-0 grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-space-3"
+          >
+            {averages.map((a, i) => (
+              <Tile
+                key={a.id}
+                small
+                id={`avg-${a.id}`}
+                label={a.label}
+                value={a.value}
+                index={tiles.length + i}
+                firstBatch={batch.current}
+              />
+            ))}
+          </dl>
+        </section>
+      )}
 
       <section className="flex flex-col gap-space-2" aria-labelledby="favourites-h">
         <h2 id="favourites-h" className="text-subtitle font-extrabold">

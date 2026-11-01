@@ -22,6 +22,7 @@ import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
 import { Presence } from '../../ui/motion/Presence';
 import { Sheet, type SheetSnap } from '../../ui/Sheet';
+import type { TeemoPose } from '../../ui/teemo/art';
 import { Teemo } from '../../ui/teemo/Teemo';
 import { useFocusRescue } from '../../ui/useFocusRescue';
 import { useHeld } from '../../ui/useHeld';
@@ -310,6 +311,16 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
     ? { top: 48, right: 48, bottom: 48, left: 48 }
     : { top: insetTop + 64, right: 32, bottom: sheetHeight + 24, left: 32 };
 
+  // One picture per cause (X3, finding 15), from the poses Teemo has: sniffing while it looks,
+  // lying down with no signal, sitting for "nothing here", oops for a fault.
+  const statePose: TeemoPose =
+    state.status === 'loading'
+      ? 'sniff'
+      : state.status === 'offline'
+        ? 'rest'
+        : state.status === 'none'
+          ? 'idle'
+          : 'oops';
   const shuffleIcon = <Shuffle size={20} weight="regular" aria-hidden />;
   let actions: ReactNode;
   if (shown) {
@@ -532,10 +543,10 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
           ) : (
             <div
               data-testid="loop-teemo"
-              data-pose={state.status === 'loading' ? 'sniff' : 'oops'}
+              data-pose={statePose}
               className="flex justify-center pt-space-2 pb-space-3"
             >
-              <Teemo pose={state.status === 'loading' ? 'sniff' : 'oops'} size={96} />
+              <Teemo pose={statePose} size={96} />
             </div>
           )}
         </SwapIn>

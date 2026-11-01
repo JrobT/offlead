@@ -197,3 +197,26 @@ describe('LoopCard: where the loop starts (decision 67)', () => {
     expect(screen.getByTestId('loop-starts-away').textContent).toBe('Starts 0.1\u00a0mi away');
   });
 });
+
+describe('LoopCard: the free card sells on the selected card only (X3)', () => {
+  it('shows the lock chip and its reason on the selected card', () => {
+    render(<LoopCard loop={loop()} units="km" position={1} count={3} unlocked={false} />);
+    expect(screen.getByTestId('lock-chip')).toBeTruthy();
+    expect(screen.getByTestId('loop-badges-locked')).toBeTruthy();
+  });
+
+  it('leaves the other cards plain', () => {
+    render(
+      <LoopCard
+        loop={loop()}
+        units="km"
+        position={2}
+        count={3}
+        unlocked={false}
+        selected={false}
+      />,
+    );
+    expect(screen.queryByTestId('lock-chip')).toBeNull();
+    expect(screen.queryByTestId('loop-badges-locked')).toBeNull();
+  });
+});

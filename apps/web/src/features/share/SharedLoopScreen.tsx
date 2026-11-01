@@ -15,6 +15,7 @@ import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { useScrollable } from '../../ui/useScrollable';
 import { cx, focusRing } from '../../ui/cx';
+import { MapCredits } from '../loops/MapCredits';
 import { EmptyState } from '../../ui/EmptyState';
 import { loopMinutes, LoopThumbnail } from '../loops/LoopCard';
 import { loopStrings } from '../loops/loopStrings';
@@ -101,7 +102,11 @@ function Opened({ shared }: { shared: SharedLoop }) {
       data-loop-id={loop.id}
       className="relative flex h-dvh flex-col overflow-hidden bg-bg text-text md:flex-row"
     >
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 max-md:[&_[data-testid=map-credits]]:hidden">
+        {/* Credits as the "i" on a phone, like the loops screen (X3, finding 20). */}
+        <div className="absolute right-[max(var(--ol-space-2),var(--ol-inset-right))] top-[calc(var(--ol-inset-top)+var(--ol-space-3))] z-20 md:hidden">
+          <MapCredits placement="below" />
+        </div>
         <button
           type="button"
           onClick={() => void navigate('/', { replace: true })}

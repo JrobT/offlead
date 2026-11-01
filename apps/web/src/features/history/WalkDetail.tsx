@@ -85,6 +85,7 @@ function Detail({
   const { walk, loop, units, segments } = state;
   const name = loop?.autoName || historyStrings.freeWalk;
   const stats = [
+    { id: 'time', label: t.stats.time, value: durationText(walk.durationSec) },
     { id: 'distance', label: t.stats.distance, value: distanceText(walk.distanceM, units) },
     { id: 'steps', label: t.stats.steps, value: walk.stepsEst.toLocaleString('en-GB') },
     {
@@ -135,13 +136,14 @@ function Detail({
         <p className="m-0 text-body text-text-muted">{whenText(walk.startedAt)}</p>
       </header>
 
-      <section aria-label={t.statsLabel} className="flex flex-col gap-space-3">
-        <div className="rounded-lg bg-surface p-space-3">
-          <p className="m-0 text-caption font-semibold text-text-muted">{t.stats.time}</p>
-          <p data-testid="detail-time" className="m-0 font-display text-display-xl font-black">
-            {durationText(walk.durationSec)}
-          </p>
-        </div>
+      {/* The route first, in a fixed frame, then the numbers as one grid (X3, finding 12). */}
+      {segments.length > 0 ? (
+        <RoutePreview segments={segments} />
+      ) : (
+        <p className="text-body text-text-muted">{t.noRoute}</p>
+      )}
+
+      <section aria-label={t.statsLabel}>
         <dl className="m-0 grid grid-cols-2 gap-space-2">
           {stats.map((s) => (
             <div key={s.id} className="rounded-lg bg-surface p-space-3">
@@ -156,12 +158,6 @@ function Detail({
           ))}
         </dl>
       </section>
-
-      {segments.length > 0 ? (
-        <RoutePreview segments={segments} />
-      ) : (
-        <p className="text-body text-text-muted">{t.noRoute}</p>
-      )}
 
       <div className="flex flex-col gap-space-2">
         {loop && <Button onPress={again}>{t.again}</Button>}
@@ -180,7 +176,7 @@ function Detail({
             {t.exportGpx}
           </Button>
         )}
-        <Button variant="quiet" onPress={() => setConfirming(true)}>
+        <Button variant="danger" onPress={() => setConfirming(true)}>
           {t.delete}
         </Button>
         <p role="status" className="min-h-6 text-body text-text-muted">

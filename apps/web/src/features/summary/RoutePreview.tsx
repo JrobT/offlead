@@ -13,14 +13,16 @@ export function RoutePreview({ segments }: { segments: [number, number][][] }) {
   // Fit all segments together so they keep their relative places.
   const all = segments.flat();
   const frame = frameOf(all);
-  const paths = segments.map((seg) => toPath(seg.map((p) => frame(p))));
+  const framed = segments.map((seg) => seg.map((p) => frame(p)));
+  const paths = framed.map(toPath);
+  const start = framed[0]?.[0];
   return (
     <svg
       role="img"
       aria-label={summaryStrings.routeLabel}
       data-testid="route-preview"
       viewBox={`0 0 ${W} ${H}`}
-      className="h-auto w-full rounded-lg border border-border-subtle bg-surface"
+      className="h-auto w-full rounded-lg border border-border-subtle bg-map-land"
     >
       {paths.map((d, i) => (
         <g key={i} fill="none" strokeLinecap="round" strokeLinejoin="round">
@@ -28,6 +30,16 @@ export function RoutePreview({ segments }: { segments: [number, number][][] }) {
           <path d={d} className="stroke-route" strokeWidth={5} />
         </g>
       ))}
+      {/* The start: a primary dot on a casing, as on the loops map (DESIGN.md §1, map style). */}
+      {start && (
+        <circle
+          cx={start[0]}
+          cy={start[1]}
+          r={7}
+          className="fill-primary stroke-route-casing"
+          strokeWidth={2.5}
+        />
+      )}
     </svg>
   );
 }
