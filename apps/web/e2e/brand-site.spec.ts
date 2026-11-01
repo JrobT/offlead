@@ -582,16 +582,16 @@ test.describe('accessibility', () => {
     await page.evaluate(() => {
       for (const el of document.querySelectorAll('.pre')) el.classList.remove('pre');
     });
-    await page.waitForTimeout(1300);
+    await page.waitForTimeout(1100);
     const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
     expect(results.violations, label).toEqual([]);
   };
 
-  test('axe is clean on the brand page: live map, still map and poster, in light and dark', async ({
-    page,
-  }) => {
-    for (const scheme of ['light', 'dark'] as const) {
-      // The live map, at the top and part-way down (the pinned scene and the bento).
+  // One test each: a software-rendered map on a two-core runner is slow, and a long loop timed out.
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`axe is clean on the brand page with the live map, ${scheme}: the top and every section`, async ({
+      page,
+    }) => {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'no-preference' });
       await force(page);
       await ready(page);
@@ -602,15 +602,20 @@ test.describe('accessibility', () => {
           document.documentElement.style.scrollBehavior = 'auto';
           document.getElementById(i)!.scrollIntoView();
         }, id);
-        await page.waitForTimeout(1200);
+        await page.waitForTimeout(500);
         await axe(page, `${scheme} live, #${id}`);
       }
-      // Reduced motion: still.
+    });
+
+    test(`axe is clean on the brand page with reduced motion (the map still), ${scheme}`, async ({
+      page,
+    }) => {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+      await force(page);
       await ready(page);
       await axe(page, `${scheme} reduced motion`);
-    }
-  });
+    });
+  }
 
   test('axe is clean on the poster page (no WebGL) and on the legal pages, in light and dark', async ({
     page,
