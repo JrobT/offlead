@@ -452,7 +452,9 @@ test('dots and arrow keys choose a card; on a phone the loops are on a bottom sh
   await page.keyboard.press('ArrowDown');
   await expect(sheet).toHaveAttribute('data-snap', 'peek');
   await expect(sheet).toHaveAttribute('data-settled', 'true');
-  expect(await heightAt()).toBeLessThan(half);
+  // `data-snap` changes in one render and `data-settled` is reset by an effect after it, so the
+  // attributes can read "peek" and "settled" while the height is still the old one: poll the height.
+  await expect.poll(heightAt).toBeLessThan(half);
   await expect(cards(page)).toHaveCount(3);
   await expect(page.getByRole('button', { name: loopStrings.start })).toBeVisible();
   await shot(page, testInfo, 'loops-sheet-peek');
@@ -460,7 +462,7 @@ test('dots and arrow keys choose a card; on a phone the loops are on a bottom sh
   await page.keyboard.press('ArrowUp');
   await expect(sheet).toHaveAttribute('data-snap', 'full');
   await expect(sheet).toHaveAttribute('data-settled', 'true');
-  expect(await heightAt()).toBeGreaterThan(half);
+  await expect.poll(heightAt).toBeGreaterThan(half);
   await expect(page.getByRole('region', { name: loopStrings.detailsTitle })).toBeVisible();
   await shot(page, testInfo, 'loops-sheet-full');
 
