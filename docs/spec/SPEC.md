@@ -1073,11 +1073,11 @@ describe('goalToDistance', () => {
 
 ### Environments and deploys
 
-| Env        | Web + Worker                                                                                                                                                                      | Android                                                                           |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Local      | `pnpm dev` + `pnpm dev:worker` (local D1)                                                                                                                                         | `pnpm android:run` on the A15                                                     |
-| Preview    | Cloudflare Pages preview for each PR; Worker `--env preview`                                                                                                                      | Play internal testing track                                                       |
-| Production | After CI passes on `main`, `deploy.yml` deploys Pages (the brand site, `dist-site`) + Worker; D1 migrations stay manual. Blocked by GitHub billing for now, so deploys are manual | Closed test (12 testers, 14 days) → production with a staged rollout (20% → 100%) |
+| Env        | Web + Worker                                                                                                            | Android                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Local      | `pnpm dev` + `pnpm dev:worker` (local D1)                                                                               | `pnpm android:run` on the A15                                                     |
+| Preview    | Cloudflare Pages preview for each PR; Worker `--env preview`                                                            | Play internal testing track                                                       |
+| Production | After CI passes on `main`, `deploy.yml` deploys Pages (the brand site, `dist-site`) + Worker; D1 migrations stay manual | Closed test (12 testers, 14 days) → production with a staged rollout (20% → 100%) |
 
 - **CI (GitHub Actions):** lint, typecheck, unit, Worker and end-to-end tests
   on every PR, plus secret scanning and a dependency audit.

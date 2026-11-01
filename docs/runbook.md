@@ -607,10 +607,9 @@ spend the 3,000 daily R2 reads in about 100 sessions).
 
 The Worker is on its free `workers.dev` address; the brand site is on
 `offlead.uk` (bought 2026-10-31, "Domain" below). Every push to `main` that
-passes CI is meant to deploy both ("Automatic deploys" below; the tokens were
-set on 2026-10-30), but **since 2026-10-31 the `deploy` workflow can't start**
-(GitHub billing: "GitHub Actions blocked" below). Until that is fixed, deploy
-by hand with these steps.
+passes CI deploys both ("Automatic deploys" below; the tokens were set on
+2026-10-30). To deploy by hand (a migration first, a hotfix, or a job that
+didn't start), use these steps.
 
 - **Worker:** `https://offlead-worker-production.offlead-worker.workers.dev`
   - `cd apps/worker && npx wrangler deploy --env production`
@@ -649,8 +648,8 @@ by hand with these steps.
 ## Automatic deploys
 
 `.github/workflows/deploy.yml` deploys after CI passes on `main` (decision 56).
-**It has not run since 2026-10-31 22:44** (the job was not started: GitHub
-billing, "GitHub Actions blocked" below); deploy by hand ("Deploy" above).
+If a run fails in seconds with no steps, see "A GitHub Actions job doesn't
+start" below and deploy by hand ("Deploy" above).
 
 - **When:** CI finished with success for a **push** to `main` of this repo.
   Pull requests and forks never deploy. Also by hand: Actions → `deploy` →
@@ -694,15 +693,15 @@ first. Never use repository-level secrets for the tokens.
 No required reviewers: deploys are meant to run unattended, and GitHub
 offers reviewers only on public repos at these plans.
 
-### GitHub Actions blocked (billing)
+### A GitHub Actions job doesn't start (billing message)
 
 **Symptom:** a run fails in a few seconds with no steps, and the annotation
 says "The job was not started because recent account payments have failed
 or your spending limit needs to be increased". Seen on the `deploy` run of
-2026-10-31 22:44 UTC.
+2026-10-31 22:44 UTC (once; not a standing problem).
 
-**What stops:** every workflow on the account, as long as it lasts. The
-`deploy` run is the one seen failing. Check the scheduled ones too:
+**What stops:** every workflow on the account, while it lasts. Check the
+scheduled ones too:
 `r2-usage` (daily 06:41 UTC), `dog-data` (Mondays 04:17 UTC) and the weekly
 secret scan (Mondays 05:00 UTC). GitHub's cron can start hours late, so a
 missing run is not proof on its own:
