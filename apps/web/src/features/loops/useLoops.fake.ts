@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Loop } from '@offlead/core';
 import type { LoopQuery, LoopsState, UseLoops, UseLoopsResult } from './contract';
-import { makeLoops } from './fixtures';
+import { fixturePins, makeLoops } from './fixtures';
 import { bootSearch } from './bootSearch';
 import { FORCED_STATES, type ForcedState } from './forcedStates';
 
@@ -32,6 +32,9 @@ export function forcedStateFromSearch(search: string): ForcedState | null {
  * load, and a `?state=` on the loops address itself wins.
  */
 const bootState = forcedStateFromSearch(bootSearch);
+
+/** `?pins=1` (dev builds): the fixture loops carry dog spots, for the Play screenshots. */
+const fixturePinsOn = devEnabled && new URLSearchParams(bootSearch).get('pins') === '1';
 
 /** The forced state this page load asked for (useLoopsSource picks the fake when there is one). */
 export function forcedStateOnLoad(): ForcedState | null {
@@ -97,7 +100,11 @@ export const useLoopsFake: UseLoops = (query: LoopQuery | null): UseLoopsResult 
     };
   }, [queryKey, forced, later]);
 
-  const loops = useMemo(() => (query ? makeLoops(query, seed) : []), [query, seed]);
+  const loops = useMemo(() => {
+    if (!query) return [];
+    const made = makeLoops(query, seed);
+    return fixturePinsOn ? made.map((l) => ({ ...l, pins: fixturePins(l) })) : made;
+  }, [query, seed]);
 
   const shuffle = useCallback(() => {
     setShuffling(true);

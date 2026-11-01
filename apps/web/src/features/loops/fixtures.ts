@@ -4,6 +4,7 @@
 // Nothing here is anyone's recorded walk. Names are public London parks.
 import {
   DEFAULT_PACE,
+  decodePolyline,
   encodePolyline,
   loopId,
   goalToDistance,
@@ -148,6 +149,19 @@ export function makeLoops(query: LoopQuery, seed = 0, count = 3): Loop[] {
       start: query.start,
       createdAt: Date.UTC(2026, 9, 27, 8, 0),
     };
+  });
+}
+
+/**
+ * Four dog spots along a fixture loop (water, two dog bins, a dog park), for the Play screenshots
+ * (`?pins=1` on the fake hook, e2e/play-screenshots.spec.ts). Deterministic, public places only.
+ */
+export function fixturePins(loop: Loop): Pin[] {
+  const line = decodePolyline(loop.geometry);
+  const types = ['water', 'dog_bin', 'dog_park', 'dog_bin'] as const;
+  return [0.12, 0.38, 0.62, 0.86].map((at, i) => {
+    const [lng, lat] = line[Math.floor(at * (line.length - 1))]!;
+    return { id: `osm:fx-${loop.id.slice(0, 6)}-${i}`, type: types[i]!, lat, lng };
   });
 }
 
