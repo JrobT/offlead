@@ -245,63 +245,38 @@ Record the date, build and result in the table below.
 | ---- | ----- | ---------- | --------------- | ------- | --------------- | -------------- |
 |      |       |            |                 |         |                 |                |
 
-## Brand site: the living map (decision 81, budgets from V2)
-
-The X2 three.js site below is being replaced by the living-map site (DESIGN §10). Its budgets,
-checked in V6 with the same Lighthouse set-up as below:
-
-| Budget                                        | Target        | Now                                                                      |
-| --------------------------------------------- | ------------- | ------------------------------------------------------------------------ |
-| HTML + CSS + first JS before the map          | at most 60 KB | not built yet (V3)                                                       |
-| The map module, shader, mask and loops (lazy) | about 50 KB   | not built yet (V4). The V1 mock-up's mask alone is 468 KB: downsample it |
-| The poster (LCP image), per theme             | at most 60 KB | not built yet (V4)                                                       |
-| LCP                                           | at most 2.5 s | —                                                                        |
-| CLS                                           | under 0.05    | —                                                                        |
-| Lighthouse mobile performance / a11y          | 90+ / 100     | —                                                                        |
-
-Rules that keep them: the poster paints first and the map module loads after first paint; the
-canvas's pixel ratio is capped at 1.5; rendering stops off screen and in a hidden tab; reduced
-motion, save-data and no WebGL keep the poster. three.js leaves the site (it was 144 KB of the
-220 KB lazy budget).
-
-## Brand site (2026-11-01, X2: the 3D hero on; being replaced, above)
+## Brand site: the living map (decision 81; built in V3 to V6, 2026-11-01)
 
 Lighthouse 13 mobile (its default throttling: 4x CPU, slow 4G), run three times against the built
 `dist-site` served locally, with Playwright's Chromium (`CHROME_PATH` pointing at it,
-`--headless=new --no-sandbox`); the 3D scene loaded in these runs:
+`--headless=new --no-sandbox`). It draws WebGL in software, so the map ran as the lazy module it is:
 
-| Run | Performance | Accessibility | Best practices | SEO | FCP   | LCP   | CLS | TBT    |
-| --- | ----------- | ------------- | -------------- | --- | ----- | ----- | --- | ------ |
-| 1   | 97          | 100           | 100            | 100 | 0.8 s | 0.8 s | 0   | 190 ms |
-| 2   | 99          | 100           | 100            | 100 | 0.8 s | 0.8 s | 0   | 50 ms  |
-| 3   | 100         | 100           | 100            | 100 | 0.8 s | 0.8 s | 0   | 10 ms  |
+| Run | Performance | Accessibility | Best practices | SEO | FCP   | LCP   | CLS | TBT   |
+| --- | ----------- | ------------- | -------------- | --- | ----- | ----- | --- | ----- |
+| 1   | 100         | 100           | 100            | 100 | 0.9 s | 0.9 s | 0   | 40 ms |
+| 2   | 100         | 100           | 100            | 100 | 0.9 s | 0.9 s | 0   | 10 ms |
+| 3   | 100         | 100           | 100            | 100 | 0.9 s | 0.9 s | 0   | 10 ms |
 
-It is a local server, so network time is a floor; run `npx lighthouse https://offlead.uk/
---form-factor=mobile` from a normal terminal for a field check. Budgets (DESIGN section 10):
+(An earlier run before the heading fix scored accessibility 98: `h3` steps under a hidden `h2` on a
+phone. And one run in four, the first after a build, took a 2 s total blocking time while the shader
+compiled under 4x CPU throttling and scored 72; the map module now loads after the page has loaded
+and the browser is idle.) It is a local server, so network time is a floor: run
+`npx lighthouse https://offlead.uk/ --form-factor=mobile` from a normal terminal for a field number.
 
-| Budget                               | Target         | Now                                                                         |
-| ------------------------------------ | -------------- | --------------------------------------------------------------------------- |
-| HTML + CSS + first JS before any 3D  | at most 60 KB  | **14.5 KB gzip** (HTML 7.8, CSS 3.7, JS 3.0), plus the hero image and fonts |
-| three.js and the scene (lazy chunk)  | at most 220 KB | **144 KB gzip** (`scene-*.js`); it loads after the page has painted         |
-| LCP                                  | at most 2.5 s  | 0.8 s (simulated mobile)                                                    |
-| CLS                                  | under 0.05     | 0 (and the fallback from 3D to the static page moves nothing: e2e)          |
-| Lighthouse mobile performance / a11y | 90+ / 100      | 97 to 100 / 100                                                             |
+| Budget                                        | Target        | Now                                                                          |
+| --------------------------------------------- | ------------- | ---------------------------------------------------------------------------- |
+| HTML + CSS + first JS before the map          | at most 60 KB | **19 KB gzip** (HTML 9.4, CSS 6.4, JS 3.4), plus the poster and the fonts    |
+| The map module, shader, mask and loops (lazy) | about 50 KB   | **49 KB**: module 4.7 KB gzip, mask 39.7 KB (770 px WebP), `park.json` ~4 KB |
+| The poster (LCP image), per theme and size    | at most 60 KB | 21 to 23 KB each (four WebP files)                                           |
+| LCP                                           | at most 2.5 s | 0.9 s (simulated mobile)                                                     |
+| CLS                                           | under 0.05    | 0                                                                            |
+| Lighthouse mobile performance / a11y          | 90+ / 100     | 100 / 100                                                                    |
 
-What kept those numbers (found in the X2 pass):
-
-- The brand CSS pointed at its fonts with a path that resolved to `/assets/assets/fonts/...`, so
-  the live site never loaded Nunito or Figtree (it got the HTML fallback and used system fonts).
-  They are now bundled and preloaded, with `font-display: optional` so a slow font never shifts
-  the layout.
-- The 3D layout (words on panels) is decided when the script runs, not when three.js has loaded,
-  and the hero layout is the same with or without 3D; so a weak device that drops to the static
-  page after the first frames moves nothing (the first Lighthouse run of this pass scored a CLS of
-  0.43 before this).
-- three.js is imported once the page has loaded and the browser is idle, never before the first
-  paint; the beat screenshots below the hero are `loading="lazy"`.
-
-Weak-device rules (`capability.ts`): reduced motion, save-data, no WebGL, two or fewer cores, 2 GB
-or less memory, or a software renderer (SwiftShader, llvmpipe) show the static page; and on any
-device the first 30 frames are timed: a median frame gap over 24 ms drops the scene. A test may set
-`window.__offleadForce3d` to run the scene on a software renderer (it skips only the weak-device
-checks, never reduced motion, save-data or WebGL).
+Rules that keep them: the poster paints first (it is the LCP image, `fetchpriority="high"`) and the
+map module loads once the page has loaded and the browser is idle; the canvas's pixel ratio is capped
+at 1.5; rendering stops off screen and in a hidden tab; save-data, no WebGL, two or fewer cores, 2 GB
+or less memory and a software renderer keep the poster; reduced motion runs the map still; a device
+whose median frame gap is over 24 ms (after 8 warm-up frames) stops the motion. The fonts are
+bundled and preloaded, `font-display: optional`, so a slow font never shifts the layout. A test may
+set `window.__offleadForce3d` to run the map on a software renderer (it skips only the weak-device
+checks, never save-data or WebGL). three.js is gone from the site.

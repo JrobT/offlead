@@ -12,8 +12,7 @@ export const PLAY_LIVE = false;
 export const PLAY_BADGE_SRC: string | null = null;
 
 /**
- * The 3D background (on for launch, owner decision 80). The static page is the fallback for
- * reduced motion, no WebGL, save-data and weak devices (capability.ts); the page is complete
- * without it. Set to false to ship without 3D.
+ * The living map in the hero and the final call (DESIGN section 10). Off: the poster stays and
+ * nothing else loads. The page is complete without it.
  */
-export const SCENE_ENABLED = true;
+export const MAP_ENABLED = true;

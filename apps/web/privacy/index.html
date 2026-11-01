@@ -17,32 +17,72 @@
     <meta property="og:title" content="Privacy policy · Offlead" />
     <meta property="og:description" content="%LEGAL_DESCRIPTION%" />
     <meta property="og:url" content="%SITE_URL%/privacy/" />
-    <meta property="og:image" content="%SITE_URL%/landing/og.png" />
+    <meta property="og:image" content="%SITE_URL%/og.png" />
     <meta name="twitter:card" content="summary" />
     <!--
       Built by vite.site.ts: the article below is rendered from src/legal/content.ts, the same
       text the in-app /privacy route shows. Draft for founder and legal review.
     -->
-    <link rel="stylesheet" href="../site/site.css" />
+    <link
+      rel="preload"
+      href="../brand/assets/fonts/figtree-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="../brand/src/shell.css" />
+    <script type="module" src="../brand/src/shell.ts"></script>
   </head>
-  <body>
+  <body class="legal-page">
     <a class="skip" href="#main">Skip to content</a>
-    <header class="wrap bar">
-      <a class="wordmark" href="/landing/" aria-label="Offlead home">offlead</a>
-      <nav aria-label="Site">
-        <a href="/privacy/">Privacy</a>
-        <a href="/terms/">Terms</a>
+    <header class="nav solid">
+      <a class="brand" href="/" aria-label="Offlead, home"
+        ><img src="../brand/assets/mark.svg" alt="" width="32" height="32" /><span>offlead</span></a
+      >
+      <nav aria-label="Sections">
+        <a href="/#how">How it works</a><a href="/#features">Features</a
+        ><a href="/#privacy">Privacy</a><a href="/#pricing">Pricing</a>
       </nav>
+      <span class="btn btn-play is-soon" data-play
+        ><svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M5 3.5v17a1 1 0 0 0 1.5.86l14-8.5a1 1 0 0 0 0-1.72l-14-8.5A1 1 0 0 0 5 3.5Z"
+          /></svg
+        ><span><small>Coming soon to </small>Google Play</span></span
+      >
+      <button class="menu-btn" aria-expanded="false" aria-controls="overlay" aria-label="Menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 8h16M4 16h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+      </button>
     </header>
+    <div class="overlay" id="overlay" data-open="false">
+      <a href="/#how">How it works</a><a href="/#features">Features</a
+      ><a href="/#privacy">Privacy</a><a href="/#pricing">Pricing</a>
+    </div>
     <main id="main" class="wrap">
       <!--LEGAL_ARTICLE-->
     </main>
-    <footer class="wrap foot">
-      <nav aria-label="Legal">
-        <a href="/">Open the app</a>
-        <a href="/landing/">About Offlead</a>
-      </nav>
-      <!--MADE_BY-->
+    <footer>
+      <div class="wrap">
+        <div class="row">
+          <a class="brand" href="/" aria-label="Offlead, home"
+            ><img src="../brand/assets/mark.svg" alt="" width="32" height="32" /><span
+              >offlead</span
+            ></a
+          >
+          <nav aria-label="Legal">
+            <a href="/privacy/">Privacy policy</a><a href="/terms/">Terms</a>
+          </nav>
+        </div>
+        <!--MADE_BY-->
+        <p class="small">
+          Map data © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles. In Great Britain,
+          contains OS data © Crown copyright and database right. © 2026 PropaApps.
+        </p>
+      </div>
+      <p class="giant" aria-hidden="true">offlead</p>
     </footer>
   </body>
 </html>

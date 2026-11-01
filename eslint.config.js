@@ -16,6 +16,7 @@ export default tseslint.config(
       '**/.wrangler/**',
       'apps/web/android/**',
       'docs/**',
+      'pipeline/site-map/**',
       '.claude/**',
     ],
   },

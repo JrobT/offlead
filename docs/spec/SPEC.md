@@ -650,10 +650,9 @@ my phone in my pocket._
 ### F12. Brand site and legal pages
 
 > **Status (2026-11-01):** the design below ("the living map", decision 81)
-> is approved from the V1 mock-up and is being built (V3 to V6 in
-> `tasks/plan.md`). The live site is still the X2 three.js page until then.
-> Google's official badge is not in yet, and the QR code shows once Play is
-> live.
+> is approved from the V1 mock-up and built (V3 to V6 in `tasks/plan.md`,
+> checks in `docs/evidence/V6/`). Google's official badge is not in yet, and the
+> QR code shows once Play is live.
 
 - **One page at `/`** (the old `/landing/` redirects to it), built as
   DESIGN §10: a fixed navbar with anchors (How it works · Features · Privacy

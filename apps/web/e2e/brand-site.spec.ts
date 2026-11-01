@@ -1,150 +1,249 @@
-// The brand site (offlead.uk, X2): built and served as it ships (see `webServer` in
-// playwright.config.ts). It checks what the owner asked for: beats readable the moment they
-// scroll in, real light and dark, the QR code beyond wide desktops, the Play slot, and the 3D
-// hero with its static fallbacks (reduced motion, no WebGL, save-data, weak device).
+// The brand site (offlead.uk), built and served as it ships (see `webServer` in
+// playwright.config.ts). The living-map site (V3 to V6): the page structure, the navbar and its
+// phone menu, the footer that is always last, no email on the page, the Play slot, readable content
+// (with no script, and the moment it scrolls in), the living map and every fallback to its poster,
+// the strict CSP, and axe in each state.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 const BRAND = 'http://localhost:5174/';
+const PAGES = ['/', '/privacy/', '/terms/'];
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'WebGL and WebP: Chromium only');
 
 /** Chromium renders WebGL in software on a runner (SwiftShader); these flags keep it available. */
 const GL_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-test.use({ launchOptions: { args: GL_ARGS } });
+// The default project is a phone; the site is checked as a desktop browser unless a test says otherwise.
+test.use({
+  launchOptions: { args: GL_ARGS },
+  viewport: { width: 1440, height: 900 },
+  isMobile: false,
+  hasTouch: false,
+  deviceScaleFactor: 1,
+});
 
-/** Run the 3D scene even on a software renderer (it skips only the weak-device checks). */
-const force3d = (page: Page) =>
+/** Run the map even on a software renderer (it skips only the weak-device checks). */
+const force = (page: Page) =>
   page.addInitScript(() => {
     (window as unknown as { __offleadForce3d: boolean }).__offleadForce3d = true;
   });
 
-/**
- * The two 3D tests that take screenshots of the animating scene: on a 2-vCPU runner the software
- * renderer (SwiftShader) needs over a minute for them at 1280 x 800 (CI run 41310480816: both hit the
- * 60 s limit, while they take 5 to 7 s on a laptop). A short viewport makes each frame cheaper, and the
- * limit is raised; the sky and the camera do not depend on the size.
- */
-async function lightenForSoftwareGl(page: Page, testInfo: TestInfo): Promise<void> {
-  testInfo.setTimeout(180_000);
-  await page.setViewportSize({ width: 1280, height: 360 });
+const mapMode = (page: Page) => page.locator('html').getAttribute('data-map');
+
+/** The page has loaded and the map has started (or decided not to). */
+async function ready(page: Page, url = BRAND) {
+  await page.goto(url);
+  await expect(page.locator('html')).toHaveAttribute('data-map', /.+/);
 }
 
-/** The mean colour of the page-sized screenshot's top strip (the sky), as [r, g, b]. */
-async function topStripColour(page: Page): Promise<[number, number, number]> {
-  const b64 = (await page.screenshot()).toString('base64');
-  return page.evaluate(async (data) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${data}`;
-    await img.decode();
-    const c = document.createElement('canvas');
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
-    const ctx = c.getContext('2d')!;
-    ctx.drawImage(img, 0, 0);
-    // A strip across the top, beside the navigation (which is on a panel).
-    const h = Math.max(4, Math.floor(c.height * 0.04));
-    const px = ctx.getImageData(0, 0, 8, h).data;
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    for (let i = 0; i < px.length; i += 4) {
-      r += px[i]!;
-      g += px[i + 1]!;
-      b += px[i + 2]!;
+async function jumpTo(page: Page, y: number | 'end') {
+  await page.evaluate((to) => {
+    document.documentElement.style.scrollBehavior = 'auto';
+    window.scrollTo(0, to === 'end' ? document.documentElement.scrollHeight : to);
+  }, y);
+}
+
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+test.describe('structure', () => {
+  test('a navbar with four anchors, one h1, the sections in order, and the footer last', async ({
+    page,
+  }) => {
+    await ready(page);
+    const nav = page.getByRole('navigation', { name: 'Sections' });
+    for (const [name, href] of [
+      ['How it works', '#how'],
+      ['Features', '#features'],
+      ['Privacy', '#privacy'],
+      ['Pricing', '#pricing'],
+    ] as const) {
+      await expect(nav.getByRole('link', { name })).toHaveAttribute('href', href);
     }
-    const n = px.length / 4;
-    return [r / n, g / n, b / n] as [number, number, number];
-  }, b64);
-}
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    const order = await page.evaluate(() =>
+      [...document.querySelectorAll('body > header, main > section, body > footer')].map(
+        (el) => el.className.split(' ')[0] || el.tagName.toLowerCase(),
+      ),
+    );
+    expect(order).toEqual([
+      'nav',
+      'hero',
+      'how',
+      'features',
+      'share',
+      'privacy',
+      'pricing',
+      'finale',
+      'footer',
+    ]);
+  });
 
-/** A screenshot of the canvas alone (the page's content hidden), as a string to compare. */
-async function sceneFrame(page: Page): Promise<string> {
-  await page.addStyleTag({ content: '.brand-content{visibility:hidden !important}' });
-  return (await page.screenshot()).toString('base64');
-}
+  test('a fixed navbar: clear over the hero, solid once scrolled', async ({ page }) => {
+    await ready(page);
+    const nav = page.locator('header.nav');
+    await expect(nav).toHaveAttribute('data-scrolled', 'false');
+    expect(await nav.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+    await jumpTo(page, 800);
+    await expect(nav).toHaveAttribute('data-scrolled', 'true');
+    expect(await nav.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+      'rgba(0, 0, 0, 0)',
+    );
+  });
 
-async function scrollTo(page: Page, fraction: number): Promise<void> {
-  await page.evaluate((f) => {
-    window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * f);
-  }, fraction);
-}
+  test('the footer is the last thing on every page and reaches the bottom of the window', async ({
+    page,
+  }) => {
+    // A tall window makes the legal pages "short": the footer must still sit at the very bottom.
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 1440, height: 2600 },
+      { width: 375, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const p of PAGES) {
+        await page.goto(new URL(p, BRAND).href);
+        await jumpTo(page, 'end');
+        const { bottom, inner, last } = await page.evaluate(() => {
+          const footer = document.querySelector('body > footer')!;
+          return {
+            bottom: Math.round(footer.getBoundingClientRect().bottom),
+            inner: window.innerHeight,
+            last: document.body.lastElementChild?.tagName.toLowerCase(),
+          };
+        });
+        expect(bottom, `${p} at ${viewport.width} x ${viewport.height}`).toBe(inner);
+        expect(['footer', 'script']).toContain(last);
+      }
+    }
+  });
 
-test.describe('beats are readable as soon as they are on screen', () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+  test('legal pages carry the same navbar and footer', async ({ page }) => {
+    for (const p of ['/privacy/', '/terms/']) {
+      await page.goto(new URL(p, BRAND).href);
+      await expect(page.locator('header.nav')).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
+      await expect(page.locator('body > footer .giant')).toHaveCount(1);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    }
+  });
 
-  test('nothing is hidden at load, nor after a jump to the end', async ({ page }) => {
-    await page.goto(BRAND);
-    await expect(page.locator('html')).toHaveClass(/js-on/);
-    const beats = page.locator('[data-beat]');
-    expect(await beats.count()).toBe(8);
-
-    // Straight after a jump, before any entrance animation has had time to run.
-    for (const f of [1, 0.5, 0.2]) {
-      await scrollTo(page, f);
-      const hidden = await page.evaluate(() => {
-        const bad: string[] = [];
-        for (const el of document.querySelectorAll<HTMLElement>('[data-beat]')) {
-          const rect = el.getBoundingClientRect();
-          if (rect.bottom < 0 || rect.top > innerHeight) continue;
-          for (const part of [el, ...el.querySelectorAll<HTMLElement>('h2, p, .phone-frame')]) {
-            const s = getComputedStyle(part);
-            if (Number(s.opacity) < 1 || s.visibility !== 'visible')
-              bad.push(`${el.id} ${part.tagName}: opacity ${s.opacity}`);
-          }
-        }
-        return bad;
+  test('no horizontal scroll at 375, 768, 1440 and 1920 px, or at 200% text on a phone', async ({
+    page,
+  }) => {
+    for (const width of [375, 768, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const p of PAGES) {
+        await page.goto(new URL(p, BRAND).href);
+        const over = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(over, `${p} at ${width}`).toBeLessThanOrEqual(0);
+      }
+    }
+    // 200% text: the browser's text size, as WCAG 1.4.4 means it.
+    await page.setViewportSize({ width: 375, height: 800 });
+    for (const p of PAGES) {
+      await page.goto(new URL(p, BRAND).href);
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
       });
-      expect(hidden, `at ${f * 100}%`).toEqual([]);
+      const over = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(over, `${p} at 200% text`).toBeLessThanOrEqual(0);
     }
   });
 });
 
-test.describe('light and dark', () => {
-  for (const scheme of ['light', 'dark'] as const) {
-    test(`${scheme}: the page, the phone screens and the phone body follow the theme`, async ({
-      page,
-    }) => {
-      await page.emulateMedia({ colorScheme: scheme });
-      await page.goto(BRAND);
-      const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-      expect(bg).toBe(scheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(12, 20, 16)');
-      // The phone is a dark device in both themes.
-      const body = await page
-        .locator('.hero-phone')
-        .evaluate((el) => getComputedStyle(el).backgroundColor);
-      expect(body).toBe('rgb(12, 20, 16)');
-    });
-  }
+test.describe('the phone menu', () => {
+  test.use({ viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
+
+  test('opens a full-screen list of the anchors, closes with Escape or a link, and traps nothing', async ({
+    page,
+  }) => {
+    await ready(page);
+    const btn = page.getByRole('button', { name: 'Menu' });
+    await expect(page.getByRole('navigation', { name: 'Sections' })).toBeHidden();
+    await btn.click();
+    await expect(page.getByRole('button', { name: 'Close menu' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    const overlay = page.locator('#overlay');
+    await expect(overlay.getByRole('link')).toHaveCount(4);
+    // The page behind it is out of the keyboard's reach.
+    expect(await page.locator('main').evaluate((el) => el.hasAttribute('inert'))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(overlay).toHaveAttribute('data-open', 'false');
+    await expect(btn).toBeFocused();
+    expect(await page.locator('main').evaluate((el) => el.hasAttribute('inert'))).toBe(false);
+
+    await btn.click();
+    await overlay.getByRole('link', { name: 'Pricing' }).click();
+    await expect(overlay).toHaveAttribute('data-open', 'false');
+    await expect(page).toHaveURL(/#pricing$/);
+  });
 });
 
-test('the hero phone shows the dark capture in the dark theme, not the light one', async ({
-  page,
-}) => {
-  const heroSrc = () =>
-    page.locator('.hero-phone img').evaluate((i: HTMLImageElement) => i.currentSrc);
-  await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto(BRAND);
-  const light = await heroSrc();
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expect.poll(heroSrc).not.toBe(light);
-  // The files are hashed in the build; the dark one is a different, real capture.
-  expect(await heroSrc()).toMatch(/05-loops-.*\.webp$/);
+test.describe('keyboard', () => {
+  test('the first stop is the skip link, then the navbar, with a visible focus ring', async ({
+    page,
+  }) => {
+    await ready(page);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+    for (const name of ['Offlead, back to top', 'How it works', 'Features', 'Privacy', 'Pricing']) {
+      await page.keyboard.press('Tab');
+      const focused = page.locator(':focus');
+      await expect(focused).toHaveAccessibleName(name);
+      expect(await focused.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
+    }
+  });
+});
+
+test.describe('no email, honest examples', () => {
+  test('there is no email address or mailto link on the brand page', async ({ page }) => {
+    await ready(page);
+    const text = await page.evaluate(() => document.documentElement.innerHTML);
+    expect(text).not.toMatch(/mailto:/i);
+    expect(text).not.toMatch(/[\w.+-]+@[\w-]+\.[\w.]+/);
+    expect(text).not.toMatch(/propaapps@/i);
+  });
+
+  test('the privacy policy still gives the contact address (UK GDPR Art. 13)', async ({ page }) => {
+    await page.goto(new URL('/privacy/', BRAND).href);
+    await expect(page.locator('main')).toContainText('propaapps@gmail.com');
+  });
+
+  test('screens and loops from test data say they are examples', async ({ page }) => {
+    await ready(page);
+    await expect(page.locator('.map-note')).toContainText('example 2.9 km loop');
+    await expect(page.locator('.features')).toContainText(
+      'The screens on this page show example data',
+    );
+    await expect(page.locator('.c-a .eg')).toContainText('not a real park');
+    await expect(page.locator('.c-a .eg')).toContainText('estimate');
+  });
 });
 
 test.describe('the Google Play slot', () => {
   test('is a plain "coming soon" until the listing is live: no Play link anywhere', async ({
     page,
   }) => {
-    await page.goto(BRAND);
-    await expect(page.locator('#hero-play-btn')).toHaveText('Coming soon to Google Play');
+    await ready(page);
+    const slots = page.locator('[data-play]');
+    expect(await slots.count()).toBe(4); // the navbar, the hero, the end, and the hidden shared-loop banner
+    for (const slot of await slots.all()) {
+      if (await slot.isVisible()) await expect(slot).toContainText('Coming soon to Google Play');
+    }
     expect(await page.locator('a[href*="play.google.com"]').count()).toBe(0);
-    // The QR code is there but hidden, so nothing points at a listing that does not exist.
     for (const qr of await page.locator('[data-qr]').all()) await expect(qr).toBeHidden();
   });
 
   test('carries MobileApplication structured data without a store URL', async ({ page }) => {
-    await page.goto(BRAND);
+    await ready(page);
     const json = JSON.parse(
       (await page.locator('script[type="application/ld+json"]').textContent()) ?? '{}',
     ) as Record<string, unknown>;
@@ -152,147 +251,225 @@ test.describe('the Google Play slot', () => {
     expect(json.name).toBe('Offlead');
     expect(JSON.stringify(json)).not.toContain('play.google.com');
   });
-});
 
-test.describe('the QR code, once the listing is live, beyond wide desktops', () => {
-  // The code is hidden until PLAY_LIVE; this reveals it as play.ts will.
-  const reveal = (page: Page) =>
-    page.evaluate(() => {
-      for (const qr of document.querySelectorAll<HTMLElement>('[data-qr]')) qr.hidden = false;
-      // The end section stays out of the page until it has a link (play.ts adds it).
-      document.querySelector('.final-cta')!.append(document.createElement('a'));
-    });
-
-  const cases = [
-    { name: 'a phone (touch, 390 px)', mobile: true, width: 390, visible: false },
-    { name: 'a tablet (touch, 820 px)', mobile: true, width: 820, visible: true },
-    { name: 'a narrow desktop window (mouse, 640 px)', mobile: false, width: 640, visible: true },
-    { name: 'a wide desktop (1440 px)', mobile: false, width: 1440, visible: true },
-  ];
-  for (const c of cases) {
-    test(`${c.name}: ${c.visible ? 'shown' : 'hidden (the button is enough)'}`, async ({
-      browser,
-    }) => {
+  test('the QR code, once live, is for people on a computer', async ({ browser }) => {
+    const cases = [
+      { name: 'a phone', mobile: true, width: 390, visible: false },
+      { name: 'a tablet', mobile: true, width: 820, visible: false },
+      { name: 'a laptop', mobile: false, width: 1024, visible: true },
+      { name: 'a wide desktop', mobile: false, width: 1440, visible: true },
+    ];
+    for (const c of cases) {
       const context = await browser.newContext({
         viewport: { width: c.width, height: 900 },
         hasTouch: c.mobile,
         isMobile: c.mobile,
       });
       const page = await context.newPage();
-      await page.goto(BRAND);
-      await reveal(page);
-      const qrs = page.locator('[data-qr]');
-      expect(await qrs.count()).toBe(2); // the hero and the end
-      for (const qr of await qrs.all()) {
-        if (c.visible) await expect(qr).toBeVisible();
-        else await expect(qr).toBeHidden();
-      }
+      await ready(page);
+      // What play.ts does when PLAY_LIVE is true.
+      await page.evaluate(() => {
+        for (const qr of document.querySelectorAll<HTMLElement>('[data-qr]')) qr.hidden = false;
+      });
+      const qr = page.locator('.finale .qr');
+      if (c.visible) await expect(qr, c.name).toBeVisible();
+      else await expect(qr, c.name).toBeHidden();
       await context.close();
-    });
-  }
-});
-
-test.describe('the 3D hero', () => {
-  test.use({
-    viewport: { width: 1280, height: 800 },
+    }
   });
 
-  test('runs, has a sky that is not white, and the camera follows the scroll', async ({
-    page,
-  }, testInfo) => {
-    await lightenForSoftwareGl(page, testInfo);
-    await force3d(page);
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(BRAND);
-    await expect(page.locator('html')).toHaveClass(/has-3d/);
-    await expect(page.locator('#scene')).toBeVisible();
-    await page.waitForTimeout(1500);
-
-    const sky = await topStripColour(page);
-    // Not white, and blue-ish: the light sky is #BFE3F2.
-    expect(sky[2]).toBeGreaterThan(sky[0] + 10);
-    expect(Math.min(...sky)).toBeLessThan(235);
-
-    // Two different scroll positions render two different frames (canvas alone).
-    const top = await sceneFrame(page);
-    await page.addStyleTag({ content: '.brand-content{visibility:visible !important}' });
-    await scrollTo(page, 0.55);
-    await page.waitForTimeout(2500);
-    const middle = await sceneFrame(page);
-    expect(middle).not.toBe(top);
-    expect(errors).toEqual([]);
-  });
-
-  test('dark: a dusk sky, darker than the light one', async ({ page }, testInfo) => {
-    await lightenForSoftwareGl(page, testInfo);
-    await force3d(page);
-    await page.emulateMedia({ colorScheme: 'light' });
-    await page.goto(BRAND);
-    await expect(page.locator('html')).toHaveClass(/has-3d/);
-    await page.waitForTimeout(1200);
-    const light = await topStripColour(page);
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.waitForTimeout(1200);
-    const dark = await topStripColour(page);
-    const luma = (c: number[]) => c[0]! * 0.2126 + c[1]! * 0.7152 + c[2]! * 0.0722;
-    expect(luma(dark)).toBeLessThan(luma(light) - 60);
-  });
-
-  test('the words stay readable over it: the hero and beats sit on near-opaque panels', async ({
+  test('the shared-loop banner shows for a loop link and has its own Play slot', async ({
     page,
   }) => {
-    await force3d(page);
+    await page.goto(`${BRAND}#/loop=abc`);
+    const banner = page.locator('#loop-banner');
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('Someone sent you a loop');
+    await expect(banner.locator('[data-play]')).toContainText('Coming soon to Google Play');
     await page.goto(BRAND);
-    await expect(page.locator('html')).toHaveClass(/has-3d/);
-    for (const sel of ['.hero-copy', '.beat-section >> nth=0 >> div >> nth=0']) {
-      const alpha = await page
-        .locator(sel)
-        .first()
-        .evaluate((el) => {
-          const m = /color\(srgb [\d. ]+\/ ([\d.]+)\)|rgba\([^)]*,\s*([\d.]+)\)/.exec(
-            getComputedStyle(el).backgroundColor,
-          );
-          return m ? Number(m[1] ?? m[2]) : 1;
-        });
-      expect(alpha, sel).toBeGreaterThanOrEqual(0.88);
+    await expect(page.locator('#loop-banner')).toBeHidden();
+  });
+});
+
+test.describe('content is never hidden waiting for a script or an animation', () => {
+  test('with no JavaScript every section, heading and screen is there', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(BRAND);
+    for (const heading of [
+      'A walk that fits the time you have.',
+      'Three taps to a better walk.',
+      'Everything a dog walk needs.',
+      'Share the walk, not where you live.',
+      'Your walks stay on your phone.',
+      'Free to download. One optional unlock.',
+      'Free to download.',
+    ]) {
+      await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    }
+    const hidden = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('[data-reveal]')]
+        .filter((el) => Number(getComputedStyle(el).opacity) < 0.8 || el.classList.contains('pre'))
+        .map((el) => el.className),
+    );
+    expect(hidden).toEqual([]);
+    // The hero shows its poster, with the poster's alt empty (it is decoration).
+    await expect(page.locator('.hero .poster img')).toBeVisible();
+    await context.close();
+  });
+
+  test('a jump straight to a section shows it within a second, not a blank screen', async ({
+    page,
+  }) => {
+    await ready(page);
+    for (const id of ['features', 'privacy', 'pricing']) {
+      await page.evaluate((i) => {
+        document.documentElement.style.scrollBehavior = 'auto';
+        document.getElementById(i)!.scrollIntoView();
+      }, id);
+      await expect
+        .poll(
+          () =>
+            page.evaluate(
+              () =>
+                [...document.querySelectorAll<HTMLElement>('[data-reveal]')]
+                  .filter((el) => {
+                    const r = el.getBoundingClientRect();
+                    return r.top < innerHeight * 0.85 && r.bottom > 0;
+                  })
+                  .filter((el) => Number(getComputedStyle(el).opacity) < 0.99).length,
+            ),
+          { timeout: 1500 },
+        )
+        .toBe(0);
     }
   });
 });
 
-test.describe('the static page is the fallback', () => {
-  test.use({ viewport: { width: 1280, height: 800 } });
+test.describe('light and dark', () => {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`${scheme}: the page, the poster and the finale follow the theme`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await ready(page);
+      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
+        scheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(12, 20, 16)',
+      );
+      // The features field is `surface`, the privacy field is pine in both themes.
+      const privacy = await page
+        .locator('.privacy')
+        .evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(privacy).toBe(scheme === 'light' ? 'rgb(12, 20, 16)' : 'rgb(7, 13, 10)');
+      const poster = await page
+        .locator('.hero .poster img')
+        .evaluate((i: HTMLImageElement) => i.currentSrc);
+      expect(poster).toMatch(/poster-desktop-(light|dark)/);
+      expect(poster).toContain(scheme === 'dark' ? 'dark' : 'light');
+    });
+  }
+});
 
-  /** The page loads, shows no 3D, never fetches the scene chunk, and every beat is real HTML. */
-  async function expectStatic(page: Page, reason: string): Promise<void> {
+test.describe('the living map', () => {
+  test.slow();
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  test('runs in the hero and the final call, and the chips redraw the loop', async ({ page }) => {
+    await force(page);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await ready(page);
+    await expect(page.locator('.hero')).toHaveClass(/live/);
+    await expect.poll(() => mapMode(page)).toBe('live');
+    await expect(page.locator('.hero canvas')).toBeVisible();
+    await expect(page.locator('.finale')).toHaveClass(/live/, { timeout: 30_000 });
+
+    const route = page.locator('.hero path.route');
+    const before = await route.getAttribute('d');
+    const note = page.locator('.map-note [data-km]');
+    await expect(note).toHaveText('2.9 km');
+    await page.getByRole('button', { name: '60 min' }).click();
+    await expect(page.getByRole('button', { name: '60 min' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.getByRole('button', { name: '40 min' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await expect(note).toHaveText('3.5 km');
+    expect(await route.getAttribute('d')).not.toBe(before);
+    await page.getByRole('button', { name: '20 min' }).click();
+    await expect(note).toHaveText('1.4 km');
+    // The chips work from the keyboard.
+    await page.getByRole('button', { name: '40 min' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(note).toHaveText('2.9 km');
+
+    // Teemo walks the loop; the pause button stops everything.
+    await expect(page.locator('.hero .walker')).toHaveCount(1);
+    const pause = page.getByRole('button', { name: 'Pause motion' });
+    await pause.click();
+    await expect(page.getByRole('button', { name: 'Play motion' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(errors).toEqual([]);
+  });
+
+  test('is not a full-page canvas: nothing is behind the footer', async ({ page }) => {
+    await force(page);
+    await ready(page);
+    for (const canvas of await page.locator('canvas').all()) {
+      expect(await canvas.evaluate((c) => getComputedStyle(c).position)).toBe('absolute');
+    }
+    expect(await page.locator('body > canvas').count()).toBe(0);
+  });
+
+  test('reduced motion: the map is there but still, nothing reveals, the pause button says so', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await force(page);
+    await ready(page);
+    await expect.poll(() => mapMode(page)).toBe('still');
+    await expect(page.locator('.hero')).toHaveClass(/live/);
+    await expect(page.getByRole('button', { name: 'Play motion' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await page.locator('.pre').count()).toBe(0);
+    // A chip redraws the loop at once.
+    await page.getByRole('button', { name: '60 min' }).click();
+    await expect(page.locator('.map-note [data-km]')).toHaveText('3.5 km');
+  });
+});
+
+test.describe('the poster is the fallback', () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  /** The page loads, the hero shows its poster, the map code is never fetched, and nothing is dead. */
+  async function expectPoster(page: Page, reason: string) {
     const requests: string[] = [];
     page.on('request', (r) => requests.push(r.url()));
-    await page.goto(BRAND);
-    await expect(page.locator('html')).toHaveAttribute('data-scene', reason);
-    await expect(page.locator('html')).not.toHaveClass(/has-3d/);
-    await expect(page.locator('#scene')).toBeHidden();
-    expect(requests.filter((u) => /scene-[\w-]+\.js/.test(u))).toEqual([]);
+    await ready(page);
+    await expect(page.locator('html')).toHaveAttribute('data-map', 'poster');
+    await expect(page.locator('html')).toHaveAttribute('data-map-reason', reason);
+    await expect(page.locator('.hero')).not.toHaveClass(/live/);
+    await expect(page.locator('.hero .poster img')).toBeVisible();
+    // Nothing that needs the map is shown: no chips, no pause button, no loop lines.
+    await expect(page.locator('.hero .try')).toBeHidden();
+    await expect(page.locator('.hero .motion-btn')).toBeHidden();
+    await page.waitForTimeout(800);
+    expect(requests.filter((u) => /hero-[\w-]+\.js|map-mask|park/.test(u))).toEqual([]);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    expect(await page.getByRole('heading', { level: 2 }).count()).toBeGreaterThanOrEqual(8);
-    // The words are not on a panel: the plain page (the layout is the same, so nothing moves).
-    const panel = await page
-      .locator('.hero-copy')
-      .evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(panel).toBe('rgba(0, 0, 0, 0)');
+    await expect(page.locator('[data-play]').first()).toBeVisible();
   }
-
-  test('reduced motion', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await force3d(page); // even forced: reduced motion always wins
-    await expectStatic(page, 'reduced-motion');
-  });
 
   test('save-data', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
     });
-    await force3d(page);
-    await expectStatic(page, 'save-data');
+    await force(page); // even forced: save-data always wins
+    await expectPoster(page, 'save-data');
   });
 
   test('no WebGL', async ({ page }) => {
@@ -307,108 +484,163 @@ test.describe('the static page is the fallback', () => {
         return (original as (...a: unknown[]) => unknown).call(this, type, ...rest);
       } as typeof original;
     });
-    await force3d(page);
-    await expectStatic(page, 'no-webgl');
+    await force(page);
+    await expectPoster(page, 'no-webgl');
   });
 
   test('a weak device (two cores)', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'hardwareConcurrency', { value: 2 });
     });
-    await expectStatic(page, 'weak-cpu');
+    await expectPoster(page, 'weak-cpu');
   });
 
-  test('a device that cannot hold the frame rate drops 3D by itself', async ({ page }) => {
-    await force3d(page);
-    // Forced runs skip the frame test, so make the scene think the frames are slow: a busy
-    // main thread. Without the force flag the frame test is the only thing deciding.
-    await page.addInitScript(() => {
-      (window as unknown as { __offleadForce3d: boolean }).__offleadForce3d = false;
-      Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8 });
-      // Report a real GPU name so only the frame test can fall back.
-      const original = WebGLRenderingContext.prototype.getParameter;
-      WebGLRenderingContext.prototype.getParameter = function (p: number) {
-        return p === 0x9246 ? 'Mali-G52' : original.call(this, p);
-      };
-      const original2 = WebGL2RenderingContext.prototype.getParameter;
-      WebGL2RenderingContext.prototype.getParameter = function (p: number) {
-        return p === 0x9246 ? 'Mali-G52' : original2.call(this, p);
-      };
-      // Every frame costs 40 ms of main-thread time.
-      const raf = window.requestAnimationFrame.bind(window);
-      window.requestAnimationFrame = (cb) =>
-        raf((t) => {
-          const end = performance.now() + 40;
-          while (performance.now() < end) {
-            /* busy */
-          }
-          cb(t);
-        });
+  test('a software renderer (no GPU)', async ({ page }) => {
+    // Headless Chromium here draws with SwiftShader, which is exactly the case.
+    await expectPoster(page, 'software-renderer');
+  });
+
+  test('the map code failing to load keeps the poster', async ({ page }) => {
+    await force(page);
+    await page.route(/hero-[\w-]+\.js/, (route) => route.abort());
+    await ready(page);
+    await expect(page.locator('html')).toHaveAttribute('data-map-reason', 'load-failed', {
+      timeout: 15_000,
     });
-    await page.goto(BRAND);
-    const heroBox = () =>
-      page.locator('.hero-copy, .hero > .phone-frame').evaluateAll((els) =>
-        els.map((el) => {
-          const r = el.getBoundingClientRect();
-          return [r.x, r.y + window.scrollY, r.width, r.height].map(Math.round);
-        }),
-      );
-    await expect(page.locator('html')).toHaveClass(/has-3d/);
-    const before = await heroBox();
-    await expect(page.locator('html')).toHaveClass(/no-3d/, { timeout: 30_000 });
-    // The fallback must not move the hero (layout shift): the words and the phone stay put.
-    expect(await heroBox()).toEqual(before);
-    await expect(page.locator('html')).not.toHaveClass(/has-3d/);
-    await expect(page.locator('#scene')).toBeHidden();
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-map', 'poster');
+    await expect(page.locator('.hero')).not.toHaveClass(/live/);
+    await expect(page.locator('.hero .poster img')).toBeVisible();
   });
 });
 
-test.describe('privacy: nothing leaves the site', () => {
+test.describe('the strict CSP', () => {
+  test('no inline style or script in the HTML, and the page runs under the real CSP header', async ({
+    page,
+  }) => {
+    const headers = readFileSync(
+      path.resolve(import.meta.dirname, '../dist-site/_headers'),
+      'utf8',
+    );
+    const csp = /Content-Security-Policy:\s*(.+)/.exec(headers)?.[1]?.trim();
+    expect(csp, 'dist-site/_headers has a CSP').toBeTruthy();
+    for (const p of PAGES) {
+      const html = await (await page.request.get(new URL(p, BRAND).href)).text();
+      expect(html, `${p}: inline style attribute`).not.toMatch(/\sstyle=/);
+      expect(html, `${p}: <style>`).not.toMatch(/<style[\s>]/);
+      expect(html, `${p}: inline script`).not.toMatch(
+        /<script(?![^>]*\bsrc=)(?![^>]*ld\+json)[^>]*>/,
+      );
+    }
+    // Serve every page with the real header and watch for violations.
+    await page.route('**/*', async (route) => {
+      if (route.request().resourceType() !== 'document') return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), 'content-security-policy': csp! },
+      });
+    });
+    const violations: string[] = [];
+    page.on('console', (m) => {
+      if (/Content Security Policy|violat/i.test(m.text())) violations.push(m.text());
+    });
+    await force(page);
+    for (const p of PAGES) {
+      await page.goto(new URL(p, BRAND).href);
+      await page.waitForTimeout(p === '/' ? 3000 : 500);
+      if (p === '/') {
+        await expect.poll(() => mapMode(page)).toBe('live');
+        await expect(page.locator('.hero')).toHaveClass(/live/);
+        await jumpTo(page, 2000);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
   test('every request is to the site itself', async ({ page }) => {
-    await force3d(page);
+    await force(page);
     const foreign: string[] = [];
     page.on('request', (r) => {
       const url = new URL(r.url());
       if (!['localhost', '127.0.0.1'].includes(url.hostname) && url.protocol.startsWith('http'))
         foreign.push(r.url());
     });
-    await page.goto(BRAND);
-    await scrollTo(page, 1);
+    await ready(page);
+    await jumpTo(page, 'end');
     await page.waitForTimeout(500);
     expect(foreign).toEqual([]);
   });
 });
 
-test.describe('the other pages respond', () => {
-  for (const path of ['/', '/privacy/', '/terms/']) {
-    test(`${path} is 200`, async ({ request }) => {
-      const res = await request.get(new URL(path, BRAND).href);
-      expect(res.status()).toBe(200);
-    });
-  }
-});
-
 test.describe('accessibility', () => {
+  test.slow();
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  // One test for the four states: each costs a page load and an axe run.
-  test('axe is clean on the static page and over the 3D scene, in light and dark', async ({
+  /** axe measures colours as drawn, so let the reveals finish first (contrast is judged at rest). */
+  const axe = async (page: Page, label: string) => {
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('.pre')) el.classList.remove('pre');
+    });
+    await page.waitForTimeout(1300);
+    const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    expect(results.violations, label).toEqual([]);
+  };
+
+  test('axe is clean on the brand page: live map, still map and poster, in light and dark', async ({
     page,
   }) => {
     for (const scheme of ['light', 'dark'] as const) {
-      for (const motion of ['reduce', 'no-preference'] as const) {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: motion });
-        await force3d(page);
-        await page.goto(BRAND);
-        if (motion === 'no-preference') await expect(page.locator('html')).toHaveClass(/has-3d/);
-        await scrollTo(page, 0.4);
-        await page.waitForTimeout(600);
-        const results = await new AxeBuilder({ page })
-          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-          .analyze();
-        expect(results.violations, `${scheme} ${motion}`).toEqual([]);
+      // The live map, at the top and part-way down (the pinned scene and the bento).
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'no-preference' });
+      await force(page);
+      await ready(page);
+      await expect(page.locator('.hero')).toHaveClass(/live/);
+      await axe(page, `${scheme} live, top`);
+      for (const id of ['how', 'features', 'share', 'privacy', 'pricing', 'get']) {
+        await page.evaluate((i) => {
+          document.documentElement.style.scrollBehavior = 'auto';
+          document.getElementById(i)!.scrollIntoView();
+        }, id);
+        await page.waitForTimeout(1200);
+        await axe(page, `${scheme} live, #${id}`);
+      }
+      // Reduced motion: still.
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+      await ready(page);
+      await axe(page, `${scheme} reduced motion`);
+    }
+  });
+
+  test('axe is clean on the poster page (no WebGL) and on the legal pages, in light and dark', async ({
+    page,
+  }) => {
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+      });
+      await ready(page);
+      await axe(page, `${scheme} poster`);
+      for (const p of ['/privacy/', '/terms/']) {
+        await page.goto(new URL(p, BRAND).href);
+        await axe(page, `${scheme} ${p}`);
       }
     }
   });
+
+  test('axe is clean with the phone menu open', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await ready(page);
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.waitForTimeout(600);
+    await axe(page, 'menu open');
+  });
+});
+
+test.describe('the pages respond', () => {
+  for (const p of PAGES) {
+    test(`${p} is 200`, async ({ request }) => {
+      expect((await request.get(new URL(p, BRAND).href)).status()).toBe(200);
+    });
+  }
 });

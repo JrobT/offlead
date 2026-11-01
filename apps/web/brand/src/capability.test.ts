@@ -1,36 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { FRAME_BUDGET_MS, isSoftwareRenderer, isTooSlow, sceneBlockedReason } from './capability';
+import { FRAME_BUDGET_MS, isSoftwareRenderer, isTooSlow, mapBlockedReason } from './capability';
 
-const capable = { reducedMotion: false, saveData: false, hasWebGL: true };
+const capable = { saveData: false, hasWebGL: true };
 
-describe('sceneBlockedReason', () => {
+describe('mapBlockedReason', () => {
   it('lets a capable device run the scene', () => {
-    expect(sceneBlockedReason(capable)).toBeNull();
+    expect(mapBlockedReason(capable)).toBeNull();
     expect(
-      sceneBlockedReason({ ...capable, cores: 8, memoryGb: 4, renderer: 'Mali-G52 MC2' }),
+      mapBlockedReason({ ...capable, cores: 8, memoryGb: 4, renderer: 'Mali-G52 MC2' }),
     ).toBeNull();
   });
 
-  it('blocks reduced motion, save-data and no WebGL, even when forced', () => {
-    expect(sceneBlockedReason({ ...capable, reducedMotion: true }, true)).toBe('reduced-motion');
-    expect(sceneBlockedReason({ ...capable, saveData: true }, true)).toBe('save-data');
-    expect(sceneBlockedReason({ ...capable, hasWebGL: false }, true)).toBe('no-webgl');
+  it('blocks save-data and no WebGL, even when forced', () => {
+    expect(mapBlockedReason({ ...capable, saveData: true }, true)).toBe('save-data');
+    expect(mapBlockedReason({ ...capable, hasWebGL: false }, true)).toBe('no-webgl');
   });
 
   it('blocks weak devices: few cores, little memory, a software renderer', () => {
-    expect(sceneBlockedReason({ ...capable, cores: 2 })).toBe('weak-cpu');
-    expect(sceneBlockedReason({ ...capable, memoryGb: 2 })).toBe('low-memory');
-    expect(sceneBlockedReason({ ...capable, renderer: 'ANGLE (Google, SwiftShader)' })).toBe(
+    expect(mapBlockedReason({ ...capable, cores: 2 })).toBe('weak-cpu');
+    expect(mapBlockedReason({ ...capable, memoryGb: 2 })).toBe('low-memory');
+    expect(mapBlockedReason({ ...capable, renderer: 'ANGLE (Google, SwiftShader)' })).toBe(
       'software-renderer',
     );
   });
 
   it('force skips only the weak-device checks', () => {
-    expect(sceneBlockedReason({ ...capable, cores: 1, renderer: 'llvmpipe' }, true)).toBeNull();
+    expect(mapBlockedReason({ ...capable, cores: 1, renderer: 'llvmpipe' }, true)).toBeNull();
   });
 
   it('does not guess when the browser reports nothing', () => {
-    expect(sceneBlockedReason({ ...capable, cores: undefined, memoryGb: undefined })).toBeNull();
+    expect(mapBlockedReason({ ...capable, cores: undefined, memoryGb: undefined })).toBeNull();
   });
 });
 

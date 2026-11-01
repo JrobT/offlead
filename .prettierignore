@@ -10,3 +10,4 @@ apps/web/android
 .claude
 apps/web/dist-site
 apps/web/brand/public/pc
+pipeline/site-map

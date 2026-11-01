@@ -20,10 +20,14 @@ reduced motion; entrance animations switched off so contrast is measured at rest
 | -------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- | -------------------------------------------------------------------------------- |
 | Serious  | B-C1 | The phone caption ("Welcome to Offlead" and seven more) used the page's muted text colour on the dark phone body and the screenshots, 8 nodes under the 4.5:1 minimum in both themes | 1.4.3 | Fixed: the caption is a pill with the dark theme's text on its background (16:1) |
 
-**Still to check by hand:** a keyboard-only pass of the page (the Play pill is not a link until the
-listing is live, so the only tab stops are the nav links and the footer), 200% text on a phone, a
-screen reader read-through, and the 3D scene when it is switched on (it is off:
-`SCENE_ENABLED = false`; under reduced motion, without WebGL or with save-data it never loads).
+**Brand site (V3 to V6, 2026-11-01):** the page was rebuilt as "the living map", and
+`e2e/brand-site.spec.ts` now runs axe (WCAG 2.2 AA) on it with the live map and part-way down each
+section, in light and dark, with reduced motion, on the poster (no WebGL), on `/privacy/` and
+`/terms/`, and with the phone menu open: 0 violations. It also checks the keyboard order (skip link,
+then the navbar, with a visible focus ring), the phone menu (Escape closes it and returns focus, the
+page behind it is `inert`), no horizontal scroll at 375, 768, 1440 and 1920 px and at 200% text, and
+that nothing is hidden with no script. Details in `docs/evidence/V6/`. **Still to check by hand:** a
+screen reader read-through.
 
 **Open: the app's new parts are built and not yet audited.** Since pass A1 the app gained the
 Offlead Unlock paywall (a lazy-loaded modal sheet), the lock chips on locked features, the summary

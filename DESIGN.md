@@ -900,13 +900,14 @@ errors, or stack two jokes.
 
 ## 10. Brand site: "the living map" (SPEC F12, decisions 74 and 81)
 
-> **Status (2026-11-01, V2):** this section is the **approved design**. The owner rejected the
-> X2 site (the three.js diorama) and approved the V1 mock-up in `docs/evidence/V1/` (decision 81;
-> the reasoning is in `tasks/site-vision.md`). Until V3 to V6 ship, the live `offlead.uk` is
-> still the X2 build, and `apps/web/brand/` still follows the old version of this section (in
-> git history before decision 81). Google's official badge is not in yet: the buttons read
-> "Coming soon to Google Play" until `PLAY_LIVE` and `PLAY_BADGE_SRC` are set
-> (`apps/web/brand/src/config.ts`).
+> **Status (2026-11-01, V6):** this section is the **approved design, and it is built** (V3 to V6).
+> The owner rejected the X2 site (the three.js diorama) and approved the V1 mock-up in
+> `docs/evidence/V1/` (decision 81; the reasoning is in `tasks/site-vision.md`); the checks are in
+> `docs/evidence/V6/`. Google's official badge is not in yet: the buttons read "Coming soon to
+> Google Play" until `PLAY_LIVE` and `PLAY_BADGE_SRC` are set (`apps/web/brand/src/config.ts`).
+> What was settled while building: reduced motion runs the map still (not the poster); the poster
+> stands in for save-data, no WebGL and weak devices; a screen from test data is labelled as an
+> example; the "Dog spots" card waits for a real screen with pins.
 
 The website is a brand page for the Android app, not an app. It shows what
 Offlead does and sends people to Google Play. It uses **the same design
