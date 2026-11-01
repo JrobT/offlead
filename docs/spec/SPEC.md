@@ -192,8 +192,11 @@ still runs the app, it is just no longer published as a site):
 - History, favourites and stats (steps, distance and time by walk, week,
   month and year; a map of all your walks; favourite spots; new parks
   discovered), all stored on the device.
-  **Unlock:** history beyond the last 5 walks and the stats screen are
-  locked; the last 5 walks are free. Favourites beyond 3 are locked; 3
+  **Unlock:** history beyond the last 5 walks is locked; the last 5 walks are
+  free. The free Stats tab shows this week's own walks, distance and time and
+  one card for what Unlock adds (month and year, averages, the map of all
+  walks, favourite spots, new parks); the rest of the stats screen is locked
+  (decision 79). Favourites beyond 3 are locked; 3
   favourites are free.
 - My places: the walker's own pins (a good bin, a gate that sticks), added by
   pressing and holding on the map or with the "Drop a place here" control;
@@ -598,8 +601,11 @@ my phone in my pocket._
 
 - Walks are listed newest first and grouped by month; favourites are pinned
   at the top.
-  **Unlock:** history beyond the last 5 walks and the stats screen are
-  locked; the last 5 walks are free. Favourites beyond 3 are locked; 3
+  **Unlock:** history beyond the last 5 walks is locked; the last 5 walks are
+  free. The free Stats tab shows this week's own walks, distance and time and
+  one card for what Unlock adds (month and year, averages, the map of all
+  walks, favourite spots, new parks); the rest of the stats screen is locked
+  (decision 79). Favourites beyond 3 are locked; 3
   favourites are free.
 - Walk detail shows the recorded track, stats and "Walk this loop again"
   (starts F5 with the saved loop geometry, no new generation).
@@ -616,7 +622,7 @@ my phone in my pocket._
 - A streak is shown neutrally ("12 days in a row"), with no warnings about
   losing it.
 - The empty state appears until the first walk.
-- **Unlock:** the stats screen is locked; the last 5 walks are free.
+- **Unlock:** the full stats screen is locked; the free Stats tab shows this week's totals and one card for what Unlock adds (decision 79); the last 5 walks are free.
 
 ### F10. Settings and privacy
 
@@ -1197,6 +1203,10 @@ describe('goalToDistance', () => {
 | 74  | **Android is the product; the hosted web app is retired** (release 1 = the Android app plus a brand site). The website becomes a one-page, three.js brand site that markets the app and links to Google Play, and keeps `/privacy/` and `/terms/` for the Play listing. Replaces decision 68's "release 1 is the web app; Play waits" and the plan to ship the same flow on the web. The app's code is unchanged and is still built, tested (Playwright runs against the dev build) and bundled by Capacitor, but it is no longer deployed as a site                                                                                                                            | Owner, 2026-10-31: "Fuck the web app altogether. The website will be the brand page for Offlead, a one pager using three.js or similar, marketing the Google Play app, pointing to it to get users to download. It must use the Offlead animations, characters, design spec and colours. Keep the privacy policy and stuff needed for links from the Google Play store." |
 | 75  | **Offlead Unlock**: free to download, one non-consumable in-app purchase, £4.99, Google Play Billing only (product `offlead_unlock`), no accounts, no ads, no subscription, no web checkout. Locks per plan.md §3 (off-lead badges and dog-spot pins; loop options; share layouts 2 and 3 and the photo; history beyond 5 walks and stats; places beyond 3; GPX; loop links). Way home stays free (safety). Launch at £4.99 and raise it later. Build before the first Play upload, else replace the build during the closed test; the privacy policy, terms, listing, content rating and Data Safety change with it                                                            | Owner, 2026-10-31 (D1, D3)                                                                                                                                                                                                                                                                                                                                               |
 | 76  | **The domain is `offlead.uk`** (bought on Cloudflare Domains, 2026-10-31). The brand site, the privacy policy and terms URLs on the Play listing, shared loop links and the Android App Links file all use it; `offlead.pages.dev` stays as the Pages project's own address and the old-PWA cleanup address. Supersedes the open question about when to buy a domain                                                                                                                                                                                                                                                                                                            | Owner, 2026-10-31                                                                                                                                                                                                                                                                                                                                                        |
+| 77  | **The contact email stays** (`propaapps@gmail.com`) on the site footer, in the privacy policy and in the terms, as well as on the Play listing: the owner considered removing it from the site (2026-11-01) and decided against it once the UK GDPR Art. 13 and Play privacy-policy requirements for a named contact were clear. Decision 73 stands unchanged; the C1 task is dropped                                                                                                                                                                                                                                                                                           | Owner, 2026-11-01                                                                                                                                                                                                                                                                                                                                                        |
+| 78  | **The design overhaul comes before the Play release**, and **the X1 direction in DESIGN.md is approved** (modal paywall with a pinned price button, the large-text rule, the squeezed sheet at 78% of the screen). X2 (the site) and X3 (the app, then the Play and site screenshots) are built before the first listing goes live. The access-land e2e floor at 130% text is 70 px (was 100) because of the 78% sheet                                                                                                                                                                                                                                                          | Owner, 2026-11-01                                                                                                                                                                                                                                                                                                                                                        |
+| 79  | **The free Stats tab keeps its teaser**: this week's own walks, distance and time, and one card saying what Unlock adds. The month and year views, averages, the map of all walks, favourite spots and new parks stay locked. F9 and decision 75 are read with this                                                                                                                                                                                                                                                                                                                                                                                                             | Owner, 2026-11-01                                                                                                                                                                                                                                                                                                                                                        |
+| 80  | **Listing title stays "Offlead"** (the other live UK app, "offlead \| Dog Field Finder", is not renamed around; Play may still ask for a change, answer it then). **The 3D hero is on for launch.** The W2b art pass (brighter toon materials, a closer camera, a bigger Teemo, a camera that follows the scroll, translucent sections) is part of the work before release, checked against DESIGN §7 and §10; the static illustrated page stays only as the fallback for reduced motion, no WebGL, save-data and weak devices (W4). **The walking screen's rise-in may be lightened** (it drops frames on the A15)                                                             | Owner, 2026-11-01                                                                                                                                                                                                                                                                                                                                                        |
 
 ---
 

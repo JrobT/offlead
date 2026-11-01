@@ -947,6 +947,6 @@ account. Steps 1 to 3 are done; 4 and the open items below are not.
    retired web app; drop it once the old PWA's self-removing service worker has
    been live for 90 days. GraphHopper's hostname can move to a subdomain
    (`services/graphhopper/README.md`); nothing else needs the domain.
-6. The contact address stays `propaapps@gmail.com` (decision 73). A
+6. The contact address stays `propaapps@gmail.com` on the listing, the site, the privacy policy and the terms (decisions 73 and 77). A
    `hello@offlead.uk` alias through Cloudflare Email Routing is possible later
    but would change the privacy policy and the listing, so it is not planned.

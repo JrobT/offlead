@@ -3,6 +3,15 @@
 > **Started (2026-10-30).** The PropaApps developer account passed Google's
 > identity check on 2026-10-31. The listing's contact email is
 > `propaapps@gmail.com` (decision 73).
+>
+> **Where it got to (2026-11-01).** The owner has finished the Play Console
+> dashboard checklist in 4.3 (privacy policy, App access, ads, content rating,
+> target audience, Data safety, financial features, health apps, category and
+> contact details). **Only the store listing is left (4.3 step 11, sections 5
+> and 12), and it waits for the up-to-date screenshots and assets**, which wait
+> for the design and UX overhaul (`tasks/todo.md`, X1 approval, X2, X3) and a
+> fresh screenshot run. Not confirmed here: the Unlock product and promo code
+> (4.4), the permission declarations, the first upload and the closed test.
 
 Everything needed to put Offlead 1.0.0 on Google Play, in the order you do it.
 Parts 1 and 2 are done on this Mac. Parts 3 to 12 are for you, in Play
@@ -247,12 +256,6 @@ Contact email: `propaapps@gmail.com`.
 4. ~~Verify identity, contact phone and email.~~ Done (2026-10-31).
 5. Verify an Android device if asked (the A15 with the Play Store app signed
    in to the same account).
-6. **Open decision (owner): trader status.** Play asks whether you're a
-   **trader** under the EU Digital Services Act. Offlead now sells something
-   (the £4.99 Unlock), so PropaApps is very likely a trader. A trader must
-   have an address and phone number shown on the listing in the EU. Decide
-   before the closed test, including what address and phone to show. Read
-   the question as it's worded, and if in doubt, ask Play support.
 
    Personal accounts made after November 2023 have to run the closed test in
    section 11 before they can apply for production.
@@ -266,11 +269,32 @@ Contact email: `propaapps@gmail.com`.
 
 ### 4.3 Set up the app (the dashboard checklist)
 
-Work down Play's **Set up your app** list:
+Work down Play's **Set up your app** list. **Done 2026-11-01: steps 1 to 10.
+Left: step 11 (the store listing), which needs the new screenshots and assets
+(section 12).** The answers below are what was entered, so they stay as the
+record.
 
 1. **Privacy policy**: `https://offlead.uk/privacy/`.
-2. **App access**: all functionality is available without special access. No
-   login.
+2. **App access**: **Yes, part of the app is restricted** (the Unlock is a
+   one-time product). There is no login. Add one set of access details, named
+   `No sign-in needed (free version)`, leave username and password blank, and
+   paste the text below into **Any other information required to access your
+   app** (483 of 500 characters). It needs the promo code from the Unlock
+   checklist in 4.4:
+
+   ```text
+   No account or sign-in exists; leave the login fields as they are. Open the app, tap through the intro, and everything core works at once. Location is optional: if you are outside the UK, type a UK postcode (e.g. SW4 9DE) to see loops. The free version caps history at 5 walks and saves at 3, and locks stats and GPX export. Tapping a lock opens Offlead Unlock (one-time in-app product offlead_unlock). Promo code for the unlocked version: OFFLEAD3DKVHBKT, redeemed in the Play Store.
+   ```
+
+   Reviewers can't buy, use their own accounts or contact you, and the form
+   says the details should open paid content too. Licence testers don't help
+   here (they are your testers, not Google's reviewers), so the promo code is
+   how a reviewer sees the unlocked app. The code `OFFLEAD3DKVHBKT` is made up: it
+   only works once you create it in Play Console as a custom code (4.4). Before
+   pasting, check `SW4 9DE` really returns loops in the app (swap in one that
+   does). The code unlocks a £4.99 product and sits in git, so cap its
+   redemptions and set an expiry when you create it.
+
 3. **Ads**: **No**, the app contains no ads.
 4. **Content rating**: section 10.
 5. **Target audience and content**: section 10 (adults and teens, not
@@ -287,7 +311,10 @@ Work down Play's **Set up your app** list:
     Health & Fitness matches the Health declaration. Tags: Walking, Dogs.
     Email: `propaapps@gmail.com`. Website:
     `https://offlead.uk/` (the brand site; `/landing/` redirects to it).
-11. **Store listing**: section 5, plus the graphics in section 12.
+11. **Store listing**: section 5, plus the graphics in section 12. **Open,
+    and blocked on the screenshots and assets:** do not upload the 2026-10-28
+    screenshots, they predate the Unlock and the redesign. Do it last, once
+    section 12's "Open: regenerate all of them" is finished.
 
 ### 4.4 First upload: the internal testing track
 
@@ -330,6 +357,16 @@ been uploaded (step 3). Then, in order:
 - [ ] **Licence testers:** **Settings → License testing**: add your own
       account and the closed-test group (section 11). Their purchases are
       test purchases, with no real charge.
+- [ ] **Promo code for Play's reviewers:** **Monetise → Promotions → Create
+      promo code**, type **One-time product**, product `offlead_unlock`.
+      Choose a **custom code** and type `OFFLEAD3DKVHBKT` exactly (the one in the App
+      access text, 4.3 step 2), with a cap of about 10 redemptions and an
+      expiry a few months out. If Play refuses custom codes or the characters,
+      generate codes instead and paste one into the App access text. A code is
+      redeemed in the Play Store (**Redeem code**), so raise the cap or make a
+      fresh code if a review fails and gets resubmitted. Check the screen for
+      the current limits and expiry. This is not confirmed to be accepted by
+      reviewers: if Play comes back asking for more access, answer there.
 - [ ] **Test it** on the A15 with the build from the internal track: buy the
       Unlock (everything opens), refund it in **Order management** (it locks
       again), then buy again, clear the app's data or reinstall, and restore
@@ -736,7 +773,11 @@ play-screenshots --project=mobile-light --workers=1`, then again with
   mapped here yet. Loops still work." (taken while dog data was off; it is on since
   2026-10-30), so retake them with pins showing; and the loop sketch in shots 5 and 8 is
   the synthetic fixture walk, a wobbly rectangle.
-- **Open: regenerate all of them.** The files are from 2026-10-28. They predate the motion
+- **Open: regenerate all of them.** This is what the store listing (4.3 step 11)
+  is waiting for. Order: the owner approves the X1 direction, X3 revises the app
+  screens, then run the regeneration above, look at every image, add the
+  paywall shot, then upload (`tasks/todo.md`, "Design and UX overhaul"). The
+  files are from 2026-10-28. They predate the motion
   pass, the S1 summary redesign and the Offlead Unlock (lock chips, the summary nudge).
   Regenerate them from the current build, and add a shot of the paywall sheet.
 
@@ -766,15 +807,14 @@ Also:
 
 ## 13. Open decisions
 
-| #   | Decision                                                                                                                                                                            | Where it matters                                      |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| 1   | ~~Public contact email~~ Done: `propaapps@gmail.com` (decision 73)                                                                                                                  | Play account, listing, content rating, privacy policy |
-| 2   | UK IPO name search for "Offlead" in software (SPEC risk)                                                                                                                            | Before creating the listing                           |
-| 3   | Trader status (EU/DSA question in the account): selling the Unlock very likely makes PropaApps a trader (owner)                                                                     | Section 4.1                                           |
-| 4   | ~~Target audience~~ Done: 13 and over, UK (decision 63)                                                                                                                             | Section 10, privacy policy                            |
-| 5   | Category: Health & Fitness or Maps & Navigation                                                                                                                                     | Section 4.3                                           |
-| 6   | ~~Privacy policy effective date~~ Done: 1 November 2026; names Oracle Cloud, London (decision 69)                                                                                   | Before the first public release                       |
-| 7   | ~~Sentry for the release~~ Removed by decision 67: no crash reporting (section 6)                                                                                                   | Sections 2, 6                                         |
-| 8   | ~~Turn dog data on before the screenshots~~ Done: on since 2026-10-30                                                                                                               | Section 12                                            |
-| 9   | ~~Who builds the icon and feature graphic~~ Done (ICONS): `docs/play-assets/`. Look at them once before uploading                                                                   | Section 12                                            |
-| 10  | ~~Domain~~ Bought: `offlead.uk`, and `SITE_URL` uses it. Left: in Play Console set the privacy policy URL to `https://offlead.uk/privacy/` and the website to `https://offlead.uk/` | Sections 3, 4.3                                       |
+| #   | Decision                                                                                                                                                                 | Where it matters                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| 1   | ~~Public contact email~~ Done: `propaapps@gmail.com` (decision 73)                                                                                                       | Play account, listing, content rating, privacy policy |
+| 2   | UK IPO name search for "Offlead" in software (SPEC risk): done, no clash in software classes (`docs/audits/trademark.md`); owner keeps the title "Offlead" (decision 80) | Before creating the listing                           |
+| 4   | ~~Target audience~~ Done: 13 and over, UK (decision 63)                                                                                                                  | Section 10, privacy policy                            |
+| 5   | ~~Category~~ Done 2026-11-01: Health & Fitness                                                                                                                           | Section 4.3                                           |
+| 6   | ~~Privacy policy effective date~~ Done: 1 November 2026; names Oracle Cloud, London (decision 69)                                                                        | Before the first public release                       |
+| 7   | ~~Sentry for the release~~ Removed by decision 67: no crash reporting (section 6)                                                                                        | Sections 2, 6                                         |
+| 8   | ~~Turn dog data on before the screenshots~~ Done: on since 2026-10-30                                                                                                    | Section 12                                            |
+| 9   | ~~Who builds the icon and feature graphic~~ Done (ICONS): `docs/play-assets/`. Look at them once before uploading                                                        | Section 12                                            |
+| 10  | ~~Domain~~ Bought: `offlead.uk`, and `SITE_URL` uses it. Done 2026-11-01: the privacy policy URL and the website are set in Play Console                                 | Sections 3, 4.3                                       |

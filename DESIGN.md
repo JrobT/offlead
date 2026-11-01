@@ -1030,7 +1030,7 @@ policy and terms.
 >
 > **Status (2026-11-01):** known differences from the text below: Teemo is 72px
 > beside the headline, `idle` then `celebrate`, not 120px `rest` on a mint
-> disc; there are no snap points. **Decided in X1 (2026-11-01): the modal
+> disc; there are no snap points. **Decided in X1 (2026-11-01) and approved by the owner (2026-11-01, decision 78): the modal
 > stays.** Only its middle (headline, feature cards, ticks) scrolls past 85svh;
 > the price button, the price note, Restore, Not now and Terms are pinned below
 > it and always on screen, at 200% text too. Feature cards are never cut
@@ -1070,7 +1070,7 @@ web checkout. Restore via the Google Play account that made the purchase.
   fewer likely meeting points). Way home is never locked.
 - On History: appears on the "View all" button (beyond 5 walks) and the
   stats tab.
-- On Stats: appears on the screen header. The free Stats tab (X1) shows this
+- On Stats: appears on the screen header. The free Stats tab (X1, kept by the owner: decision 79) shows this
   week's own walks, distance and time, then one card saying what Unlock adds
   (month and year, averages, the map, favourite spots, new parks).
 - On Settings: appears on GPX export buttons and send-a-loop links.
