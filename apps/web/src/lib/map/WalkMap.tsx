@@ -153,6 +153,8 @@ export interface WalkMapProps {
    * hidden under the sheet (M10, WCAG 2.4.11).
    */
   coveredBottom?: number;
+  /** Whether the user has Offlead unlocked (SPEC decision 75). When false, the pins layer is not created. */
+  unlocked?: boolean;
 }
 
 export default function WalkMap({
@@ -182,6 +184,7 @@ export default function WalkMap({
   description,
   zoomControls = false,
   coveredBottom = 0,
+  unlocked = true,
 }: WalkMapProps) {
   const [canvasFocused, setCanvasFocused] = useState(false);
   const descriptionId = useId();
@@ -529,10 +532,10 @@ export default function WalkMap({
   }, [connectorKey]);
 
   // The dog pins: an overlay on whichever basemap is showing. The `pmtiles://` reader loads
-  // (and registers) only when there is an archive to read.
+  // (and registers) only when there is an archive to read, and only when unlocked.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !pinsUrl) return;
+    if (!map || !pinsUrl || !unlocked) return;
     let cancelled = false;
     let controller: PinsController | null = null;
     registerPmtilesProtocol().then(
@@ -555,7 +558,7 @@ export default function WalkMap({
       controller?.dispose();
       setPins({ state: 'idle', rendered: 0 });
     };
-  }, [pinsUrl]);
+  }, [pinsUrl, unlocked]);
 
   // My places (placesLayer.ts): the walker's private pins and the gestures that make them. Only
   // on a map whose screen passes `places`; the list reaches the layer through the second effect.

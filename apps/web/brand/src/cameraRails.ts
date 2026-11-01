@@ -61,9 +61,9 @@ export type Pose = {
  */
 export const POSES: Pose[] = [
   // Beat 0: hero wide shot — high above the hill, looking down at Teemo.
-  { pos: [-12, 8, 12], look: [0, 2.5, 0], fov: 50 },
+  { pos: [-4.5, 3.4, 6], look: [0, 2.2, 0], fov: 42 },
   // Beat 1: rising — camera climbs, looking slightly down at the hilltop.
-  { pos: [-8, 6, 8], look: [0, 2.5, 0], fov: 55 },
+  { pos: [-6, 4.5, 7], look: [0, 2.2, 0], fov: 48 },
   // Beat 2: low over park — low angle, sweeping across the meadow.
   { pos: [4, 1.5, 5], look: [0, 1.5, 4], fov: 65 },
   // Beat 3: fence/pond close — close to the fence and pond.

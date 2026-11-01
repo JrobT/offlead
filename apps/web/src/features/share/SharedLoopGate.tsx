@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { SHARED_LOOP_PATH, takeBootPayload, takeLoopPayloadFromAddress } from './sharedLoopBoot';
+import { subscribeLoopPayload } from './appLinks';
 
 /**
  * Takes a friend's loop link to the shared-loop screen: the one the page was opened with, and
@@ -22,5 +23,16 @@ export function SharedLoopGate() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [navigate]);
+
+  // App Links: a loop link that arrives while the app is running (Capacitor
+  // `appUrlOpen` listener) or a cold start (`App.getLaunchUrl()`). The
+  // payload is delivered once by `appLinks.ts` and consumed here, navigating
+  // to the shared-loop screen exactly like a boot payload.
+  useEffect(() => {
+    return subscribeLoopPayload((loopPayload: string) => {
+      void navigate(SHARED_LOOP_PATH, { replace: true, state: { loopPayload } });
+    });
+  }, [navigate]);
+
   return null;
 }

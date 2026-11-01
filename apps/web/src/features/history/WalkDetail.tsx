@@ -4,6 +4,9 @@ import { NO_VALUE } from '@offlead/core';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
+import { isLocked } from '../../lib/entitlement/limits';
+import { useEntitlement } from '../../lib/entitlement/useEntitlement';
+import { LockChip } from '../unlock/LockChip';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { Handover } from '../../ui/Handover';
@@ -74,6 +77,7 @@ function Detail({
   toWalks: () => void;
 }) {
   const navigate = useNavigate();
+  const { unlocked } = useEntitlement();
   const [confirming, setConfirming] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
@@ -99,6 +103,9 @@ function Detail({
     void navigate(WALKING_PATH, { state: route });
   };
   const exportGpx = async () => {
+    if (isLocked('gpx', unlocked)) {
+      return;
+    }
     setExporting(true);
     setExportFailed(false);
     try {
@@ -158,14 +165,21 @@ function Detail({
 
       <div className="flex flex-col gap-space-2">
         {loop && <Button onPress={again}>{t.again}</Button>}
-        <Button
-          variant="quiet"
-          // aria-disabled, not disabled: the focus stays on the button while the file is made.
-          aria-disabled={exporting || undefined}
-          onPress={exporting ? undefined : () => void exportGpx()}
-        >
-          {t.exportGpx}
-        </Button>
+        {isLocked('gpx', unlocked) ? (
+          <div className="flex items-center gap-space-2">
+            <span className="font-body text-body text-text-muted">{historyStrings.gpx.locked}</span>
+            <LockChip feature="gpx" />
+          </div>
+        ) : (
+          <Button
+            variant="quiet"
+            // aria-disabled, not disabled: the focus stays on the button while the file is made.
+            aria-disabled={exporting || undefined}
+            onPress={exporting ? undefined : () => void exportGpx()}
+          >
+            {t.exportGpx}
+          </Button>
+        )}
         <Button variant="quiet" onPress={() => setConfirming(true)}>
           {t.delete}
         </Button>

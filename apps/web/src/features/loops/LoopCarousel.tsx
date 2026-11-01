@@ -26,6 +26,8 @@ export interface LoopCarouselProps {
   units: Units;
   activeIndex: number;
   onActiveChange: (index: number) => void;
+  /** Whether the user has Offlead unlocked (SPEC decision 75). */
+  unlocked?: boolean;
 }
 
 /**
@@ -37,7 +39,13 @@ export interface LoopCarouselProps {
  *
  * Mount it with a `key` per set of loops: a new set starts at the first card.
  */
-export function LoopCarousel({ loops, units, activeIndex, onActiveChange }: LoopCarouselProps) {
+export function LoopCarousel({
+  loops,
+  units,
+  activeIndex,
+  onActiveChange,
+  unlocked = true,
+}: LoopCarouselProps) {
   const reduced = useReducedMotion();
   const scroller = useRef<HTMLDivElement>(null);
   const slides = useRef<(HTMLDivElement | null)[]>([]);
@@ -158,7 +166,13 @@ export function LoopCarousel({ loops, units, activeIndex, onActiveChange }: Loop
             className="ol-card-in w-[calc(100%-var(--ol-space-5))] shrink-0 snap-start"
             style={{ '--ol-card-delay': `${staggerMs(i, STAGGER_CARDS)}ms` } as CSSProperties}
           >
-            <LoopCard loop={loop} units={units} position={i + 1} count={loops.length} />
+            <LoopCard
+              loop={loop}
+              units={units}
+              position={i + 1}
+              count={loops.length}
+              unlocked={unlocked}
+            />
           </div>
         ))}
       </div>

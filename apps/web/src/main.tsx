@@ -11,6 +11,7 @@ import { installE2eMotion } from './app/e2eMotion';
 import { purgeStaleLoopsOnStart } from './lib/db/loops';
 import { syncThemeChrome } from './lib/platform/themeChrome';
 import { initEntitlement } from './lib/entitlement';
+import { initAppLinks } from './features/share/appLinks';
 import { initSettings, readStoredTheme } from './lib/settings';
 import { setUsageCounts, startTelemetry } from './lib/telemetry';
 import './styles/global.css';
@@ -35,6 +36,9 @@ void initSettings().then(async (settings) => {
 startTelemetry();
 // Offlead Unlock: reads the cached answer at once and asks Google Play (or the fake) in the background.
 initEntitlement();
+// App Links: handles loop links that arrive while the app is running (Capacitor `appUrlOpen`
+// listener) and cold-start links (`App.getLaunchUrl()`). Only runs on the Android app.
+initAppLinks();
 // The Android bars' icon colours follow the theme from the first frame too.
 syncThemeChrome(readStoredTheme());
 // The e2e suite's fast motion (app/e2eMotion.ts): dev builds only, and only with its flag set.

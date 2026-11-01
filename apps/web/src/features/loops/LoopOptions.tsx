@@ -29,6 +29,7 @@ import { useMediaQuery, WIDE_QUERY } from '../../ui/useMediaQuery';
 import { usePlaceTools } from '../places/usePlaceTools';
 import { SendLoop } from '../share/SendLoop';
 import { WALKING_PATH } from '../walking/paths';
+import { useEntitlement } from '../../lib/entitlement/useEntitlement';
 import { type LoopQuery, type LoopsState, type UseLoopsResult } from './contract';
 import { AccessLandNote, startsAwayM } from './LoopCard';
 import { LoopCarousel } from './LoopCarousel';
@@ -187,6 +188,7 @@ export interface LoopOptionsViewProps {
 
 /** The screen without the hook, so tests can hand it any state. */
 export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsViewProps) {
+  const { unlocked } = useEntitlement();
   useDocumentTitle(loopStrings.title);
   const { state, shuffle, shuffling, retry } = result;
   const navigate = useNavigate();
@@ -405,6 +407,7 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
             modes={modes}
             onChange={onModesChange}
             className="absolute left-[calc(max(var(--ol-space-3),var(--ol-inset-left))+var(--ol-touch)+var(--ol-space-2))] top-[calc(var(--ol-inset-top)+var(--ol-space-3))] z-20"
+            unlocked={unlocked}
           />
         )}
         {/* Back is top-left; the map's controls are top-right, in the same row, so they are always
@@ -427,6 +430,7 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
           aria-label={loopStrings.mapLabel}
           description={mapDescription}
           zoomControls
+          unlocked={unlocked}
           onFailure={setMapRetryFrom}
           route={line}
           position={walker}
@@ -509,6 +513,7 @@ export function LoopOptionsView({ query, result, onModesChange }: LoopOptionsVie
                 units={units}
                 activeIndex={index}
                 onActiveChange={(i) => setPick({ key: loopsKey, index: i })}
+                unlocked={unlocked}
               />
               {selected && (
                 <SendLoop

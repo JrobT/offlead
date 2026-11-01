@@ -35,6 +35,17 @@
     <canvas aria-hidden="true" id="scene"></canvas>
 
     <div class="brand-content">
+      <!-- Shared loop banner (hidden until JS shows it for a loop hash). -->
+      <div id="loop-banner" class="loop-banner" role="region" aria-label="Shared loop" hidden>
+        <div class="wrap">
+          <h2 id="loop-banner-heading">Someone sent you a loop</h2>
+          <p id="loop-banner-body">
+            Open it in the Offlead app. The loop is in the link, and it is never sent to our server.
+          </p>
+          <span class="play-pill" id="loop-banner-play">Coming soon to Google Play</span>
+        </div>
+      </div>
+
       <!-- Sticky navigation -->
       <header class="site-nav wrap" role="banner">
         <a class="wordmark" href="/" aria-label="Offlead home">offlead</a>

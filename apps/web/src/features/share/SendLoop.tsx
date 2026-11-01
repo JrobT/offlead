@@ -3,6 +3,9 @@ import { formatDistance, type Loop, type Units } from '@offlead/core';
 import { useState } from 'react';
 import { Dialog, DialogTrigger, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { Button } from '../../ui/Button';
+import { isLocked } from '../../lib/entitlement/limits';
+import { useEntitlement } from '../../lib/entitlement/useEntitlement';
+import { openPaywall } from '../../features/unlock/paywallStore';
 import { buildLoopLink } from './loopLink';
 import { loopLinkStrings } from './loopLinkStrings';
 import { linkOrigin, sendLoopLink, type SendResult } from './sendLoopLink';
@@ -22,10 +25,12 @@ export interface SendLoopProps {
  */
 export function SendLoop({ loop, units, className }: SendLoopProps) {
   const t = loopLinkStrings.send;
+  const { unlocked } = useEntitlement();
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<SendResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState('');
+  const linkLocked = isLocked('loop-link', unlocked);
 
   function onOpenChange(next: boolean) {
     setOpen(next);
@@ -86,7 +91,17 @@ export function SendLoop({ loop, units, className }: SendLoopProps) {
               )}
               <div className="flex flex-col gap-space-2">
                 {/* The first thing in the dialog to reach: the privacy line is read before it. */}
-                <Button onPress={() => void send()} isLoading={busy} data-testid="send-loop-action">
+                <Button
+                  onPress={() => {
+                    if (linkLocked) {
+                      openPaywall('loop-link');
+                      return;
+                    }
+                    void send();
+                  }}
+                  isLoading={busy}
+                  data-testid="send-loop-action"
+                >
                   {t.action}
                 </Button>
                 <Button

@@ -37,4 +37,9 @@ export const statsStrings = {
   unnamedPark: 'A park',
   hours: 'h',
   minutes: 'min',
+
+  unlock: {
+    lockedTitle: 'Stats are part of Offlead Unlock',
+    lockedAction: "See what's included",
+  },
 } as const;

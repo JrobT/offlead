@@ -461,11 +461,11 @@ export function createWorld(opts: WorldOpts): WorldResult {
   const hemiLight = new THREE.HemisphereLight(
     pairColor('meadow', dark),
     pairColor('meadowDark', dark),
-    0.6,
+    dark ? 0.9 : 1.6,
   );
   lights.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight(0xfff4e0, 0.8);
+  const dirLight = new THREE.DirectionalLight(0xfff4e0, dark ? 1.0 : 1.9);
   dirLight.position.set(12, 8, 6);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.width = 1024;
@@ -482,7 +482,7 @@ export function createWorld(opts: WorldOpts): WorldResult {
   group.add(lights);
 
   // Fog — quiet morning atmosphere (near 18, far 55).
-  const fog = new THREE.Fog(pairColor('fog', dark), 18, 55);
+  const fog = new THREE.Fog(pairColor('fog', dark), 30, 90);
 
   // Fireflies — 20 small emissive spheres, hidden when light.
   const fireflies: THREE.Mesh[] = [];

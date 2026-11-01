@@ -3,6 +3,9 @@ import { LOOP_MODES, type LoopMode } from '@offlead/core';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Chip } from '../../ui/Chip';
 import { cx, focusRing } from '../../ui/cx';
+import { isLocked } from '../../lib/entitlement/limits';
+import { LockChip } from '../../features/unlock/LockChip';
+import { openPaywall } from '../../features/unlock/paywallStore';
 import { GrowPanel } from './GrowPanel';
 import { loopStrings } from './loopStrings';
 
@@ -10,6 +13,8 @@ export interface LoopModesControlProps {
   modes: readonly LoopMode[];
   onChange: (modes: LoopMode[]) => void;
   className?: string;
+  /** Whether the user has Offlead unlocked (SPEC decision 75). */
+  unlocked?: boolean;
 }
 
 /**
@@ -19,11 +24,17 @@ export interface LoopModesControlProps {
  * pins' zoom stay as they were. Each press is a new load with the options as flags (never a
  * position, decision 67). Pressing the button again, Escape or anywhere else closes the panel.
  */
-export function LoopModesControl({ modes, onChange, className }: LoopModesControlProps) {
+export function LoopModesControl({
+  modes,
+  onChange,
+  className,
+  unlocked = true,
+}: LoopModesControlProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  const optionsLocked = isLocked('loop-options', unlocked);
 
   useEffect(() => {
     if (!open) return;
@@ -95,7 +106,10 @@ export function LoopModesControl({ modes, onChange, className }: LoopModesContro
           'rounded-md bg-bg p-space-3 shadow-sheet',
         )}
       >
-        <p className="m-0 w-full text-small text-text-muted">{loopStrings.modesIntro}</p>
+        <div className="flex w-full items-center justify-between gap-space-2">
+          <p className="m-0 w-full text-small text-text-muted">{loopStrings.modesIntro}</p>
+          {optionsLocked && <LockChip feature="loop-options" />}
+        </div>
         {LOOP_MODES.map((mode) => (
           <Chip
             key={mode}
@@ -105,9 +119,15 @@ export function LoopModesControl({ modes, onChange, className }: LoopModesContro
             // Each option toggles on its own: a tick pops in as it turns on (DESIGN.md §5, M4).
             tick
             isSelected={modes.includes(mode)}
-            onChange={(pressed) =>
-              onChange(pressed ? [...modes, mode] : modes.filter((m) => m !== mode))
-            }
+            onChange={(pressed) => {
+              if (optionsLocked) {
+                if (pressed) {
+                  openPaywall('loop-options');
+                }
+                return;
+              }
+              onChange(pressed ? [...modes, mode] : modes.filter((m) => m !== mode));
+            }}
           >
             {loopStrings.modes[mode]}
           </Chip>

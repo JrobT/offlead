@@ -4,6 +4,9 @@ import type { Walk } from '@offlead/core';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
+import { canShowWalks } from '../../lib/entitlement/limits';
+import { useEntitlement } from '../../lib/entitlement/useEntitlement';
+import { LockChip } from '../unlock/LockChip';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
 import { cx, focusRing } from '../../ui/cx';
@@ -32,6 +35,7 @@ const rowClass = cx(
 export function WalksScreen() {
   useDocumentTitle(strings.walks.title);
   const history = useWalkHistory();
+  const { unlocked } = useEntitlement();
 
   return (
     <Screen>
@@ -50,7 +54,7 @@ export function WalksScreen() {
             {t.loadFailed}
           </p>
         )}
-        {history.status === 'ready' && <WalksReady history={history} />}
+        {history.status === 'ready' && <WalksReady history={history} unlocked={unlocked} />}
       </Handover>
     </Screen>
   );
@@ -59,9 +63,10 @@ export function WalksScreen() {
 type Ready = Extract<ReturnType<typeof useWalkHistory>, { status: 'ready' }>;
 
 /** The loaded Walks tab: the empty state, or favourites and the list, rising in as one batch. */
-function WalksReady({ history }: { history: Ready }) {
+function WalksReady({ history, unlocked }: { history: Ready; unlocked: boolean }) {
   const navigate = useNavigate();
   const batch = useFirstBatch();
+  const visibleCount = canShowWalks(history.walks.length, unlocked);
   if (history.walks.length === 0 && history.favourites.length === 0) {
     return (
       <EmptyState
@@ -80,7 +85,13 @@ function WalksReady({ history }: { history: Ready }) {
   return (
     <>
       <Favourites entries={history.favourites} units={history.units} firstBatch={batch.current} />
-      <WalkList history={history} firstBatch={batch.current} offset={history.favourites.length} />
+      <WalkList
+        history={history}
+        firstBatch={batch.current}
+        offset={history.favourites.length}
+        visibleCount={visibleCount}
+      />
+      {!unlocked && history.walks.length > visibleCount && <LockRow />}
     </>
   );
 }
@@ -155,10 +166,12 @@ function WalkList({
   history,
   firstBatch,
   offset,
+  visibleCount,
 }: {
   history: Ready;
   firstBatch: boolean;
   offset: number;
+  visibleCount: number;
 }) {
   const [ghost] = useState(recentDeletedWalk);
   const [ghosted, setGhosted] = useState(ghost !== null);
@@ -173,7 +186,8 @@ function WalkList({
     () => (ghosted && ghost ? withWalk(history.walks, ghost) : history.walks),
     [ghosted, ghost, history.walks],
   );
-  const rows = usePresentItems(walks, (w) => w.id);
+  const visibleWalks = useMemo(() => walks.slice(0, visibleCount), [walks, visibleCount]);
+  const rows = usePresentItems(visibleWalks, (w) => w.id);
   const byId = new Map(rows.map((r) => [r.key, r]));
   const items = groupByMonth(rows.map((r) => r.item));
   const { start, end, before, after, listRef, measureRef } = useWindow(items, ESTIMATES);
@@ -292,5 +306,15 @@ function Item({
     <Link to={walkDetailPath(walk.id)} data-testid="walk-row" className={rowClass}>
       {body}
     </Link>
+  );
+}
+
+/** A quiet row under the walk list when locked: text + LockChip. */
+function LockRow() {
+  return (
+    <div className="mt-space-4 flex items-center justify-center gap-space-2">
+      <span className="font-body text-body text-text-muted">{t.unlock.lockedRow}</span>
+      <LockChip feature="history" />
+    </div>
   );
 }

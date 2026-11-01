@@ -1,4 +1,8 @@
 import { SettingsUnlockRow } from '../unlock/SettingsUnlockRow';
+import { isLocked } from '../../lib/entitlement/limits';
+import { useEntitlement } from '../../lib/entitlement/useEntitlement';
+import { LockChip } from '../unlock/LockChip';
+import { historyStrings as historyT } from '../history/historyStrings';
 import { CaretLeft } from '@phosphor-icons/react/dist/csr/CaretLeft';
 import { CALIBRATE_DEFAULTS, formatSpeed, type CalibratedPace } from '@offlead/core';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -76,6 +80,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
  */
 export function SettingsScreen() {
   useDocumentTitle(t.title);
+  const { unlocked } = useEntitlement();
   const [theme, setTheme] = useTheme();
   const { settings } = useSettings();
   const goBack = useGoBack();
@@ -312,15 +317,22 @@ export function SettingsScreen() {
 
           <Section id="export-heading" title={t.exportLabel}>
             <p className="mt-space-2 font-body text-body text-text-muted">{t.exportIntro}</p>
-            <Button
-              variant="secondary"
-              className="mt-space-3 w-full"
-              // aria-disabled, not disabled: the focus stays on the button while the file is made.
-              aria-disabled={exportState === 'working' || undefined}
-              onPress={exportState === 'working' ? undefined : () => void exportAll()}
-            >
-              {exportState === 'working' ? t.exportWorking : t.exportButton}
-            </Button>
+            {isLocked('gpx', unlocked) ? (
+              <div className="mt-space-3 flex items-center gap-space-2">
+                <span className="font-body text-body text-text-muted">{historyT.gpx.locked}</span>
+                <LockChip feature="gpx" />
+              </div>
+            ) : (
+              <Button
+                variant="secondary"
+                className="mt-space-3 w-full"
+                // aria-disabled, not disabled: the focus stays on the button while the file is made.
+                aria-disabled={exportState === 'working' || undefined}
+                onPress={exportState === 'working' ? undefined : () => void exportAll()}
+              >
+                {exportState === 'working' ? t.exportWorking : t.exportButton}
+              </Button>
+            )}
             <div aria-live="polite" className="mt-space-2 font-body text-small">
               {exportState === 'empty' && <p className="m-0 text-text-muted">{t.exportEmpty}</p>}
               {exportState === 'error' && <p className="m-0 text-error">{t.exportError}</p>}

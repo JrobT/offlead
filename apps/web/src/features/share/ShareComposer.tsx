@@ -26,6 +26,10 @@ import {
   type ReactNode,
 } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
+import { isLocked } from '../../lib/entitlement/limits';
+import { useEntitlement } from '../../lib/entitlement/useEntitlement';
+import { LockChip } from '../unlock/LockChip';
+import { openPaywall } from '../unlock/paywallStore';
 import { cubicBezier, easeInOut, routeDrawDuration } from '../../lib/map/motion';
 import type { ShareProvider } from '../../lib/platform/types';
 import { trackShareSent } from '../../lib/telemetry';
@@ -142,9 +146,11 @@ export function ShareComposer({
   message,
 }: ShareComposerProps) {
   const t = shareStrings.composer;
+  const { unlocked } = useEntitlement();
   const reduced = useReducedMotion() ?? false;
   const [index, setIndex] = useState(() => clampIndex(CARD_LAYOUTS.indexOf(initialLayout)));
   const layout: CardLayout = CARD_LAYOUTS[index] ?? 'route';
+  const layoutLocked = index > 0 && isLocked('share-layouts', unlocked);
   const [photo, setPhoto] = useState<ImageBitmap | null>(null);
   const [photoError, setPhotoError] = useState(false);
   const [photoCancelled, setPhotoCancelled] = useState(false);
@@ -411,6 +417,10 @@ export function ShareComposer({
   };
 
   const onSaveClick = async () => {
+    if (layoutLocked) {
+      openPaywall('share-layouts');
+      return;
+    }
     setSaving(true);
     setNotice(null);
     try {
@@ -430,6 +440,10 @@ export function ShareComposer({
   };
 
   const onShareClick = async () => {
+    if (layoutLocked) {
+      openPaywall('share-layouts');
+      return;
+    }
     if (!share) return;
     setSharing(true);
     setNotice(null);
@@ -501,13 +515,21 @@ export function ShareComposer({
 
         {photoAllowed && (
           <div className="absolute inset-x-0 bottom-space-3 flex justify-center gap-space-2 px-space-3">
-            <AriaButton
-              onPress={() => fileRef.current?.click()}
-              className={cx(onCardPill, 'px-space-3', onCardFocusRing)}
-            >
-              <Camera aria-hidden="true" size={20} weight="bold" />
-              {photo ? t.changePhoto : t.addPhoto}
-            </AriaButton>
+            {layoutLocked ? (
+              <div className="inline-flex items-center gap-space-1 rounded-pill bg-[var(--ol-share-ink)] px-space-3 py-space-1 font-body text-small font-semibold text-[var(--ol-share-bg)]">
+                <Camera aria-hidden="true" size={20} weight="bold" />
+                {t.lockedPhoto}
+                <LockChip feature="share-layouts" />
+              </div>
+            ) : (
+              <AriaButton
+                onPress={() => fileRef.current?.click()}
+                className={cx(onCardPill, 'px-space-3', onCardFocusRing)}
+              >
+                <Camera aria-hidden="true" size={20} weight="bold" />
+                {photo ? t.changePhoto : t.addPhoto}
+              </AriaButton>
+            )}
             {photo && (
               <AriaButton
                 aria-label={t.removePhoto}

@@ -14,6 +14,10 @@ import { CaretRight } from '@phosphor-icons/react/dist/csr/CaretRight';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Screen, useDocumentTitle } from '../../app/Screen';
+import { isLocked } from '../../lib/entitlement/limits';
+import { useEntitlement } from '../../lib/entitlement/useEntitlement';
+import { LockChip } from '../unlock/LockChip';
+import { openPaywall } from '../unlock/paywallStore';
 import { useSettings } from '../../lib/settings';
 import { strings } from '../../strings';
 import { Button } from '../../ui/Button';
@@ -32,10 +36,15 @@ const PERIODS: Period[] = ['week', 'month', 'year'];
 export function StatsScreen() {
   useDocumentTitle(strings.stats.title);
   const navigate = useNavigate();
+  const { unlocked } = useEntitlement();
   const state = useFinishedWalks();
+  const locked = isLocked('stats', unlocked);
   return (
     <Screen>
-      <h1 className="font-display text-display-l font-black">{strings.stats.title}</h1>
+      <div className="flex items-center gap-space-2">
+        <h1 className="font-display text-display-l font-black">{strings.stats.title}</h1>
+        {locked && <LockChip feature="stats" />}
+      </div>
       {/* Loading hands over to the content with a crossfade and a light blur (M9). */}
       <Handover
         loading={state.status === 'loading'}
@@ -62,7 +71,10 @@ export function StatsScreen() {
             }
           />
         )}
-        {state.status === 'ready' && state.walks.length > 0 && <Dashboard walks={state.walks} />}
+        {locked && state.status === 'ready' && state.walks.length > 0 && <LockedStats />}
+        {state.status === 'ready' && state.walks.length > 0 && !locked && (
+          <Dashboard walks={state.walks} />
+        )}
       </Handover>
     </Screen>
   );
@@ -262,5 +274,17 @@ function Tile({
         {value}
       </dd>
     </RiseItem>
+  );
+}
+
+/** The locked stats: a short explanation + "See what's included" button + LockChip. */
+function LockedStats() {
+  return (
+    <div className="mt-space-6 flex flex-col items-center gap-space-3">
+      <p className="text-center font-body text-body">{t.unlock.lockedTitle}</p>
+      <Button variant="secondary" onPress={() => openPaywall('stats')}>
+        {t.unlock.lockedAction}
+      </Button>
+    </div>
   );
 }

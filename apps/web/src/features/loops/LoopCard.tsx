@@ -13,6 +13,8 @@ import { Badge } from '../../ui/Badge';
 import { cx } from '../../ui/cx';
 import { Presence } from '../../ui/motion/Presence';
 import { STAGGER_CARDS } from '../../ui/motion/tokens';
+import { isLocked } from '../../lib/entitlement/limits';
+import { LockChip } from '../../features/unlock/LockChip';
 import { loopNotes, WATER_GAP_OK_M, type LoopNotes } from './loopNotes';
 import { loopStrings } from './loopStrings';
 import { decodeLoopLine } from './polyline';
@@ -252,6 +254,8 @@ export interface LoopCardProps {
   position: number;
   count: number;
   className?: string;
+  /** Whether the user has Offlead unlocked (SPEC decision 75). */
+  unlocked?: boolean;
 }
 
 /**
@@ -259,7 +263,14 @@ export interface LoopCardProps {
  * time, and the badges. The Start button is not on the card: there is one per
  * screen, under the carousel, and it starts whichever card is showing.
  */
-export function LoopCard({ loop, units, position, count, className }: LoopCardProps) {
+export function LoopCard({
+  loop,
+  units,
+  position,
+  count,
+  className,
+  unlocked = true,
+}: LoopCardProps) {
   const percent = greenPercent(loop);
   const pins = loop.pins.length;
   const verdict = offLeadVerdict(loop.offLead);
@@ -267,6 +278,7 @@ export function LoopCard({ loop, units, position, count, className }: LoopCardPr
   const verdictText = loopStrings.offLead[verdict];
   const line = decodeLoopLine(loop.geometry);
   const away = startsAwayM(loop, line);
+  const badgesLocked = isLocked('offlead-badges', unlocked);
   return (
     <div
       role="group"
@@ -301,25 +313,31 @@ export function LoopCard({ loop, units, position, count, className }: LoopCardPr
         <Badge variant="green" className="ol-badge-in" style={badgeAt(0)}>
           {loopStrings.green(percent)}
         </Badge>
-        {/* Our estimate always carries its "Estimate" label; walkers' reports and "unknown" don't. */}
-        <Badge
-          variant={fromReports || verdict === 'unknown' ? 'pins' : 'estimate'}
-          className="ol-badge-in"
-          style={badgeAt(1)}
-        >
-          {fromReports ? loopStrings.fromReports(verdictText) : verdictText}
-        </Badge>
-        {pins > 0 && (
+        {badgesLocked ? (
+          <LockChip feature="offlead-badges" className="ol-badge-in" style={badgeAt(1)} />
+        ) : (
+          /* Our estimate always carries its "Estimate" label; walkers' reports and "unknown" don't. */
+          <Badge
+            variant={fromReports || verdict === 'unknown' ? 'pins' : 'estimate'}
+            className="ol-badge-in"
+            style={badgeAt(1)}
+          >
+            {fromReports ? loopStrings.fromReports(verdictText) : verdictText}
+          </Badge>
+        )}
+        {badgesLocked ? null : pins > 0 ? (
           <Badge variant="pins" className="ol-badge-in" style={badgeAt(2)}>
             {loopStrings.pins(pins)}
           </Badge>
-        )}
+        ) : null}
       </div>
-      {pins === 0 && (
-        <p data-testid="loop-no-pins" className="m-0 text-small text-text-muted">
-          {loopStrings.noPins}
-        </p>
-      )}
+      {badgesLocked
+        ? null
+        : pins === 0 && (
+            <p data-testid="loop-no-pins" className="m-0 text-small text-text-muted">
+              {loopStrings.noPins}
+            </p>
+          )}
       <LoopNoteLines loop={loop} units={units} />
     </div>
   );

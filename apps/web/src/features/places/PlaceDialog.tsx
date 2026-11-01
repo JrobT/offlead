@@ -10,6 +10,7 @@ import {
   TextField,
 } from 'react-aria-components';
 import { deletePlace, renamePlace, savePlace } from '../../lib/places';
+import { LockChip } from '../unlock/LockChip';
 import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Chip';
 import { cx, focusRing } from '../../ui/cx';
@@ -29,6 +30,8 @@ export interface PlaceDialogProps {
   onClose: () => void;
   /** The place was saved, changed or deleted (the dialog has asked to close). */
   onDone?: (outcome: PlaceOutcome) => void;
+  /** The free version already has its places (Offlead Unlock): a new place is not saved. */
+  locked?: boolean;
 }
 
 /**
@@ -36,7 +39,7 @@ export interface PlaceDialogProps {
  * tap away) and Save. It sits at the top of the screen, not the bottom, so the phone's keyboard
  * never covers it. Deleting asks once more, inside the dialog. Nothing leaves the phone.
  */
-export function PlaceDialog({ target, onClose, onDone }: PlaceDialogProps) {
+export function PlaceDialog({ target, onClose, onDone, locked }: PlaceDialogProps) {
   // The form stays as it was while the dialog leaves (M2), after the target has been cleared.
   const shown = useHeld(target);
   return (
@@ -53,6 +56,7 @@ export function PlaceDialog({ target, onClose, onDone }: PlaceDialogProps) {
             target={shown}
             onClose={onClose}
             onDone={onDone}
+            locked={locked}
           />
         )}
       </Modal>
@@ -64,8 +68,9 @@ function PlaceForm({
   target,
   onClose,
   onDone,
+  locked,
 }: Required<Pick<PlaceDialogProps, 'onClose'>> &
-  Pick<PlaceDialogProps, 'onDone'> & { target: PlaceTarget }) {
+  Pick<PlaceDialogProps, 'onDone'> & { target: PlaceTarget; locked?: boolean }) {
   const editing = target.kind === 'edit';
   const [label, setLabel] = useState(editing ? target.place.label : '');
   const [confirming, setConfirming] = useState(false);
@@ -75,6 +80,10 @@ function PlaceForm({
 
   async function run(work: () => Promise<PlaceOutcome | 'error' | 'full' | 'invalid'>) {
     if (busy) return;
+    if (locked && target.kind === 'new') {
+      setError(placeStrings.dialog.locked);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -199,13 +208,24 @@ function PlaceForm({
           </div>
         ) : (
           <div className="flex flex-col gap-space-2">
-            <Button type="submit" isDisabled={busy}>
-              {t.save}
-            </Button>
-            {editing && (
-              <Button variant="secondary" onPress={() => setConfirming(true)}>
-                {t.delete}
-              </Button>
+            {locked ? (
+              <div className="flex items-center gap-space-2">
+                <span className="font-body text-body text-text-muted">
+                  {placeStrings.dialog.locked}
+                </span>
+                <LockChip feature="places" />
+              </div>
+            ) : (
+              <>
+                <Button type="submit" isDisabled={busy}>
+                  {t.save}
+                </Button>
+                {editing && (
+                  <Button variant="secondary" onPress={() => setConfirming(true)}>
+                    {t.delete}
+                  </Button>
+                )}
+              </>
             )}
             <Button variant="quiet" onPress={onClose}>
               {t.cancel}

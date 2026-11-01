@@ -24,6 +24,7 @@ import type { ShareCardData } from '../share/shareTypes';
 import { Confetti } from './Confetti';
 import type { Highlight } from './highlights';
 import { Highlights } from './HighlightChips';
+import { SummaryNudge } from '../unlock/SummaryNudge';
 import { OffLeadQuestion } from './OffLeadQuestion';
 import { summaryStrings as t } from './summaryStrings';
 import { useWalkSummary } from './useWalkSummary';
@@ -53,6 +54,28 @@ function useHighlights(walk: Walk | undefined): Highlight[] {
     };
   }, [walk]);
   return items;
+}
+
+/** How many walks are saved (this one included), for the Unlock nudge; null until it is read. */
+function useSavedWalkCount(walk: Walk | undefined): number | null {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!walk) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { db } = await import('../../lib/db/schema');
+        const n = await db.walks.count();
+        if (!cancelled) setCount(n);
+      } catch {
+        // No count, no nudge.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [walk]);
+  return count;
 }
 
 export function SummaryScreen() {
@@ -110,6 +133,7 @@ export function SummaryScreen() {
     [walk, segments],
   );
   const highlights = useHighlights(walk);
+  const savedWalks = useSavedWalkCount(walk);
 
   if (state.status === 'loading' || (state.status === 'ready' && !provider)) {
     return (
@@ -239,6 +263,7 @@ export function SummaryScreen() {
             </div>
           </Presence>
           <Highlights items={highlights} show={cardReady} />
+          {cardReady && savedWalks !== null && <SummaryNudge finishedWalks={savedWalks} />}
           <p className="text-center text-small text-text-muted" data-testid="stats-line">
             {t.statsLine(walk.parksPassed.length)}
           </p>

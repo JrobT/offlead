@@ -10,6 +10,8 @@ export const placeStrings = {
   presetsLabel: 'Ideas',
 
   dialog: {
+    locked: "You've reached your free places. Unlock to save more.",
+
     addTitle: 'Add a place',
     editTitle: 'Your place',
     privacy: 'Only on this phone. Nothing is sent anywhere.',
@@ -44,5 +46,6 @@ export const placeStrings = {
     listLabel: 'Your places',
     edit: (label: string) => `Edit ${label}`,
     loadFailed: "Couldn't read your places just now.",
+    lockedAction: "See what's included",
   },
 } as const;

@@ -4,9 +4,11 @@
  * - Loads beats.ts (IntersectionObserver for phone screen swapping).
  * - Conditionally loads scene.ts (3D) only when WebGL exists, the user
  *   has not requested reduced motion, and data-saver is off.
+ * - Shows a loop banner when the page is opened with a `#/loop=` hash.
  */
 import { init as initBeats } from './beats';
 import { initPlay } from './play';
+import { initLoopBanner } from './loopBanner';
 import { SCENE_ENABLED } from './config';
 
 /* Content is only hidden for the entrance animation once JavaScript is running. */
@@ -43,5 +45,6 @@ function tryMountScene(): void {
 document.addEventListener('DOMContentLoaded', () => {
   initBeats();
   initPlay();
+  initLoopBanner();
   tryMountScene();
 });
