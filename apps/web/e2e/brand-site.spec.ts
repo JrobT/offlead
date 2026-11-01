@@ -3,7 +3,7 @@
 // scroll in, real light and dark, the QR code beyond wide desktops, the Play slot, and the 3D
 // hero with its static fallbacks (reduced motion, no WebGL, save-data, weak device).
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 const BRAND = 'http://localhost:5174/';
 
@@ -18,6 +18,17 @@ const force3d = (page: Page) =>
   page.addInitScript(() => {
     (window as unknown as { __offleadForce3d: boolean }).__offleadForce3d = true;
   });
+
+/**
+ * The two 3D tests that take screenshots of the animating scene: on a 2-vCPU runner the software
+ * renderer (SwiftShader) needs over a minute for them at 1280 x 800 (CI run 41310480816: both hit the
+ * 60 s limit, while they take 5 to 7 s on a laptop). A short viewport makes each frame cheaper, and the
+ * limit is raised; the sky and the camera do not depend on the size.
+ */
+async function lightenForSoftwareGl(page: Page, testInfo: TestInfo): Promise<void> {
+  testInfo.setTimeout(180_000);
+  await page.setViewportSize({ width: 1280, height: 360 });
+}
 
 /** The mean colour of the page-sized screenshot's top strip (the sky), as [r, g, b]. */
 async function topStripColour(page: Page): Promise<[number, number, number]> {
@@ -186,7 +197,10 @@ test.describe('the 3D hero', () => {
     viewport: { width: 1280, height: 800 },
   });
 
-  test('runs, has a sky that is not white, and the camera follows the scroll', async ({ page }) => {
+  test('runs, has a sky that is not white, and the camera follows the scroll', async ({
+    page,
+  }, testInfo) => {
+    await lightenForSoftwareGl(page, testInfo);
     await force3d(page);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -210,7 +224,8 @@ test.describe('the 3D hero', () => {
     expect(errors).toEqual([]);
   });
 
-  test('dark: a dusk sky, darker than the light one', async ({ page }) => {
+  test('dark: a dusk sky, darker than the light one', async ({ page }, testInfo) => {
+    await lightenForSoftwareGl(page, testInfo);
     await force3d(page);
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto(BRAND);
