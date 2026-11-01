@@ -70,23 +70,51 @@ function readCache(storage: Storage | null): {
   }
 }
 
-function writeCache(storage: Storage | null, state: EntitlementState): void {
+/**
+ * Saves the answer. `cachedAt` is when Play last confirmed ownership: pass `confirmedAt` when it
+ * just did; otherwise the old value is kept, and it is dropped for anything but "unlocked".
+ */
+function writeCache(storage: Storage | null, state: EntitlementState, confirmedAt?: number): void {
   try {
-    const raw = storage?.getItem(UNLOCK_STORAGE_KEY);
-    let existing: { cachedAt?: number } = {};
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed === 'object' && parsed !== null && 'cachedAt' in parsed) {
-        existing = parsed as { cachedAt?: number };
-      }
-    }
+    const existing = readCache(storage).cachedAt;
+    const cachedAt = state.status === 'unlocked' ? (confirmedAt ?? existing) : undefined;
     storage?.setItem(
       UNLOCK_STORAGE_KEY,
-      JSON.stringify({ status: state.status, price: state.price, ...existing }),
+      JSON.stringify({
+        status: state.status,
+        price: state.price,
+        ...(cachedAt === undefined ? {} : { cachedAt }),
+      }),
     );
   } catch {
     // Private mode or blocked storage: the state still holds for this session.
   }
+}
+
+/**
+ * What a Play answer means for the state. Owned is confirmed (and stamped). Not owned keeps an
+ * unlock Play confirmed in the last 24 hours: the adapter only says true or false, so a refund and
+ * a transient empty answer look the same, and a refund takes at most a day to show. An answer that
+ * throws never gets here: the caller keeps the state as it was.
+ */
+function resolveOwned(
+  owned: boolean,
+  price: string | null,
+  storage: Storage | null,
+  now = Date.now(),
+): { state: EntitlementState; confirmedAt?: number } {
+  if (owned) return { state: { status: 'unlocked', unlocked: true, price }, confirmedAt: now };
+  const cache = readCache(storage);
+  const inGrace =
+    cache.status === 'unlocked' &&
+    !pendingPurchase &&
+    typeof cache.cachedAt === 'number' &&
+    now - cache.cachedAt < GRACE_TTL_MS;
+  return {
+    state: inGrace
+      ? { status: 'unlocked', unlocked: true, price }
+      : { status: 'free', unlocked: false, price },
+  };
 }
 
 /**
@@ -116,45 +144,18 @@ export async function refresh(storage: Storage | null = safeStorage()): Promise<
   try {
     const owned = await adapter.queryOwned();
     const price = await adapter.getPrice();
-    const status: EntitlementStatus = owned ? 'unlocked' : 'free';
-    current = { status, unlocked: owned, price };
-    writeCache(storage, current);
+    const { state, confirmedAt } = resolveOwned(owned, price, storage);
+    current = state;
+    writeCache(storage, current, confirmedAt);
     publish(current);
   } catch {
     // Adapter error: keep the current state.
   }
 }
 
-/** Refreshes without publishing (background sync after init). */
+/** Refreshes without a caller waiting (background sync after init). */
 async function refreshSilent(storage: Storage | null): Promise<void> {
-  if (!adapter) return;
-  try {
-    const owned = await adapter.queryOwned();
-    const price = await adapter.getPrice();
-    const status: EntitlementStatus = owned ? 'unlocked' : 'free';
-    const next: EntitlementState = { status, unlocked: owned, price };
-
-    // Grace logic: adapter says owned=false while cache says unlocked and we did not error.
-    const cache = readCache(storage);
-    if (owned === false && cache.status === 'unlocked' && !pendingPurchase) {
-      // Check if grace period has expired.
-      if (typeof cache.cachedAt === 'number' && Date.now() - cache.cachedAt < GRACE_TTL_MS) {
-        // Still within grace: keep unlocked.
-        next.status = 'unlocked';
-        next.unlocked = true;
-      } else {
-        // Grace expired: downgrade to free.
-        next.status = 'free';
-        next.unlocked = false;
-      }
-    }
-
-    current = next;
-    writeCache(storage, current);
-    publish(current);
-  } catch {
-    // Adapter error: keep the current state.
-  }
+  await refresh(storage);
 }
 
 /** Starts a purchase flow. Never throws. */
@@ -168,7 +169,7 @@ export async function purchase(storage: Storage | null = safeStorage()): Promise
     if (result.kind === 'success') {
       const price = await adapter.getPrice().catch(() => current.price);
       current = { status: 'unlocked', unlocked: true, price };
-      writeCache(storage, current);
+      writeCache(storage, current, Date.now());
       publish(current);
     }
     return result;
@@ -186,7 +187,7 @@ export async function restore(storage: Storage | null = safeStorage()): Promise<
     if (result.kind === 'found') {
       const price = await adapter.getPrice().catch(() => current.price);
       current = { status: 'unlocked', unlocked: true, price };
-      writeCache(storage, current);
+      writeCache(storage, current, Date.now());
       publish(current);
     }
     return result;

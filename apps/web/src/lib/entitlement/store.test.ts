@@ -232,6 +232,53 @@ describe('store', () => {
       expect(getSnapshot().status).toBe('free');
     });
 
+    const stored = () => JSON.parse(storage.getItem(UNLOCK_STORAGE_KEY) ?? '{}');
+    const HOUR = 60 * 60 * 1000;
+
+    it('stamps cachedAt when Play confirms ownership', async () => {
+      const before = Date.now();
+      init(makeFakeAdapter({ queryOwned: async () => true }), storage);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(stored().status).toBe('unlocked');
+      expect(stored().cachedAt).toBeGreaterThanOrEqual(before);
+    });
+
+    it('stamps cachedAt on a purchase and a restore', async () => {
+      init(makeFakeAdapter({ queryOwned: async () => false }), storage);
+      await new Promise((r) => setTimeout(r, 20));
+      const before = Date.now();
+      await restore(storage);
+      expect(stored().cachedAt).toBeGreaterThanOrEqual(before);
+    });
+
+    it('a not-owned answer inside the grace window keeps the unlock and the old stamp', async () => {
+      const stamp = Date.now() - 12 * HOUR;
+      storage.setItem(
+        UNLOCK_STORAGE_KEY,
+        JSON.stringify({ status: 'unlocked', price: '£4.99', cachedAt: stamp }),
+      );
+      init(makeFakeAdapter({ queryOwned: async () => false }), storage);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(getSnapshot().unlocked).toBe(true);
+      // The window runs from the last confirmation: a "no" does not extend it.
+      expect(stored().cachedAt).toBe(stamp);
+    });
+
+    it('the same holds for a later refresh, and the unlock ends once the window has passed', async () => {
+      const stamp = Date.now() - 25 * HOUR;
+      storage.setItem(
+        UNLOCK_STORAGE_KEY,
+        JSON.stringify({ status: 'unlocked', price: '£4.99', cachedAt: stamp }),
+      );
+      init(makeFakeAdapter({ queryOwned: async () => false }), storage);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(getSnapshot().status).toBe('free');
+      expect(stored().status).toBe('free');
+      expect(stored().cachedAt).toBeUndefined();
+      await refresh(storage);
+      expect(getSnapshot().status).toBe('free');
+    });
+
     it('downgrades immediately when cache has no cachedAt', async () => {
       const notOwnedAdapter = makeFakeAdapter({ queryOwned: async () => false });
       init(notOwnedAdapter, storage);
