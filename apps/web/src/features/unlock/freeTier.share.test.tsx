@@ -60,10 +60,14 @@ describe('free tier: share card', () => {
       await waitFor(() => expect(slider().getAttribute('data-drawing')).toBe('false'));
       fireEvent.click(screen.getByRole('button', { name: dot }));
       const state = paywall();
-      fireEvent.click(screen.getByRole('button', { name: 'Share to stories' }));
+      // Locked controls say so in their name, so a screen reader hears it before the tap.
+      expect(screen.queryByRole('button', { name: 'Share to stories' })).toBeNull();
+      fireEvent.click(chip('Share to stories'));
       expect(state.current.feature).toBe('share-layouts');
       closePaywall();
-      fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+      fireEvent.click(
+        screen.getByRole('button', { name: /^Save.*, locked\. Opens Offlead Unlock\.$/ }),
+      );
       expect(state.current.feature).toBe('share-layouts');
       expect(shareSheet).not.toHaveBeenCalled();
       expect(screen.getAllByRole('button', { name: /Share cards, locked/ }).length).toBeGreaterThan(
@@ -78,7 +82,8 @@ describe('free tier: share card', () => {
     const input = screen.getByTestId('photo-input') as HTMLInputElement;
     const click = vi.spyOn(input, 'click');
     const state = paywall();
-    fireEvent.click(screen.getByRole('button', { name: 'Add a photo' }));
+    expect(screen.queryByRole('button', { name: 'Add a photo' })).toBeNull();
+    fireEvent.click(chip('Add a photo'));
     expect(state.current.feature).toBe('share-layouts');
     expect(click).not.toHaveBeenCalled();
     expect(chip('Share cards')).toBeTruthy();

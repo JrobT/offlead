@@ -32,7 +32,7 @@ export function LockChip({ feature, className, ...rest }: LockChipProps) {
       aria-label={unlockStrings.chipAriaName(unlockStrings.featureNames[feature])}
       data-testid="lock-chip"
       className={cx(
-        'inline-flex h-chip cursor-pointer items-center gap-space-1 rounded-pill',
+        'inline-flex h-chip min-h-[44px] min-w-[44px] cursor-pointer justify-center items-center gap-space-1 rounded-pill',
         'bg-surface px-space-3 font-body font-semibold text-body select-none',
         'ol-press',
         className,

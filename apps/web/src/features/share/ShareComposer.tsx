@@ -30,6 +30,7 @@ import { isLocked } from '../../lib/entitlement/limits';
 import { useEntitlement } from '../../lib/entitlement/useEntitlement';
 import { LockChip } from '../unlock/LockChip';
 import { openPaywall } from '../unlock/paywallStore';
+import { unlockStrings } from '../unlock/unlockStrings';
 import { cubicBezier, easeInOut, routeDrawDuration } from '../../lib/map/motion';
 import type { ShareProvider } from '../../lib/platform/types';
 import { trackShareSent } from '../../lib/telemetry';
@@ -521,6 +522,12 @@ export function ShareComposer({
               onPress={() =>
                 photoLocked ? openPaywall('share-layouts') : fileRef.current?.click()
               }
+              // Locked: it opens the paywall, so its name says so.
+              aria-label={
+                photoLocked
+                  ? unlockStrings.chipAriaName(photo ? t.changePhoto : t.addPhoto)
+                  : undefined
+              }
               className={cx(onCardPill, 'px-space-3', onCardFocusRing)}
             >
               <Camera aria-hidden="true" size={20} weight="bold" />
@@ -613,7 +620,12 @@ export function ShareComposer({
 
       <div className="flex flex-col gap-space-2">
         {share && (
-          <Button onPress={() => void onShareClick()} isLoading={sharing} isDisabled={saving}>
+          <Button
+            onPress={() => void onShareClick()}
+            isLoading={sharing}
+            isDisabled={saving}
+            aria-label={layoutLocked ? unlockStrings.chipAriaName(t.share) : undefined}
+          >
             <ShareFat aria-hidden="true" size={20} weight="bold" />
             {t.share}
           </Button>
@@ -623,6 +635,7 @@ export function ShareComposer({
           onPress={() => void onSaveClick()}
           isLoading={saving}
           isDisabled={sharing}
+          aria-label={layoutLocked ? unlockStrings.chipAriaName(t.saveImage) : undefined}
         >
           <DownloadSimple aria-hidden="true" size={20} weight="bold" />
           {t.saveImage}
