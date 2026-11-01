@@ -584,32 +584,41 @@ Play Console, **App content → Foreground service permissions** (it appears
 when the build declares `FOREGROUND_SERVICE_LOCATION`). The manifest declares
 one service, `WalkRecorderService`, of type `location`, and nothing else.
 
-**Type:** Location.
+**The form (as filled in, 2026-11-01).** It asks "What tasks require your app
+to use the FOREGROUND_SERVICE_LOCATION permission?" and offers Background
+location updates, User-initiated location sharing, Navigation, Geofencing and
+Other. Tick **Navigation** (the guided loop and its off-route nudge) and
+**Other** (recording the walk). Leave **Background location updates** unticked:
+the app never asks for "all the time" location. Each ticked task wants a video
+link (the same link for both); **Other** also wants "Describe permission use"
+("including why the task must start immediately and cannot be paused or
+restarted"), which has no visible length limit:
 
-**Declaration text (paste, then trim to the field's limit):**
+```
+Offlead records a dog walk while the phone is in the user's pocket, and guides the user round the loop they chose. When the user taps "Start walk", the app starts a foreground service of type location (WalkRecorderService) and shows an ongoing "Recording your walk" notification with the elapsed time and distance. The service reads the device location about once a second and saves each fix in the app's private storage, so the distance, time and route are complete even if the screen is off for the whole walk, and the off-route nudge works.
 
-> Offlead records a dog walk while the phone is in the user's pocket. When the
-> user taps "Start walk", the app starts a foreground service of type
-> `location` (`WalkRecorderService`) and shows an ongoing notification,
-> "Recording your walk", with the elapsed time and distance. The service reads
-> the device location about once a second and writes each fix to a file in the
-> app's private storage, so that distance, time and the track are correct when
-> the user finishes the walk, even if the screen has been off for the whole
-> walk. Without a foreground service, Android stops delivering location to the
-> app shortly after the screen turns off, and the walk would have gaps or be
-> lost. The service runs only between "Start walk" and "End walk" (or when the
-> user stops it from the notification). It starts only from a user action, in
-> the foreground, and it uses the "while in use" location permission: the app
-> does not request background ("all the time") location. The recorded walk
-> never leaves the device.
+The task must start immediately because the walk starts when the user taps "Start walk": any delay loses the first part of the route. It cannot be paused or restarted by the system because the user is walking in real time; a missed stretch cannot be recorded later, so the distance and time would be wrong. The user can pause or end the walk themselves at any time, in the app or from the notification.
 
-**User-impact answer** (if asked what happens if the task is deferred or
-interrupted): the user loses part of their walk, so distance and time are
-wrong.
+The service runs only between "Start walk" and "End walk", starts only from that user action in the foreground, and uses the "while in use" location permission. The app never requests background ("all the time") location, and the recorded walk never leaves the device.
+```
 
-**Demo video** (the form asks for a link, and wants it **under 30 seconds**;
-upload to YouTube as **unlisted**; a Play reviewer must be able to open it
-without signing in):
+The form's Save stays disabled until every ticked task has a video link.
+
+**Demo video:** [`play-assets/fgs-demo.mp4`](play-assets/fgs-demo.mp4) (26 s,
+720 × 1600, captioned). Upload it to YouTube as **unlisted** (a Play reviewer
+must be able to open it without signing in) and paste the link into both fields.
+
+It was recorded on the `A15_like_API35` emulator from the 1.0.0 release APK
+against the live Worker, with `adb emu geo fix` walking a straight line across
+Clapham Common at 1.6 m/s (no real person's location), `adb shell screenrecord`
+for one take, and ffmpeg to cut it to seven captioned steps: tap Start walk;
+0 m; the "Offlead is recording your walk" notification; screen off; screen
+back on with the distance up (0 m to 40 m); the notification still there; End
+walk and the summary. `screenrecord` writes no frames while the display is
+off, so the screen-off step is 3 s of black (the screen was off for about
+24 s). To remake it after a change to recording, follow the plan below:
+
+**Plan for the video** (the form wants it **under 30 seconds**):
 
 | Seconds  | Show                                                                                                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
