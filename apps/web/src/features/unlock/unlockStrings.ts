@@ -105,4 +105,15 @@ export const unlockStrings = {
     gpx: 'GPX export',
     'loop-link': 'Loop links',
   } as const,
+
+  // --- Summary nudge (SPEC §J5 item 5) ---
+
+  // The nudge body text.
+  nudgeText: "You've walked a lot. Unlock everything, one payment.",
+
+  // The primary CTA button label.
+  nudgeCta: "See what's included",
+
+  // The quiet dismiss button accessible name.
+  nudgeDismiss: 'Dismiss',
 } as const;

@@ -239,3 +239,15 @@ Record the date, build and result in the table below.
 | Date | Build | Cold start | Loops p50 / p90 | Pan fps | Battery, 40 min | Distance error |
 | ---- | ----- | ---------- | --------------- | ------- | --------------- | -------------- |
 |      |       |            |                 |         |                 |                |
+
+## Brand site (2026-11-01)
+
+Measured with headless Chromium against the built `dist-site` served locally (no network
+throttling, so these are floors, not field numbers): largest contentful paint 40 to 60 ms,
+cumulative layout shift 0.000, first load of **HTML 6.8 KB + JS 1.2 KB + CSS 2.8 KB gzip (about
+11 KB; budget 60 KB)**, 15 requests, about 1.2 MB of images (WebP stills and the screenshots, all
+local; none from a third party). The 3D scene is not loaded (`SCENE_ENABLED = false`); when it is
+on, it is a separate lazy chunk of about 143 KB gzip (budget 220 KB). Lighthouse (mobile) could not
+be run in this environment (Chrome refuses to attach under the sandbox), so the 90+ target is
+unmeasured: run `npx lighthouse https://offlead.uk/ --form-factor=mobile` from a normal terminal
+and record the scores here.
