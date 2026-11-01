@@ -165,20 +165,25 @@ web bundle was built with the fake billing adapter (`VITE_BILLING=fake`,
 `apps/web/src/lib/entitlement/index.ts`), or R8 has removed what the plugins
 need (below).
 
-### What was built and checked (2026-10-28, before decision 67)
+### What was built and checked (2026-11-01, the uploaded 1.0.0)
 
-This build is out of date: it predates decision 67, the Unlock (Play
-Billing), the motion pass and the summary redesign. **Make a fresh build**
-(above) and run `scripts/release-check.sh` on it before the first upload.
+The build uploaded to Play on 2026-11-01 (internal testing, then the closed
+test) was made from `c1017ca` with the steps above (the postcode files already
+in `apps/web/public/pc/`, the web app built against the production Worker).
+`scripts/release-check.sh` passes on it (its billing-adapter check was fixed in
+`4480533`: it had failed a good bundle). The upload certificate's SHA-256 is
+the one in section 1. The rows below without a date are from the first build
+(2026-10-28).
 
-| Check                                                 | Result                                                                                                                                                                                              |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bundleRelease` and `assembleRelease`                 | Build successful, signed with the upload key                                                                                                                                                        |
-| Package, version, target                              | `app.offlead`, versionCode 1, versionName 1.0.0, minSdk 24, targetSdk 36                                                                                                                            |
-| Size                                                  | **AAB 4,809,042 bytes (4.6 MiB). Release APK 5,671,088 bytes (5.4 MiB).** Largest parts: the map code and Sentry's four native libraries (about 2.9 MB; Sentry has since been removed, decision 67) |
-| Not debuggable; no `ACCESS_BACKGROUND_LOCATION`       | Confirmed with `aapt2`                                                                                                                                                                              |
-| Installed and run on an emulator (Android 15, API 35) | Yes. Home screen, "Use my location", three live loops from the production Worker with the map, Start walk                                                                                           |
-| Foreground service while recording                    | Running, type `location` (`types=0x8`), notification channel `walk_recording`, 40 m recorded with the screen turned off and on                                                                      |
+| Check                                                 | Result                                                                                                                                                                                         |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bundleRelease` and `assembleRelease`                 | Build successful, signed with the upload key                                                                                                                                                   |
+| Package, version, target                              | `app.offlead`, versionCode 1, versionName 1.0.0, minSdk 24, targetSdk 36                                                                                                                       |
+| Size (2026-11-01)                                     | **AAB 9,787,971 bytes (9.3 MiB). Release APK 9,058,116 bytes (8.6 MiB).** Play reports 8.71 MB for new installs. (The 2026-10-28 build was 4.6 MiB AAB, before the Unlock and the motion pass) |
+| Foreground-service demo (2026-11-01)                  | The release APK on the `A15_like_API35` emulator, a simulated walk: 0 m to 40 m with the screen off, notification shown, End walk stops it (section 7, `play-assets/fgs-demo.mp4`)             |
+| Not debuggable; no `ACCESS_BACKGROUND_LOCATION`       | Confirmed with `aapt2`                                                                                                                                                                         |
+| Installed and run on an emulator (Android 15, API 35) | Yes. Home screen, "Use my location", three live loops from the production Worker with the map, Start walk                                                                                      |
+| Foreground service while recording                    | Running, type `location` (`types=0x8`), notification channel `walk_recording`, 40 m recorded with the screen turned off and on                                                                 |
 
 Not yet done (it needs the phone): the
 **A15 smoke test** of the signed release APK (a real screen-off walk), which
@@ -317,6 +322,11 @@ record.
 
 ### 4.4 First upload: the internal testing track
 
+**State (2026-11-01):** steps 1 to 4 are done (release `1 (1.0.0)`, full
+roll-out at 21:26, Play App Signing on). Open: the app-signing SHA-256 into
+`assetlinks.json` (step 2), the A15 install from Play and the pre-launch
+report (steps 5 and 6), and everything under "Offlead Unlock in Play Console".
+
 1. **Test and release → Testing → Internal testing → Create new release.**
 2. When asked about **Play App Signing**, accept it (Google holds the app
    signing key; you keep the upload key from section 1).
@@ -380,6 +390,13 @@ been uploaded (step 3). Then, in order:
       it from Settings.
 
 ### 4.5 Closed test, then production
+
+**State (2026-11-01):** the closed track "Alpha" (release `1 (1.0.0)`, all 178
+countries, testers from the email list "Testers", feedback to
+`propaapps@gmail.com`) was sent to Google for review at about 22:15, together
+with the store listing and the App content answers (15 changes). Managed
+publishing is off, so the track goes live when it is approved. The 14 days
+start once 12 testers have opted in after that.
 
 1. Section 11: run the closed test for 14 consecutive days with at least 12
    opted-in testers.
@@ -721,6 +738,16 @@ personal account created recently must run a closed test with **at least 12
 testers opted in, for 14 consecutive days**, before applying for production.
 If testers opt out and the count drops below 12, the clock can reset.
 
+**As set up (2026-11-01):** the track is "Alpha", not "Dog walkers"; its
+countries are **all 178**, not just the UK, because paid testers are usually
+abroad (they type the postcode `SW4 0AA` for loops); the tester list is the
+**email list "Testers"**, not a Google Group, so each tester's Gmail address is
+added by hand. Twelve testers were ordered on Fiverr (they send their
+addresses first); keep recruiting real ones as a buffer, and say honestly how
+testers were found when applying for production (4.5 step 2). The opt-in link
+is `https://play.google.com/apps/testing/app.offlead` (it works once the track
+is approved).
+
 **Plan**
 
 | When               | What                                                                                                                                                                                                                                                                                                                                                                  |
@@ -796,8 +823,10 @@ play-screenshots --project=mobile-light --workers=1`, then again with
   doesn't show it. The loop sketch on the share cards is the synthetic fixture walk.
 - **State (2026-11-01):** regenerated from the current build. The site's own images in
   `apps/web/brand/assets/` were not replaced in this run (the site chat owns that folder);
-  re-run the two commands above once it has landed. Still to do by the owner: look at the eight
-  frames and upload them (4.3 step 11).
+  re-run the two commands above once it has landed. The eight frames were uploaded to the store
+  listing on 2026-11-01, with frames 2 and 4 stretched by one pixel to 1080 × 1920 (the
+  compositor had made them 1919 px tall; Play wants exactly 9:16). Fix the rounding in
+  `play-screenshots.spec.ts` before the next regeneration.
 
 Also:
 
