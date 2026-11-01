@@ -19,6 +19,10 @@ falls on walkers.
 **Re-run 2026-10-30 for postcode lookup on the phone (§7.1 done):** see §10.
 A typed postcode no longer leaves the phone; R3 is closed.
 
+**Re-run 2026-11-01 for the Offlead Unlock (Google Play Billing) and shared loop
+links through `https://offlead.uk/` App Links (§7.5):** see §12. No new personal
+data reaches the operator; the policy gains a paragraph on sent loops.
+
 ---
 
 ## 1. Screening: is a full DPIA required?
@@ -56,8 +60,8 @@ later change could quietly undo.
 | Off-lead answer: park id, yes / no / unsure                                                | Phone → Worker → D1                                                                                                                                  | Operator: no (park, answer, day only; no id, no IP). Cloudflare: with the IP, for the request                                                                                                                                    | Answer 90 days, totals per park kept; D1 backups 7 more days                               |
 | Usage events: name + small band                                                            | Phone → Worker → D1 daily tallies                                                                                                                    | No: added to per-day totals with no identifier                                                                                                                                                                                   | 13 months, then deleted by the daily cron (decision 52); D1 backups 7 more days            |
 | Postcode (only if the user types one)                                                      | Stays on the phone. The Android app reads its area's file (`/pc/<release>/SW.json`) from the copy built into the app (the hosted web app is retired) | No one receives the postcode or its area (§10)                                                                                                                                                                                   | Not stored                                                                                 |
-| **Open:** Offlead Unlock purchase (£4.99, one time)                                        | Phone → Google Play Billing. Nothing is sent to us; the phone keeps only an "unlocked" flag                                                          | Google: yes (the user's Google account, its purchase history, payment). Operator: no. Google controls the purchase history. **Needs the §7.5 re-run**                                                                            | Google's terms                                                                             |
-| **Open:** shared loop links (`https://offlead.uk/#/loop=…`, Android App Links)             | Phone → the app the user picks in the share sheet. The loop line is in the fragment, which browsers never send to a server                           | The user's choice. The line can show where a loop starts. Cloudflare Pages sees a request for `/` with the IP when a link opens in a browser. **Needs the §7.5 re-run**                                                          | Wherever the user sends it                                                                 |
+| Offlead Unlock purchase (£4.99, one time)                                                  | Phone → Google Play Billing. Nothing is sent to us; the phone keeps only an "unlocked" flag                                                          | Google: yes (the user's Google account, its purchase history, payment). Operator: no. Google controls the purchase history. Re-run 2026-11-01: §12                                                                               | Google's terms                                                                             |
+| Shared loop links (`https://offlead.uk/#/loop=…`, Android App Links)                       | Phone → the app the user picks in the share sheet. The loop line is in the fragment, which browsers never send to a server                           | The user's choice. The line can show where a loop starts. Cloudflare Pages sees a request for `/` with the IP when a link opens in a browser. Re-run 2026-11-01: §12                                                             | Wherever the user sends it                                                                 |
 | Map tiles and fonts (z/x/y around the view)                                                | Phone → tiles.openfreemap.org directly                                                                                                               | OpenFreeMap sees IP + map area. Its policy: access logs without IPs by default, all logs deleted after 7 days                                                                                                                    | Its own practice                                                                           |
 | Dog data PMTiles ranges (when `DATA_SERVING` is on)                                        | Phone → Worker → R2 via cache                                                                                                                        | Operator: no (the code logs the file name only; for loop scoring the ranges come from the square, the bucket and the Worker's loops, never the position; the map's dog-spot layer follows the map view). Cloudflare: with the IP | Not stored per request                                                                     |
 | IP address                                                                                 | Every request, at Cloudflare                                                                                                                         | Personal data (§4.2). Our Worker code never reads it; no request logs are switched on                                                                                                                                            | Cloudflare's own terms                                                                     |
@@ -226,21 +230,22 @@ Not made here (no code was changed). In order of value:
 5. **Re-run this DPIA** when anything new leaves the phone (accounts,
    sync, public walk links in release 2), when the GraphHopper host changes
    (re-run for Oracle Cloud on 2026-10-29: §9; again if it moves to another
-   host), or when dog data (`DATA_SERVING`) is switched on. **Open:** a
-   re-run for the Offlead Unlock (Google Play Billing) and for shared loop
-   links through `https://offlead.uk/` App Links (§2, the two open rows).
+   host), or when dog data (`DATA_SERVING`) is switched on. Done 2026-11-01
+   for the Offlead Unlock (Google Play Billing) and for shared loop links
+   through `https://offlead.uk/` App Links: §12.
 
 ---
 
 ## 8. Sign-off
 
-| Item                   | Decision                                                |
-| ---------------------- | ------------------------------------------------------- |
-| Measures approved by   | Owner (decision 67, 2026-10-29)                         |
-| Residual risk          | Low; R5 and R6 medium, disclosed (R3 closed, §10)       |
-| Review                 | At each change in §7.5, and at least once a year        |
-| GraphHopper on Oracle  | Re-run 2026-10-29 (§9): no new risk; owner, decision 69 |
-| Postcodes on the phone | Re-run 2026-10-30 (§10): R3 closed                      |
+| Item                   | Decision                                                         |
+| ---------------------- | ---------------------------------------------------------------- |
+| Measures approved by   | Owner (decision 67, 2026-10-29)                                  |
+| Residual risk          | Low; R5 and R6 medium, disclosed (R3 closed, §10)                |
+| Review                 | At each change in §7.5, and at least once a year                 |
+| GraphHopper on Oracle  | Re-run 2026-10-29 (§9): no new risk; owner, decision 69          |
+| Postcodes on the phone | Re-run 2026-10-30 (§10): R3 closed                               |
+| Unlock and loop links  | Re-run 2026-11-01 (§12): no new risk; one policy paragraph added |
 
 ---
 
@@ -369,3 +374,65 @@ sent or added to any export.
 **Result.** No new personal data, recipient, transfer or retention; lawful basis and
 the risks in §6 are unchanged. The policy needs no new statement; the data credit is
 in the terms (`apps/web/src/legal/content.ts`, `legal.test.tsx`).
+
+---
+
+## 12. Re-run: Offlead Unlock and shared loop links (2026-11-01, §7.5)
+
+Checked against the code on `main`, not the plan: `apps/web/src/lib/entitlement/`,
+`src/features/share/appLinks.ts` and `sharedLoopBoot.ts`, `src/lib/telemetry/`,
+the brand site's `_headers` and `index.html`, and the policy and terms in
+`apps/web/src/legal/content.ts`.
+
+### 12.1 Offlead Unlock (Google Play Billing, £4.99 once)
+
+**What reaches anyone.** The purchase is between the walker and Google Play.
+The entitlement code makes no network call of its own (no `fetch`, no logging, no
+error reporter); the Play Billing plugin talks to Google Play on the phone. We get
+no receipt, no purchase token, no account and no event: the usage counters
+(`src/lib/telemetry/`) have no paywall, purchase or restore bucket. The phone keeps
+one flag, `offlead.unlock.v1`, so the app works offline. "Delete all data" clears
+every `offlead.*` key, this one included; the app asks Google Play again on the next
+start, so deleting loses nothing the walker paid for.
+
+**Who is a controller.** Google, for the purchase, the payment and the purchase
+history (its own policy, which the privacy policy and the terms point to). We are
+not a processor or joint controller of that data, because we never receive it.
+
+**Result.** No new personal data, recipient, transfer or retention for the
+operator. Play Console's Data safety answer ("purchase history, processed by Google")
+matches. The policy section "Offlead Unlock (the optional purchase)" and the terms
+already say all of this; no wording change.
+
+### 12.2 Shared loop links (`https://offlead.uk/#/loop=...`, Android App Links)
+
+**What reaches anyone.** The loop's line is in the address fragment. Browsers never
+send a fragment to a server or in `Referer`. With App Links installed, Android hands
+the whole link to the app on the phone (`appUrlOpen` and `getLaunchUrl`), and
+`appLinks.ts` only passes the payload to the shared-loop screen: no network call, no
+log. The app takes the payload out of the address bar with `replaceState` and keeps it
+in the history entry on the phone. Opened in a browser, the brand site sees a request
+for `/` with the IP, as for any visit (Cloudflare Pages; no analytics beacon, no
+third-party script, `connect-src 'self'`). The loop banner (`brand/src/loopBanner.ts`)
+reads the fragment on the page and sends nothing. Google fetches
+`/.well-known/assetlinks.json` to verify the links; that request carries Google's
+address, not the walker's, and the file holds only the package name and a signing
+certificate fingerprint (public values).
+
+**Who sees the link.** The walker's chosen channel (a messaging app, mail): their
+choice, as the §2 row says. A loop's line can show where it starts, which can be near
+a home; the share screen is the place to say so, and sending is deliberate (one tap
+on the Android share sheet).
+
+**Result.** No new personal data reaches the operator, and no new recipient,
+transfer or retention. Risks in §6 are unchanged; the residual risk stays low. The
+privacy policy did not describe loop links at all: that was a real gap, closed the same day
+with a "Loops you send" paragraph in "What stays on your phone" (`content.ts`; effective date
+unchanged, the policy took effect the same day). The terms need nothing.
+
+### 12.3 What this review did not cover
+
+The real purchase and the App Links verification have not been tried on a device
+(`tasks/todo.md`, U1 and W6), so those flows are checked from the code only. Re-run
+this section when the Play app-signing key goes into `assetlinks.json`, and if
+anything about a purchase or a loop ever starts to be sent to our server.

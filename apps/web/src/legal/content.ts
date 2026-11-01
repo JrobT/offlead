@@ -177,6 +177,9 @@ export const privacy: LegalDocument = {
         p(
           'Location. The app asks for your location to find loops near you and to guide and record a walk, and uses it only while the app is in use. On Android, recording a walk shows a "Recording your walk" notification so that it keeps working with the screen off. Offlead never asks for "allow all the time" location. If you say no, you can type a postcode instead. You can change this at any time in your phone settings.',
         ),
+        p(
+          'Loops you send. When you send a loop to a friend, the app makes a link: https://offlead.uk/ followed by # and the loop\u2019s route. Everything after the # stays in the link. Browsers and Android never send it to a server, so it never reaches us. The route can show where the loop starts, so send it only to people you are happy to know that. Where the link goes after you pick an app on your phone\u2019s share sheet is up to that app and the person you send it to. If a friend opens the link in a web browser, our website sees an ordinary visit (their IP address, not the route), as with any web page.',
+        ),
       ],
     },
     {
