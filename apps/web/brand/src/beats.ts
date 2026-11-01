@@ -13,54 +13,46 @@ export interface Beat {
 }
 
 export interface BeatAsset {
-  /** File stem, e.g. "01-intro1" or "carousel-light". */
+  /** File stem, e.g. "01-intro1" or "carousel". */
   stem: string;
   /** File extension. */
   ext: string;
   /** true for a looping <video>, false for a <img>. */
   isVideo: boolean;
-  /** Sub-directory under assets: "light", "dark" or "screenshots". */
-  dir: string;
 }
+
+export type Theme = 'light' | 'dark';
+export const THEMES: readonly Theme[] = ['light', 'dark'];
+
+/**
+ * Where an asset lives for a theme. Every beat has a light and a dark capture, bare screens at
+ * 9:16 made by `apps/web/e2e/play-screenshots.spec.ts` (the two videos are device clips).
+ */
+export const assetPath = (asset: BeatAsset, theme: Theme, ext = asset.ext): string =>
+  `./assets/${theme}/${asset.stem}.${ext}`;
+
+const still = (stem: string): BeatAsset => ({ stem, ext: 'webp', isVideo: false });
 
 export const BEATS: Beat[] = [
   {
     id: 'beat-intro',
-    assets: [
-      { stem: '01-intro1', ext: 'webp', isVideo: false, dir: 'light' },
-      { stem: '02-intro2', ext: 'webp', isVideo: false, dir: 'light' },
-      { stem: '03-intro3', ext: 'webp', isVideo: false, dir: 'light' },
-    ],
+    assets: [still('01-intro1'), still('02-intro2'), still('03-intro3')],
   },
-  {
-    id: 'beat-home',
-    assets: [{ stem: '06-home40', ext: 'webp', isVideo: false, dir: 'light' }],
-  },
-  {
-    id: 'beat-loops',
-    assets: [{ stem: '08-loops', ext: 'webp', isVideo: false, dir: 'light' }],
-  },
-  {
-    id: 'beat-walking',
-    assets: [{ stem: '04-walking', ext: 'png', isVideo: false, dir: 'screenshots' }],
-  },
-  {
-    id: 'beat-summary',
-    assets: [{ stem: '05-walk-done', ext: 'png', isVideo: false, dir: 'screenshots' }],
-  },
-  {
-    id: 'beat-walks',
-    assets: [{ stem: '06-walks', ext: 'png', isVideo: false, dir: 'screenshots' }],
-  },
-  {
-    id: 'beat-stats',
-    assets: [{ stem: '07-stats', ext: 'png', isVideo: false, dir: 'screenshots' }],
-  },
-  {
-    id: 'beat-share',
-    assets: [{ stem: '08-share-card', ext: 'png', isVideo: false, dir: 'screenshots' }],
-  },
+  { id: 'beat-home', assets: [still('04-home')] },
+  { id: 'beat-loops', assets: [{ stem: 'carousel', ext: 'mp4', isVideo: true }] },
+  { id: 'beat-walking', assets: [still('07-walking')] },
+  { id: 'beat-summary', assets: [still('08-summary')] },
+  { id: 'beat-walks', assets: [still('09-walks')] },
+  { id: 'beat-stats', assets: [still('10-stats')] },
+  { id: 'beat-share', assets: [still('11-share')] },
 ];
+
+/** The theme the page shows: an explicit `data-theme` wins, else the system setting. */
+export function currentTheme(): Theme {
+  const set = document.documentElement.dataset.theme;
+  if (set === 'light' || set === 'dark') return set;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
 
 /* ---------- IntersectionObserver wiring ---------- */
 
@@ -75,9 +67,12 @@ export function init(): void {
   const phoneCaption = document.getElementById(PHONE_CAPTION) as HTMLDivElement | null;
   if (!phoneScreen || !phoneCaption) return;
 
-  /* Current beat index (0-based). */
+  /* The beat on show, so a theme change can redraw it. */
+  let shown: Beat | null = null;
 
   function updatePhone(beat: Beat): void {
+    shown = beat;
+    const theme = currentTheme();
     /* The early return above guarantees these are non-null. */
     const ps = phoneScreen!;
     const pc = phoneCaption!;
@@ -86,22 +81,22 @@ export function init(): void {
     pc.textContent = '';
 
     for (const asset of beat.assets) {
-      const assetPath = `./assets/${asset.dir}/${asset.stem}.${asset.ext}`;
       if (asset.isVideo) {
         const video = document.createElement('video') as HTMLVideoElement;
         video.setAttribute('playsinline', '');
         video.setAttribute('preload', 'metadata');
         video.setAttribute('loop', '');
+        video.muted = true;
         video.setAttribute('muted', '');
         video.setAttribute('aria-hidden', 'true');
         video.className = 'phone-video';
 
         const mp4Source = document.createElement('source') as HTMLSourceElement;
-        mp4Source.src = `./assets/${asset.dir}/${asset.stem}.mp4`;
+        mp4Source.src = assetPath(asset, theme, 'mp4');
         mp4Source.type = 'video/mp4';
 
         const webmSource = document.createElement('source') as HTMLSourceElement;
-        webmSource.src = `./assets/${asset.dir}/${asset.stem}.webm`;
+        webmSource.src = assetPath(asset, theme, 'webm');
         webmSource.type = 'video/webm';
 
         video.appendChild(mp4Source);
@@ -112,7 +107,7 @@ export function init(): void {
         queueMicrotask(() => video.play().catch(() => {}));
       } else {
         const img = document.createElement('img') as HTMLImageElement;
-        img.src = assetPath;
+        img.src = assetPath(asset, theme);
         img.alt = `Offlead app screenshot: ${asset.stem}`;
         img.className = 'phone-still';
         img.loading = 'eager';
@@ -120,6 +115,10 @@ export function init(): void {
       }
     }
   }
+
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (shown) updatePhone(shown);
+  });
 
   /* Observe every beat section. */
   const sections = document.querySelectorAll<HTMLElement>('[data-beat]');

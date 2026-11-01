@@ -8,14 +8,19 @@
 // MAP_LIVE=1 is needed: the stubbed fixture tiles are z14 only, so the zoomed-out loops map
 // would be blank. It fetches real OpenFreeMap tiles, so run it online.
 //
-// Each app screenshot is 1080 x 1920 (a 360 x 640 CSS viewport at 3x). A caption band of
-// 1080 x 240 goes above it, so the file is 1080 x 2160: 9:18, the tallest Play accepts
-// (the long side may be at most twice the short side). PLAY_SHOTS_CAPTIONS=0 skips the band
-// and writes the bare app screenshot instead.
+// Each app screenshot is 1080 x 1920 (a 360 x 640 CSS viewport at 3x). Every run writes the
+// bare screen, as WebP, to the site's `apps/web/brand/assets/<theme>/` (W7): run it once with
+// PLAY_SHOTS_THEME=light and once with PLAY_SHOTS_THEME=dark (default light). Unless
+// PLAY_SHOTS_CAPTIONS=0, it also writes the Play listing PNG: a caption band of 1080 x 240
+// above the screen, so the file is 1080 x 2160, 9:18, the tallest Play accepts (the long side
+// may be at most twice the short side). The listing uses the light run, except the share card
+// (dark). Needs `cwebp` (brew install webp).
 import { decodePolyline, type Line } from '@offlead/core';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { syntheticWalk } from '../../../packages/core/src/syntheticWalk';
 import { LOOPS_PATH } from '../src/features/loops/contract';
 import { LONDON_START, makeLoops } from '../src/features/loops/fixtures';
@@ -25,10 +30,15 @@ import { summaryPath, WALKING_PATH } from '../src/features/walking/paths';
 import { strings } from '../src/strings';
 import { installFakeGeolocation, type Fix } from './geo-support';
 import { stubBasemap } from './map-support';
+import { firstVisit } from './storage';
 
 const outDir = path.resolve(import.meta.dirname, '../../../docs/play-assets/screenshots');
 const fontDir = path.resolve(import.meta.dirname, '../node_modules/@fontsource-variable');
+const siteDir = path.resolve(import.meta.dirname, '../brand/assets');
 const captions = process.env.PLAY_SHOTS_CAPTIONS !== '0';
+const dark = process.env.PLAY_SHOTS_THEME === 'dark';
+const theme = dark ? 'dark' : 'light';
+const run = promisify(execFile);
 
 const CAPTION_H = 240;
 const APP = { width: 360, height: 640 };
@@ -42,6 +52,7 @@ test.use({
   deviceScaleFactor: 3,
   geolocation: { latitude: LONDON_START.lat, longitude: LONDON_START.lng },
   permissions: ['geolocation'],
+  colorScheme: theme,
 });
 
 // -- captions ------------------------------------------------------------------------
@@ -50,14 +61,14 @@ const font = async (family: string, file: string) =>
   (await readFile(path.join(fontDir, family, 'files', file))).toString('base64');
 
 /** Puts the caption above the app screenshot, in the brand fonts and the theme's colours. */
-async function compose(browser: Browser, png: Buffer, caption: string, dark: boolean) {
+async function compose(browser: Browser, png: Buffer, caption: string, darkBand: boolean) {
   const page = await browser.newPage({
     viewport: { width: 1080, height: 2160 },
     deviceScaleFactor: 1,
   });
   const nunito = await font('nunito', 'nunito-latin-wght-normal.woff2');
-  const bg = dark ? '#0C1410' : '#FFFFFF';
-  const ink = dark ? '#EAF1EC' : '#14532D';
+  const bg = darkBand ? '#0C1410' : '#FFFFFF';
+  const ink = darkBand ? '#EAF1EC' : '#14532D';
   await page.setContent(`<style>
     @font-face { font-family: Nunito; font-weight: 200 1000; src: url(data:font/woff2;base64,${nunito}) format('woff2'); }
     * { margin: 0; box-sizing: border-box; }
@@ -75,8 +86,14 @@ async function compose(browser: Browser, png: Buffer, caption: string, dark: boo
   return out;
 }
 
+/** A shot: the site's file stem, and the Play listing's (file stem and caption), if it has one. */
+interface Shot {
+  site: string;
+  listing?: { name: string; caption: string; dark?: boolean };
+}
+
 let browserRef: Browser;
-async function save(page: Page, name: string, caption: string, dark = false) {
+async function save(page: Page, shot: Shot) {
   // Two frames, so the last paint (the map, a count-up) has landed.
   await page.evaluate(
     () =>
@@ -85,9 +102,18 @@ async function save(page: Page, name: string, caption: string, dark = false) {
       ),
   );
   const app = await page.screenshot({ type: 'png' });
-  const png = captions ? await compose(browserRef, app, caption, dark) : app;
-  await mkdir(outDir, { recursive: true });
-  await writeFile(path.join(outDir, `${name}.png`), png);
+  const siteOut = path.join(siteDir, theme);
+  await mkdir(siteOut, { recursive: true });
+  const tmp = path.join(siteOut, `${shot.site}.png`);
+  await writeFile(tmp, app);
+  await run('cwebp', ['-quiet', '-q', '82', tmp, '-o', path.join(siteOut, `${shot.site}.webp`)]);
+  await rm(tmp);
+  const { listing } = shot;
+  if (captions && listing && dark === Boolean(listing.dark)) {
+    await mkdir(outDir, { recursive: true });
+    const png = await compose(browserRef, app, listing.caption, dark);
+    await writeFile(path.join(outDir, `${listing.name}.png`), png);
+  }
 }
 
 // -- seeding -------------------------------------------------------------------------
@@ -190,6 +216,26 @@ test.beforeEach(async ({ page, browser }) => {
   await stubBasemap(page);
 });
 
+test.describe('first visit', () => {
+  test.use({ storageState: firstVisit });
+
+  test('0 the three intro steps (the site only)', async ({ page }) => {
+    await page.goto('/');
+    const next = page.getByRole('button', { name: strings.intro.next });
+    for (const [i, step] of ['01-intro1', '02-intro2'].entries()) {
+      await expect(page.getByText(strings.intro.step(i + 1, 3))).toBeAttached();
+      await page.evaluate(() => document.fonts.ready);
+      await save(page, { site: step });
+      await next.click();
+    }
+    await expect(
+      page.getByRole('heading', { level: 1, name: strings.goal.explainerTitle }),
+    ).toBeFocused();
+    await page.evaluate(() => document.fonts.ready);
+    await save(page, { site: '03-intro3' });
+  });
+});
+
 test('1 home: choosing a goal', async ({ page }) => {
   await seed(page, []);
   await page.goto('/?state=ready');
@@ -197,12 +243,18 @@ test('1 home: choosing a goal', async ({ page }) => {
     page.getByRole('radio', { name: strings.goal.minutes(40), exact: true }),
   ).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  await save(page, '01-choose-a-goal', 'Tell Teemo how long you have');
+  await save(page, {
+    site: '04-home',
+    listing: { name: '01-choose-a-goal', caption: 'Tell Teemo how long you have' },
+  });
 });
 
 test('2 loops: three loops on the map', async ({ page }) => {
   await openLoops(page);
-  await save(page, '02-three-loops', 'Three loops, to the minute');
+  await save(page, {
+    site: '05-loops',
+    listing: { name: '02-three-loops', caption: 'Three loops, to the minute' },
+  });
 });
 
 test('3 loop detail: a second card, off-lead estimate', async ({ page }) => {
@@ -214,7 +266,10 @@ test('3 loop detail: a second card, off-lead estimate', async ({ page }) => {
   await expect(map(page)).toHaveAttribute('data-route-state', 'drawn');
   await expect(loopsScreen(page)).toHaveAttribute('data-map-idle', 'true');
   await expect(page.getByTestId('sheet')).toHaveAttribute('data-settled', 'true');
-  await save(page, '03-loop-detail', 'Green, and clearly an estimate');
+  await save(page, {
+    site: '06-loop-detail',
+    listing: { name: '03-loop-detail', caption: 'Green, and clearly an estimate' },
+  });
 });
 
 test('4 walking: the route filling in', async ({ page }) => {
@@ -250,10 +305,15 @@ test('4 walking: the route filling in', async ({ page }) => {
   const notice = page.getByTestId('screen-on-notice');
   if (await notice.isVisible()) await notice.getByRole('button').click();
   await page.clock.runFor(1_000);
-  await save(page, '04-walking', 'Pocket the phone. It keeps recording');
+  await save(page, {
+    site: '07-walking',
+    listing: { name: '04-walking', caption: 'Pocket the phone. It keeps recording' },
+  });
 });
 
 test('5 summary: Walk done, Teemo celebrating', async ({ page }) => {
+  // Reduced motion: no confetti, which a still picture would freeze into stray dots.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await seed(page, [fixtureFinished('shot-summary', { durationSec: 41 * 60 })]);
   await page.goto(summaryPath('shot-summary'));
   await expect(page.getByRole('slider', { name: shareStrings.composer.preview })).toHaveAttribute(
@@ -261,15 +321,20 @@ test('5 summary: Walk done, Teemo celebrating', async ({ page }) => {
     'false',
     { timeout: 15_000 },
   );
-  await page.waitForTimeout(1500); // the confetti lands
-  await save(page, '05-walk-done', 'A walk done. Teemo approves');
+  await save(page, {
+    site: '08-summary',
+    listing: { name: '05-walk-done', caption: 'A walk done. Teemo approves' },
+  });
 });
 
 test('6 walks history', async ({ page }) => {
   await seed(page, walkHistory());
   await page.goto('/walks');
   await expect(page.getByTestId('walk-row').first()).toBeVisible();
-  await save(page, '06-walks', 'Every walk, kept on your phone');
+  await save(page, {
+    site: '09-walks',
+    listing: { name: '06-walks', caption: 'Every walk, kept on your phone' },
+  });
 });
 
 test('7 stats', async ({ page }) => {
@@ -279,11 +344,14 @@ test('7 stats', async ({ page }) => {
   await expect(page.getByTestId('all-walks-map')).toBeVisible();
   await expect(page.getByTestId('stat-steps')).toHaveText(/^\d[\d,]*$/);
   await page.waitForTimeout(1500);
-  await save(page, '07-stats', 'Steps, distance and new parks');
+  await save(page, {
+    site: '10-stats',
+    listing: { name: '07-stats', caption: 'Steps, distance and new parks' },
+  });
 });
 
-test('8 share card (dark)', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+test('8 share card', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await seed(page, [fixtureFinished('shot-share', { durationSec: 41 * 60 })]);
   await page.goto(summaryPath('shot-share'));
   const composer = page.getByRole('region', { name: shareStrings.composer.label, exact: true });
@@ -296,5 +364,8 @@ test('8 share card (dark)', async ({ page }) => {
     el.scrollIntoView({ block: 'start' });
     window.scrollBy(0, -16);
   });
-  await save(page, '08-share-card', 'Share the walk. Not where you live', true);
+  await save(page, {
+    site: '11-share',
+    listing: { name: '08-share-card', caption: 'Share the walk. Not where you live', dark: true },
+  });
 });

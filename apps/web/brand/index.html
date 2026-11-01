@@ -97,12 +97,18 @@
           <!-- Phone frame (hero screenshot). -->
           <div class="phone-frame" aria-label="Offlead app preview">
             <div class="phone-screen" id="phone-screen">
-              <img
-                src="./assets/light/01-intro1.webp"
-                alt="Offlead app: welcome screen showing how to start a walk"
-                class="phone-still"
-                loading="eager"
-              />
+              <picture>
+                <source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="./assets/dark/01-intro1.webp"
+                />
+                <img
+                  src="./assets/light/01-intro1.webp"
+                  alt="Offlead app: welcome screen showing how to start a walk"
+                  class="phone-still"
+                  loading="eager"
+                />
+              </picture>
             </div>
             <div class="phone-caption" id="phone-caption">Welcome to Offlead</div>
           </div>
@@ -122,21 +128,39 @@
             </div>
             <div class="phone-frame" aria-label="App intro screenshots">
               <div class="phone-screen" id="phone-screen">
-                <img
-                  src="./assets/light/01-intro1.webp"
-                  alt="Offlead: choose your walk time or step goal"
-                  class="phone-still"
-                />
-                <img
-                  src="./assets/light/02-intro2.webp"
-                  alt="Offlead: pick a loop from three options"
-                  class="phone-still"
-                />
-                <img
-                  src="./assets/light/03-intro3.webp"
-                  alt="Offlead: enter a postcode or use your location"
-                  class="phone-still"
-                />
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="./assets/dark/01-intro1.webp"
+                  />
+                  <img
+                    src="./assets/light/01-intro1.webp"
+                    alt="Offlead: choose your walk time or step goal"
+                    class="phone-still"
+                  />
+                </picture>
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="./assets/dark/02-intro2.webp"
+                  />
+                  <img
+                    src="./assets/light/02-intro2.webp"
+                    alt="Offlead: pick a loop from three options"
+                    class="phone-still"
+                  />
+                </picture>
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="./assets/dark/03-intro3.webp"
+                  />
+                  <img
+                    src="./assets/light/03-intro3.webp"
+                    alt="Offlead: enter a postcode or use your location"
+                    class="phone-still"
+                  />
+                </picture>
               </div>
               <div class="phone-caption" id="phone-caption">Three steps to your walk</div>
             </div>
@@ -153,11 +177,17 @@
             </div>
             <div class="phone-frame" aria-label="App home screen">
               <div class="phone-screen">
-                <img
-                  src="./assets/light/06-home40.webp"
-                  alt="Offlead home screen: time goal chips (20, 40, 60 minutes)"
-                  class="phone-still"
-                />
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="./assets/dark/04-home.webp"
+                  />
+                  <img
+                    src="./assets/light/04-home.webp"
+                    alt="Offlead home screen: time goal chips (20, 40, 60 minutes)"
+                    class="phone-still"
+                  />
+                </picture>
               </div>
               <div class="phone-caption" id="phone-caption">Pick 40 minutes</div>
             </div>
@@ -171,16 +201,22 @@
                 Offlead finds three loops that start at your door, favour parks and trees, and say
                 what they pass. Swipe or tap the dots to compare. When "Off-lead likely" appears,
                 <em>that is an estimate</em> — based on park size and distance from roads — and it
-                gets better as walkers report. The screenshot above shows loop 3 as an example.
+                gets better as walkers report. The phone shows how they look.
               </p>
             </div>
             <div class="phone-frame" aria-label="Loop options screen">
               <div class="phone-screen">
-                <img
-                  src="./assets/light/08-loops.webp"
-                  alt="Offlead: three loop options with time, distance and off-lead badges"
-                  class="phone-still"
-                />
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="./assets/dark/05-loops.webp"
+                  />
+                  <img
+                    src="./assets/light/05-loops.webp"
+                    alt="Offlead: three loop options with time, distance and off-lead badges"
+                    class="phone-still"
+                  />
+                </picture>
               </div>
               <div class="phone-caption" id="phone-caption">Three loops ready</div>
             </div>
@@ -198,11 +234,17 @@
             </div>
             <div class="phone-frame" aria-label="Walking screen screenshot">
               <div class="phone-screen">
-                <img
-                  src="./assets/screenshots/04-walking.png"
-                  alt="Offlead walking screen: route progress with walked and remaining segments"
-                  class="phone-still"
-                />
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="./assets/dark/07-walking.webp"
+                  />
+                  <img
+                    src="./assets/light/07-walking.webp"
+                    alt="Offlead walking screen: route progress with walked and remaining segments"
+                    class="phone-still"
+                  />
+                </picture>
               </div>
               <div class="phone-caption" id="phone-caption">Follow the route</div>
             </div>
@@ -220,11 +262,17 @@
             </div>
             <div class="phone-frame" aria-label="Walk summary screenshot">
               <div class="phone-screen">
-                <img
-                  src="./assets/screenshots/05-walk-done.png"
-                  alt="Offlead walk summary: 41 minutes, 2.9 km, 82% green"
-                  class="phone-still"
-                />
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="./assets/dark/08-summary.webp"
+                  />
+                  <img
+                    src="./assets/light/08-summary.webp"
+                    alt="Offlead walk summary: 41 minutes, 2.9 km, 82% green"
+                    class="phone-still"
+                  />
+                </picture>
               </div>
               <div class="phone-caption" id="phone-caption">Walk summary</div>
             </div>
@@ -242,11 +290,17 @@
             </div>
             <div class="phone-frame" aria-label="Walks history screenshot">
               <div class="phone-screen">
-                <img
-                  src="./assets/screenshots/06-walks.png"
-                  alt="Offlead walks history: list of past walks"
-                  class="phone-still"
-                />
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="./assets/dark/09-walks.webp"
+                  />
+                  <img
+                    src="./assets/light/09-walks.webp"
+                    alt="Offlead walks history: list of past walks"
+                    class="phone-still"
+                  />
+                </picture>
               </div>
               <div class="phone-caption" id="phone-caption">Your walks</div>
             </div>
@@ -264,11 +318,17 @@
             </div>
             <div class="phone-frame" aria-label="Stats screen screenshot">
               <div class="phone-screen">
-                <img
-                  src="./assets/screenshots/07-stats.png"
-                  alt="Offlead stats: totals and averages for your walks"
-                  class="phone-still"
-                />
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="./assets/dark/10-stats.webp"
+                  />
+                  <img
+                    src="./assets/light/10-stats.webp"
+                    alt="Offlead stats: totals and averages for your walks"
+                    class="phone-still"
+                  />
+                </picture>
               </div>
               <div class="phone-caption" id="phone-caption">Your stats</div>
             </div>
@@ -296,11 +356,17 @@
             </div>
             <div class="phone-frame" aria-label="Share card screenshot">
               <div class="phone-screen">
-                <img
-                  src="./assets/screenshots/08-share-card.png"
-                  alt="Offlead share card: Instagram Story-sized graphic"
-                  class="phone-still"
-                />
+                <picture>
+                  <source
+                    media="(prefers-color-scheme: dark)"
+                    srcset="./assets/dark/11-share.webp"
+                  />
+                  <img
+                    src="./assets/light/11-share.webp"
+                    alt="Offlead share card: Instagram Story-sized graphic"
+                    class="phone-still"
+                  />
+                </picture>
               </div>
               <div class="phone-caption" id="phone-caption">Share to stories</div>
             </div>
