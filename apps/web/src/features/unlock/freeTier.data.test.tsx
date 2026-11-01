@@ -121,7 +121,7 @@ describe('free tier: stats', () => {
         <StatsScreen />
       </MemoryRouter>,
     );
-    await screen.findByText('Stats are part of Offlead Unlock');
+    await screen.findByText('See the whole pattern');
     expect(screen.queryByTestId('stat-walks')).toBeNull();
     const state = paywall();
     fireEvent.click(chip('Stats'));
