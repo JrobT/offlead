@@ -326,10 +326,18 @@ record.
      key's (the only one there today), and redeploy the site (runbook,
      "Deploy"). Without it, `https://offlead.uk/` loop links don't open the
      app installed from Play.
-3. Upload `app-release.aab`. Release name: `1.0.0 (1)`. Release notes (en-GB):
+3. Upload `app-release.aab`. Release name: `1.0.0 (1)`. Release notes (en-GB,
+   490 of Play's 500 characters):
 
-   > First release. Pick a time, get three green loops from where you're
-   > standing, and record the walk.
+   ```
+   First release.
+   • Say how long you have, or how many steps, and get three green dog-walk loops from your door.
+   • Follow the loop on the map, with a way home from wherever you are.
+   • Pocket the phone: the walk keeps recording with the screen off.
+   • Share a walk card that doesn't show your street.
+   • History, stats and your own saved places, all kept on your phone.
+   • Offlead Unlock (£4.99 once, no subscription) adds off-lead likely badges, dog-spot pins, loop options and more.
+   ```
 
 4. Add yourself as an internal tester (a list of email addresses; up to 100).
    Save, then **Review release → Start rollout to internal testing**.
@@ -403,10 +411,10 @@ badges are **estimates**, and everything stays on the phone.
 Limits (Play): title 30 characters, short description 80, full description
 4,000.
 
-**Title** (23 characters)
+**Title** (7 characters; the owner kept the plain name, 2026-11-01)
 
 ```
-Offlead: Dog Walk Loops
+Offlead
 ```
 
 **Short description** (73 characters)
@@ -415,7 +423,7 @@ Offlead: Dog Walk Loops
 Green loops for your dog walk, to the minute. Record it, even screen off.
 ```
 
-**Full description**
+**Full description** (2,628 characters)
 
 ```
 How long have you got?
@@ -424,14 +432,23 @@ Tell Offlead, and it finds three green loops that start where you're standing an
 
 Made for dog walks. Offlead was started by someone who moved to a new city with a black Labrador called Teemo and couldn't plan their usual 40-minute loop without an hour of map-fiddling. Now it takes seconds.
 
-WHAT YOU GET
-• Three loops that fit your time, or your step goal, each with a green score so you can pick the leafy one
-• Off-lead likely badges, clearly marked as estimates. Walkers' answers make them better over time
+FREE
+• Three loops that fit your time or your step goal, from where you are or a postcode, each with a green score so you can pick the leafy one
 • Your route on the map, an arrow back if you stray, and "Find a way home from here" if you need it
 • Recording that carries on with the screen off. A notification shows while it runs
-• A summary of every walk, plus history and stats, kept on your phone
+• A summary of every walk, your last 5 walks, and this week's walks, distance and time
 • A share card for the walks worth showing off, with no map of where you live (the first and last 200 m are cut)
-• Light and dark mode, large text, and a screen reader that has been tested
+• Up to 3 favourites and 3 of your own saved places, like a good bin or a gate that sticks
+• Light and dark mode, and large text
+
+OFFLEAD UNLOCK: ONE PAYMENT, YOURS FOR GOOD
+• Off-lead likely badges, clearly marked as estimates, and dog-spot pins on the map
+• Loop options: well-lit, paved, hot day, fewer likely meeting points
+• Your full walk history and the stats screen (month and year, averages, a map of all your walks)
+• All your saved places and unlimited favourites
+• Two more share-card layouts, and your own photo on the card
+• GPX export, and links that send a loop to a friend
+It's a one-time purchase through Google Play: no subscription, no ads and no account. Restore it on a new phone with the same Google account.
 
 YOUR WALKS STAY YOURS
 There are no accounts, no ads and no tracking. Your walks, tracks and favourites live on your phone and are never uploaded. Offlead uses your location only when you ask it to find loops and while a walk is recording. It never asks for "all the time" location. To find loops, only the rough area you're in (a square about 500 m across) goes to our server, never your exact position, and nothing that identifies you. You can switch off the anonymous usage counts in Settings, and "Delete all data" clears everything.
@@ -439,15 +456,17 @@ There are no accounts, no ads and no tracking. Your walks, tracks and favourites
 GOOD TO KNOW
 • Loops need a data connection. Recording, and the map of a loop you've started, work offline
 • Off-lead and park information is incomplete in places. Check the signs where you walk, and keep your dog under control
-• Free to download, with one optional unlock: a one-time purchase that opens everything. No subscription and no ads.
 
 Offlead is made by PropaApps. Questions or ideas: propaapps@gmail.com
 ```
 
-(Check "a screen reader that has been tested" against the T26 accessibility
-audit before publishing; delete the clause if you'd rather not claim it. Check
-"Loops need a data connection" and "the map of a loop you've started works
-offline" still hold at release: the T14 evidence shows both.)
+(Revised 2026-11-01 for the Unlock. The Free and Unlock lists follow the
+paywall's own list (`tickRows` in `apps/web/src/features/unlock/unlockStrings.ts`)
+and SPEC §6; change them together. The screen-reader claim was dropped with the
+TalkBack run. The 200 m trim is `DEFAULT_PRIVACY_TRIM_METERS` in
+`src/features/share/routeGeometry.ts`. Check "Loops need a data connection" and
+"the map of a loop you've started works offline" still hold at release: the T14
+evidence shows both.)
 
 **Release notes, 1.0.0:** see 4.4.
 
