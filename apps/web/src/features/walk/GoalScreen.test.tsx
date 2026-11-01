@@ -210,7 +210,8 @@ describe('GoalScreen', () => {
         ).toBe('true'),
       { timeout: 5000 },
     );
-  });
+    // The test's own limit must exceed the waitFor above (both were 5 s: timed out on CI, 2026-11-01).
+  }, 20_000);
 
   it('custom: checks the range, then asks for a start point', async () => {
     geoMock.permission.mockResolvedValue('granted');
