@@ -322,18 +322,18 @@ record.
 
 ### 4.4 First upload: the internal testing track
 
-**State (2026-11-01):** steps 1 to 4 are done (release `1 (1.0.0)`, full
-roll-out at 21:26, Play App Signing on). Open: the app-signing SHA-256 into
-`assetlinks.json` (step 2), the A15 install from Play and the pre-launch
+**State (2026-11-02):** steps 1 to 4 are done (release `1 (1.0.0)`, full
+roll-out at 21:26, Play App Signing on), and the app-signing SHA-256 is in
+`assetlinks.json` (step 2). Open: the A15 install from Play and the pre-launch
 report (steps 5 and 6), and everything under "Offlead Unlock in Play Console".
 
 1. **Test and release → Testing → Internal testing → Create new release.**
 2. When asked about **Play App Signing**, accept it (Google holds the app
    signing key; you keep the upload key from section 1).
-   - **Then (open):** copy the **app signing key** certificate's SHA-256 from
+   - **Then (done 2026-11-02):** copy the **app signing key** certificate's SHA-256 from
      **Test and release → Setup → App signing** into
      `apps/web/brand/public/.well-known/assetlinks.json`, beside the upload
-     key's (the only one there today), and redeploy the site (runbook,
+     key's (`8A:77:A4:0B:…:D3:83`, first in the list), and redeploy the site (runbook,
      "Deploy"). Without it, `https://offlead.uk/` loop links don't open the
      app installed from Play.
 3. Upload `app-release.aab`. Release name: `1.0.0 (1)`. Release notes (en-GB,
