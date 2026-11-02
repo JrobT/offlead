@@ -30,7 +30,12 @@ export function closeTopDialog(doc: Document = document): boolean {
   if (!top) return false;
   const target = top.contains(doc.activeElement) ? (doc.activeElement as HTMLElement) : top;
   target.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }),
+    new KeyboardEvent('keydown', {
+      key: 'Escape',
+      code: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    }),
   );
   return true;
 }

@@ -71,6 +71,7 @@ test.describe('structure', () => {
       'nav',
       'hero',
       'how',
+      'variety',
       'features',
       'share',
       'privacy',

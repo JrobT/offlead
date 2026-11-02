@@ -712,12 +712,14 @@ h2 {
   }
 }
 
-/* -- Privacy (big type) --------------------------------------------------------------------- */
+/* -- Variety and Privacy (big type on pine) ------------------------------------------------- */
+.variety,
 .privacy {
   background: var(--pine);
   color: var(--on-pine);
   padding: var(--pad) 0;
 }
+.variety h2,
 .privacy h2 {
   font-size: clamp(2.75rem, 8.2vw, 9rem);
   line-height: 0.92;
