@@ -2,8 +2,8 @@ ext {
     // The one place the app's version lives. Bump appVersionCode for every
     // upload to Play (it must only ever go up); appVersionName is what people
     // see. tasks/play-release.md, "Versioning".
-    appVersionCode = 1
-    appVersionName = '1.0.0'
+    appVersionCode = 2
+    appVersionName = '1.0.1'
 
     minSdkVersion = 24
     compileSdkVersion = 36
