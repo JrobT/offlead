@@ -1134,8 +1134,24 @@ web checkout. Restore via the Google Play account that made the purchase.
   The lock chip has an accessible name: "`<feature>`, locked. Opens
   Offlead Unlock."
 - **One summary nudge after walks 3, 10 and 25**, at most one per 14 days,
-  never again after two dismissals: "You've walked a lot. Unlock everything,
-  one payment."
+  never again after two dismissals: "Enjoying it? Full history keeps every
+  walk, not just the last 5."
+
+### One name per feature
+
+Each locked feature has one name, used the same in the app, the paywall, the
+website, the Play listing and the screenshots: Off-lead spots, Loop options,
+Share cards, Full history, Stats, Unlimited places, GPX export, Loop links.
+The paid product is always 'Offlead Unlock'; the chip and the screenshot tag
+say 'Unlock'.
+
+Every lock message follows one pattern:
+`<Name> comes with Offlead Unlock`. For example: "GPX export comes with
+Offlead Unlock.", "Full history comes with Offlead Unlock: every walk, not
+just your last 5.", "You've saved your 3 free places. Unlimited places come
+with Offlead Unlock.", "Stats come with Offlead Unlock." When the paywall
+opens from a lock, it shows `<Name> comes with Offlead Unlock` above the
+headline.
 
 ### The lock chip
 
@@ -1169,12 +1185,12 @@ web checkout. Restore via the Google Play account that made the purchase.
    a name and one line (no live previews, no dots). It opens on the
    feature the user tapped. No autoplay.
 5. **"Everything included"** list of 6 ticked rows:
-   - Off-lead likely badges and dog-spot pins
-   - Loop options (well-lit, paved, hot day, fewer likely meeting points)
-   - Share-card layouts 2 and 3, plus the photo on the card
-   - Full history and the stats screen
-   - All saved places and unlimited favourites
-   - GPX export (one walk and all walks), send-a-loop links
+   - Off-lead spots: where dogs can likely run off-lead
+   - Loop options: well-lit, paved, hot day, fewer likely meeting points
+   - Share cards: all three layouts and your own photo
+   - Full history and Stats: every walk, by week, month and year
+   - Unlimited places and favourite loops
+   - GPX export and Loop links
 6. **Price button:** full-width, `primary` fill, `on-primary` label
    "Unlock for £4.99" (Figtree 600, 16px), 52px tall, `lip-lg`. The price
    is read from Google Play at runtime. Accessible name includes the price:
