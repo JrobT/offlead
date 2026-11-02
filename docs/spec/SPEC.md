@@ -404,7 +404,7 @@ at the walk and sharing it.
    - `<feature>` is always the feature's one name (decision 82): Off-lead
      spots, Loop options, Share cards, Full history, Stats, Unlimited places,
      GPX export, Loop links. A lock that is a line of text says
-     "`<Name>` comes with Offlead Unlock".
+     "`<Name>` comes with Offlead Unlock" ("come" for the plural names).
 2. The Offlead Unlock modal rises (DESIGN.md §11). Opened from a lock, it
    says "`<Name>` comes with Offlead Unlock" above the headline:
    - Teemo sits beside the headline.

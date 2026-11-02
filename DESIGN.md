@@ -1148,7 +1148,7 @@ The paid product is always "Offlead Unlock"; the chip and the screenshot tag
 say "Unlock".
 
 Every lock message follows one pattern:
-`<Name> comes with Offlead Unlock`. For example: "GPX export comes with
+`<Name> comes with Offlead Unlock` ("come" for the plural names: Off-lead spots, Loop options, Share cards, Stats, Unlimited places, Loop links; `comesWith` in `unlockStrings.ts`). For example: "GPX export comes with
 Offlead Unlock.", "Full history comes with Offlead Unlock: every walk, not
 just your last 5.", "You've saved your 3 free places. Unlimited places come
 with Offlead Unlock.", "Stats come with Offlead Unlock." When the paywall

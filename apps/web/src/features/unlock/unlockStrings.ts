@@ -3,6 +3,9 @@
 // English, second person.
 import { FREE_LIMITS } from '../../lib/entitlement/types';
 
+/** The feature names that take "comes" (the rest are plural: "Stats come with…"). */
+const SINGULAR_FEATURE_NAMES: ReadonlySet<string> = new Set(['Full history', 'GPX export']);
+
 export const unlockStrings = {
   // Lock chip accessible name template.
   chipAriaName: (feature: string) => `${feature}, locked. Opens Offlead Unlock.`,
@@ -11,7 +14,8 @@ export const unlockStrings = {
   headline: 'Unlock all of Offlead',
 
   // Above the headline when the sheet was opened from a lock: every lock message uses this pattern.
-  comesWith: (feature: string) => `${feature} comes with Offlead Unlock.`,
+  comesWith: (feature: string) =>
+    `${feature} ${SINGULAR_FEATURE_NAMES.has(feature) ? 'comes' : 'come'} with Offlead Unlock.`,
 
   // Sub-headline.
   subHeadline: 'One payment. Yours for good. No subscription.',

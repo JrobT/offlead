@@ -31,6 +31,22 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('comesWith', () => {
+  it('agrees with each feature name: "comes" for the two singular ones, "come" for the rest', () => {
+    const lines = Object.values(t.featureNames).map((name) => t.comesWith(name));
+    expect(lines).toEqual([
+      'Off-lead spots come with Offlead Unlock.',
+      'Loop options come with Offlead Unlock.',
+      'Share cards come with Offlead Unlock.',
+      'Full history comes with Offlead Unlock.',
+      'Stats come with Offlead Unlock.',
+      'Unlimited places come with Offlead Unlock.',
+      'GPX export comes with Offlead Unlock.',
+      'Loop links come with Offlead Unlock.',
+    ]);
+  });
+});
+
 describe('PaywallSheet', () => {
   it('shows the headline, price and Terms link once opened', async () => {
     render(<PaywallSheet />);
