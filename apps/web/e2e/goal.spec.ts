@@ -39,7 +39,7 @@ test.describe('goal screen', () => {
   test('no form before a goal is chosen', async ({ page }, testInfo) => {
     await page.goto('/');
     await expect(
-      page.getByRole('heading', { level: 1, name: strings.home.greeting }),
+      page.getByRole('heading', { level: 1, name: strings.home.question }),
     ).toBeVisible();
     await expect(page.getByTestId('teemo')).toBeVisible();
     for (const name of [t.minutes(20), t.minutes(40), t.minutes(60), t.custom]) {
@@ -179,7 +179,7 @@ test.describe('goal screen', () => {
       }, scale);
       await page.evaluate(() => document.fonts.ready);
 
-      const heading = page.getByRole('heading', { level: 1, name: strings.home.greeting });
+      const heading = page.getByRole('heading', { level: 1, name: strings.home.question });
       const lines = await heading.evaluate((el) => {
         const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
         return Math.round(el.getBoundingClientRect().height / lineHeight);

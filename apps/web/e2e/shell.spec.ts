@@ -110,7 +110,7 @@ test.describe('tabs and navigation', () => {
   test('the three tabs and Settings work', async ({ page }, testInfo) => {
     await page.goto('/');
     await expect(
-      page.getByRole('heading', { level: 1, name: strings.home.greeting }),
+      page.getByRole('heading', { level: 1, name: strings.home.question }),
     ).toBeVisible();
     await expect(page.getByTestId('teemo')).toHaveAttribute('data-pose', 'idle');
     await ready(page);
@@ -146,7 +146,7 @@ test.describe('tabs and navigation', () => {
     await page.getByRole('button', { name: 'Find a walk' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(
-      page.getByRole('heading', { level: 1, name: strings.home.greeting }),
+      page.getByRole('heading', { level: 1, name: strings.home.question }),
     ).toBeVisible();
 
     // Settings is behind the gear on Walk, with its own Back control.
@@ -212,7 +212,7 @@ test.describe('tabs and navigation', () => {
     await expect(page.getByText(strings.notFound.title)).toBeVisible();
     await page.getByRole('button', { name: strings.notFound.action }).click();
     await expect(
-      page.getByRole('heading', { level: 1, name: strings.home.greeting }),
+      page.getByRole('heading', { level: 1, name: strings.home.question }),
     ).toBeVisible();
   });
 });

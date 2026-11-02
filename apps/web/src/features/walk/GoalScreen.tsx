@@ -205,7 +205,7 @@ export function GoalScreen() {
         <Teemo pose="idle" size={120} className="absolute bottom-space-2 left-space-2" />
       </HomeMap>
       <h1 className="mt-space-4 font-display text-display-l font-black text-balance [font-size:min(2rem,10vw)] leading-[1.2]">
-        {strings.home.greeting}
+        {strings.home.greeting(new Date().getHours())}
       </h1>
 
       <div className="mt-space-4 flex flex-col gap-space-3">

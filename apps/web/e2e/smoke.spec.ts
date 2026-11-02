@@ -5,5 +5,5 @@ import { strings } from '../src/strings';
 // that the app boots on Walk.
 test('app boots on the Walk screen', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: strings.home.greeting })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: strings.home.question })).toBeVisible();
 });

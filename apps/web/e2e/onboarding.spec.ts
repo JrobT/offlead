@@ -99,7 +99,7 @@ test.describe('first visit', () => {
     await test.step('"Type a postcode instead" lands on Walk', async () => {
       await page.getByRole('button', { name: g.explainerPostcode }).click();
       await expect(page).toHaveURL(/\/$/);
-      await expect(h1(page, strings.home.greeting)).toBeVisible();
+      await expect(h1(page, strings.home.question)).toBeVisible();
       await expect(tabBar(page)).toBeVisible();
       expect(await page.evaluate((key) => localStorage.getItem(key), INTRO_SEEN_KEY)).toBe('1');
     });
@@ -115,7 +115,7 @@ test.describe('first visit', () => {
     await test.step('the next launch opens on Walk', async () => {
       await page.reload();
       await expect(page).toHaveURL(/\/$/);
-      await expect(h1(page, strings.home.greeting)).toBeVisible();
+      await expect(h1(page, strings.home.question)).toBeVisible();
       await expect(page.getByText(t.whatTitle)).toHaveCount(0);
     });
   });
@@ -123,9 +123,9 @@ test.describe('first visit', () => {
   test('Skip goes straight to Walk and the intro never comes back', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: t.skip }).click();
-    await expect(h1(page, strings.home.greeting)).toBeVisible();
+    await expect(h1(page, strings.home.question)).toBeVisible();
     await page.goto('/');
-    await expect(h1(page, strings.home.greeting)).toBeVisible();
+    await expect(h1(page, strings.home.question)).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
   });
 
@@ -140,7 +140,7 @@ test.describe('first visit', () => {
       await page.getByRole('button', { name: t.next }).click();
       await page.getByRole('button', { name: t.next }).click();
       await page.getByRole('button', { name: g.explainerAllow }).click();
-      await expect(h1(page, strings.home.greeting)).toBeVisible();
+      await expect(h1(page, strings.home.question)).toBeVisible();
       await chip(page, g.minutes(40)).click();
       await expect(page).toHaveURL(new RegExp(`${LOOPS_PATH}$`));
     });
@@ -153,7 +153,7 @@ test.describe('return visit', () => {
   }, testInfo) => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/$/);
-    await expect(h1(page, strings.home.greeting)).toBeVisible();
+    await expect(h1(page, strings.home.question)).toBeVisible();
     const map = page.getByTestId('home-map');
     await expect(map).toBeVisible();
     await expect(map.getByTestId('teemo')).toBeVisible();
@@ -220,7 +220,7 @@ test.describe('large text', () => {
         await shot(page, testInfo, `intro-3-text-${tag}`);
         await postcode.click();
 
-        await expect(h1(page, strings.home.greeting)).toBeVisible();
+        await expect(h1(page, strings.home.question)).toBeVisible();
         await noSideScroll(page);
         await expect(page.getByTestId('home-map')).toBeVisible();
         await shot(page, testInfo, `home-text-${tag}`);

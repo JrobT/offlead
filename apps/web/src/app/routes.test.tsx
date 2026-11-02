@@ -22,7 +22,8 @@ afterEach(() => {
 
 describe('routes', () => {
   it.each([
-    ['/', strings.home.greeting],
+    // The greeting follows the clock; the question after it doesn't.
+    ['/', (name: string) => name.endsWith(strings.home.question)],
     ['/walks', strings.walks.title],
     ['/stats', strings.stats.title],
     ['/settings', strings.settings.title],

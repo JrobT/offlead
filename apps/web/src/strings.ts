@@ -22,7 +22,11 @@ export const strings = {
   },
 
   home: {
-    greeting: 'Morning! How long have you got?',
+    /** The home heading's question; the greeting before it follows the time of day. */
+    question: 'How long have you got?',
+    /** Morning from 4:00, Afternoon from 12:00, Evening from 17:00 (local time). */
+    greeting: (hour: number) =>
+      `${hour >= 4 && hour < 12 ? 'Morning' : hour >= 12 && hour < 17 ? 'Afternoon' : 'Evening'}! How long have you got?`,
     start: 'Start walk',
     lastWalk: 'Your last walk',
     /** Under the chips while nothing is chosen (T34; decision 67). */

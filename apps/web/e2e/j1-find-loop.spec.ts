@@ -277,7 +277,7 @@ test('a deep link with no goal goes back to Walk', async ({ page }, testInfo) =>
   phoneOnly(testInfo);
   await page.goto(LOOPS_PATH);
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { level: 1, name: strings.home.greeting })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: strings.home.question })).toBeVisible();
 });
 
 // -- every state of useLoops ---------------------------------------------------------
@@ -384,7 +384,7 @@ test.describe('every state', () => {
         // Change time (Back) goes back to Walk.
         await page.getByRole('button', { name: strings.nav.back }).click();
         await expect(
-          page.getByRole('heading', { level: 1, name: strings.home.greeting }),
+          page.getByRole('heading', { level: 1, name: strings.home.question }),
         ).toBeVisible();
       }
     });

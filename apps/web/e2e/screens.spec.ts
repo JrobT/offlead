@@ -121,7 +121,7 @@ test('screens slide and crossfade, the pill glides, taps work mid-way, a paused 
   await holdTransitions(page);
   await page.clock.install({ time: new Date('2026-10-30T09:00:00Z') });
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: strings.home.greeting })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: strings.home.question })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const [walkX, statsX] = [await itemX(page, 'Walk'), await itemX(page, 'Stats')];
 
@@ -212,7 +212,7 @@ test('reduced motion: every screen change is a 150ms crossfade, the pill jumps',
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await holdTransitions(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: strings.home.greeting })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: strings.home.question })).toBeVisible();
 
   await hold(page, 0);
   await tab(page, 'Stats').click();

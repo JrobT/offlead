@@ -715,7 +715,7 @@ highlights, the stats line, the actions, then the question.
 
 | Moment               | Copy                                                                                                                                                    |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Home greeting        | "Morning! How long have you got?"                                                                                                                       |
+| Home greeting        | "Morning! How long have you got?" ("Afternoon!" from 12:00, "Evening!" from 17:00, "Morning!" again from 4:00)                                          |
 | Loading loops        | "Teemo's sniffing out loops near you…"                                                                                                                  |
 | Loops ready          | "Three loops ready. Swipe or tap the dots to compare." (a line about what a loop passes, like a pond, only when it's true)                              |
 | Only 2 loops found   | "Only two good loops from here. Try 30 or 50 minutes for more."                                                                                         |

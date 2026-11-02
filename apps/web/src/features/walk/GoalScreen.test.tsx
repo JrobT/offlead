@@ -85,7 +85,12 @@ describe('GoalScreen', () => {
     mount();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByText(t.explainerTitle)).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: strings.home.greeting })).toBeTruthy();
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: strings.home.greeting(new Date().getHours()),
+      }),
+    ).toBeTruthy();
     expect(screen.getByTestId('teemo').getAttribute('data-pose')).toBe('idle');
   });
 
@@ -226,5 +231,22 @@ describe('GoalScreen', () => {
     fireEvent.change(box, { target: { value: '25' } });
     fireEvent.click(screen.getByRole('button', { name: t.customGo }));
     expect(await sentQuery()).toMatchObject({ goal: { kind: 'time', minutes: 25 } });
+  });
+});
+
+describe('greeting', () => {
+  it('follows the time of day', () => {
+    const at = (hour: number) => strings.home.greeting(hour).split('!')[0];
+    expect([3, 4, 11, 12, 16, 17, 23, 0].map(at)).toEqual([
+      'Evening',
+      'Morning',
+      'Morning',
+      'Afternoon',
+      'Afternoon',
+      'Evening',
+      'Evening',
+      'Evening',
+    ]);
+    expect(strings.home.greeting(9)).toBe(`Morning! ${strings.home.question}`);
   });
 });

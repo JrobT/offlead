@@ -337,6 +337,8 @@ test.describe('first visit', () => {
 });
 
 test('1 home: choosing a goal', async ({ page }) => {
+  // The greeting follows the clock: fix it in the morning, whenever the shots are taken.
+  await page.clock.setFixedTime(T0);
   await seed(page, []);
   await page.goto('/?state=ready');
   await expect(
