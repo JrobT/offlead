@@ -22,7 +22,7 @@ describe('LockChip', () => {
   it('renders with the correct accessible name', () => {
     render(<LockChip feature="history" />);
     const button = screen.getByRole('button', {
-      name: 'History, locked. Opens Offlead Unlock.',
+      name: 'Full history, locked. Opens Offlead Unlock.',
     });
     expect(button).toBeTruthy();
     expect(button.tagName).toBe('BUTTON');
@@ -39,7 +39,7 @@ describe('LockChip', () => {
     render(<LockChip feature="history" />);
 
     const button = screen.getByRole('button', {
-      name: 'History, locked. Opens Offlead Unlock.',
+      name: 'Full history, locked. Opens Offlead Unlock.',
     });
 
     expect(result.current.open).toBe(false);
@@ -56,7 +56,7 @@ describe('LockChip', () => {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'Off-lead badges, locked. Opens Offlead Unlock.',
+        name: 'Off-lead spots, locked. Opens Offlead Unlock.',
       }),
     );
 

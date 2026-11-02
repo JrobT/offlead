@@ -92,7 +92,7 @@ describe('free tier: history', () => {
     expect(await screen.findAllByTestId('walk-row')).toHaveLength(5);
     expect(screen.getByText(historyStrings.unlock.lockedRow)).toBeTruthy();
     const state = paywall();
-    fireEvent.click(chip('History'));
+    fireEvent.click(chip('Full history'));
     expect(state.current.feature).toBe('history');
   });
 
@@ -203,7 +203,7 @@ describe('free tier: saved places', () => {
     fireEvent.click(screen.getByText('drop'));
     expect(screen.queryByRole('button', { name: placeStrings.dialog.save })).toBeNull();
     const state = paywall();
-    fireEvent.click(chip('Saved places'));
+    fireEvent.click(chip('Unlimited places'));
     expect(state.current.feature).toBe('places');
     expect(await db.places.count()).toBe(3);
   });

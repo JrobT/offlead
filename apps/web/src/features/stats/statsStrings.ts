@@ -42,6 +42,7 @@ export const statsStrings = {
     lockedTitle: 'See the whole pattern',
     lockedBody:
       'Month and year totals, averages, a map of all your walks, favourite spots and new parks.',
+    comesWith: 'Stats come with Offlead Unlock.',
     lockedAction: "See what's included",
   },
 } as const;

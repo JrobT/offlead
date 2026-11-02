@@ -1,6 +1,7 @@
 // Copy for "My places" (DESIGN.md §9: warm, brief, UK English). A place is the walker's own pin:
 // it stays on this phone, so the copy says so wherever it is made.
 import { MAX_PLACES, PLACE_EXPORT_RADIUS_M, PLACE_LABEL_MAX } from '@offlead/core';
+import { FREE_LIMITS } from '../../lib/entitlement/types';
 
 export const placeStrings = {
   /** The map button (on the walking screen). */
@@ -10,7 +11,7 @@ export const placeStrings = {
   presetsLabel: 'Ideas',
 
   dialog: {
-    locked: "You've reached your free places. Unlock to save more.",
+    locked: `You've saved your ${FREE_LIMITS.places} free places. Unlimited places come with Offlead Unlock.`,
 
     addTitle: 'Add a place',
     editTitle: 'Your place',

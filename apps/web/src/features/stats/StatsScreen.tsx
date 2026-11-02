@@ -337,6 +337,7 @@ export function LockedStats({ walks, now }: { walks: Walk[]; now?: number }) {
           {t.unlock.lockedTitle}
         </h2>
         <p className="m-0 text-body text-text-muted">{t.unlock.lockedBody}</p>
+        <p className="m-0 text-body text-text-muted">{t.unlock.comesWith}</p>
         <Button variant="secondary" onPress={() => openPaywall('stats')}>
           {t.unlock.lockedAction}
         </Button>

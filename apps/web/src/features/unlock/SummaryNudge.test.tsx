@@ -72,7 +72,7 @@ describe('SummaryNudge', () => {
     setup(3, false);
     expect(screen.getByTestId('summary-nudge')).toBeTruthy();
     expect(
-      screen.getByText('Enjoying it? Unlock shows every walk, not just the last 5.'),
+      screen.getByText('Enjoying it? Full history keeps every walk, not just the last 5.'),
     ).toBeTruthy();
     expect(screen.getByText("See what's included")).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy();

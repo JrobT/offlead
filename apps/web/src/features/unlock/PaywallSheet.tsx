@@ -122,6 +122,12 @@ function PaywallBody({ feature }: { feature: LockedFeature | null }) {
         <div className="flex shrink-0 items-center gap-space-3">
           <Teemo pose={celebrate ? 'celebrate' : 'idle'} size={72} />
           <div>
+            {/* Opened from a lock: say which feature this is about before the general pitch. */}
+            {feature ? (
+              <p className="m-0 font-semibold text-body text-text-muted">
+                {t.comesWith(t.featureNames[feature])}
+              </p>
+            ) : null}
             <Heading slot="title" className="m-0 font-display text-subtitle font-extrabold">
               {t.headline}
             </Heading>

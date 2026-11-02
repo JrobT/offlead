@@ -1,5 +1,7 @@
 // Copy for the Walks tab and the walk detail (DESIGN.md §9: warm, brief, UK
 // English, at most one dog joke per screen).
+import { FREE_LIMITS } from '../../lib/entitlement/types';
+
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const historyStrings = {
@@ -47,10 +49,10 @@ export const historyStrings = {
   },
 
   unlock: {
-    lockedRow: 'Unlock to see all your walks',
+    lockedRow: `Full history comes with Offlead Unlock: every walk, not just your last ${FREE_LIMITS.walks}.`,
   },
 
   gpx: {
-    locked: 'GPX export is part of Offlead Unlock',
+    locked: 'GPX export comes with Offlead Unlock.',
   },
 } as const;

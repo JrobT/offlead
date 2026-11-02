@@ -10,17 +10,20 @@ export const unlockStrings = {
   // Sheet headline (always the same).
   headline: 'Unlock all of Offlead',
 
+  // Above the headline when the sheet was opened from a lock: every lock message uses this pattern.
+  comesWith: (feature: string) => `${feature} comes with Offlead Unlock.`,
+
   // Sub-headline.
   subHeadline: 'One payment. Yours for good. No subscription.',
 
   // "Everything included" tick rows (6 items).
   tickRows: [
-    'Off-lead likely badges and dog-spot pins',
-    'Loop options (well-lit, paved, hot day, fewer likely meeting points)',
-    'Share-card layouts 2 and 3, plus the photo on the card',
-    'Full history and the stats screen',
-    'All saved places and unlimited favourites',
-    'GPX export (one walk and all walks), send-a-loop links',
+    'Off-lead spots: where dogs can likely run off-lead',
+    'Loop options: well-lit, paved, hot day, fewer likely meeting points',
+    'Share cards: all three layouts and your own photo',
+    'Full history and Stats: every walk, by week, month and year',
+    'Unlimited places and favourite loops',
+    'GPX export and Loop links',
   ] as const,
 
   // Price button label template (price from the hook).
@@ -100,12 +103,12 @@ export const unlockStrings = {
 
   // Feature names for the carousel (matching LOCKED_FEATURES).
   featureNames: {
-    'offlead-badges': 'Off-lead badges',
+    'offlead-badges': 'Off-lead spots',
     'loop-options': 'Loop options',
     'share-layouts': 'Share cards',
-    history: 'History',
+    history: 'Full history',
     stats: 'Stats',
-    places: 'Saved places',
+    places: 'Unlimited places',
     gpx: 'GPX export',
     'loop-link': 'Loop links',
   } as const,
@@ -113,7 +116,7 @@ export const unlockStrings = {
   // --- Summary nudge (SPEC §J5 item 5) ---
 
   // The nudge body text.
-  nudgeText: `Enjoying it? Unlock shows every walk, not just the last ${FREE_LIMITS.walks}.`,
+  nudgeText: `Enjoying it? Full history keeps every walk, not just the last ${FREE_LIMITS.walks}.`,
 
   // The primary CTA button label.
   nudgeCta: "See what's included",

@@ -27,7 +27,7 @@ describe('free tier: off-lead badges and dog-spot pins', () => {
   it('replaces the off-lead verdict and pin badges with one lock chip, and says nothing about pins', () => {
     render(<LoopCard loop={loop!} units="km" position={1} count={3} unlocked={false} />);
     const chip = screen.getByRole('button', {
-      name: 'Off-lead badges, locked. Opens Offlead Unlock.',
+      name: 'Off-lead spots, locked. Opens Offlead Unlock.',
     });
     expect(screen.queryByTestId('loop-no-pins')).toBeNull();
     expect(screen.getByTestId('loop-card').textContent).toContain('green');

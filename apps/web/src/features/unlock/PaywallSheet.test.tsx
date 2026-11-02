@@ -147,6 +147,13 @@ describe('PaywallSheet', () => {
     await screen.findByText(t.headline);
     expect(screen.queryByRole('button', { name: /Unlock for/ })).toBeNull();
   });
+
+  it('shows the comesWith line when a feature is open', async () => {
+    render(<PaywallSheet />);
+    act(() => openPaywall('gpx'));
+    const dialog = await screen.findByRole('dialog', { name: t.sheetLabel });
+    expect(within(dialog).getByText('GPX export comes with Offlead Unlock.')).toBeTruthy();
+  });
 });
 
 describe('SettingsUnlockRow', () => {
