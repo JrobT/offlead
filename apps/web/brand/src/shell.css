@@ -299,6 +299,11 @@ a.btn-play:hover {
     height: 60px;
     gap: 12px;
   }
+  /* Text scrolling under the bar showed through the logo on a phone. */
+  .nav[data-scrolled='true'],
+  .nav.solid {
+    background: color-mix(in srgb, var(--bg) 95%, transparent);
+  }
   .nav nav {
     display: none;
   }

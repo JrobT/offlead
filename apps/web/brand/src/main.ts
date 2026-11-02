@@ -12,6 +12,8 @@ import type { MapSection } from './mapLoader';
 
 const root = document.documentElement;
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Phone width (same breakpoint as the CSS): no fade-ins below the fold, no pinned steps. */
+const narrow = window.matchMedia('(max-width: 899px)').matches;
 const hero = document.querySelector<HTMLElement>('.hero');
 const finale = document.querySelector<HTMLElement>('.finale');
 
@@ -110,7 +112,8 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-reveal="split"]')
   });
 }
 
-/* ---------- Reveals: only with motion allowed, only below the fold; the hero plays once on load ---------- */
+/* ---------- Reveals: only with motion allowed, only below the fold; the hero plays once on load.
+   On a phone only the hero plays: a quick flick otherwise scrolls onto blank space. ---------- */
 
 if (!reduced && hero) {
   const io = new IntersectionObserver(
@@ -135,7 +138,8 @@ if (!reduced && hero) {
     ),
   );
   for (const el of items) {
-    if (hero.contains(el) || el.getBoundingClientRect().top < window.innerHeight) continue;
+    if (narrow || hero.contains(el) || el.getBoundingClientRect().top < window.innerHeight)
+      continue;
     el.classList.add('pre');
     io.observe(el);
   }
@@ -144,7 +148,7 @@ if (!reduced && hero) {
 /* ---------- How it works: the pinned phone follows the scroll ---------- */
 
 const how = document.querySelector<HTMLElement>('.how');
-if (how) {
+if (how && !narrow) {
   const steps = [...how.querySelectorAll<HTMLElement>('.step')];
   const screens = [...how.querySelectorAll<HTMLElement>('.shot')];
   const bar = how.querySelector<HTMLElement>('.how-bar i');

@@ -381,40 +381,47 @@ h2 {
   transform-origin: left;
   transform: scaleX(var(--p, 0));
 }
+/* On a phone the section is not pinned: pinning took three screens of scrolling to read three
+   short steps. The heading, the phone and all three steps simply follow each other. */
 @media (max-width: 899px) {
   .how {
-    height: 300vh;
+    height: auto;
+    padding: 88px 0 56px;
   }
   .how-sticky {
+    position: static;
+    height: auto;
     grid-template-columns: 1fr;
-    align-content: start;
-    padding-top: 76px;
-    gap: 14px;
+    gap: 28px;
   }
   .how-phone {
     grid-column: 1;
-    height: 52svh;
+    order: 2;
+    height: min(64svh, 560px);
   }
   .how-steps {
+    display: contents;
+  }
+  .how-steps > .kicker,
+  .how-steps > h2 {
     grid-column: 1;
-    gap: 10px;
+    order: 1;
   }
-  /* Hidden to the eye on a phone (the phone is the picture), kept for the heading outline. */
   .how-steps h2 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    margin: -18px 0 0;
   }
-  .step {
+  .how-steps ol {
+    grid-column: 1;
+    order: 3;
+  }
+  .step h3 {
+    color: var(--text);
+  }
+  .step p {
+    max-height: none;
+  }
+  .how-bar {
     display: none;
-    padding: 10px 0 0;
-    border: 0;
-  }
-  .step[data-on='true'] {
-    display: grid;
   }
 }
 
