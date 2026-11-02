@@ -19,6 +19,22 @@ export function backAction(pathname: string, historyIndex: number): BackAction {
   return historyIndex > 0 ? 'back' : 'home';
 }
 
+/**
+ * Back closes an open dialog before it moves the screen: the dialogs (Send this loop, the Unlock,
+ * the confirmations) are React Aria modals, which close on Escape when they can be dismissed. One
+ * that can't just stays, and Back does nothing. Returns whether a dialog was open.
+ */
+export function closeTopDialog(doc: Document = document): boolean {
+  const dialogs = doc.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]');
+  const top = dialogs[dialogs.length - 1];
+  if (!top) return false;
+  const target = top.contains(doc.activeElement) ? (doc.activeElement as HTMLElement) : top;
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }),
+  );
+  return true;
+}
+
 /** React Router counts entries in history.state.idx; 0 is the first one. */
 export function currentHistoryIndex(): number {
   const state: unknown = window.history.state;

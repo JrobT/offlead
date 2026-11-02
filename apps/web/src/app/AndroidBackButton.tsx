@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { backAction, currentHistoryIndex } from './back';
+import { backAction, closeTopDialog, currentHistoryIndex } from './back';
 import { navigateAs } from './navTransition';
 
 /**
@@ -23,6 +23,7 @@ export function AndroidBackButton() {
     let remove: (() => Promise<void>) | undefined;
     void import('@capacitor/app').then(async ({ App }) => {
       const handle = await App.addListener('backButton', () => {
+        if (closeTopDialog()) return;
         const { navigate: go, pathname: here } = latest.current;
         const action = backAction(here, currentHistoryIndex());
         if (action === 'minimize') void App.minimizeApp();

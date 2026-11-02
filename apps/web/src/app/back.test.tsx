@@ -1,4 +1,6 @@
 import { act, cleanup, render } from '@testing-library/react';
+import { useState } from 'react';
+import { Dialog, Modal, ModalOverlay } from 'react-aria-components';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { backAction } from './back';
@@ -39,6 +41,19 @@ describe('backAction', () => {
     expect(backAction('/stats', 0)).toBe('home');
   });
 });
+
+function TestDialog() {
+  const [open, setOpen] = useState(true);
+  return (
+    <ModalOverlay isOpen={open} onOpenChange={setOpen} isDismissable>
+      <Modal>
+        <Dialog aria-label="Send this loop">
+          <button type="button">Send link</button>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
 
 function Where() {
   return <output data-testid="where">{useLocation().pathname}</output>;
@@ -100,6 +115,27 @@ describe('AndroidBackButton', () => {
     await vi.waitFor(() => expect(appPlugin.listener).toBeDefined());
     view.unmount();
     await vi.waitFor(() => expect(appPlugin.remove).toHaveBeenCalledTimes(1));
+  });
+
+  it('closes an open dialog first and stays on the screen', async () => {
+    window.history.replaceState({ idx: 1 }, '');
+    const view = render(
+      <MemoryRouter initialEntries={['/', '/loops']} initialIndex={1}>
+        <AndroidBackButton />
+        <TestDialog />
+        <Routes>
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await vi.waitFor(() => expect(appPlugin.listener).toBeDefined());
+    expect(view.getByRole('dialog')).toBeTruthy();
+    act(() => appPlugin.listener?.());
+    await vi.waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+    expect(view.getByTestId('where').textContent).toBe('/loops');
+    // With the dialog gone, the next press steps back.
+    act(() => appPlugin.listener?.());
+    expect(view.getByTestId('where').textContent).toBe('/');
   });
 
   it('does nothing on the web', async () => {
