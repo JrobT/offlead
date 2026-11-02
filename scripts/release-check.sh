@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the signed release build before it goes to Play (docs/play-release.md).
+# Checks the signed release build before it goes to Play (tasks/play-release.md).
 #
 #   scripts/release-check.sh        run after `./gradlew bundleRelease assembleRelease`
 #
@@ -24,7 +24,7 @@ fail=0
 bad() { echo "FAIL: $*"; fail=1; }
 ok() { echo "ok:   $*"; }
 
-[ -f "$APK" ] || { echo "No release APK. Run ./gradlew bundleRelease assembleRelease first (signing: docs/play-release.md)."; exit 1; }
+[ -f "$APK" ] || { echo "No release APK. Run ./gradlew bundleRelease assembleRelease first (signing: tasks/play-release.md)."; exit 1; }
 [ -f "$AAB" ] || bad "no release .aab"
 
 want_code=$(sed -n "s/^ *appVersionCode *= *\([0-9]*\).*/\1/p" "$ANDROID/variables.gradle")
@@ -36,7 +36,7 @@ echo "$badging" | grep -q "targetSdkVersion:'36'" && ok "targetSdk 36" || bad "t
 echo "$badging" | grep -q "application-debuggable" && bad "the release APK is debuggable" || ok "not debuggable"
 
 certs=$("$BT/apksigner" verify --print-certs "$APK" 2>&1 || true)
-echo "$certs" | grep -q "Signer #1 certificate DN" || bad "the APK is not signed (see the Gradle warning; docs/play-release.md)"
+echo "$certs" | grep -q "Signer #1 certificate DN" || bad "the APK is not signed (see the Gradle warning; tasks/play-release.md)"
 echo "$certs" | grep -q "Android Debug" && bad "the APK is signed with the debug key"
 echo "$certs" | grep "Signer #1 certificate SHA-256" || true
 

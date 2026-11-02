@@ -177,10 +177,4 @@ describe('Play assets', () => {
     expect(pngSize(file)).toEqual({ width: 1024, height: 500 });
     expect(statSync(file).size).toBeLessThan(1024 * 1024);
   });
-
-  it('the release guide points at both', () => {
-    const guide = read(repo('docs/play-release.md'));
-    expect(guide).toContain('play-assets/play-icon-512.png');
-    expect(guide).toContain('play-assets/feature-graphic-1024x500.png');
-  });
 });

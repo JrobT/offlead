@@ -2,7 +2,7 @@
 # release build and made the keeps explicit). Libraries ship their own
 # consumer rules, which already cover most of this; the rules below say it
 # again for the parts the app relies on by name, so an upgrade of a library
-# can't quietly drop them. Details: docs/play-release.md, "R8".
+# can't quietly drop them. Details: tasks/play-release.md, "R8".
 
 # --- Capacitor plugins -------------------------------------------------------
 # The WebView bridge finds plugins and their @PluginMethod methods by

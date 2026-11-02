@@ -31,7 +31,7 @@ Decision 67 removed personal data from the operator's own server. Sections 1
 to 8 below describe the code as it was audited on 2026-10-28 and are kept as
 history; where they disagree with this section, **this section and
 [`dpia.md`](dpia.md) are current**. The policy (`apps/web/src/legal/content.ts`)
-and the Play Data safety answers (`docs/play-release.md` §6) were rewritten to
+and the Play Data safety answers (`tasks/play-release.md` §6) were rewritten to
 match on the same day.
 
 **What leaves the phone now:**
@@ -611,7 +611,7 @@ _No test (`renderCard.test.ts` covers the trim)._
 design before decision 67. The policy now follows §0 and
 [`dpia.md`](dpia.md), and its tests (`apps/web/src/legal/legal.test.tsx`)
 pin the 67 facts; the Play Data safety answers are in
-`docs/play-release.md` §6. Kept as history.
+`tasks/play-release.md` §6. Kept as history.
 
 **Facts the `/privacy` page had to state (before 67):**
 
@@ -767,7 +767,7 @@ Oracle Cloud Infrastructure and the London (UK) location, says what the
 server receives (the square's centre and the rounded walk length) and that it
 keeps no logs, and calls openrouteservice the fallback. The test in
 `legal.test.tsx` was changed with it. Play's Data safety answers
-(`docs/play-release.md` §6) need no change: no new data type is collected.
+(`tasks/play-release.md` §6) need no change: no new data type is collected.
 
 - **Lawyer:**
   - lawful bases and a short legitimate interests assessment (§2.4);

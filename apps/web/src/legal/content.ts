@@ -13,7 +13,7 @@
  *
  * Where the policy says what the software does, change it in the same commit as
  * the code (`docs/audits/privacy.md` checks the two against each other), and
- * change Play's Data safety answers (`docs/play-release.md` §6) to match.
+ * change Play's Data safety answers (`tasks/play-release.md` §6) to match.
  *
  * Both the in-app routes (LegalPage.tsx) and the static pages (renderHtml.ts)
  * render from this one file, so they cannot drift apart.

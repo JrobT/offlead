@@ -10,7 +10,7 @@ Android app.
 - Product spec: [`docs/spec/SPEC.md`](docs/spec/SPEC.md)
 - Design system: [`DESIGN.md`](DESIGN.md)
 - Deploys, kill switches and the brand site: [`docs/runbook.md`](docs/runbook.md)
-- Play release: [`docs/play-release.md`](docs/play-release.md)
+- Play release: `tasks/play-release.md` (local only: `tasks/` links to `.git/tasks`, which is not in git)
 
 ```bash
 pnpm install

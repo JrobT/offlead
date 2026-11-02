@@ -38,7 +38,7 @@ head, the white eye, the nose and the green collar.
 | Adaptive icon (pine background, vector foreground, monochrome) | `android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml`, `drawable/ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `values/ic_launcher_background.xml` |
 | Legacy icons, square and round, every density                  | `res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png`, `ic_launcher_round.png`                                                                                      |
 | Splash (Android 12 `windowSplashScreen`, AndroidX compat below) | `res/drawable/ic_splash.xml`, `values/ol_colors.xml` and `values-night/ol_colors.xml` (`ol_splash_background`: pine, and `bg` dark at night), `values/styles.xml`            |
-| Play hi-res icon 512 and feature graphic 1024 x 500            | `docs/play-assets/play-icon-512.png` (25 KB), `feature-graphic-1024x500.png` (67 KB); `docs/play-release.md` section 12 points at them                                       |
+| Play hi-res icon 512 and feature graphic 1024 x 500            | `docs/play-assets/play-icon-512.png` (25 KB), `feature-graphic-1024x500.png` (67 KB); `tasks/play-release.md` section 12 points at them                                       |
 | Guard tests                                                    | `apps/web/src/site/icons.test.ts`                                                                                                                                           |
 
 Removed: the Capacitor default `ic_launcher_foreground.png` (every density), `drawable/ic_launcher_background.xml`
@@ -97,6 +97,6 @@ All from the files the app uses; the Android sections are drawn from the generat
   (a Pages site with no `404.html` serves `index.html` for unknown paths, so check the content type).
 - **No service worker**, so Chrome will not offer "install" from the manifest; the manifest only gives the
   icons and name to "Add to home screen" and link previews.
-- **Copy:** the Play listing's short text and screenshots are still the owner's (`docs/play-release.md` 12).
+- **Copy:** the Play listing's short text and screenshots are still the owner's (`tasks/play-release.md` 12).
 - **If Teemo is redrawn** in `art.ts`, re-run the two scripts and look at the sheet; the icon reads his
   head, collar and the names of his parts (the script throws if they change shape).

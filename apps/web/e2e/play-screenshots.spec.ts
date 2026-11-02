@@ -1,4 +1,4 @@
-// The Google Play phone screenshots (docs/play-release.md, section 12), made from the real app
+// The Google Play phone screenshots (tasks/play-release.md, section 12), made from the real app
 // on London fixture data: the fake loops hook (`?pins=1`: dog spots on the loops), local dog-data
 // archives, a mocked location stream, and the J3/J4 walks. Skipped unless PLAY_SHOTS=1:
 //

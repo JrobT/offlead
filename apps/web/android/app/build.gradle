@@ -70,7 +70,7 @@ gradle.taskGraph.whenReady { graph ->
     if (wantsRelease && !offleadCanSign) {
         logger.warn("""
 WARNING: the release build will be UNSIGNED. Missing in ~/.gradle/gradle.properties: ${offleadMissingSigning.join(', ')}
-Play and Android both reject an unsigned release. See docs/play-release.md, "Release signing".
+Play and Android both reject an unsigned release. See tasks/play-release.md, "Release signing".
 """)
     }
 }

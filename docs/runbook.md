@@ -17,7 +17,7 @@ R2 only when the Worker variable `DATA_SERVING` is exactly `on`.
   baseline `counts-gb.json` (sizes and the guards:
   [`docs/audits/spend.md`](audits/spend.md), "R2 is live").
 - The Android build reads it only when built with `VITE_DATA_BASE`
-  (`docs/play-release.md` §2); without it the app shows no pins and sends no
+  (`tasks/play-release.md` §2); without it the app shows no pins and sends no
   data request.
 
 ### Turn data off (fast, from the dashboard)
