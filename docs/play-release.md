@@ -280,24 +280,25 @@ record.
 
 1. **Privacy policy**: `https://offlead.uk/privacy/`.
 2. **App access**: **Yes, part of the app is restricted** (the Unlock is a
-   one-time product). There is no login. Add one set of access details, named
-   `No sign-in needed (free version)`, leave username and password blank, and
-   paste the text below into **Any other information required to access your
-   app** (483 of 500 characters). It needs the promo code from the Unlock
-   checklist in 4.4:
+   one-time product). There is no login. Add one set of access details (named
+   `Paid access` in Play Console), leave username and password blank, tick
+   that the details give full access, and paste the text below into the
+   instructions (491 of 500 characters with a 23-character code). It needs a
+   promo code from the Unlock checklist in 4.4:
 
    ```text
-   No account or sign-in exists; leave the login fields as they are. Open the app, tap through the intro, and everything core works at once. Location is optional: if you are outside the UK, type a UK postcode (e.g. SW4 9DE) to see loops. The free version caps history at 5 walks and saves at 3, and locks stats and GPX export. Tapping a lock opens Offlead Unlock (one-time in-app product offlead_unlock). Promo code for the unlocked version: OFFLEAD3DKVHBKT, redeemed in the Play Store.
+   No account or sign-in exists; leave the login fields as they are. Open the app, tap through the intro, and everything core works at once. Location is optional: if you are outside the UK, type a UK postcode (e.g. SW4 9DE) to see loops. The free version caps history at 5 walks and saves at 3, and locks stats and GPX export. Tapping a lock opens Offlead Unlock (one-time in-app product offlead_unlock). Promo code for the unlocked version: <CODE>, redeemed in the Play Store.
    ```
 
    Reviewers can't buy, use their own accounts or contact you, and the form
    says the details should open paid content too. Licence testers don't help
    here (they are your testers, not Google's reviewers), so the promo code is
-   how a reviewer sees the unlocked app. The code `OFFLEAD3DKVHBKT` is made up: it
-   only works once you create it in Play Console as a custom code (4.4). Before
+   how a reviewer sees the unlocked app. `<CODE>` is one of the single-use
+   codes in `tasks/promo-codes.csv` (4.4, "Promo code for Play's reviewers");
+   it is kept out of git. As entered on 2026-11-02 (491 of 500 characters),
+   the section is now called **Sign-in details** in Play Console. Before
    pasting, check `SW4 9DE` really returns loops in the app (swap in one that
-   does). The code unlocks a £4.99 product and sits in git, so cap its
-   redemptions and set an expiry when you create it.
+   does).
 
 3. **Ads**: **No**, the app contains no ads.
 4. **Content rating**: section 10.
@@ -364,26 +365,32 @@ report (steps 5 and 6), and everything under "Offlead Unlock in Play Console".
 Play lets you create in-app products only once a build that uses Billing has
 been uploaded (step 3). Then, in order:
 
-- [ ] **Payments profile:** set one up (**Settings → Payments profile**) so
+- [x] **Payments profile:** (done 2026-11-02: the existing individual profile, public business name PropaApps) set one up (**Settings → Payments profile**) so
       Play can pay you. Check the tax questions and what a personal account
       shows as its address.
-- [ ] **In-app product:** **Monetise → Products → In-app products → Create
+- [x] **In-app product:** (done 2026-11-02, active: purchase option `unlock`, Buy,
+      backwards compatible, which `BillingPlugin.getOneTimePurchaseOfferDetails()`
+      needs; all regions priced from £4.16 before VAT so the UK is £4.99; Play's
+      bulk price is before VAT, so £4.99 there gives £5.99) **Monetise → Products → One-time products → Create
       product**. Product ID `offlead_unlock` (it can never change), name
       "Offlead Unlock", price **£4.99** for the United Kingdom (let Play convert
       other countries), then **Activate**.
-- [ ] **Licence testers:** **Settings → License testing**: add your own
+- [x] **Licence testers:** (done 2026-11-02: the email list "Testers", so every
+      closed-test tester, the Fiverr ones included, buys for free) **Manage account → Licence testing**: add your own
       account and the closed-test group (section 11). Their purchases are
       test purchases, with no real charge.
-- [ ] **Promo code for Play's reviewers:** **Monetise → Promotions → Create
-      promo code**, type **One-time product**, product `offlead_unlock`.
-      Choose a **custom code** and type `OFFLEAD3DKVHBKT` exactly (the one in the App
-      access text, 4.3 step 2), with a cap of about 10 redemptions and an
-      expiry a few months out. If Play refuses custom codes or the characters,
-      generate codes instead and paste one into the App access text. A code is
-      redeemed in the Play Store (**Redeem code**), so raise the cap or make a
-      fresh code if a review fails and gets resubmitted. Check the screen for
-      the current limits and expiry. This is not confirmed to be accepted by
-      reviewers: if Play comes back asking for more access, answer there.
+- [x] **Promo code for Play's reviewers:** (done 2026-11-02) **Monetise with
+      Play → Promo codes → Create promo code**, type **One-time product**,
+      product `offlead_unlock` (option `unlock`). Play offers only generated
+      single-use codes for a one-time product (no custom code), so the
+      promotion "Play review - Offlead Unlock" (ID 131625371) has 10 codes,
+      valid 2 Nov 2026 12:00 to 28 Feb 2027. They are in `tasks/promo-codes.csv`
+      (not in git); the first (`V9HP…`) is in the Sign-in details text (4.3
+      step 2), sent for review on 2026-11-02. A code is redeemed in the Play
+      Store (**Redeem code**) and works once: if a review fails and is
+      resubmitted, or the promotion expires, put the next unused code (or a
+      new promotion's) into Sign-in details. Not confirmed to be accepted by
+      reviewers: if Play asks for more access, answer there.
 - [ ] **Test it** on the A15 with the build from the internal track: buy the
       Unlock (everything opens), refund it in **Order management** (it locks
       again), then buy again, clear the app's data or reinstall, and restore
