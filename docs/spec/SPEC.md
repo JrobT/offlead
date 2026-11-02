@@ -401,7 +401,12 @@ at the walk and sharing it.
      greyed out.
    - The lock chip has an accessible name:
      "`<feature>`, locked. Opens Offlead Unlock."
-2. The Offlead Unlock modal rises (DESIGN.md §11):
+   - `<feature>` is always the feature's one name (decision 82): Off-lead
+     spots, Loop options, Share cards, Full history, Stats, Unlimited places,
+     GPX export, Loop links. A lock that is a line of text says
+     "`<Name>` comes with Offlead Unlock".
+2. The Offlead Unlock modal rises (DESIGN.md §11). Opened from a lock, it
+   says "`<Name>` comes with Offlead Unlock" above the headline:
    - Teemo sits beside the headline.
    - Headline: "Unlock all of Offlead."
    - Sub-headline: "One payment. Yours for good. No subscription."
@@ -658,8 +663,10 @@ my phone in my pocket._
   DESIGN §10: a fixed navbar with anchors (How it works · Features · Privacy
   · Pricing) and the Play button; a full-screen hero whose WebGL2 map of a
   real London park (Clapham Common, from OpenStreetMap) draws a berry loop
-  that the 20 / 40 / 60 min chips redraw; a pinned "How it works" scene; a
-  features grid of real app crops; Share; Privacy; Pricing (Free and
+  that the 20 / 40 / 60 min chips redraw; a pinned "How it works" scene
+  (not pinned on a phone, where the steps simply follow each other); "Why
+  variety" ("New paths, new smells.", decision 83); a features grid of real
+  app crops; Share; Privacy; Pricing (Free and
   Offlead Unlock, "£4.99 on Google Play"); a finale with the 2D Teemo; and a
   solid footer that is always at the bottom. The Google Play button (the
   official badge) is in the navbar, the hero and the finale, with a QR code
@@ -681,7 +688,8 @@ my phone in my pocket._
   for shared loop links, so a link opens the app, or sends the person to
   Google Play (F-links in plan.md, W6). Shared loop links target
   `https://offlead.uk/` through Android App Links. `assetlinks.json` holds
-  only the upload key so far; the Play app-signing key is still to add.
+  the Play app-signing key and the upload key (live 2026-11-02; verified on
+  the A15 the same day).
 - The old PWA: the site ships a service worker that unregisters itself and
   clears its caches, so installs made from the old site stop serving a stale
   app, and the web manifest is removed.
@@ -1214,6 +1222,9 @@ describe('goalToDistance', () => {
 | 79  | **The free Stats tab keeps its teaser**: this week's own walks, distance and time, and one card saying what Unlock adds. The month and year views, averages, the map of all walks, favourite spots and new parks stay locked. F9 and decision 75 are read with this                                                                                                                                                                                                                                                                                                                                                                                                             | Owner, 2026-11-01                                                                                                                                                                                                                                                                                                                                                        |
 | 80  | (3D art superseded by 81.) **Listing title stays "Offlead"** (the other live UK app, "offlead \| Dog Field Finder", is not renamed around; Play may still ask for a change, answer it then). **The 3D hero is on for launch.** The W2b art pass (brighter toon materials, a closer camera, a bigger Teemo, a camera that follows the scroll, translucent sections) is part of the work before release, checked against DESIGN §7 and §10; the static illustrated page stays only as the fallback for reduced motion, no WebGL, save-data and weak devices (W4). **The walking screen's rise-in may be lightened** (it drops frames on the A15)                                  | Owner, 2026-11-01                                                                                                                                                                                                                                                                                                                                                        |
 | 81  | **The website is "the living map"** (DESIGN §10, F12, `docs/evidence/V1/`): one page, a fixed navbar, a full-screen raw WebGL2 map of Clapham Common whose berry loop the time chips redraw, a solid footer always at the bottom, and calm motion with no springs. three.js, the diorama and the 3D Teemo go (reverses BR1 and W2b; 80's WebGL hero stands, as the map); Teemo is 2D only. Headlines in Figtree 700. **No email on the website**: it stays in the privacy policy (UK GDPR Art. 13), the terms and the Play listing (replaces 77 for the site; 73 unchanged). Lazy WebGL budget about 50 KB (was 220)                                                            | Owner, 2026-11-01: the X2 site was "so very poor" (footer short of the bottom, tiny layout, screens always on the right, cartoony-boxy animation, the email given too much weight: "I never see contact emails on websites"). The owner approved the V1 mock-up                                                                                                          |
+| 82  | **One name per locked feature, everywhere**: Off-lead spots, Loop options, Share cards, Full history, Stats, Unlimited places, GPX export, Loop links, in the app, the paywall, the site, the Play listing and the screenshots; the product is "Offlead Unlock" and the chip and tags say "Unlock". Every lock message reads "`<Name>` comes with Offlead Unlock", and the paywall opened from a lock says it above the headline (DESIGN §11)                                                                                                                                                                                                                                   | Owner, 2026-11-02: the site said "Full history" and "Unlock", the app other words, and "it's not obvious how you unlocked them"                                                                                                                                                                                                                                          |
+| 83  | **Lead with walks that fit your time, and variety.** The listing, its screenshot order (01 to 03 first) and the site lead with loops that fit the time you have and favour paths you haven't walked lately (`variety.ts`); privacy stays a feature, not the headline. Research is quoted only where it was read and checked: Duranton and Horowitz (2019, nosework made pet dogs more optimistic). No study was found that shows route variety beats distance, so that is not claimed. The site drops "tested with a screen reader" (standard practice, not a selling point)                                                                                                    | Owner, 2026-11-02: the best screenshots sat 4th and 5th and privacy had the first slot                                                                                                                                                                                                                                                                                   |
+| 84  | **Android Back closes an open dialog first** (`closeTopDialog` in `back.ts`), and only moves the screen when no dialog is open                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Found on the A15, 2026-11-02: Back on "Send this loop" threw away the three loops                                                                                                                                                                                                                                                                                        |
 
 ---
 
