@@ -64,14 +64,27 @@ function input(candidates: LoopCandidate[]): RankInput {
 }
 
 describe('rankLoops hides mostly-road loops (decision 57)', () => {
-  it('drops a loop that is over 50% road and keeps one under it', () => {
+  it('drops a loop that is over 50% road when three loops under it are there', () => {
     const { loops, scored } = rankLoops(
-      input([candidate(1, 0, 0.8), candidate(2, 120, 0.3), candidate(3, 240, null)]),
+      input([
+        candidate(1, 0, 0.8),
+        candidate(2, 120, 0.3),
+        candidate(3, 240, null),
+        candidate(4, 180, 0.2),
+      ]),
     );
     const road = (seed: number) => scored.find((s) => s.candidate.seed === seed)!.metrics.roadShare;
     expect(road(1)).toBeGreaterThan(0.5);
     expect(road(2)).toBeLessThan(0.5);
-    expect(loops.map((l) => l.seed).sort()).toEqual([2, 3]);
+    expect(loops.map((l) => l.seed).sort()).toEqual([2, 3, 4]);
+  });
+
+  it('lets a mostly-street loop fill the last gap, after the others (decision 86)', () => {
+    const ranked = rankLoops(
+      input([candidate(1, 0, 0.8), candidate(2, 120, 0.3), candidate(3, 240, null)]),
+    );
+    expect(ranked.loops.map((l) => l.seed)[2]).toBe(1);
+    expect(ranked.usualLoops).toBe(2);
   });
 });
 

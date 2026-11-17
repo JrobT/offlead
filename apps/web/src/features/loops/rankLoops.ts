@@ -11,12 +11,12 @@ import {
   encodePolyline,
   excludeShown,
   favouriteMatcher,
+  FILL_TOLERANCE,
   alsoPasses,
   candidateLoopId,
   clearsUsualBar,
   crossesDogNo,
   EMPTY_DOG_DATA,
-  FILL_MAX_ROAD_SHARE,
   greenAround,
   GREEN_AROUND_RADIUS_M,
   isLoopPin,
@@ -31,6 +31,7 @@ import {
   prepareAreas,
   ruleExposure,
   scoreCandidates,
+  STREET_FILL_MAX_ROAD_SHARE,
   type AreaContext,
   type AreaInput,
   type DogData,
@@ -188,8 +189,10 @@ export function rankLoops(input: RankInput): Ranked {
         return { ...s, score: { ...s.score, total: s.score.total + waterBonus(stops.gapM) } };
       })
     : unlifted;
-  // Decision 70: where the ground round the start is barely green, so is the bar (never under 5%),
-  // and loops up to 60% road may fill a gap; loops that clear the usual bars still come first.
+  // Decision 70: where the ground round the start is barely green, so is the bar (never under 3%),
+  // and loops up to 60% road may fill a gap; decision 86: then loops with more road (suburban
+  // streets to the park), and loops up to 20% off the target length after every loop in the
+  // window. Loops that clear the usual bars always come first (`loopTier`).
   const around = greenAround(green, start, GREEN_AROUND_RADIUS_M);
   const {
     picks,
@@ -197,7 +200,8 @@ export function rankLoops(input: RankInput): Ranked {
     dropped,
   } = pickBest(kept, LOOPS_SHOWN, {
     minGreenShare: minGreenShareFor(input.targetMeters, around),
-    maxRoadShare: FILL_MAX_ROAD_SHARE,
+    maxRoadShare: STREET_FILL_MAX_ROAD_SHARE,
+    fillTolerance: FILL_TOLERANCE,
   });
 
   // Nothing new because the router only had loops already shown: say so.

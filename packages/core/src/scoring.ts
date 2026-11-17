@@ -438,15 +438,35 @@ export const STRICT_MAX_ROAD_SHARE = 0.5;
 export const FILL_MAX_ROAD_SHARE = 0.6;
 
 /**
- * Whether a loop clears every usual bar for its target: the green bar of
- * decisions 42 and 48 (`minGreenShareFor` without the green round the start)
- * and the road limit of decision 57. The app stops topping up once three of
+ * Decision 86: suburbs where every way to the green is along streets (SM5 3PX,
+ * 40 minutes: every one of 67 loops over 65% road, every one in the window over
+ * 90%, so nothing was shown with Carshalton Park 600 m away). When the loops up
+ * to FILL_MAX_ROAD_SHARE still leave a gap, loops with more road may fill it, as
+ * long as they clear the green bar, after every loop below FILL_MAX_ROAD_SHARE
+ * (`loopTier` 3). Shape and out-and-back limits still hold.
+ */
+export const STREET_FILL_MAX_ROAD_SHARE = 1;
+
+/**
+ * Decision 86: when the loops within the ±10% window can't fill the picks, loops
+ * up to this far from the target may, closest to it first, after every loop in
+ * the window (with `PickOptions.fillTolerance`). At SM5 3PX the greener loops,
+ * through Carshalton Park, came back 11 to 21% long. The card shows each loop's
+ * own distance and time.
+ */
+export const FILL_TOLERANCE = 0.2;
+
+/**
+ * Whether a loop clears every usual bar for its target: the ±10% window, the
+ * green bar of decisions 42 and 48 (`minGreenShareFor` without the green round
+ * the start) and the road limit of decision 57. The app stops topping up once three of
  * its picks do; loops that clear only the lowered bars of decision 70 fill the
  * gaps that are left.
  */
 export function clearsUsualBar(loop: ScoredLoop): boolean {
   const road = loop.metrics.roadShare;
   return (
+    loop.score.inWindow &&
     loop.metrics.greenShare >= minGreenShareFor(loop.metrics.targetMeters) &&
     (road === undefined || road <= STRICT_MAX_ROAD_SHARE)
   );
@@ -455,14 +475,16 @@ export function clearsUsualBar(loop: ScoredLoop): boolean {
 /**
  * Which band a loop is in, best first: 0 clears MIN_GREEN_SHARE, 1 clears
  * SHORT_WALK_MIN_GREEN_SHARE (both within the usual road limit), 2 is
- * everything a lowered bar lets through (less green, or 50 to 60% road).
+ * everything decision 70's lowered bars let through (less green, or 50 to 60%
+ * road), 3 is more road than that (decision 86's street fill).
  * `pickBest` takes a band only when the better ones could not fill the picks,
  * so a lowered bar never puts a loop above one that cleared the usual bars
  * (C6: "so long as we're favouring the higher number ones"). With
  * `roadLimit` false (the strict bar off, spikes only) road plays no part.
  */
-export function loopTier(loop: ScoredLoop, roadLimit = true): 0 | 1 | 2 {
+export function loopTier(loop: ScoredLoop, roadLimit = true): 0 | 1 | 2 | 3 {
   const road = loop.metrics.roadShare;
+  if (roadLimit && road !== undefined && road > FILL_MAX_ROAD_SHARE) return 3;
   if (roadLimit && road !== undefined && road > STRICT_MAX_ROAD_SHARE) return 2;
   if (loop.metrics.greenShare >= MIN_GREEN_SHARE) return 0;
   return loop.metrics.greenShare >= SHORT_WALK_MIN_GREEN_SHARE ? 1 : 2;
@@ -590,6 +612,12 @@ export interface PickOptions extends QualityBarOptions {
   duplicateRadiusMeters?: number;
   /** Apply the quality bar (default true). Off only for spike comparisons. */
   qualityBar?: boolean;
+  /**
+   * Let loops up to this far from the target (a fraction, e.g. FILL_TOLERANCE)
+   * fill picks the ±10% window leaves empty, closest first (decision 86).
+   * Default: none, the window alone.
+   */
+  fillTolerance?: number;
 }
 
 /** Whether a loop was in the window as sent and isn't once its spurs and detours (C8) are cut. */
@@ -639,30 +667,30 @@ export function pickBest(
   const roadLimit = options.strictShape !== false;
   const tier = (loop: ScoredLoop) => loopTier(loop, roadLimit);
   const ordered = [...candidates].sort((a, b) => tier(a) - tier(b) || byScore(a, b));
-  let inWindowCount = 0;
-  for (const loop of ordered) {
+  const deviation = (loop: ScoredLoop) =>
+    Math.abs(loop.metrics.distanceMeters - loop.metrics.targetMeters) / loop.metrics.targetMeters;
+  const outOfWindow = (loop: ScoredLoop) => {
     const { distanceMeters, targetMeters } = loop.metrics;
-    if (!loop.score.inWindow) {
-      const off = ((distanceMeters - targetMeters) / targetMeters) * 100;
-      const cut = trimmedOutOfWindow(loop)
-        ? ` (${Math.round(loop.original.distanceMeters)} m before cutting spurs and detours)`
-        : '';
-      dropped.push({
-        loop,
-        reason: 'out_of_window',
-        detail: `${Math.round(distanceMeters)} m is ${off > 0 ? '+' : ''}${off.toFixed(1)}% from ${Math.round(targetMeters)} m${cut}`,
-      });
-      continue;
-    }
-    inWindowCount++;
+    const off = ((distanceMeters - targetMeters) / targetMeters) * 100;
+    const cut = trimmedOutOfWindow(loop)
+      ? ` (${Math.round(loop.original.distanceMeters)} m before cutting spurs and detours)`
+      : '';
+    dropped.push({
+      loop,
+      reason: 'out_of_window',
+      detail: `${Math.round(distanceMeters)} m is ${off > 0 ? '+' : ''}${off.toFixed(1)}% from ${Math.round(targetMeters)} m${cut}`,
+    });
+  };
+  /** Picks `loop` unless it is below the bar, not needed or a near-duplicate of a pick. */
+  const consider = (loop: ScoredLoop, notNeeded: () => void) => {
     const barReason = qualityBar ? qualityBarReason(loop, options) : null;
     if (barReason) {
       dropped.push({ loop, reason: barReason, detail: barDetail(loop, barReason) });
-      continue;
+      return;
     }
     if (picks.length >= n) {
-      dropped.push({ loop, reason: 'outranked', detail: `ranked below the top ${n}` });
-      continue;
+      notNeeded();
+      return;
     }
     const line = loop.candidate.coordinates as Line;
     let duplicate: { pick: ScoredLoop; shared: number } | null = null;
@@ -681,10 +709,31 @@ export function pickBest(
         duplicateOf: duplicate.pick.candidate.seed,
         shared: duplicate.shared,
       });
-      continue;
+      return;
     }
     picks.push(loop);
+  };
+
+  // Decision 86: loops a little off the target length fill what the window left, closest to the
+  // target first, before the loops that are mostly streets; those come last, the window's first.
+  const street = (loop: ScoredLoop) => tier(loop) === 3;
+  const inWindow: ScoredLoop[] = [];
+  const stretch: ScoredLoop[] = [];
+  for (const loop of ordered) {
+    if (loop.score.inWindow) inWindow.push(loop);
+    else if (options.fillTolerance !== undefined && deviation(loop) <= options.fillTolerance) {
+      stretch.push(loop);
+    } else outOfWindow(loop);
   }
+  stretch.sort((a, b) => tier(a) - tier(b) || deviation(a) - deviation(b) || byScore(a, b));
+  const outranked = (loop: ScoredLoop) => () =>
+    dropped.push({ loop, reason: 'outranked', detail: `ranked below the top ${n}` });
+  const stretched = (loop: ScoredLoop) => () => outOfWindow(loop);
+  for (const loop of inWindow) if (!street(loop)) consider(loop, outranked(loop));
+  for (const loop of stretch) if (!street(loop)) consider(loop, stretched(loop));
+  for (const loop of inWindow) if (street(loop)) consider(loop, outranked(loop));
+  for (const loop of stretch) if (street(loop)) consider(loop, stretched(loop));
+  const inWindowCount = inWindow.length;
 
   const droppedFor = (reason: DropReason) => dropped.filter((d) => d.reason === reason).length;
   const counts: PickCounts = {

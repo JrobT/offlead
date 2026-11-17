@@ -6,8 +6,10 @@ import {
   clearsUsualBar,
   closenessToTarget,
   FILL_MAX_ROAD_SHARE,
+  FILL_TOLERANCE,
   GREEN_AROUND_RADIUS_M,
   loopTier,
+  STREET_FILL_MAX_ROAD_SHARE,
   SPARSE_GREEN_MIN_SHARE,
   isMostlyOutAndBack,
   measureLoop,
@@ -876,10 +878,74 @@ describe('the bars where little is green round the start (decision 70)', () => {
   });
 
   it('says whether a loop clears the usual bars for its own target', () => {
-    expect(clearsUsualBar(scored(1, 1, { greenShare: 0.12, targetMeters: short }))).toBe(true);
-    expect(clearsUsualBar(scored(2, 1, { greenShare: 0.12, targetMeters: long }))).toBe(false);
+    const at = (target: number) => ({ targetMeters: target, distanceMeters: target });
+    expect(clearsUsualBar(scored(1, 1, { greenShare: 0.12, ...at(short) }))).toBe(true);
+    expect(clearsUsualBar(scored(2, 1, { greenShare: 0.12, ...at(long) }))).toBe(false);
     expect(clearsUsualBar(scored(3, 1, { greenShare: 0.5, roadShare: 0.55 }))).toBe(false);
     expect(clearsUsualBar(scored(4, 1, { greenShare: 0.5, roadShare: 0.5 }))).toBe(true);
-    expect(clearsUsualBar(scored(5, 1, { greenShare: 0.05, targetMeters: short }))).toBe(false);
+    expect(clearsUsualBar(scored(5, 1, { greenShare: 0.05, ...at(short) }))).toBe(false);
+    // Outside the ±10% window it only fills a gap (decision 86), so the app keeps topping up.
+    expect(clearsUsualBar(scored(6, 1, { greenShare: 0.5, distanceMeters: 3300 }))).toBe(false);
+  });
+});
+
+describe('the street and length fill (decision 86)', () => {
+  it('puts loops over 60% road in a band of their own, after every other', () => {
+    expect(STREET_FILL_MAX_ROAD_SHARE).toBe(1);
+    expect(loopTier(scored(1, 1, { greenShare: 0.5, roadShare: 0.6 }))).toBe(2);
+    expect(loopTier(scored(2, 1, { greenShare: 0.5, roadShare: 0.61 }))).toBe(3);
+    // Without way kinds, or with the strict bar off, road plays no part.
+    expect(loopTier(scored(3, 1, { greenShare: 0.5 }))).toBe(0);
+    expect(loopTier(scored(4, 1, { greenShare: 0.5, roadShare: 0.9 }), false)).toBe(0);
+  });
+
+  it('lets mostly-street loops fill a gap when they clear the green bar', () => {
+    const opts = { minGreenShare: 0.1, maxRoadShare: STREET_FILL_MAX_ROAD_SHARE };
+    const streets = scored(1, 9, { greenShare: 0.22, roadShare: 0.94 });
+    const grey = scored(2, 9, { greenShare: 0.08, roadShare: 0.98 });
+    const fill = scored(3, 1, { greenShare: 0.3, roadShare: 0.55 });
+    const result = pickBest([streets, grey, fill], 3, opts);
+    expect(result.picks.map((p) => p.candidate.seed)).toEqual([3, 1]);
+    expect(result.dropped).toMatchObject([{ loop: grey, reason: 'below_quality_bar' }]);
+    // Shape still counts.
+    const messy = scored(4, 9, { greenShare: 0.3, roadShare: 0.9, selfTouches: 4 });
+    expect(pickBest([messy], 3, opts).picks).toEqual([]);
+  });
+
+  it('fills from loops up to 20% off the target, closest first, never before the window', () => {
+    expect(FILL_TOLERANCE).toBe(0.2);
+    const opts = { minGreenShare: 0.1, fillTolerance: FILL_TOLERANCE };
+    const inWindow = scored(1, 1, { greenShare: 0.2 });
+    const long12 = scored(2, 9, { greenShare: 0.2, distanceMeters: 2880 * 1.12 });
+    const short18 = scored(3, 9, { greenShare: 0.2, distanceMeters: 2880 * 0.82 });
+    const long25 = scored(4, 9, { greenShare: 0.2, distanceMeters: 2880 * 1.25 });
+    const result = pickBest([long25, short18, long12, inWindow], 3, opts);
+    expect(result.picks.map((p) => p.candidate.seed)).toEqual([1, 2, 3]);
+    expect(result.shortfall).toBeNull();
+    expect(result.counts.inWindow).toBe(1);
+    expect(result.dropped).toMatchObject([{ loop: long25, reason: 'out_of_window' }]);
+    // A pick the window fills needs no stretch: the others are dropped as out of window.
+    const full = pickBest(
+      [long12, scored(5, 1, { greenShare: 0.2 }), scored(6, 1, { greenShare: 0.2 }), inWindow],
+      3,
+      opts,
+    );
+    expect(full.picks.map((p) => p.candidate.seed)).not.toContain(2);
+    // Without the option, the window alone (as before).
+    expect(pickBest([long12, inWindow], 3, { minGreenShare: 0.1 }).picks).toHaveLength(1);
+  });
+
+  it('takes a greener loop a little off the length before a mostly-street one in the window', () => {
+    const opts = {
+      minGreenShare: 0.1,
+      maxRoadShare: STREET_FILL_MAX_ROAD_SHARE,
+      fillTolerance: FILL_TOLERANCE,
+    };
+    const streets = scored(1, 9, { greenShare: 0.22, roadShare: 0.94 });
+    const parkLong = scored(2, 1, { greenShare: 0.24, roadShare: 0.5, distanceMeters: 3300 });
+    const streetsLong = scored(3, 9, { greenShare: 0.3, roadShare: 0.8, distanceMeters: 3200 });
+    expect(
+      pickBest([streetsLong, streets, parkLong], 3, opts).picks.map((p) => p.candidate.seed),
+    ).toEqual([2, 1, 3]);
   });
 });
