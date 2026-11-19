@@ -230,27 +230,38 @@ test.describe('no email, honest examples', () => {
 });
 
 test.describe('the Google Play slot', () => {
-  test('is a plain "coming soon" until the listing is live: no Play link anywhere', async ({
+  test('is the official badge linking to the listing everywhere, now the listing is live', async ({
     page,
   }) => {
     await ready(page);
-    const slots = page.locator('[data-play]');
-    expect(await slots.count()).toBe(4); // the navbar, the hero, the end, and the hidden shared-loop banner
-    for (const slot of await slots.all()) {
-      if (await slot.isVisible()) await expect(slot).toContainText('Coming soon to Google Play');
+    // The navbar, the hero, the end, and the hidden shared-loop banner: every slot became a link.
+    expect(await page.locator('[data-play]').count()).toBe(0);
+    const badges = page.locator('a.play-badge');
+    expect(await badges.count()).toBe(4);
+    for (const badge of await badges.all()) {
+      await expect(badge).toHaveAttribute(
+        'href',
+        'https://play.google.com/store/apps/details?id=app.offlead&referrer=utm_source%3Dsite',
+      );
+      await expect(badge.locator('img')).toHaveAttribute('alt', 'Get it on Google Play');
     }
-    expect(await page.locator('a[href*="play.google.com"]').count()).toBe(0);
-    for (const qr of await page.locator('[data-qr]').all()) await expect(qr).toBeHidden();
+    for (const img of await badges.locator('img').all()) {
+      if (await img.isVisible()) {
+        expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(646);
+      }
+    }
+    await expect(page.getByText('Coming soon to Google Play')).toHaveCount(0);
   });
 
-  test('carries MobileApplication structured data without a store URL', async ({ page }) => {
+  test('carries MobileApplication structured data with the store URL', async ({ page }) => {
     await ready(page);
     const json = JSON.parse(
       (await page.locator('script[type="application/ld+json"]').textContent()) ?? '{}',
     ) as Record<string, unknown>;
     expect(json['@type']).toBe('MobileApplication');
     expect(json.name).toBe('Offlead');
-    expect(JSON.stringify(json)).not.toContain('play.google.com');
+    expect(json.installUrl).toBe('https://play.google.com/store/apps/details?id=app.offlead');
+    expect(json.downloadUrl).toBe(json.installUrl);
   });
 
   test('the QR code, once live, is for people on a computer', async ({ browser }) => {
@@ -286,7 +297,7 @@ test.describe('the Google Play slot', () => {
     const banner = page.locator('#loop-banner');
     await expect(banner).toBeVisible();
     await expect(banner).toContainText('Someone sent you a loop');
-    await expect(banner.locator('[data-play]')).toContainText('Coming soon to Google Play');
+    await expect(banner.locator('a.play-badge')).toHaveAttribute('href', /play\.google\.com/);
     await page.goto(BRAND);
     await expect(page.locator('#loop-banner')).toBeHidden();
   });
@@ -462,7 +473,7 @@ test.describe('the poster is the fallback', () => {
     await page.waitForTimeout(800);
     expect(requests.filter((u) => /hero-[\w-]+\.js|map-mask|park/.test(u))).toEqual([]);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.locator('[data-play]').first()).toBeVisible();
+    await expect(page.locator('.hero a.play-badge')).toBeVisible();
   }
 
   test('save-data', async ({ page }) => {

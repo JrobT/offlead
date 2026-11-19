@@ -208,14 +208,19 @@ a.btn-play:hover {
   text-align: left;
   line-height: 1.05;
 }
-/* Google's official badge, unmodified, with its clear space (a quarter of its height). */
+/* Google's official badge, unmodified. The PNG carries its clear space (about a quarter of the
+   badge's height on every side), so the link adds none; the visible badge is 68% of the image. */
 .play-badge {
   display: inline-flex;
-  padding: 15px;
+  border-radius: 12px;
 }
 .play-badge img {
-  height: 60px;
+  display: block;
+  height: 84px;
   width: auto;
+}
+.nav .play-badge img {
+  height: 60px;
 }
 .btn-ghost {
   color: var(--text);

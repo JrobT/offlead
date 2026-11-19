@@ -241,16 +241,20 @@ h2 {
     flex: 1;
     justify-content: center;
   }
+  /* The badge and "How it works" share one row on a phone (the PNG's clear space is transparent). */
+  .cta .play-badge img {
+    height: 64px;
+  }
   .map-note {
     max-width: calc(100vw - 2 * var(--gutter) - 60px);
     left: var(--gutter);
     right: auto;
-    bottom: 86px;
+    bottom: 92px;
   }
   .motion-btn {
     left: auto;
     right: var(--gutter);
-    bottom: 78px;
+    bottom: 84px;
     padding: 0 10px;
   }
   .motion-btn span {

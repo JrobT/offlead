@@ -1067,6 +1067,13 @@ from one constant. Until the listing is live the button is a
 link. Screens with a mouse also get a QR code to the same URL in the
 finale; phones never do.
 
+**Live since 2026-11-19** (`PLAY_LIVE = true`): the badge is Google's English
+PNG (`brand/assets/google-play-badge.png`, 646 × 250), which carries its own
+clear space, so it gets no extra padding: 60 px high in the navbar, 84 px in
+the hero and finale, 64 px in the hero on a phone (so it shares a row with
+"How it works"). The `MobileApplication` JSON-LD carries the listing as its
+`installUrl` and `downloadUrl`.
+
 ### Performance budget
 
 The app's 150 KB first-load rule is separate.
