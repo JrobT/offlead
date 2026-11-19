@@ -716,6 +716,54 @@ h2 {
   }
 }
 
+/* -- Film: the 30-second promo (tasks/promo-video-prompt.md) -------------------------------- */
+.film {
+  padding: var(--pad) 0;
+  background: var(--bg);
+}
+.film .wrap {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  column-gap: 24px;
+  align-items: center;
+}
+.film .copy {
+  grid-column: 1 / span 5;
+  display: grid;
+  gap: 22px;
+}
+.film .copy p {
+  color: var(--muted);
+  max-width: 34ch;
+}
+/* A plain 9:16 frame: the video already shows the phones, so no bezel round it. */
+.film-frame {
+  grid-column: 7 / span 5;
+  justify-self: center;
+  width: min(100%, 380px);
+  aspect-ratio: 1080 / 1920;
+  border-radius: 32px;
+  overflow: hidden;
+  background: #0c1410;
+  box-shadow: var(--shadow);
+}
+.film-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (max-width: 899px) {
+  .film .copy,
+  .film-frame {
+    grid-column: 1 / -1;
+  }
+  .film-frame {
+    margin-top: 40px;
+    width: min(100%, 340px);
+  }
+}
+
 /* -- Variety and Privacy (big type on pine) ------------------------------------------------- */
 .variety,
 .privacy {

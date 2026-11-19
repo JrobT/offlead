@@ -1074,6 +1074,16 @@ the hero and finale, 64 px in the hero on a phone (so it shares a row with
 "How it works"). The `MobileApplication` JSON-LD carries the listing as its
 `installUrl` and `downloadUrl`.
 
+### The film ("See it in 30 seconds")
+
+A section after How it works plays the 30-second promo (`promo/`, brief in
+`tasks/promo-video-prompt.md`): a plain 9:16 frame with rounded corners and no
+phone bezel (the video already shows the phones), native controls,
+`preload="none"` with a WebP poster, so nothing downloads until someone
+presses play, and English captions (`public/promo/offlead-promo.en.vtt`). The
+file is the 720 × 1280, 30 fps copy (about 1.9 MB), self-hosted (`media-src
+'self'`); the 1080 × 1920 master is for YouTube and the Play listing.
+
 ### Performance budget
 
 The app's 150 KB first-load rule is separate.

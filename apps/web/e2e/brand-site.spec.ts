@@ -71,6 +71,7 @@ test.describe('structure', () => {
       'nav',
       'hero',
       'how',
+      'film',
       'variety',
       'features',
       'share',
@@ -300,6 +301,28 @@ test.describe('the Google Play slot', () => {
     await expect(banner.locator('a.play-badge')).toHaveAttribute('href', /play\.google\.com/);
     await page.goto(BRAND);
     await expect(page.locator('#loop-banner')).toBeHidden();
+  });
+});
+
+test.describe('the 30-second film', () => {
+  test('is a captioned video that downloads nothing until it is played', async ({ page }) => {
+    const media: string[] = [];
+    page.on('request', (r) => {
+      if (/\.mp4(\?|$)/.test(r.url())) media.push(r.url());
+    });
+    await ready(page);
+    const video = page.locator('#film video');
+    await expect(video).toHaveAttribute('preload', 'none');
+    await expect(video).toHaveAttribute('controls', '');
+    await expect(video).toHaveAttribute('poster', /offlead-promo-poster.*\.webp$/);
+    await expect(video.locator('source')).toHaveAttribute('type', 'video/mp4');
+    await expect(video.locator('track[kind="captions"]')).toHaveAttribute('srclang', 'en');
+    const vtt = await page.request.get(`${BRAND}promo/offlead-promo.en.vtt`);
+    expect(vtt.status()).toBe(200);
+    expect(await vtt.text()).toContain('WEBVTT');
+    await page.locator('#film').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    expect(media).toEqual([]);
   });
 });
 

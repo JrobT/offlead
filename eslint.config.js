@@ -18,6 +18,8 @@ export default tseslint.config(
       'docs/**',
       'pipeline/site-map/**',
       '.claude/**',
+      // The promo video (Remotion) has its own install and type check: `pnpm typecheck` in promo/.
+      'promo/**',
     ],
   },
   js.configs.recommended,

@@ -1,0 +1,5 @@
+# The promo video is its own small workspace, kept out of the app's install and CI.
+# Same supply-chain guard as the root: never install versions younger than 3 days.
+minimumReleaseAge: 4320
+allowBuilds:
+  esbuild: true

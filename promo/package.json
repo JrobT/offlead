@@ -1,0 +1,26 @@
+{
+  "name": "@offlead/promo",
+  "private": true,
+  "type": "module",
+  "description": "Offlead's 30-second promo video (Remotion). Spec: tasks/promo-video-prompt.md.",
+  "scripts": {
+    "assets": "node scripts/assets.mjs",
+    "audio": "node scripts/audio.mjs",
+    "studio": "pnpm assets && pnpm audio && remotion studio src/index.ts",
+    "render": "pnpm assets && pnpm audio && remotion render src/index.ts Promo out/offlead-promo.mp4 --codec h264 --crf 20",
+    "still": "remotion still src/index.ts Promo out/still.png",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.544",
+    "@remotion/google-fonts": "4.0.544",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.544"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "6.0.3"
+  }
+}

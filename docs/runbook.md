@@ -963,3 +963,9 @@ account. Steps 1 to 4 are done; the open items below are not.
    (decision 73), and **not on the website's pages or footer** (decision 81). A
    `hello@offlead.uk` alias through Cloudflare Email Routing is possible later
    but would change the privacy policy and the listing, so it is not planned.
+7. **Google Search Console** (2026-11-19): `offlead.uk` is a Domain property for
+   `propaapps@gmail.com`, verified by a TXT record on the apex
+   (`google-site-verification=CmcUht2gt29yWvkKGhA0GfXiqtraA7Gcuvi_3JWAfMo`, added with
+   `cf dns records create`, comment "Google Search Console domain verification"). **Don't
+   delete that record**: the property stays verified only while it's there. The sitemap
+   `https://offlead.uk/sitemap.xml` was submitted the same day.
