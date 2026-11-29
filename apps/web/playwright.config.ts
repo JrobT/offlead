@@ -28,6 +28,7 @@ export default defineConfig({
   // Four workers share the runner's two cores, so every test ran 5-10x slower than on a
   // laptop and Playwright's own round trips arrived late. One worker per core.
   workers: ci ? 2 : 4,
+  retries: ci ? 2 : 0,
   // A software-rendered map page on a 2-vCPU runner took 21-24 s just to load and draw in
   // the 30 s default; tests with a few more steps (a theme toggle, four page loads under
   // axe) ran out of time. On a laptop the same tests take 2-4 s.
