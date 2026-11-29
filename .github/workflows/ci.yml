@@ -34,6 +34,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+        env:
+          OFFLEAD_LOCAL_BUILD: '1'
       - run: scripts/build-site-release.sh
 
   # Three shards, each on its own 2-vCPU runner: the suite was CPU-bound and took up to 28 m 48 s
