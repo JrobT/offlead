@@ -1,6 +1,9 @@
 name: play-release
 
 on:
+  push:
+    branches: [main]
+    paths: [apps/web/android/variables.gradle]
   workflow_dispatch:
 
 concurrency:
