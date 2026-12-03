@@ -36,9 +36,9 @@ echo "$badging" | grep -q "targetSdkVersion:'36'" && ok "targetSdk 36" || bad "t
 echo "$badging" | grep -q "application-debuggable" && bad "the release APK is debuggable" || ok "not debuggable"
 
 certs=$("$BT/apksigner" verify --print-certs "$APK" 2>&1 || true)
-echo "$certs" | grep -q "Signer #1 certificate DN" || bad "the APK is not signed (see the Gradle warning; tasks/play-release.md)"
+echo "$certs" | grep -q "^Signer.*certificate DN" || { echo "$certs"; bad "the APK is not signed (see the Gradle warning; tasks/play-release.md)"; }
 echo "$certs" | grep -q "Android Debug" && bad "the APK is signed with the debug key"
-echo "$certs" | grep "Signer #1 certificate SHA-256" || true
+echo "$certs" | grep "^Signer.*certificate SHA-256" || true
 
 "$BT/aapt2" dump permissions "$APK" | grep -q "ACCESS_BACKGROUND_LOCATION" && bad "ACCESS_BACKGROUND_LOCATION is in the manifest" || ok "no ACCESS_BACKGROUND_LOCATION"
 "$BT/aapt2" dump permissions "$APK" | grep -q "FOREGROUND_SERVICE_LOCATION" && ok "FOREGROUND_SERVICE_LOCATION present" || bad "FOREGROUND_SERVICE_LOCATION missing"
