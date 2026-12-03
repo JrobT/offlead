@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths: [apps/web/android/variables.gradle]
   workflow_dispatch:
+    inputs:
+      track:
+        type: choice
+        options: [production, internal]
+        default: production
 
 concurrency:
   group: play-release
@@ -66,15 +71,45 @@ jobs:
       - name: Release check
         run: scripts/release-check.sh
 
-      - name: Upload to Play production
+      - name: Upload to Play internal
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: app.offlead
           releaseFiles: apps/web/android/app/build/outputs/bundle/release/app-release.aab
           mappingFile: apps/web/android/app/build/outputs/mapping/release/mapping.txt
-          track: production
+          track: internal
           status: completed
+
+      - name: Promote to Play production
+        if: inputs.track != 'internal'
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 -m pip install --quiet google-auth requests
+          python3 - <<'PY'
+          import json, os, re, sys
+          from google.auth.transport.requests import AuthorizedSession
+          from google.oauth2 import service_account
+
+          code = re.search(r"appVersionCode\s*=\s*(\d+)", open("apps/web/android/variables.gradle").read()).group(1)
+          creds = service_account.Credentials.from_service_account_info(
+              json.loads(os.environ["PLAY_JSON"]), scopes=["https://www.googleapis.com/auth/androidpublisher"])
+          session = AuthorizedSession(creds)
+          base = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/app.offlead/edits"
+
+          def call(method, url, body=None):
+              r = session.request(method, url, json=body)
+              if not r.ok:
+                  sys.exit(f"::error title=Play promote failed::{method} {url.split('/edits')[-1]} -> {r.status_code} {r.text[:500]}")
+              return r.json()
+
+          edit = call("POST", base)["id"]
+          call("PUT", f"{base}/{edit}/tracks/production",
+               {"track": "production", "releases": [{"versionCodes": [code], "status": "completed"}]})
+          call("POST", f"{base}/{edit}:commit")
+          print(f"versionCode {code} is live on production")
+          PY
 
       - name: Remove keystore
         if: always()
