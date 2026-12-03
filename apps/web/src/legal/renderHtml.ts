@@ -61,6 +61,7 @@ export function renderLegalArticle(doc: LegalDocument): string {
     )
     .join('\n');
   return [
+    '<!--email_off-->',
     '<article class="legal">',
     `<h1>${escapeHtml(doc.title)}</h1>`,
     `<p class="meta">${escapeHtml(legalStrings.updatedLabel)} ${inline(EFFECTIVE_DATE)}</p>`,
@@ -69,5 +70,6 @@ export function renderLegalArticle(doc: LegalDocument): string {
     `<nav aria-label="${escapeHtml(legalStrings.contentsLabel)}" class="toc"><h2>${escapeHtml(legalStrings.contentsLabel)}</h2><ol>${toc}</ol></nav>`,
     sections,
     '</article>',
+    '<!--/email_off-->',
   ].join('\n');
 }

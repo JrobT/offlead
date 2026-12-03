@@ -227,6 +227,13 @@ describe('static article', () => {
     expect(html).not.toContain('<script');
     expect(html).toContain('Information Commissioner&#39;s Office');
   });
+
+  it('keeps the contact email out of Cloudflare email obfuscation', () => {
+    const html = renderLegalArticle(privacy);
+    expect(html.startsWith('<!--email_off-->')).toBe(true);
+    expect(html.endsWith('<!--/email_off-->')).toBe(true);
+    expect(html).toContain('propaapps@gmail.com');
+  });
 });
 
 describe('app routes', () => {
