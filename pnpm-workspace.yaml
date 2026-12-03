@@ -28,12 +28,14 @@ overrides:
   # typescript-eslint pulls minimatch 10 (GHSA-g3hv-75wg-m249, moderate; dev tooling only).
   # Its 3.x copy (eslint's config-array, eslint-plugin-jsx-a11y) can't move: 11 has no default
   # export, which they call. See auditConfig below.
-  minimatch@>=10.0.0 <11.0.1: 11.0.2
+  minimatch@>=10.0.0 <11.0.9: 11.0.9
   # @capacitor/cli>rimraf pulls glob 13 (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, moderate; dev CLI only).
   glob@>=9.0.0 <14.0.6: 14.0.6
   # eslint and @capacitor/cli pull cross-spawn 7.0 (command injection on Windows, critical;
   # dev tooling only).
   cross-spawn@>=7.0.0 <7.1.0: 7.1.0
+  ws@>=8.0.0 <8.23.1: 8.23.1
+  tar@<8.0.2: 8.0.2
 
 # Advisories accepted after review (2026-10-31). GHSA-g3hv-75wg-m249: minimatch 3.x has no fixed
 # release; it's only in ESLint (config-array, jsx-a11y), run on this Mac and in CI over glob
