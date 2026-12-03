@@ -1,0 +1,81 @@
+name: play-release
+
+on:
+  push:
+    branches: [main]
+    paths: [apps/web/android/variables.gradle]
+  workflow_dispatch:
+
+concurrency:
+  group: play-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    steps:
+      - name: Check secrets
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          KEYSTORE: ${{ secrets.OFFLEAD_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PW: ${{ secrets.OFFLEAD_UPLOAD_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.OFFLEAD_UPLOAD_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.OFFLEAD_UPLOAD_KEY_PASSWORD }}
+        run: |
+          missing=""
+          for v in PLAY_JSON KEYSTORE STORE_PW ALIAS KEY_PW; do [ -n "${!v}" ] || missing="$missing $v"; done
+          [ -z "$missing" ] || { echo "::error title=Play release stopped::missing in the production environment:$missing"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build web release and sync Android
+        run: |
+          scripts/build-web-release.sh
+          pnpm --filter @offlead/web exec cap sync android
+
+      - name: Build signed bundle and APK
+        working-directory: apps/web/android
+        env:
+          KEYSTORE: ${{ secrets.OFFLEAD_UPLOAD_KEYSTORE_BASE64 }}
+          ORG_GRADLE_PROJECT_offleadUploadStorePassword: ${{ secrets.OFFLEAD_UPLOAD_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_offleadUploadKeyAlias: ${{ secrets.OFFLEAD_UPLOAD_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_offleadUploadKeyPassword: ${{ secrets.OFFLEAD_UPLOAD_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export ORG_GRADLE_PROJECT_offleadUploadStoreFile="$RUNNER_TEMP/upload.jks"
+          ./gradlew --no-daemon bundleRelease assembleRelease
+
+      - name: Release check
+        run: scripts/release-check.sh
+
+      - name: Upload to Play production
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: app.offlead
+          releaseFiles: apps/web/android/app/build/outputs/bundle/release/app-release.aab
+          mappingFile: apps/web/android/app/build/outputs/mapping/release/mapping.txt
+          track: production
+          status: completed
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
