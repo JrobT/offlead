@@ -344,7 +344,7 @@ describe('SettingsScreen', () => {
       fireEvent.change(field('Metres per minute'), { target: { value: '90' } });
       fireEvent.click(screen.getByRole('radio', { name: t.units.mi }));
       await screen.findByLabelText('Miles per hour');
-      expect(field('Miles per hour').value).toBe('3.4');
+      await waitFor(() => expect(field('Miles per hour').value).toBe('3.4'));
     });
   });
 

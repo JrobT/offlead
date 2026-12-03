@@ -213,7 +213,7 @@ describe('GoalScreen', () => {
         expect(
           screen.getByRole('radio', { name: t.minutes(40) }).getAttribute('aria-checked'),
         ).toBe('true'),
-      { timeout: 5000 },
+      { timeout: 15_000 },
     );
     // The test's own limit must exceed the waitFor above (both were 5 s: timed out on CI, 2026-11-01).
   }, 20_000);
