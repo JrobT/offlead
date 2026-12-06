@@ -1,0 +1,68 @@
+[
+  {
+    "date": "2026-12-06",
+    "run": 1,
+    "days_since_last_run": null,
+    "live": {
+      "site": "ok",
+      "worker": "ok",
+      "play_page": "ok"
+    },
+    "play": {
+      "version_on_page": "1.0.4",
+      "updated_on": "2026-12-03",
+      "downloads_band": "1+",
+      "rating": null,
+      "reviews": 0,
+      "window": "2026-11-19..2026-12-02",
+      "device_installs": 1,
+      "device_uninstalls": 0,
+      "user_installs": 2,
+      "installs_per_day": 0.07,
+      "active_devices_end": 2
+    },
+    "search_console": {
+      "window": "2026-11-27..2026-12-03",
+      "clicks": 0,
+      "impressions": 61,
+      "ctr": 0,
+      "position": 14.2,
+      "prev_week": {
+        "clicks": 1,
+        "impressions": 76,
+        "ctr": 1.32,
+        "position": 6.8
+      },
+      "top_queries": ["off the lead", "dog off lead", "off lead", "offlead", "off lead walks"]
+    },
+    "youtube_views_total": 46,
+    "d1_since_2026-11-19": {
+      "app_open": 36,
+      "loops_shown": 3,
+      "loop_selected": 1,
+      "walk_started": 1,
+      "walk_completed": 0,
+      "share_sent": 0,
+      "offlead_report": 0
+    },
+    "d1_all_time": {
+      "app_open": 255,
+      "loops_shown": 65,
+      "walk_started": 6,
+      "walk_completed": 3,
+      "share_sent": 1
+    },
+    "gmail_messages_7d": 0,
+    "github_open_issues": 0,
+    "audit": "1 high (cross-spawn GHSA-w3gc-668g-rf8f), fixed this run",
+    "shipped": [10, 11, 12, 13],
+    "play_release": {
+      "versionCode": 6,
+      "versionName": "1.0.5",
+      "track": "production",
+      "run": 47667778763,
+      "result": "committed, in Google review"
+    },
+    "in_app_review": "shipped in 1.0.5"
+  }
+]
