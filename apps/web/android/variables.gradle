@@ -20,4 +20,5 @@ ext {
     androidxEspressoCoreVersion = '3.7.0'
     cordovaAndroidVersion = '14.0.1'
     playServicesLocationVersion = '21.0.1'
+    playReviewVersion = '2.0.2'
 }

@@ -29,6 +29,7 @@ import { Highlights } from './HighlightChips';
 import { openPaywall } from '../unlock/paywallStore';
 import { SummaryNudge } from '../unlock/SummaryNudge';
 import { OffLeadQuestion } from './OffLeadQuestion';
+import { askForReview } from './review';
 import { summaryStrings as t } from './summaryStrings';
 import { useWalkSummary } from './useWalkSummary';
 
@@ -138,6 +139,10 @@ export function SummaryScreen() {
   const highlights = useHighlights(walk);
   const savedWalks = useSavedWalkCount(walk);
   const { unlocked } = useEntitlement();
+  const durationSec = walk?.durationSec;
+  useEffect(() => {
+    if (cardReady && durationSec !== undefined) askForReview(durationSec);
+  }, [cardReady, durationSec]);
 
   if (state.status === 'loading' || (state.status === 'ready' && !provider)) {
     return (
