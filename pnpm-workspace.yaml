@@ -5,11 +5,6 @@ packages:
 # Supply-chain guard: never install versions younger than 3 days.
 # Pin older versions instead of adding exclusions.
 minimumReleaseAge: 4320
-# Exception: cross-spawn 7.1.0 (2026-11-28) is the only fix for GHSA critical command injection
-# below; let it in early. Remove after 2026-12-02.
-minimumReleaseAgeExclude:
-  - cross-spawn@7.1.0
-
 # Only these packages may run install scripts (pnpm blocks the rest).
 allowBuilds:
   esbuild: true
@@ -31,9 +26,9 @@ overrides:
   minimatch@>=10.0.0 <11.0.9: 11.0.9
   # @capacitor/cli>rimraf pulls glob 13 (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, moderate; dev CLI only).
   glob@>=9.0.0 <14.0.6: 14.0.6
-  # eslint and @capacitor/cli pull cross-spawn 7.0 (command injection on Windows, critical;
-  # dev tooling only).
-  cross-spawn@>=7.0.0 <7.1.0: 7.1.0
+  # eslint and @capacitor/cli pull cross-spawn 7.0 (command injection on Windows, critical
+  # and GHSA-w3gc-668g-rf8f high; dev tooling only).
+  cross-spawn@>=7.0.0 <7.1.2: 7.1.2
   ws@>=8.0.0 <8.23.1: 8.23.1
   tar@<8.0.2: 8.0.2
 
