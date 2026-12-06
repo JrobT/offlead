@@ -93,6 +93,7 @@ dependencies {
     implementation "com.google.android.gms:play-services-location:$playServicesLocationVersion"
     // Google Play Billing Library 8 for Offlead Unlock (T1b).
     implementation "com.android.billingclient:billing:8.1.0"
+    implementation "com.google.android.play:review:$playReviewVersion"
     testImplementation "junit:junit:$junitVersion"
     // android.jar's org.json is a stub in local unit tests; WalkJournalTest needs the real one.
     testImplementation "org.json:json:20250517"

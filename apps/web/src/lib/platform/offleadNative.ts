@@ -75,6 +75,7 @@ export interface OffleadNativePlugin {
    * anything could not be deleted.
    */
   clearWebData(): Promise<{ cacheCleared: boolean; exportsDeleted: number }>;
+  requestReview(): Promise<void>;
 }
 
 export const OffleadNative = registerPlugin<OffleadNativePlugin>('OffleadNative');

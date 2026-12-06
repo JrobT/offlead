@@ -423,4 +423,17 @@ public class OffleadNativePlugin extends Plugin {
     public void networkStatus(PluginCall call) {
         call.resolve(currentNetwork());
     }
+
+    @PluginMethod
+    public void requestReview(PluginCall call) {
+        com.google.android.play.core.review.ReviewManager manager =
+            com.google.android.play.core.review.ReviewManagerFactory.create(getContext());
+        manager.requestReviewFlow().addOnCompleteListener(request -> {
+            if (!request.isSuccessful() || getActivity() == null) {
+                call.resolve();
+                return;
+            }
+            manager.launchReviewFlow(getActivity(), request.getResult()).addOnCompleteListener(done -> call.resolve());
+        });
+    }
 }

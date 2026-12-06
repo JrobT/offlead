@@ -30,6 +30,7 @@ import { db as defaultDb, type OffleadDB } from '../../lib/db/schema';
 import { putCompacted, readWalk } from '../../lib/db/walks';
 import { trackWalkCompleted } from '../../lib/telemetry';
 import { measuresFromLoop } from './loopMeasures';
+import { countCompletedWalk } from './review';
 
 export * from './loopMeasures';
 
@@ -88,7 +89,10 @@ export async function finishWalk(
     },
   );
   // Counted once the transaction has committed, and only by the call that did the finish.
-  if (didFinish) trackWalkCompleted(finished.durationSec, finished.distanceM, loopM);
+  if (didFinish) {
+    trackWalkCompleted(finished.durationSec, finished.distanceM, loopM);
+    countCompletedWalk(finished.durationSec);
+  }
   // Housekeeping after the walk is safe: it must never fail or delay the summary.
   await purgeStaleLoops(db).catch(() => 0);
   return finished;
