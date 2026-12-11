@@ -130,31 +130,85 @@ def youtube(tok):
             "likes": int(s.get("likeCount", 0)), "comments": int(s.get("commentCount", 0))}
 
 
-def play_installs(tok):
+def play_bucket():
     bucket = os.environ.get("OFFLEAD_PLAY_BUCKET")
+    return bucket.replace("gs://", "").strip("/") if bucket else None
+
+
+def bucket_csv(tok, bucket, name):
+    url = f"https://storage.googleapis.com/storage/v1/b/{bucket}/o/{urllib.parse.quote(name, safe='')}?alt=media"
+    try:
+        raw = http("GET", url, tok)
+    except RuntimeError as e:
+        if "HTTP 404" in str(e):
+            return []
+        raise
+    text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8-sig")
+    return list(csv.DictReader(io.StringIO(text)))
+
+
+def play_installs(tok):
+    bucket = play_bucket()
     if not bucket:
         return {"error": "OFFLEAD_PLAY_BUCKET not set"}
-    bucket = bucket.replace("gs://", "").strip("/")
     today = dt.date.today()
     months = {today.strftime("%Y%m"), (today.replace(day=1) - dt.timedelta(days=1)).strftime("%Y%m")}
     rows = []
     for ym in sorted(months):
-        name = f"stats/installs/installs_{PACKAGE}_{ym}_overview.csv"
-        url = f"https://storage.googleapis.com/storage/v1/b/{bucket}/o/{urllib.parse.quote(name, safe='')}?alt=media"
-        try:
-            raw = http("GET", url, tok)
-        except RuntimeError as e:
-            if "HTTP 404" in str(e):
-                continue
-            raise
-        text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8-sig")
-        rows.extend(csv.DictReader(io.StringIO(text)))
+        rows.extend(bucket_csv(tok, bucket, f"stats/installs/installs_{PACKAGE}_{ym}_overview.csv"))
     if not rows:
         return {"error": "no installs report found yet (Play exports can take a few days)"}
     rows.sort(key=lambda r: r.get("Date", ""))
     keep = ["Date", "Daily Device Installs", "Daily Device Uninstalls", "Daily User Installs",
             "Daily User Uninstalls", "Total User Installs", "Active Device Installs", "Install events"]
     return {"daily": [{k: r[k] for k in keep if k in r} for r in rows[-14:]]}
+
+
+def _number(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def summarise_reviews(reviews, ratings):
+    latest = {}
+    for r in reviews:
+        key = r.get("Review Link") or r.get("Review Submit Millis Since Epoch")
+        if key not in latest or r.get("Review Last Update Millis Since Epoch", "") > latest[key].get("Review Last Update Millis Since Epoch", ""):
+            latest[key] = r
+    rows = sorted(latest.values(), key=lambda r: r.get("Review Submit Date and Time", ""))
+    ratings = sorted((r for r in ratings if _number(r.get("Total Average Rating")) is not None), key=lambda r: r.get("Date", ""))
+    return {
+        "reviews_total": len(rows),
+        "average_rating": _number(ratings[-1]["Total Average Rating"]) if ratings else None,
+        "rating_as_of": ratings[-1]["Date"] if ratings else None,
+        "reviews": [
+            {
+                "date": r.get("Review Submit Date and Time", "")[:10],
+                "stars": r.get("Star Rating"),
+                "version": r.get("App Version Name"),
+                "text": r.get("Review Text", "")[:300],
+                "replied": bool(r.get("Developer Reply Text")),
+            }
+            for r in rows[-10:]
+        ],
+    }
+
+
+def play_reviews(tok):
+    bucket = play_bucket()
+    if not bucket:
+        return {"error": "OFFLEAD_PLAY_BUCKET not set"}
+    listing = http("GET", f"https://storage.googleapis.com/storage/v1/b/{bucket}/o?prefix=reviews/reviews_{PACKAGE}_", tok)
+    reviews = []
+    for item in listing.get("items", []):
+        reviews.extend(bucket_csv(tok, bucket, item["name"]))
+    today = dt.date.today()
+    ratings = []
+    for day in (today.replace(day=1) - dt.timedelta(days=1), today):
+        ratings.extend(bucket_csv(tok, bucket, f"stats/ratings/ratings_{PACKAGE}_{day:%Y%m}_overview.csv"))
+    return summarise_reviews(reviews, ratings)
 
 
 def main():
@@ -169,6 +223,7 @@ def main():
     out["search_console"] = section(search_console, tok)
     out["youtube"] = section(youtube, tok)
     out["play_installs"] = section(play_installs, tok)
+    out["play_reviews"] = section(play_reviews, tok)
     print(json.dumps(out, indent=2, default=str))
 
 
