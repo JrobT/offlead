@@ -77,6 +77,7 @@ test.describe('structure', () => {
       'share',
       'privacy',
       'pricing',
+      'faq',
       'finale',
       'footer',
     ]);
@@ -338,6 +339,7 @@ test.describe('content is never hidden waiting for a script or an animation', ()
       'Share the walk, not where you live.',
       'Your walks stay on your phone.',
       'Free to download. One optional unlock.',
+      'Off the lead: your questions.',
       'Free to download.',
     ]) {
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
@@ -632,7 +634,7 @@ test.describe('accessibility', () => {
       await ready(page);
       await expect(page.locator('.hero')).toHaveClass(/live/);
       await axe(page, `${scheme} live, top`);
-      for (const id of ['how', 'features', 'share', 'privacy', 'pricing', 'get']) {
+      for (const id of ['how', 'features', 'share', 'privacy', 'pricing', 'faq', 'get']) {
         await page.evaluate((i) => {
           document.documentElement.style.scrollBehavior = 'auto';
           document.getElementById(i)!.scrollIntoView();
