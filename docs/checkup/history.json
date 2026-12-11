@@ -12,14 +12,15 @@
       "version_on_page": "1.0.4",
       "updated_on": "2026-12-03",
       "downloads_band": "1+",
-      "rating": null,
-      "reviews": 0,
+      "rating": 5.0,
+      "reviews": 1,
       "window": "2026-11-19..2026-12-02",
       "device_installs": 1,
       "device_uninstalls": 0,
       "user_installs": 2,
       "installs_per_day": 0.07,
-      "active_devices_end": 2
+      "active_devices_end": 2,
+      "reviews_note": "corrected in run 2: Play export held 1 five-star review from 2026-11-19"
     },
     "search_console": {
       "window": "2026-11-27..2026-12-03",
@@ -64,5 +65,64 @@
       "result": "committed, in Google review"
     },
     "in_app_review": "shipped in 1.0.5"
+  },
+  {
+    "date": "2026-12-11",
+    "run": 2,
+    "days_since_last_run": 5,
+    "live": {
+      "site": "ok",
+      "worker": "ok",
+      "play_page": "ok"
+    },
+    "play": {
+      "version_on_page": "1.0.5",
+      "updated_on": "2026-12-06",
+      "downloads_band": "1+",
+      "rating": 5.0,
+      "reviews": 1,
+      "window": "2026-12-03..2026-12-06",
+      "device_installs": 0,
+      "device_uninstalls": 0,
+      "user_installs": 0,
+      "installs_per_day": 0.0,
+      "active_devices_end": 3
+    },
+    "search_console": {
+      "window": "2026-12-02..2026-12-08",
+      "clicks": 0,
+      "impressions": 54,
+      "ctr": 0,
+      "position": 15.5,
+      "prev_week": {
+        "clicks": 0,
+        "impressions": 70,
+        "ctr": 0,
+        "position": 11.1
+      },
+      "top_queries": [
+        "off the lead",
+        "off lead",
+        "off the lead dog walks",
+        "dog off lead",
+        "offlead"
+      ]
+    },
+    "youtube_views_total": 46,
+    "d1_since_2026-12-05": {
+      "app_open": 17,
+      "loops_shown": 0,
+      "loop_selected": 0,
+      "walk_started": 0,
+      "walk_completed": 0,
+      "share_sent": 0,
+      "offlead_report": 0
+    },
+    "gmail_messages_7d": 1,
+    "github_open_issues": 0,
+    "audit": "pass at moderate; 1 low (minimatch GHSA-3924-r96c-gp9w, dev tooling)",
+    "shipped": [15, 16],
+    "play_release": null,
+    "in_app_review": "live in 1.0.5; reviews 1 (unchanged since 2026-11-19)"
   }
 ]
