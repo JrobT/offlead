@@ -11,7 +11,8 @@ class SummariseReviews(unittest.TestCase):
         other = {"Review Link": "b", "Review Submit Date and Time": "2026-12-01T10:00:00Z",
                  "Review Last Update Millis Since Epoch": "3", "Star Rating": "3", "Review Text": "meh"}
         ratings = [{"Date": "2026-12-08", "Total Average Rating": "4.0"},
-                   {"Date": "2026-11-30", "Total Average Rating": "5.0"}]
+                   {"Date": "2026-11-30", "Total Average Rating": "5.0"},
+                   {"Date": "2026-12-09", "Total Average Rating": "NA"}]
         out = summarise_reviews([first, other, edited], ratings)
         self.assertEqual(out["reviews_total"], 2)
         self.assertEqual(out["average_rating"], 4.0)

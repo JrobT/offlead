@@ -164,6 +164,13 @@ def play_installs(tok):
     return {"daily": [{k: r[k] for k in keep if k in r} for r in rows[-14:]]}
 
 
+def _number(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def summarise_reviews(reviews, ratings):
     latest = {}
     for r in reviews:
@@ -171,10 +178,10 @@ def summarise_reviews(reviews, ratings):
         if key not in latest or r.get("Review Last Update Millis Since Epoch", "") > latest[key].get("Review Last Update Millis Since Epoch", ""):
             latest[key] = r
     rows = sorted(latest.values(), key=lambda r: r.get("Review Submit Date and Time", ""))
-    ratings = sorted(ratings, key=lambda r: r.get("Date", ""))
+    ratings = sorted((r for r in ratings if _number(r.get("Total Average Rating")) is not None), key=lambda r: r.get("Date", ""))
     return {
         "reviews_total": len(rows),
-        "average_rating": float(ratings[-1]["Total Average Rating"]) if ratings else None,
+        "average_rating": _number(ratings[-1]["Total Average Rating"]) if ratings else None,
         "rating_as_of": ratings[-1]["Date"] if ratings else None,
         "reviews": [
             {
